@@ -4619,6 +4619,60 @@
       "name": "姓名 / 使用者名稱",
       "registered": "註冊時間",
       "marks": "標記"
+    },
+    "detail": {
+      "back": "返回註冊使用者",
+      "loading": "正在載入使用者…",
+      "loadFailed": "無法載入該使用者，請重試。",
+      "notFound": "找不到使用者。",
+      "profile": "基本資料",
+      "name": "姓名",
+      "username": "使用者名稱",
+      "userId": "使用者 ID",
+      "emailStatus": "電子郵件驗證",
+      "unverified": "未驗證",
+      "role": "是否管理員",
+      "notAdmin": "非管理員",
+      "lastSeen": "最近活動時間",
+      "signInMethods": "登入方式",
+      "noSignInMethods": "無關聯的登入帳號。",
+      "providers": {
+        "credential": "電子郵件和密碼",
+        "google": "Google",
+        "github": "GitHub",
+        "apple": "Apple"
+      },
+      "teams": "團隊",
+      "noTeams": "未加入任何團隊。",
+      "team": "團隊",
+      "teamKind": "類型",
+      "teamRole": "角色",
+      "kinds": {
+        "personal": "個人",
+        "team": "團隊"
+      },
+      "billingAccounts": "計費帳戶",
+      "noBillingAccounts": "沒有計費帳戶。",
+      "plan": "方案",
+      "plans": {
+        "individual_free": "Free",
+        "individual_pro": "Pro",
+        "team_standard": "Team",
+        "team_premium": "Team Premium",
+        "enterprise_usage": "Enterprise"
+      },
+      "monthlyCredits": "每月點數",
+      "addOnCredits": "加購點數",
+      "reserved": "預留中",
+      "consumed": "本週期已用",
+      "cycleEnd": "週期結束時間",
+      "ledger": "近期點數記錄",
+      "noLedger": "暫無點數記錄。",
+      "time": "時間",
+      "event": "事件",
+      "feature": "功能",
+      "change": "變動",
+      "balanceAfter": "變動後餘額"
     }
   },
   "dashboardAdmin": {

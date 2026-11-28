@@ -1,0 +1,232 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from "vitest";
+import type { AdminUserDetailResponse } from "@sourceweft/contracts";
+
+const api = vi.hoisted(() => ({
+  getAdminUser: vi.fn(),
+}));
+vi.mock("../../../../../lib/admin-users", async (original) => ({
+  ...(await original<typeof import("../../../../../lib/admin-users")>()),
+  ...api,
+}));
+
+import { UserDetailAdmin } from "./user-detail-admin";
+import {
+  button,
+  buttons,
+  click,
+  flush,
+  mountWithIntl,
+  unmountAll,
+  withIntl,
+} from "@/test/react";
+
+let container: HTMLDivElement;
+afterEach(async () => {
+  await unmountAll();
+  vi.resetAllMocks();
+});
+
+function detail(
+  over: Partial<AdminUserDetailResponse> = {},
+): AdminUserDetailResponse {
+  return {
+    user: {
+      id: "u1",
+      email: "ada@example.com",
+      name: "Ada Lovelace",
+      username: "ada_l",
+      emailVerified: true,
+      createdAt: "2026-01-02T03:04:05.000Z",
+      isAdmin: true,
+    },
+    signInMethods: ["credential", "github"],
+    lastSeenAt: "2026-03-04T05:06:07.000Z",
+    teams: [
+      { teamId: "t-own", name: "Ada's space", kind: "personal", role: "owner" },
+      { teamId: "t-eng", name: "Engines", kind: "team", role: "member" },
+    ],
+    billing: {
+      accounts: [
+        {
+          teamId: "t-own",
+          planFamily: "individual_pro",
+          cycleSource: "provider_subscription",
+          cycleEndAt: "2026-04-01T00:00:00.000Z",
+          monthlyCreditsBalance: 7100,
+          addOnCreditsBalance: 250,
+          creditsReserved: 30,
+          creditsConsumedThisCycle: 900,
+        },
+        {
+          teamId: "t-eng",
+          planFamily: "team_standard",
+          cycleSource: "manual",
+          cycleEndAt: "2026-04-15T00:00:00.000Z",
+          monthlyCreditsBalance: 4200,
+          addOnCreditsBalance: 0,
+          creditsReserved: 0,
+          creditsConsumedThisCycle: 15,
+        },
+      ],
+      ledger: [
+        {
+          id: "l1",
+          teamId: "t-eng",
+          eventType: "consume",
+          unitType: "credit",
+          delta: -12,
+          balanceAfter: 4200,
+          feature: "chat",
+          createdAt: "2026-03-04T05:00:00.000Z",
+        },
+        {
+          id: "l2",
+          teamId: "t-own",
+          eventType: "grant",
+          unitType: "credit",
+          delta: 8000,
+          balanceAfter: 8000,
+          feature: "monthly_grant",
+          createdAt: "2026-03-01T00:00:00.000Z",
+        },
+      ],
+    },
+    ...over,
+  };
+}
+
+async function render(userId = "u1") {
+  const mounted = await mountWithIntl(<UserDetailAdmin userId={userId} />);
+  container = mounted.container;
+  await flush(2);
+  return mounted;
+}
+
+const section = (name: string) =>
+  container.querySelector(`section[aria-label="${name}"]`);
+const rows = (name: string) =>
+  [...section(name)!.querySelectorAll("tbody tr")].map(
+    (row) => row.textContent ?? "",
+  );
+
+test("shows profile, sign-in methods, teams, each billing account and the ledger", async () => {
+  api.getAdminUser.mockResolvedValue(detail());
+  await render();
+  expect(api.getAdminUser).toHaveBeenCalledWith("u1");
+
+  expect(
+    container.querySelector('a[href="/dashboard/admin/users"]'),
+  ).not.toBeNull();
+  const profile = section("Profile")!.textContent!;
+  for (const text of [
+    "ada@example.com",
+    "Ada Lovelace",
+    "ada_l",
+    "u1",
+    "2026",
+    "Email verified",
+    "Admin",
+    "Last active",
+  ]) {
+    expect(profile).toContain(text);
+  }
+
+  const methods = section("Sign-in methods")!.textContent!;
+  expect(methods).toContain("Email and password");
+  expect(methods).toContain("GitHub");
+
+  const teams = rows("Teams");
+  expect(teams).toHaveLength(2);
+  expect(teams[0]).toContain("Ada's space");
+  expect(teams[0]).toContain("Personal");
+  expect(teams[0]).toContain("owner");
+  expect(teams[1]).toContain("Engines");
+  expect(teams[1]).toContain("member");
+
+  const accounts = rows("Billing accounts");
+  expect(accounts).toHaveLength(2);
+  for (const text of ["Ada's space", "Pro", "7,100", "250", "30", "900"]) {
+    expect(accounts[0]).toContain(text);
+  }
+  for (const text of ["Engines", "Team", "4,200", "15"]) {
+    expect(accounts[1]).toContain(text);
+  }
+
+  const ledger = rows("Recent credit activity");
+  expect(ledger).toHaveLength(2);
+  for (const text of ["Engines", "consume", "chat", "-12", "4,200"]) {
+    expect(ledger[0]).toContain(text);
+  }
+  for (const text of ["Ada's space", "grant", "monthly_grant", "+8,000"]) {
+    expect(ledger[1]).toContain(text);
+  }
+});
+
+test("without billing there is no billing section", async () => {
+  api.getAdminUser.mockResolvedValue(detail({ billing: null }));
+  await render();
+  expect(section("Teams")).not.toBeNull();
+  expect(section("Billing accounts")).toBeNull();
+  expect(section("Recent credit activity")).toBeNull();
+});
+
+test("no linked sign-in account says so", async () => {
+  api.getAdminUser.mockResolvedValue(
+    detail({ signInMethods: [], lastSeenAt: null }),
+  );
+  await render();
+  expect(section("Sign-in methods")!.textContent).toContain(
+    "No linked sign-in account.",
+  );
+});
+
+test("an unknown user and a failed load each say so", async () => {
+  api.getAdminUser.mockRejectedValue(
+    Object.assign(new Error("User not found"), { status: 404 }),
+  );
+  await render();
+  expect(container.textContent).toContain("This user could not be found.");
+  expect(buttons("Try again", container)).toHaveLength(0);
+
+  await unmountAll();
+  api.getAdminUser
+    .mockReset()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(detail());
+  await render();
+  expect(container.textContent).toContain("offline");
+  await click(button("Try again", container));
+  await flush(2);
+  expect(container.textContent).toContain("ada@example.com");
+  expect(container.textContent).not.toContain("offline");
+});
+
+test("another user id never shows the previous user's record", async () => {
+  let resolveFirst!: (value: AdminUserDetailResponse) => void;
+  api.getAdminUser.mockResolvedValueOnce(detail());
+  const mounted = await render("u1");
+  expect(container.textContent).toContain("ada@example.com");
+
+  api.getAdminUser.mockReturnValueOnce(
+    new Promise<AdminUserDetailResponse>((resolve) => {
+      resolveFirst = resolve;
+    }),
+  );
+  await mounted.render(withIntl(<UserDetailAdmin userId="u2" />));
+  expect(container.textContent).not.toContain("ada@example.com");
+
+  // u2 is still loading when u3 is opened; its late answer is dropped.
+  const base = detail();
+  api.getAdminUser.mockResolvedValueOnce(
+    detail({ user: { ...base.user, id: "u3", email: "cy@example.com" } }),
+  );
+  await mounted.render(withIntl(<UserDetailAdmin userId="u3" />));
+  await flush(2);
+  resolveFirst(
+    detail({ user: { ...base.user, id: "u2", email: "bob@example.com" } }),
+  );
+  await flush(2);
+  expect(container.textContent).toContain("cy@example.com");
+  expect(container.textContent).not.toContain("bob@example.com");
+});
