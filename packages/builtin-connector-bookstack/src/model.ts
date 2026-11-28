@@ -45,8 +45,12 @@ type PageFields = {
 
 /** One entry of a `pages` listing (no body, no tags). */
 export type BookstackPageListItem = PageFields & {
-  /** The book's slug as the list reports it. The link uses the book's own. */
-  bookSlug: string;
+  /**
+   * The book's slug as the list reports it, or `null` when the list leaves it
+   * out. Informational only: the link and the content hash use the book's own
+   * slug (from the books list), never this one.
+   */
+  bookSlug: string | null;
 };
 
 /**
@@ -178,7 +182,10 @@ function parsePageFields(raw: unknown): PageFields {
 export function parsePageListItem(raw: unknown): BookstackPageListItem {
   const fields = parsePageFields(raw);
   const record = raw as Record<string, unknown>;
-  return { ...fields, bookSlug: slugOf(record.book_slug) };
+  // Optional: nothing is decided from it, but a present value must be a slug.
+  const bookSlug =
+    record.book_slug === undefined ? null : slugOf(record.book_slug);
+  return { ...fields, bookSlug };
 }
 
 function parseTags(raw: unknown): BookstackTag[] {

@@ -329,7 +329,6 @@ export function createBookstackClient(
     if (input.sleep) return input.sleep(ms);
     // Already cancelled: no abort event will come, so do not sleep the delay.
     if (external?.aborted) return Promise.resolve();
-    // Already cancelled: no abort event will come, so do not sleep the delay.
     return new Promise<void>((resolve) => {
       const onAbort = () => {
         clearTimeout(timer);

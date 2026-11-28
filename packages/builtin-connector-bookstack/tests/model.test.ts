@@ -179,7 +179,8 @@ test("a page list item with a malformed shape is BAD_RESPONSE", () => {
     "missing chapter_id": { ...inChapterRaw, chapter_id: undefined },
     "numeric name": { ...inChapterRaw, name: 5 },
     "missing slug": { ...inChapterRaw, slug: undefined },
-    "missing book_slug": { ...inChapterRaw, book_slug: undefined },
+    "numeric book_slug": { ...inChapterRaw, book_slug: 5 },
+    "null book_slug": { ...inChapterRaw, book_slug: null },
     "string draft": { ...inChapterRaw, draft: "false" },
     "missing template": { ...inChapterRaw, template: undefined },
     "missing updated_at": { ...inChapterRaw, updated_at: undefined },
@@ -198,6 +199,14 @@ test("a page list item with a malformed shape is BAD_RESPONSE", () => {
       label,
     );
   }
+});
+
+test("a page list item without book_slug is accepted with bookSlug null", () => {
+  const item = parsePageListItem({ ...inChapterRaw, book_slug: undefined });
+  assert.equal(item.bookSlug, null);
+  assert.equal(item.id, 100);
+  const withSlug = parsePageListItem(inChapterRaw);
+  assert.equal(withSlug.bookSlug, "handbook");
 });
 
 test("names are collapsed to one line, slugs are kept as sent", () => {

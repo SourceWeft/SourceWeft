@@ -136,6 +136,58 @@ test("hostile names stay on one line and cannot form blocks, links or sections",
   }
 });
 
+/** No lone surrogate: every high one is followed by a low one. */
+function wellFormed(text: string): boolean {
+  return !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(
+    text,
+  );
+}
+
+test("a surrogate pair at a cut boundary is never split", () => {
+  // Each emoji is two UTF-16 units, so every cap lands inside one for some
+  // offset: the output must always be well-formed.
+  const html = `<p>${"\u{1F600}".repeat(400)}</p>`;
+  for (let cap = 150; cap < 170; cap += 1) {
+    const markdown = renderContent(
+      { page: page({ html }), book, chapter },
+      SITE,
+      cap,
+    );
+    assert.ok(markdown.length <= cap, `cap ${cap}`);
+    assert.ok(wellFormed(markdown), `cap ${cap}`);
+    assert.equal(markdown.split("\n").at(-1), "[Content truncated]");
+  }
+  const longName = `# ${"\u{1F600}".repeat(1_500)}`;
+  for (const name of [longName, `a${longName}`]) {
+    const markdown = renderContent(
+      { page: page({ name }), book, chapter },
+      SITE,
+    );
+    assert.ok(wellFormed(markdown));
+  }
+});
+
+test("bidi and control characters in a name are stripped or collapsed", () => {
+  const name = "A\u202EB\u2066C\u200ED\u0000E\u0007F\tG\u2029H";
+  const markdown = renderContent(
+    {
+      page: page({ name }),
+      book: { ...book, name },
+      chapter: { ...chapter, name },
+    },
+    SITE,
+  );
+  const header = markdown.split("\n").slice(0, 5);
+  assert.equal(header[0], "# ABCD E F G H");
+  assert.equal(header[2], "- Book: ABCD E F G H");
+  assert.equal(header[3], "- Chapter: ABCD E F G H");
+  assert.ok(
+    !/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u0000\u0007]/u.test(
+      markdown,
+    ),
+  );
+});
+
 test("a hostile body is converted by htmlToMarkdown, not copied", () => {
   const markdown = renderContent(
     {

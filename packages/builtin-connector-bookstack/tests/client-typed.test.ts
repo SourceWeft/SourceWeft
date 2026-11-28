@@ -178,6 +178,12 @@ test("a 404 on a list is BAD_RESPONSE, not an empty list", async () => {
   assert.equal(await codeOf(client.listChapters(0)), "BAD_RESPONSE");
 });
 
+test("a 404 on listBooks is NOT_A_BOOKSTACK_SITE (the probe-route rule), not BAD_RESPONSE", async () => {
+  const { fake, client } = harness();
+  fake.failNext({ status: 404 });
+  assert.equal(await codeOf(client.listBooks(0)), "NOT_A_BOOKSTACK_SITE");
+});
+
 test("invalid offsets, ids and search text are CONFIG_INVALID and send nothing", async () => {
   const { fake, client } = harness();
   for (const call of [
