@@ -188,7 +188,7 @@ test("the registered adapter serves readiness and actions through the host's sco
   assert.deepEqual(scopes, { opened: 2, closed: 2 });
 });
 
-test("the host's logger reaches the adapter and only fixed text is logged", async () => {
+test("the host's logger reaches the adapter and only fixed text is logged", async (t) => {
   // More pages than one scan may index: the scan stops, warns and succeeds.
   const fake = createFakeBookstack({
     siteBase: "https://docs.example",
@@ -203,17 +203,30 @@ test("the host's logger reaches the adapter and only fixed text is logged", asyn
   const { adapter } = await registered(fake, {
     warn: (message, meta) => logs.push({ message, meta }),
   });
+  // The registered adapter keeps the real 400 ms request gap and has no test
+  // seam for it, so the timers and the clock are mocked and stepped instead of
+  // waited for.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const pages: ConnectorDiscoveryPage[] = [];
-  for await (const page of adapter.discoverPages!({
-    teamId: "t",
-    workspaceId: "w",
-    connectorId: "c",
-    connectorType: "bookstack",
-    config: { siteUrl: "https://docs.example", items: [] },
-    accessToken: TOKEN,
-  })) {
-    pages.push(page);
+  let finished = false;
+  const run = (async () => {
+    for await (const page of adapter.discoverPages!({
+      teamId: "t",
+      workspaceId: "w",
+      connectorId: "c",
+      connectorType: "bookstack",
+      config: { siteUrl: "https://docs.example", items: [] },
+      accessToken: TOKEN,
+    })) {
+      pages.push(page);
+    }
+    finished = true;
+  })();
+  while (!finished) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(400);
   }
+  await run;
   assert.equal(pages[0]!.reconcileMissing, false);
   assert.equal(logs.length, 1);
   assert.equal(logs[0]!.message, "bookstack_scan_warning");

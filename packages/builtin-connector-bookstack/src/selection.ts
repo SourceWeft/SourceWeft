@@ -28,7 +28,9 @@ const DESCRIBE_MAX_IDS = 100;
 /** Matches one search request keeps per kind. */
 const SEARCH_MAX_PER_KIND = 100;
 /** List requests one browse call may spend looking for the next entries (a
- * book whose pages mostly sit in chapters lists few of them directly). */
+ * book whose pages mostly sit in chapters lists few of them directly). A
+ * result can therefore be empty or short while `hasMore` is true: the UI must
+ * keep following the cursor. */
 const MAX_BROWSE_READS = 4;
 /** Past this a cursor can never be valid (500 rows a page, 100,000 pages are
  * far beyond the item caps of a scan). */
@@ -405,9 +407,10 @@ export async function searchSelection(
   const entries: ConnectorSelectionEntry[] = [
     ...books.items.slice(0, SEARCH_MAX_PER_KIND).map(bookEntry),
     ...chapters.items.slice(0, SEARCH_MAX_PER_KIND).map(chapterEntry),
+    // Drafts are dropped before the cut, so they never use up the quota.
     ...pages.items
-      .slice(0, SEARCH_MAX_PER_KIND)
       .filter((page) => !page.draft)
+      .slice(0, SEARCH_MAX_PER_KIND)
       .map(pageEntry),
   ];
   return { entries, cursor: "", hasMore: false };
@@ -455,14 +458,55 @@ const describeItem = (
   meta: {},
 });
 
+/** Up to this many distinct page ids are looked up one by one (a request each
+ * through the list filtered to the id); more are found by walking the list. */
+const PAGE_LOOKUP_MAX = 20;
+
+/**
+ * Finds the `wanted` ids in a list sorted by id (the client always asks for
+ * `sort=+id`, 500 rows a request) and returns the rows it met. It stops as
+ * soon as every id is found, the rows have passed the highest wanted id, the
+ * list is exhausted, or an answer is empty (a site that promises more than it
+ * serves cannot loop it). An id that is not found is unknown to the token's
+ * user. The cost is a few requests however many ids are wanted.
+ */
+async function findByIds<T extends { id: number }>(
+  check: () => void,
+  fetchPage: (offset: number) => Promise<BookstackListPage<T>>,
+  wanted: ReadonlySet<number>,
+): Promise<Map<number, T>> {
+  const found = new Map<number, T>();
+  if (wanted.size === 0) return found;
+  const highest = Math.max(...wanted);
+  let offset = 0;
+  for (;;) {
+    check();
+    const page = await fetchPage(offset);
+    for (const row of page.items) {
+      if (wanted.has(row.id)) found.set(row.id, row);
+    }
+    offset += page.items.length;
+    const last = page.items.at(-1);
+    if (
+      found.size >= wanted.size ||
+      last === undefined ||
+      offset >= page.total ||
+      last.id >= highest
+    ) {
+      return found;
+    }
+  }
+}
+
 /**
  * `bookstack.describe`: kind-qualified ids to names, in request order, each id
- * once. The API has no way to read several ids at once, so each id is one
- * small request (the contract bounds them at 100, and the action deadline
- * bounds the whole call): a book or chapter is read by id and a page through
- * the list filtered to its id, so a page body is never downloaded. An id the
- * site does not know, that the token's user cannot see, or that is a draft is
- * omitted.
+ * once. The web client sends up to 100 ids in one call and the request gap
+ * between two requests is 400 ms, so the cost must not grow with the id
+ * count: books and chapters are found in one paged read of their list each,
+ * and pages the same way when more than {@link PAGE_LOOKUP_MAX} are asked
+ * (otherwise each is one lookup through the list filtered to its id). A page
+ * body is never downloaded. An id the site does not know, that the token's
+ * user cannot see, or that is a draft is omitted.
  */
 export async function describeSelection(
   context: SelectionContext,
@@ -470,22 +514,52 @@ export async function describeSelection(
   const { client, request } = context;
   const ids = parseDescribeIds(request);
   const check = startClock(context);
-  const items: ConnectorSelectionDescribeItem[] = [];
-  for (const { id, kind, number } of ids) {
-    check();
-    let name: string | null = null;
-    if (kind === "book") {
-      const book = await client.getBook(number);
-      if (book !== null) name = titleOf(book);
-    } else if (kind === "chapter") {
-      const chapter = await client.getChapter(number);
-      if (chapter !== null) name = titleOf(chapter);
-    } else {
+
+  const numbersOf = (kind: string): Set<number> =>
+    new Set(ids.filter((id) => id.kind === kind).map((id) => id.number));
+
+  const books = await findByIds(
+    check,
+    (offset) => client.listBooks(offset),
+    numbersOf("book"),
+  );
+  const chapters = await findByIds(
+    check,
+    (offset) => client.listChapters(offset),
+    numbersOf("chapter"),
+  );
+  const wantedPages = numbersOf("page");
+  const pages = new Map<number, BookstackPageListItem>();
+  if (wantedPages.size > PAGE_LOOKUP_MAX) {
+    const walked = await findByIds(
+      check,
+      (offset) => client.listPages({ offset }),
+      wantedPages,
+    );
+    for (const [number, page] of walked) pages.set(number, page);
+  } else {
+    for (const number of wantedPages) {
+      check();
       const { items: rows } = await client.listPages({
         offset: 0,
         pageId: number,
       });
       const page = rows.find((row) => row.id === number);
+      if (page !== undefined) pages.set(number, page);
+    }
+  }
+
+  const items: ConnectorSelectionDescribeItem[] = [];
+  for (const { id, kind, number } of ids) {
+    let name: string | null = null;
+    if (kind === "book") {
+      const book = books.get(number);
+      if (book !== undefined) name = titleOf(book);
+    } else if (kind === "chapter") {
+      const chapter = chapters.get(number);
+      if (chapter !== undefined) name = titleOf(chapter);
+    } else {
+      const page = pages.get(number);
       if (page !== undefined && !page.draft) name = titleOf(page);
     }
     if (name !== null) items.push(describeItem(id, kind, name));

@@ -656,3 +656,182 @@ test("a lowered deadline is honoured and a fast action is unaffected", async () 
     "SITE_UNREACHABLE",
   );
 });
+
+// ------------------------------------------- describe: cost of a full chunk
+
+const listRequests = (fake: FakeBookstack, path: string) =>
+  fake.requests.filter((r) => r.path === path);
+
+function bigSite(): State {
+  return {
+    books: range(300).map((id) => ({ id, name: `Book ${id}` })),
+    chapters: range(300).map((id) => ({
+      id,
+      book_id: 1,
+      name: `Chapter ${id}`,
+    })),
+    pages: range(1000).map((id) => ({
+      id,
+      book_id: 1,
+      name: `Page ${id}`,
+      draft: id % 50 === 0,
+    })),
+  };
+}
+
+test("describe of 100 page ids walks the page list instead of asking per id", async () => {
+  const h = harness(bigSite());
+  // 100 distinct ids spread over the whole list, none a draft; plus unknown.
+  const wanted = range(100).map((i) => i * 10 + 1);
+  const result = await describeSelection(
+    h.context({ ids: [...wanted.slice(0, 99), 5000].map((n) => `page:${n}`) }),
+  );
+  assert.ok(listRequests(h.fake, "/api/pages").length <= 3);
+  assert.equal(
+    h.fake.requests.length,
+    listRequests(h.fake, "/api/pages").length,
+  );
+  assert.deepEqual(
+    result.items.map((i) => i.id),
+    wanted.slice(0, 99).map((n) => `page:${n}`),
+  );
+  assert.ok(result.items.every((i) => i.name === `Page ${i.id.slice(5)}`));
+  assert.ok(h.fake.requests.every((r) => !/^\/api\/pages\/\d+$/.test(r.path)));
+});
+
+test("describe by walking the pages omits drafts and unknown ids and keeps request order", async () => {
+  const h = harness(bigSite());
+  const ids = [900, 50, 7, 100, 3, 2000, ...range(20, 201)].map(
+    (n) => `page:${n}`,
+  );
+  const result = await describeSelection(h.context({ ids }));
+  // 900, 50 and 100 are drafts, 2000 does not exist.
+  const expected = ids.filter(
+    (id) => !["page:900", "page:50", "page:100", "page:2000"].includes(id),
+  );
+  assert.deepEqual(
+    result.items.map((i) => i.id),
+    expected,
+  );
+});
+
+test("describe of 100 book ids and of 100 chapter ids costs at most two list requests each", async () => {
+  const h = harness(bigSite());
+  const bookIds = [...range(99, 1).map((n) => `book:${n * 3}`), "book:9999"];
+  const books = await describeSelection(h.context({ ids: bookIds }));
+  assert.ok(listRequests(h.fake, "/api/books").length <= 2);
+  assert.equal(
+    h.fake.requests.length,
+    listRequests(h.fake, "/api/books").length,
+  );
+  assert.equal(books.items.length, 99);
+  assert.ok(books.items.every((i) => i.kind === "book"));
+  assert.ok(!books.items.some((i) => i.id === "book:9999"));
+
+  const h2 = harness(bigSite());
+  const chapterIds = range(100, 150).map((n) => `chapter:${n}`);
+  const chapters = await describeSelection(h2.context({ ids: chapterIds }));
+  assert.ok(listRequests(h2.fake, "/api/chapters").length <= 2);
+  assert.equal(
+    h2.fake.requests.length,
+    listRequests(h2.fake, "/api/chapters").length,
+  );
+  assert.equal(chapters.items.length, 100);
+  assert.equal(chapters.items[0]!.name, "Chapter 150");
+});
+
+test("describe of a few page ids still looks each up by id", async () => {
+  const h = harness(bigSite());
+  const result = await describeSelection(
+    h.context({ ids: ["page:5", "page:6", "page:7", "page:7777", "page:50"] }),
+  );
+  assert.deepEqual(
+    result.items.map((i) => i.id),
+    ["page:5", "page:6", "page:7"],
+  );
+  const pageRequests = listRequests(h.fake, "/api/pages");
+  assert.equal(pageRequests.length, 5);
+  assert.deepEqual(
+    pageRequests.map((r) => r.query["filter[id]"]),
+    ["5", "6", "7", "7777", "50"],
+  );
+});
+
+test("describe stops reading a list as soon as every id is found or the highest id is passed", async () => {
+  const h = harness(bigSite());
+  // All 21 wanted ids sit in the first rows: one request is enough.
+  await describeSelection(
+    h.context({ ids: range(21).map((n) => `page:${n}`) }),
+  );
+  assert.equal(listRequests(h.fake, "/api/pages").length, 1);
+  // A list that is exhausted ends the walk: unknown ids above every row.
+  const h2 = harness(bigSite());
+  const result = await describeSelection(
+    h2.context({ ids: range(21, 5000).map((n) => `page:${n}`) }),
+  );
+  assert.deepEqual(result.items, []);
+  assert.ok(listRequests(h2.fake, "/api/pages").length <= 2);
+});
+
+test("describe by walking a list that serves nothing more does not loop", async () => {
+  const h = harness(bigSite());
+  h.fake.failNext(
+    {
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ data: [], total: 5000 }),
+    },
+    1,
+    (request) => request.path === "/api/books",
+  );
+  const result = await describeSelection(h.context({ ids: ["book:1"] }));
+  assert.deepEqual(result.items, []);
+  assert.equal(listRequests(h.fake, "/api/books").length, 1);
+});
+
+test("a full chunk of 100 mixed ids completes well within the deadline under the real request gap", async () => {
+  const fake = createFakeBookstack({ siteBase: SITE, ...bigSite() });
+  let clock = 1_000_000;
+  const client = createBookstackClient({
+    fetch: fake.fetch,
+    siteBase: SITE,
+    tokenId: DEFAULT_TOKEN_ID,
+    tokenSecret: DEFAULT_TOKEN_SECRET,
+    now: () => clock,
+    // The default 400 ms gap stays: only the waiting itself is simulated.
+    sleep: async (ms) => {
+      clock += ms;
+    },
+  });
+  const ids = [
+    ...range(34, 10).map((n) => `book:${n}`),
+    ...range(33, 10).map((n) => `chapter:${n}`),
+    ...range(33, 101).map((n) => `page:${n}`),
+  ];
+  const started = clock;
+  const result = await describeSelection({
+    client,
+    request: { ids },
+    now: () => clock,
+  });
+  assert.equal(result.items.length, 100);
+  assert.ok(clock - started < ACTION_DEADLINE_MS / 4, String(clock - started));
+});
+
+test("search takes its first 100 matches among the pages that are not drafts", async () => {
+  const pages: FakePage[] = [
+    ...range(30).map((id) => ({
+      id,
+      book_id: 1,
+      name: `Match ${id}`,
+      draft: true,
+    })),
+    ...range(120, 31).map((id) => ({ id, book_id: 1, name: `Match ${id}` })),
+  ];
+  const { context } = harness({ books: [{ id: 1 }], chapters: [], pages });
+  const result = await searchSelection(context({ query: "Match" }));
+  const found = result.entries.filter((e) => e.kind === "page");
+  assert.equal(found.length, 100);
+  assert.equal(found[0]!.id, "page:31");
+  assert.equal(found.at(-1)!.id, "page:130");
+});

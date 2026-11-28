@@ -745,7 +745,7 @@ test("the injected clock bounds a multi-request action", async () => {
   });
   const error = await adapterError(
     h.adapter.executeAction(
-      actionInput("bookstack.describe", { ids: ["book:1", "book:2"] }),
+      actionInput("bookstack.describe", { ids: ["book:1", "chapter:10"] }),
     ),
   );
   assert.equal(error.code, "BOOKSTACK_SITE_UNREACHABLE");

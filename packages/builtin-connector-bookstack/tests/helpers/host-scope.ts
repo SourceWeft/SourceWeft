@@ -36,7 +36,7 @@ export class HostPolicyError extends Error {
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 export type HostLikeScope = ConnectorPublicFetchScope & {
-  /** How many scopes this factory has opened and closed. */
+  /** Whether the scope was closed, and the policy refusal it recorded. */
   readonly state: { closed: boolean; denied: HostPolicyError | undefined };
 };
 

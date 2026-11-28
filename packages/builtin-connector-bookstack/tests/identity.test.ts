@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { BookstackError } from "../src/errors";
 import {
@@ -153,4 +154,21 @@ test("the credential identity refuses a credential without its id or secret", ()
       "BAD_CREDENTIALS",
     );
   }
+});
+
+test("the credential identity is the sha256 of the product tag and the site base", () => {
+  const credential = { username: ID, secret: SECRET };
+  const identity = bookstackCredentialIdentity(
+    { siteUrl: "https://docs.example", items: [] },
+    credential,
+  );
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  assert.equal(identity, sha("bookstack\nhttps://docs.example"));
+  // A golden value, so a change of the derivation cannot slip through.
+  assert.equal(
+    identity,
+    "042379e59c6ba205ea448ffc2f3c874099140ccbd1eb3a1af2301bfffc43f769",
+  );
+  // Another connector's tag on the same site is another identity.
+  assert.notEqual(identity, sha("ghost\nhttps://docs.example"));
 });
