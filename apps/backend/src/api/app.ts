@@ -28,6 +28,7 @@ import { healthResponse } from "./routes/health";
 import { registerHealthReadyRoute } from "./routes/health-ready";
 import { registerJobRoutes } from "./routes/jobs";
 import { registerPublicShareRoutes } from "./routes/public-shares";
+import { registerIndexNowRoutes } from "./routes/indexnow";
 import { registerSitemapRoutes } from "./routes/sitemaps";
 import { registerMarketRoutes } from "./routes/market";
 import { registerMarketClaimRoutes } from "./routes/market-claims";
@@ -110,6 +111,7 @@ export function createApp() {
   registerMarketRoutes(app);
   registerMarketClaimRoutes(app);
   registerSitemapRoutes(app);
+  registerIndexNowRoutes(app);
   registerSkillRegistryAdminRoutes(app);
   registerSkillMarketAdminRoutes(app);
   registerSkillCollectionAdminRoutes(app);

@@ -45,6 +45,27 @@ the same `thread-chat-run` job a person's turn uses, at a lower priority. What
 decides whether a slot runs, and what happens when it does not, is in
 `modules/agent-tasks/README.md`.
 
+## IndexNow
+
+Once an hour, and once at start, `schedules/indexnow.ts` runs one IndexNow
+pass in the scheduler itself (`modules/indexnow`), only while
+`INDEXNOW_ENABLED` is true. The pass reads the site's own
+`PUBLIC_WEB_BASE_URL/sitemap.xml` and every sitemap it lists, and submits the
+pages whose `lastmod` is newer than the last pass to `api.indexnow.org`. The
+sitemap is the single source of which pages are public and when they changed,
+so IndexNow has no URL or visibility rules of its own.
+
+The time of the last pass is a watermark in the shared Redis. The first pass
+after enabling (or after the watermark is lost) only sets it and submits
+nothing: existing pages reach search engines through the sitemap. The
+watermark moves only after every sitemap was read and the submission was
+accepted, so a failed pass repeats the same window an hour later. One pass
+submits at most 10,000 pages, newest first; a larger burst is logged with the
+number skipped and is not carried over.
+
+The key is served by the api at `/v1/indexnow/key` and published by the web
+app at `/indexnow-key.txt`, which is the `keyLocation` each submission names.
+
 ## MCP README fetch
 
 Every 5 minutes (`MCP_README_SCHEDULE_INTERVAL_MS`) the scheduler queues one
