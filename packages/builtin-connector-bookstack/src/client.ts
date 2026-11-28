@@ -59,6 +59,17 @@ export type ListPagesParams = {
   nameLike?: string;
 };
 
+/** Narrows a `books` listing. */
+export type ListBooksFilter = {
+  /** Text the book name must contain. `\`, `%` and `_` in it are literal. */
+  nameLike?: string;
+};
+
+/** Narrows a `chapters` listing; the filters combine. */
+export type ListChaptersFilter = ListBooksFilter & {
+  bookId?: number;
+};
+
 export type BookstackClient = {
   /**
    * A GET of an API route such as `books`, `pages` or `pages/<id>`. The URL is
@@ -72,10 +83,16 @@ export type BookstackClient = {
   ): Promise<BookstackJson | BookstackNotFound>;
   /** Requests this client has issued, retries included. */
   requestCount(): number;
-  /** `books?count=500&offset=<offset>&sort=+id`. */
-  listBooks(offset: number): Promise<BookstackListPage<BookstackBook>>;
-  /** `chapters?count=500&offset=<offset>&sort=+id`. */
-  listChapters(offset: number): Promise<BookstackListPage<BookstackChapter>>;
+  /** `books?count=500&offset=<offset>&sort=+id` and the filter given. */
+  listBooks(
+    offset: number,
+    filter?: ListBooksFilter,
+  ): Promise<BookstackListPage<BookstackBook>>;
+  /** `chapters?count=500&offset=<offset>&sort=+id` and the filters given. */
+  listChapters(
+    offset: number,
+    filter?: ListChaptersFilter,
+  ): Promise<BookstackListPage<BookstackChapter>>;
   /** `pages?count=500&offset=<offset>&sort=+id` and the filters given. */
   listPages(
     params: ListPagesParams,
@@ -513,12 +530,34 @@ export function createBookstackClient(
     return { count: PAGE_SIZE, offset, sort: "+id" };
   }
 
+  /** The `name:like` filter: `\`, `%` and `_` are LIKE syntax, so they are
+   * escaped and the text is literal. */
+  function addNameLike(
+    query: Record<string, string | number>,
+    nameLike: string | undefined,
+  ): void {
+    if (nameLike === undefined) return;
+    if (nameLike === "") throw new BookstackError("CONFIG_INVALID");
+    const escaped = nameLike.replace(/[\\%_]/g, "\\$&");
+    query["filter[name:like]"] = `%${escaped}%`;
+  }
+
   return {
     getJson,
     requestCount: () => requestCount,
-    listBooks: async (offset) => list("books", listParams(offset), parseBook),
-    listChapters: async (offset) =>
-      list("chapters", listParams(offset), parseChapter),
+    async listBooks(offset, filter) {
+      const query = listParams(offset);
+      addNameLike(query, filter?.nameLike);
+      return list("books", query, parseBook);
+    },
+    async listChapters(offset, filter) {
+      const query = listParams(offset);
+      checkId(filter?.bookId);
+      if (filter?.bookId !== undefined)
+        query["filter[book_id]"] = filter.bookId;
+      addNameLike(query, filter?.nameLike);
+      return list("chapters", query, parseChapter);
+    },
     async listPages(params) {
       const query = listParams(params.offset);
       checkId(params.bookId);
@@ -531,12 +570,7 @@ export function createBookstackClient(
         query["filter[chapter_id]"] = params.chapterId;
       }
       if (params.pageId !== undefined) query["filter[id]"] = params.pageId;
-      if (params.nameLike !== undefined) {
-        if (params.nameLike === "") throw new BookstackError("CONFIG_INVALID");
-        // `\`, `%` and `_` are LIKE syntax: escape them so the text is literal.
-        const escaped = params.nameLike.replace(/[\\%_]/g, "\\$&");
-        query["filter[name:like]"] = `%${escaped}%`;
-      }
+      addNameLike(query, params.nameLike);
       return list("pages", query, parsePageListItem);
     },
     getPage: (id) => read("pages", id, parsePage),

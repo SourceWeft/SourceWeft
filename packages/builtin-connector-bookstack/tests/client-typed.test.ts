@@ -282,3 +282,60 @@ test("probe fails with a fixed code for a non-BookStack site, a bad token and a 
   });
   assert.equal(await codeOf(client.probe()), "BAD_CREDENTIALS");
 });
+
+test("listChapters sends the book filter and listBooks and listChapters the escaped name filter", async () => {
+  const { fake, client } = harness({
+    books: [
+      { id: 1, name: "100% Book" },
+      { id: 2, name: "1000 Book" },
+    ],
+    chapters: [
+      { id: 10, book_id: 1, name: "a_b" },
+      { id: 11, book_id: 2, name: "axb" },
+      { id: 12, book_id: 2, name: "it's" },
+    ],
+  });
+  const byBook = await client.listChapters(0, { bookId: 2 });
+  assert.deepEqual(
+    byBook.items.map((chapter) => chapter.id),
+    [11, 12],
+  );
+  assert.equal(fake.requests[0]!.query["filter[book_id]"], "2");
+  assert.equal(fake.requests[0]!.query["filter[name:like]"], undefined);
+
+  const books = await client.listBooks(0, { nameLike: "0% B" });
+  assert.deepEqual(
+    books.items.map((book) => book.id),
+    [1],
+  );
+  assert.equal(fake.requests[1]!.query["filter[name:like]"], "%0\\% B%");
+
+  const chapters = await client.listChapters(0, { nameLike: "a_b" });
+  assert.deepEqual(
+    chapters.items.map((chapter) => chapter.id),
+    [10],
+  );
+  assert.equal(fake.requests[2]!.query["filter[name:like]"], "%a\\_b%");
+  const quote = await client.listChapters(0, { nameLike: "it's" });
+  assert.deepEqual(
+    quote.items.map((chapter) => chapter.id),
+    [12],
+  );
+});
+
+test("an empty name filter or a bad book id on listBooks and listChapters is CONFIG_INVALID and sends nothing", async () => {
+  const { fake, client } = harness();
+  assert.equal(
+    await codeOf(client.listBooks(0, { nameLike: "" })),
+    "CONFIG_INVALID",
+  );
+  assert.equal(
+    await codeOf(client.listChapters(0, { nameLike: "" })),
+    "CONFIG_INVALID",
+  );
+  assert.equal(
+    await codeOf(client.listChapters(0, { bookId: 0 })),
+    "CONFIG_INVALID",
+  );
+  assert.equal(fake.requests.length, 0);
+});

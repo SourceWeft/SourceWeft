@@ -7,6 +7,18 @@ export { builtinBookstackConnectorCapabilityManifest } from "./manifest";
 export { toBackendBookstackManifest } from "./backend-manifest";
 export { createConnectorAdapters } from "./host-services";
 export {
+  createBookstackAdapter,
+  BookstackAdapterError,
+  type BookstackAdapterInput,
+  type BookstackAdapterLimits,
+} from "./adapter";
+export { bookstackCredentialIdentity, parseStoredCredential } from "./identity";
+export {
+  browseSelection,
+  describeSelection,
+  searchSelection,
+} from "./selection";
+export {
   PAGE_SIZE,
   MAX_ITEMS,
   MAX_REQUESTS,

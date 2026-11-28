@@ -1,12 +1,8 @@
 import type {
-  ConnectorAdapter,
-  ConnectorManifest,
-} from "@sourceweft/contracts";
-import type {
   CapabilityConnectorContribution,
   CreateConnectorAdapters,
 } from "@sourceweft/contracts/capability-host-services";
-import { toBackendBookstackManifest } from "./backend-manifest";
+import { createBookstackAdapter } from "./adapter";
 
 /**
  * BookStack is gated behind a strict boolean deployment switch, exactly like
@@ -21,6 +17,7 @@ import { toBackendBookstackManifest } from "./backend-manifest";
 export const createConnectorAdapters: CreateConnectorAdapters = ({
   env,
   credentialedFetch,
+  logger,
 }): CapabilityConnectorContribution => {
   const activation = env
     .get("BOOKSTACK_CONNECTOR_ENABLED")
@@ -37,27 +34,8 @@ export const createConnectorAdapters: CreateConnectorAdapters = ({
       "BookStack connector requires a host-provided credentialedFetch; the host did not supply one",
     );
   }
-  return { adapters: [createPlaceholderAdapter()], agentToolDefs: [] };
-};
-
-// replaced in Task 6: the real adapter (discover, extract, selection actions)
-// is added there. Until then this placeholder only carries the manifest so the
-// flag-gated registration and the catalog entry can be verified.
-function createPlaceholderAdapter(): ConnectorAdapter {
   return {
-    capabilityId: "sourceweft/bookstack",
-    getManifest: (): ConnectorManifest => toBackendBookstackManifest(),
-    credentialIdentity(): string {
-      throw new Error("BookStack adapter is not implemented yet");
-    },
-    discover() {
-      throw new Error("BookStack adapter is not implemented yet");
-    },
-    extract() {
-      throw new Error("BookStack adapter is not implemented yet");
-    },
-    executeAction() {
-      throw new Error("BookStack adapter is not implemented yet");
-    },
+    adapters: [createBookstackAdapter({ credentialedFetch, logger })],
+    agentToolDefs: [],
   };
-}
+};

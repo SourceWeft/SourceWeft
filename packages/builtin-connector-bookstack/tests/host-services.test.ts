@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type {
+  ConnectorAdapter,
+  ConnectorDiscoveryPage,
+} from "@sourceweft/contracts";
 import type { ConnectorPublicFetchScope } from "@sourceweft/contracts/capability-host-services";
 import { createConnectorAdapters } from "../src/host-services";
+import { MAX_ITEMS } from "../src/limits";
+import {
+  createFakeBookstack,
+  DEFAULT_TOKEN_ID,
+  DEFAULT_TOKEN_SECRET,
+  sampleState,
+} from "./helpers/fake-bookstack";
 
 // Records every env name the capability reads, so a test can prove it consults
 // exactly BOOKSTACK_CONNECTOR_ENABLED and nothing else.
@@ -116,4 +127,96 @@ test("registration never opens the host's credentialed scope", async () => {
     },
   });
   assert.equal(opened, 0);
+});
+
+// ---- the registered adapter is the real one
+
+const TOKEN = JSON.stringify({
+  username: DEFAULT_TOKEN_ID,
+  secret: DEFAULT_TOKEN_SECRET,
+});
+
+async function registered(
+  fake: ReturnType<typeof createFakeBookstack>,
+  logger?: { warn(message: string, meta?: Record<string, unknown>): void },
+) {
+  const scopes = { opened: 0, closed: 0 };
+  const { env } = environment({ BOOKSTACK_CONNECTOR_ENABLED: "true" });
+  const result = await createConnectorAdapters({
+    env,
+    credentialedFetch: () => {
+      scopes.opened += 1;
+      return {
+        fetch: fake.fetch,
+        close: async () => {
+          scopes.closed += 1;
+        },
+      };
+    },
+    logger,
+  });
+  return { adapter: result.adapters[0] as ConnectorAdapter, scopes };
+}
+
+test("the registered adapter serves readiness and actions through the host's scope", async () => {
+  const fake = createFakeBookstack({
+    siteBase: "https://docs.example",
+    ...sampleState(),
+  });
+  const { adapter, scopes } = await registered(fake);
+  const identity = adapter.credentialIdentity!(
+    { siteUrl: "https://docs.example", items: [] },
+    { username: DEFAULT_TOKEN_ID, secret: DEFAULT_TOKEN_SECRET },
+  );
+  assert.match(identity, /^[0-9a-f]{64}$/);
+  const source = {
+    teamId: "t",
+    workspaceId: "w",
+    connectorId: "c",
+    connectorType: "bookstack",
+    config: { siteUrl: "https://docs.example", items: [] },
+    accessToken: TOKEN,
+  };
+  assert.deepEqual(await adapter.checkSyncReadiness!(source), { ready: true });
+  const browse = await adapter.executeAction({
+    ...source,
+    actionType: "bookstack.browse",
+    request: {},
+    idempotencyKey: "k",
+  });
+  assert.equal((browse.result as { entries: unknown[] }).entries.length, 2);
+  assert.deepEqual(scopes, { opened: 2, closed: 2 });
+});
+
+test("the host's logger reaches the adapter and only fixed text is logged", async () => {
+  // More pages than one scan may index: the scan stops, warns and succeeds.
+  const fake = createFakeBookstack({
+    siteBase: "https://docs.example",
+    books: [{ id: 1, name: "Big" }],
+    chapters: [],
+    pages: Array.from({ length: MAX_ITEMS + 1 }, (_, i) => ({
+      id: i + 1,
+      book_id: 1,
+    })),
+  });
+  const logs: Array<{ message: string; meta?: Record<string, unknown> }> = [];
+  const { adapter } = await registered(fake, {
+    warn: (message, meta) => logs.push({ message, meta }),
+  });
+  const pages: ConnectorDiscoveryPage[] = [];
+  for await (const page of adapter.discoverPages!({
+    teamId: "t",
+    workspaceId: "w",
+    connectorId: "c",
+    connectorType: "bookstack",
+    config: { siteUrl: "https://docs.example", items: [] },
+    accessToken: TOKEN,
+  })) {
+    pages.push(page);
+  }
+  assert.equal(pages[0]!.reconcileMissing, false);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0]!.message, "bookstack_scan_warning");
+  assert.ok(!JSON.stringify(logs).includes(DEFAULT_TOKEN_SECRET));
+  assert.ok(!JSON.stringify(logs).includes(DEFAULT_TOKEN_ID));
 });
