@@ -767,6 +767,113 @@ test("load more appends entries", async () => {
   expect(buttons("Load more", dialog())).toHaveLength(0);
 });
 
+test("an empty page that has more shows Load more, not the empty message, and follows the cursor", async () => {
+  selectionBrowse.mockImplementation(
+    async (_ws: string, _c: string, input: { cursor?: string }) =>
+      input.cursor === "page-2"
+        ? page({ entries: [entry("id:b", "b.pdf")], hasMore: false })
+        : page({ entries: [], cursor: "page-2", hasMore: true }),
+  );
+  await open();
+
+  expect(dialog().textContent).not.toContain("Nothing here.");
+  expect(buttons("Load more", dialog())).toHaveLength(1);
+
+  await click(button("Load more", dialog()));
+  await flush(5);
+
+  expect(selectionBrowse).toHaveBeenLastCalledWith("ws-1", "c-1", {
+    cursor: "page-2",
+  });
+  expect(rowNames()).toEqual(["b.pdf"]);
+  expect(buttons("Load more", dialog())).toHaveLength(0);
+  expect(dialog().textContent).not.toContain("Nothing here.");
+});
+
+test("an empty page that still has more keeps Load more after an empty continuation", async () => {
+  selectionBrowse.mockImplementation(
+    async (_ws: string, _c: string, input: { cursor?: string }) =>
+      input.cursor === "page-2"
+        ? page({ entries: [], cursor: "page-3", hasMore: true })
+        : page({ entries: [], cursor: "page-2", hasMore: true }),
+  );
+  await open();
+  await click(button("Load more", dialog()));
+  await flush(5);
+
+  expect(selectionBrowse).toHaveBeenLastCalledWith("ws-1", "c-1", {
+    cursor: "page-2",
+  });
+  expect(buttons("Load more", dialog())).toHaveLength(1);
+  await click(button("Load more", dialog()));
+  await flush(5);
+  expect(selectionBrowse).toHaveBeenLastCalledWith("ws-1", "c-1", {
+    cursor: "page-3",
+  });
+});
+
+test("Load more is disabled while the continuation is in flight", async () => {
+  let resolveNext: (value: ConnectorSelectionBrowseResult) => void = () => {};
+  selectionBrowse.mockImplementation(
+    (_ws: string, _c: string, input: { cursor?: string }) =>
+      input.cursor === "page-2"
+        ? new Promise<ConnectorSelectionBrowseResult>((resolve) => {
+            resolveNext = resolve;
+          })
+        : Promise.resolve(
+            page({ entries: [], cursor: "page-2", hasMore: true }),
+          ),
+  );
+  await open();
+  await click(button("Load more", dialog()));
+  await flush(3);
+  expect(button("Load more", dialog()).disabled).toBe(true);
+  expect(selectionBrowse).toHaveBeenCalledTimes(2);
+
+  resolveNext(page({ entries: [entry("id:b", "b.pdf")], hasMore: false }));
+  await flush(5);
+  expect(rowNames()).toEqual(["b.pdf"]);
+});
+
+test("while the first request is in flight there is no Load more and no empty message", async () => {
+  selectionBrowse.mockReturnValue(new Promise(() => {}));
+  await open();
+  expect(buttons("Load more", dialog())).toHaveLength(0);
+  expect(dialog().textContent).not.toContain("Nothing here.");
+});
+
+test("an empty page with nothing more still shows the empty message and no Load more", async () => {
+  selectionBrowse.mockResolvedValue(
+    page({ entries: [], cursor: "", hasMore: false }),
+  );
+  await open();
+
+  expect(dialog().textContent).toContain("Nothing here.");
+  expect(buttons("Load more", dialog())).toHaveLength(0);
+});
+
+test("a failed continuation of an empty page keeps Load more so it can be retried", async () => {
+  selectionBrowse
+    .mockResolvedValueOnce(
+      page({ entries: [], cursor: "page-2", hasMore: true }),
+    )
+    .mockRejectedValueOnce(new Error("boom"))
+    .mockResolvedValueOnce(
+      page({ entries: [entry("id:b", "b.pdf")], hasMore: false }),
+    );
+  await open();
+  await click(button("Load more", dialog()));
+  await flush(5);
+
+  expect(dialog().querySelector('[role="alert"]')).not.toBeNull();
+  expect(buttons("Load more", dialog())).toHaveLength(1);
+  expect(button("Load more", dialog()).disabled).toBe(false);
+
+  await click(button("Load more", dialog()));
+  await flush(5);
+  expect(rowNames()).toEqual(["b.pdf"]);
+});
+
 test("reauth error shows the reconnect message", async () => {
   selectionBrowse.mockRejectedValue(
     new HttpClientError({

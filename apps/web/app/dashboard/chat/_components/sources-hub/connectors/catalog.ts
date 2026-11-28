@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   BookOpenText,
   BookMarked,
   Box,
@@ -276,6 +277,22 @@ export const connectorCatalog: ConnectorCatalogItem[] = [
     requiresBackendRegistration: true,
     // A generic Lucide mark, per the icon rules: no Ghost artwork is shipped.
     icon: Ghost,
+    isIndexable: true,
+    supportsActions: false,
+    supportsPeriodicSync: true,
+    supportsWebhook: false,
+    addMode: "api_key",
+  },
+  {
+    id: "bookstack",
+    name: "BookStack",
+    category: "Knowledge & Docs",
+    description:
+      "Index the books, chapters and pages of a BookStack site that an API token can read, and keep them in sync.",
+    capabilities: ["Books, chapters and pages", "Scheduled sync"],
+    requiresBackendRegistration: true,
+    // A generic Lucide mark, per the icon rules: no BookStack artwork is shipped.
+    icon: BookOpen,
     isIndexable: true,
     supportsActions: false,
     supportsPeriodicSync: true,

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  BookOpen,
+  Bookmark,
   Building2,
   File,
   FileStack,
@@ -439,5 +441,85 @@ describe("selectionPresenters.ghost", () => {
 
   test("an unknown kind has no icon of its own, so the generic fallback applies", () => {
     expect(selectionIconFor(presenter, "author", false)).toBe(File);
+  });
+});
+
+describe("selectionPresenters.bookstack", () => {
+  const presenter = selectionPresenters.bookstack!;
+  const entry = (id: string, kind: string) =>
+    ({
+      id,
+      kind,
+      name: id,
+      detail: null,
+      selectable: true,
+      expandable: kind !== "page",
+      disabledReason: null,
+      size: null,
+      modifiedAt: null,
+    }) as never;
+
+  test("registers an icon for every selection kind", () => {
+    expect(presenter.kindIcons.book).toBe(BookOpen);
+    expect(presenter.kindIcons.chapter).toBe(Bookmark);
+    expect(presenter.kindIcons.page).toBe(FileText);
+  });
+
+  test("is indexed, so saving a selection triggers a sync", () => {
+    expect(presenter.indexing).toBeDefined();
+  });
+
+  test("a page maps to its own source; a book or chapter maps to none", () => {
+    expect(presenter.indexing?.externalIdFor(entry("page:42", "page"))).toBe(
+      "bookstack:page:42",
+    );
+    expect(
+      presenter.indexing?.externalIdFor(entry("book:12", "book")),
+    ).toBeNull();
+    expect(
+      presenter.indexing?.externalIdFor(entry("chapter:7", "chapter")),
+    ).toBeNull();
+  });
+
+  test("a page entry whose id is not a page id maps to no source", () => {
+    expect(
+      presenter.indexing?.externalIdFor(entry("page:abc", "page")),
+    ).toBeNull();
+    expect(
+      presenter.indexing?.externalIdFor(entry("book:42", "page")),
+    ).toBeNull();
+  });
+
+  test("a page id of another kind never maps to a page source", () => {
+    // The id is kind-qualified, so the kind decides, never a guess from the id.
+    expect(
+      presenter.indexing?.externalIdFor(entry("book:42", "book")),
+    ).toBeNull();
+    expect(
+      presenter.indexing?.externalIdFor(entry("page:42", "chapter")),
+    ).toBeNull();
+  });
+
+  test("a container's indexed sources cannot be counted, with or without a describe answer", () => {
+    for (const described of [
+      null,
+      { id: "book:12", kind: "book", name: "Guide", exists: true, meta: {} },
+    ]) {
+      expect(
+        presenter.indexing?.containerIndexedCount({
+          item: entry("book:12", "book"),
+          described: described as never,
+          sources: [],
+        }),
+      ).toBeNull();
+    }
+  });
+
+  test("an unknown kind has no icon of its own, so the generic fallback applies", () => {
+    expect(selectionIconFor(presenter, "shelf", false)).toBe(File);
+  });
+
+  test("the generic icon fallback for containers still applies to unknown containers", () => {
+    expect(selectionIconFor(presenter, "shelf", true)).toBe(Folder);
   });
 });

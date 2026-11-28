@@ -52,8 +52,9 @@ export type ConnectorCatalogItem = {
    * endpoint, a username and an app password (WebDAV); `login_flow` sends the
    * member to the provider's own browser login and the backend collects the
    * credential (Nextcloud); `api_key` asks for a library ID and a read-only API
-   * key (Zotero) or a Ghost site address and Content API key (Ghost, told apart
-   * by catalog id); `forum_url` asks for a public forum's address and the
+   * key (Zotero), a Ghost site address and Content API key (Ghost) or a
+   * BookStack site address and API token id and secret (BookStack), told apart
+   * by catalog id; `forum_url` asks for a public forum's address and the
    * categories and topics are chosen after it exists (Discourse); `site_url`
    * asks for a WordPress site address and an access choice (a public site or an
    * Application Password login), which decides which connector type is
@@ -187,6 +188,25 @@ export type GhostCheckInput = {
 export type GhostCheckResult = ConnectorReadinessState & { ready: boolean };
 
 export type GhostAddInput = GhostCheckInput & {
+  name: string;
+  periodicIndexingEnabled: boolean;
+};
+
+/** A readiness check for a BookStack site, built by its add dialog: the site
+ * address and the API token's id and secret. The token lives only in the
+ * dialog's local state and the request body; it is never persisted on the
+ * client. */
+export type BookstackCheckInput = {
+  siteUrl: string;
+  tokenId: string;
+  tokenSecret: string;
+};
+
+/** Outcome of the pre-create BookStack check: the readiness verdict. An empty
+ * selection is ready (it means every page the token's user can view). */
+export type BookstackCheckResult = ConnectorReadinessState & { ready: boolean };
+
+export type BookstackAddInput = BookstackCheckInput & {
   name: string;
   periodicIndexingEnabled: boolean;
 };

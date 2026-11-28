@@ -2439,3 +2439,140 @@ test("reconnecting a ghost connector opens the rotate-credential dialog", async 
 
   expect(api().rotateCredentialConnector?.id).toBe("ghost-1");
 });
+
+function bookstackConnector(overrides: Partial<SourceConnector> = {}) {
+  return fakeConnector({
+    id: "bookstack-1",
+    connectorType: "bookstack",
+    name: "BookStack",
+    configJson: { siteUrl: "https://wiki.example.com", items: [] },
+    ...overrides,
+  });
+}
+
+test("handleCheckBookstack checks the bookstack type with an empty selection and the token id and secret as the credential", async () => {
+  checkConfig.mockResolvedValue({
+    ready: false,
+    reason: "no_api_access",
+    message: "no api access",
+  });
+  await mountHook(baseInput("ws-bookstack-check"));
+
+  const result = await api().handleCheckBookstack({
+    siteUrl: "https://wiki.example.com",
+    tokenId: "tokenid123",
+    tokenSecret: "tokensecret456",
+  });
+
+  expect(checkConfig).toHaveBeenCalledWith("ws-bookstack-check", {
+    connectorType: "bookstack",
+    configJson: { siteUrl: "https://wiki.example.com", items: [] },
+    credential: { username: "tokenid123", secret: "tokensecret456" },
+  });
+  expect(result).toEqual({
+    ready: false,
+    reason: "no_api_access",
+    message: "no api access",
+  });
+});
+
+test("handleCheckBookstack with no workspace toasts and does not call the API", async () => {
+  await mountHook(baseInput("", { workspaceId: null }));
+
+  const result = await api().handleCheckBookstack({
+    siteUrl: "https://wiki.example.com",
+    tokenId: "tokenid123",
+    tokenSecret: "tokensecret456",
+  });
+
+  expect(checkConfig).not.toHaveBeenCalled();
+  expect(toastError).toHaveBeenCalledWith("No workspace selected yet.");
+  expect(result.ready).toBe(false);
+});
+
+test("handleAddBookstack creates the connector with the token as its credential, opens its settings and does not sync", async () => {
+  const created = bookstackConnector();
+  create.mockResolvedValue({ connector: created });
+  list.mockResolvedValue({ items: [created] });
+  await mountHook(baseInput("ws-bookstack-add"));
+
+  await act(async () => {
+    await api().handleAddBookstack({
+      siteUrl: "https://wiki.example.com",
+      tokenId: "tokenid123",
+      tokenSecret: "tokensecret456",
+      name: "BookStack",
+      periodicIndexingEnabled: true,
+    });
+  });
+  await flush(25);
+
+  expect(create).toHaveBeenCalledWith("ws-bookstack-add", {
+    connectorType: "bookstack",
+    name: "BookStack",
+    configJson: { siteUrl: "https://wiki.example.com", items: [] },
+    credential: { username: "tokenid123", secret: "tokensecret456" },
+    periodicIndexingEnabled: true,
+    indexingFrequencyMinutes: 360,
+  });
+  // An empty selection means every visible page (up to the cap), so the first
+  // sync is the member's own choice from the connector's settings.
+  expect(sync).not.toHaveBeenCalled();
+  expect(api().connectorSettingsConnector?.id).toBe("bookstack-1");
+  expect(toastSuccess).toHaveBeenCalledWith("BookStack connected.");
+});
+
+test("handleAddBookstack rethrows a 409 without toasting or opening settings", async () => {
+  create.mockRejectedValue(
+    new HttpClientError({
+      message: "exists",
+      status: 409,
+      statusText: "Conflict",
+      code: "CONNECTOR_CREDENTIAL_ACCOUNT_EXISTS",
+    }),
+  );
+  await mountHook(baseInput("ws-bookstack-dup"));
+
+  await expect(
+    api().handleAddBookstack({
+      siteUrl: "https://wiki.example.com",
+      tokenId: "tokenid123",
+      tokenSecret: "tokensecret456",
+      name: "BookStack",
+      periodicIndexingEnabled: false,
+    }),
+  ).rejects.toMatchObject({ code: "CONNECTOR_CREDENTIAL_ACCOUNT_EXISTS" });
+
+  expect(api().connectorSettingsConnector).toBeNull();
+  expect(toastSuccess).not.toHaveBeenCalled();
+});
+
+test("handleAddBookstack with no workspace toasts and does not create", async () => {
+  await mountHook(baseInput("", { workspaceId: null }));
+
+  await expect(
+    api().handleAddBookstack({
+      siteUrl: "https://wiki.example.com",
+      tokenId: "tokenid123",
+      tokenSecret: "tokensecret456",
+      name: "BookStack",
+      periodicIndexingEnabled: false,
+    }),
+  ).rejects.toThrow("No workspace selected yet.");
+
+  expect(create).not.toHaveBeenCalled();
+});
+
+test("reconnecting a bookstack connector opens the rotate-credential dialog", async () => {
+  const connector = bookstackConnector();
+  list.mockResolvedValue({ items: [connector] });
+  await mountHook(baseInput("ws-bookstack-reconnect"));
+  await flush(25);
+
+  const item = api().connectors.find((entry) => entry.id === "bookstack-1")!;
+  await act(async () => {
+    api().handleReconnectConnector(item);
+  });
+
+  expect(api().rotateCredentialConnector?.id).toBe("bookstack-1");
+});
