@@ -363,6 +363,9 @@ test("a BookStack connector asks for a new token id and secret and sends both", 
     secret: "newTokenSecret789",
   });
   expect(onOpenChange).toHaveBeenCalledWith(false);
+  // A successful rotate clears both parts from the (still mounted) form.
+  expect(bookstackIdField().value).toBe("");
+  expect(bookstackSecretField().value).toBe("");
 });
 
 test("the BookStack rotate hint says where to create a token", async () => {
@@ -392,7 +395,7 @@ test.each([
   expect(onRotate).not.toHaveBeenCalled();
 });
 
-test("a failed BookStack rotate clears both parts and never renders the secret", async () => {
+test("a failed BookStack rotate clears the secret, keeps the token id and never renders the secret", async () => {
   // An error with no message shows the BookStack fallback copy.
   const onRotate = vi.fn().mockRejectedValue(new Error(""));
   await mountDialog({ onRotate, connectorType: "bookstack" });
@@ -404,7 +407,8 @@ test("a failed BookStack rotate clears both parts and never renders the secret",
   await flush(5);
 
   expect(bookstackSecretField().value).toBe("");
-  expect(bookstackIdField().value).toBe("");
+  // The token id is not a secret: it stays so a retry re-enters the secret only.
+  expect(bookstackIdField().value).toBe("TokenIdAAA111");
   expect(document.body.innerHTML).not.toContain("SecretSecret777");
   expect(document.body.textContent).toContain("Could not update the API token");
   expect(button("Reconnect").disabled).toBe(true);

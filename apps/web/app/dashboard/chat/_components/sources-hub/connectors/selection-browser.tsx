@@ -367,6 +367,24 @@ function SelectionBrowserBody({
     ? (searchView?.listing ?? null)
     : containerView?.listing;
   const loading = searching ? searchLoading : containerLoading;
+
+  // Shown under a non-empty list and, alone, for an empty page that still has
+  // more to read. Only rendered with a loaded listing, so never while the first
+  // request is in flight; it disables itself while a continuation is.
+  const loadMoreControl = (
+    <div className="border-t p-2 text-center">
+      <Button
+        disabled={loadingMore}
+        onClick={() => void loadMore()}
+        size="xs"
+        type="button"
+        variant="ghost"
+      >
+        {loadingMore ? <Loader2 className="size-3.5 animate-spin" /> : null}
+        {t("connectors.selection.browser.loadMore")}
+      </Button>
+    </div>
+  );
   const container = containerView?.container ?? null;
   const breadcrumbs = containerView?.breadcrumbs ?? [];
   const helpLink = containerView?.helpLink ?? null;
@@ -466,6 +484,11 @@ function SelectionBrowserBody({
               <Skeleton className="h-7 w-full" />
             </div>
           ) : null
+        ) : listing.entries.length === 0 && listing.hasMore ? (
+          // A page can come back empty while the connector has more to read
+          // (BookStack's browse spends a bounded number of reads per call), so
+          // keep following the cursor instead of claiming the list is empty.
+          loadMoreControl
         ) : listing.entries.length === 0 ? (
           <p className="px-3 py-6 text-center text-[11px] text-muted-foreground">
             {searching
@@ -567,22 +590,7 @@ function SelectionBrowserBody({
                 );
               })}
             </ul>
-            {listing.hasMore ? (
-              <div className="border-t p-2 text-center">
-                <Button
-                  disabled={loadingMore}
-                  onClick={() => void loadMore()}
-                  size="xs"
-                  type="button"
-                  variant="ghost"
-                >
-                  {loadingMore ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : null}
-                  {t("connectors.selection.browser.loadMore")}
-                </Button>
-              </div>
-            ) : null}
+            {listing.hasMore ? loadMoreControl : null}
           </>
         )}
       </div>

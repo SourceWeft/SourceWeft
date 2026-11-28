@@ -285,8 +285,8 @@ function RotateGhostKeyForm({
  * the credential's non-secret username (shown as the connector's display
  * name), so it is prefilled; the secret is never shown. A new token replaces
  * both, and the account identity is the site, which a new token never changes.
- * Both parts are cleared on submit and on failure; the secret is never
- * rendered.
+ * The secret is cleared on submit and on failure and is never rendered; the
+ * id is cleared after a successful rotate and kept after a failure.
  */
 function RotateBookstackTokenForm({
   connectorName,
@@ -323,7 +323,7 @@ function RotateBookstackTokenForm({
       setTokenSecret("");
       onOpenChange(false);
     } catch (error) {
-      setTokenId("");
+      // Keep the non-secret token id so a retry only re-enters the secret.
       setTokenSecret("");
       setRotateError(
         getErrorMessage(error, t("connectors.bookstack.rotate.failed")),
@@ -705,13 +705,12 @@ function RotateCredentialForm({
  * the stored credential in place, which is the "reconnect" path for a
  * connector whose account went `reauth_required`. WebDAV asks for a username
  * and app password; WordPress (login) asks for a username and a new Application
- * Password; Zotero asks for the API key only and sends the library
- * reference derived from its config as the username; Ghost asks for the
- * Content API key only and sends a fixed placeholder username; BookStack asks
- * for a new API token's id and secret. The secret
- * lives only in local state and is cleared on submit, on failure and when the
- * dialog reopens; it is never rendered, logged or placed in a cache, the URL
- * or storage.
+ * Password; Zotero asks for the API key only and sends the library reference
+ * derived from its config as the username; Ghost asks for the Content API key
+ * only and sends a fixed placeholder username; BookStack asks for a new API
+ * token's id and secret. The secret lives only in local state and is cleared
+ * on submit, on failure and when the dialog reopens; it is never rendered,
+ * logged or placed in a cache, the URL or storage.
  */
 export function RotateCredentialDialog({
   open,

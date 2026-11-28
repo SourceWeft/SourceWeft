@@ -76,9 +76,10 @@ import {
 } from "./wordpress-site-url";
 
 /** A catalog type whose add flow collects a stored credential: a username and
- * app password (WebDAV), a library ID and API key (Zotero), a Content API
- * key (Ghost) or an API token id and secret (BookStack). Both the add card and the reconnect path branch on this;
- * reconnecting replaces the credential in place. */
+ * app password (WebDAV), a library ID and API key (Zotero), a Content API key
+ * (Ghost) or an API token id and secret (BookStack). Both the add card and the
+ * reconnect path branch on this; reconnecting replaces the credential in
+ * place. */
 function isCredentialConnectorType(connectorType: string): boolean {
   const addMode = connectorCatalog.find(
     (item) => item.id === connectorType,
