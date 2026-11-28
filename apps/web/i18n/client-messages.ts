@@ -89,6 +89,7 @@ export const CLIENT_NAMESPACES = {
     "catalogBadge",
     "chatRecovery",
     "dashboardAdmin",
+    "dashboardAdminUsers",
     "dashboardAssistant",
     "dashboardBlogAdmin",
     "dashboardChat",

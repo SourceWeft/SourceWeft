@@ -4668,6 +4668,79 @@
       "imported": "上次导入"
     }
   },
+  "dashboardAdminUsers": {
+    "heading": "注册用户",
+    "description": "所有已注册的账号。打开任一用户可查看其团队、登录方式与账单。",
+    "search": "搜索用户",
+    "searchPlaceholder": "邮箱、姓名或用户名",
+    "loading": "正在加载用户…",
+    "loadFailed": "无法加载用户，请重试。",
+    "empty": "未找到用户。",
+    "retry": "重试",
+    "loadMore": "加载更多",
+    "verified": "邮箱已验证",
+    "admin": "管理员",
+    "columns": {
+      "email": "邮箱",
+      "name": "姓名 / 用户名",
+      "registered": "注册时间",
+      "marks": "标记"
+    },
+    "detail": {
+      "back": "返回注册用户",
+      "loading": "正在加载用户…",
+      "loadFailed": "无法加载该用户，请重试。",
+      "notFound": "找不到用户。",
+      "profile": "基本资料",
+      "name": "姓名",
+      "username": "用户名",
+      "userId": "用户 ID",
+      "emailStatus": "邮箱验证",
+      "unverified": "未验证",
+      "role": "是否管理员",
+      "notAdmin": "非管理员",
+      "lastSeen": "最近活动时间",
+      "signInMethods": "登录方式",
+      "noSignInMethods": "无关联的登录账号。",
+      "providers": {
+        "credential": "邮箱和密码",
+        "google": "Google",
+        "github": "GitHub",
+        "apple": "Apple"
+      },
+      "teams": "团队",
+      "noTeams": "未加入任何团队。",
+      "team": "团队",
+      "teamKind": "类型",
+      "teamRole": "角色",
+      "kinds": {
+        "personal": "个人",
+        "team": "团队"
+      },
+      "billingAccounts": "计费账户",
+      "noBillingAccounts": "没有计费账户。",
+      "plan": "套餐",
+      "plans": {
+        "individual_free": "Free",
+        "individual_pro": "Pro",
+        "team_standard": "Team",
+        "team_premium": "Team Premium",
+        "enterprise_usage": "Enterprise"
+      },
+      "monthlyCredits": "每月积分",
+      "addOnCredits": "加购积分",
+      "reserved": "预留中",
+      "consumed": "本周期已用",
+      "cycleEnd": "周期结束时间",
+      "ledger": "近期积分记录",
+      "noLedger": "暂无积分记录。",
+      "time": "时间",
+      "event": "事件",
+      "feature": "功能",
+      "change": "变动",
+      "balanceAfter": "变动后余额"
+    }
+  },
   "dashboardAdmin": {
     "nav": {
       "label": "管理分区",
@@ -4675,6 +4748,7 @@
       "groups": {
         "market": "市场",
         "content": "内容",
+        "users": "用户",
         "system": "系统"
       },
       "items": {
@@ -4685,6 +4759,7 @@
         "skills": "全部技能",
         "collections": "合集",
         "blog": "博客",
+        "users": "用户",
         "marketSettings": "市场设置"
       },
       "backToApp": "返回应用",

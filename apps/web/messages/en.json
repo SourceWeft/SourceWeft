@@ -4668,6 +4668,79 @@
       "imported": "Last imported"
     }
   },
+  "dashboardAdminUsers": {
+    "heading": "Registered users",
+    "description": "Every account that has signed up. Open one to see its teams, sign-in methods, and billing.",
+    "search": "Search users",
+    "searchPlaceholder": "Email, name, or username",
+    "loading": "Loading users…",
+    "loadFailed": "Could not load the users. Try again.",
+    "empty": "No users found.",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "verified": "Email verified",
+    "admin": "Admin",
+    "columns": {
+      "email": "Email",
+      "name": "Name / username",
+      "registered": "Registered",
+      "marks": "Marks"
+    },
+    "detail": {
+      "back": "Back to users",
+      "loading": "Loading the user…",
+      "loadFailed": "Could not load this user. Try again.",
+      "notFound": "This user could not be found.",
+      "profile": "Profile",
+      "name": "Name",
+      "username": "Username",
+      "userId": "User ID",
+      "emailStatus": "Email verification",
+      "unverified": "Not verified",
+      "role": "Admin status",
+      "notAdmin": "Not an admin",
+      "lastSeen": "Last active",
+      "signInMethods": "Sign-in methods",
+      "noSignInMethods": "No linked sign-in account.",
+      "providers": {
+        "credential": "Email and password",
+        "google": "Google",
+        "github": "GitHub",
+        "apple": "Apple"
+      },
+      "teams": "Teams",
+      "noTeams": "Not a member of any team.",
+      "team": "Team",
+      "teamKind": "Type",
+      "teamRole": "Role",
+      "kinds": {
+        "personal": "Personal",
+        "team": "Team"
+      },
+      "billingAccounts": "Billing accounts",
+      "noBillingAccounts": "No billing accounts.",
+      "plan": "Plan",
+      "plans": {
+        "individual_free": "Free",
+        "individual_pro": "Pro",
+        "team_standard": "Team",
+        "team_premium": "Team Premium",
+        "enterprise_usage": "Enterprise"
+      },
+      "monthlyCredits": "Monthly credits",
+      "addOnCredits": "Add-on credits",
+      "reserved": "Reserved",
+      "consumed": "Used this cycle",
+      "cycleEnd": "Cycle ends",
+      "ledger": "Recent credit activity",
+      "noLedger": "No credit activity yet.",
+      "time": "Time",
+      "event": "Event",
+      "feature": "Feature",
+      "change": "Change",
+      "balanceAfter": "Balance after"
+    }
+  },
   "dashboardAdmin": {
     "nav": {
       "label": "Admin sections",
@@ -4675,6 +4748,7 @@
       "groups": {
         "market": "Market",
         "content": "Content",
+        "users": "Users",
         "system": "System"
       },
       "items": {
@@ -4685,6 +4759,7 @@
         "skills": "All skills",
         "collections": "Collections",
         "blog": "Blog",
+        "users": "Users",
         "marketSettings": "Market settings"
       },
       "backToApp": "Back to app",

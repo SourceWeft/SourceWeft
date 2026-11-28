@@ -6,6 +6,7 @@ import {
   List,
   Newspaper,
   Settings,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -76,6 +77,10 @@ export const ADMIN_SECTION_GROUPS: readonly AdminSectionGroup[] = [
   {
     key: "content",
     sections: [{ key: "blog", href: "/dashboard/admin/blog", icon: Newspaper }],
+  },
+  {
+    key: "users",
+    sections: [{ key: "users", href: "/dashboard/admin/users", icon: Users }],
   },
   {
     key: "system",
