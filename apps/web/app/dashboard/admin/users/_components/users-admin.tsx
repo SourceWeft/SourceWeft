@@ -46,8 +46,13 @@ export function UsersAdmin() {
   const load = React.useCallback(
     async (q: string, from: string | null) => {
       const id = ++request.current;
-      if (from) setLoadingMore(true);
-      else setUsers(null);
+      if (from) {
+        setLoadingMore(true);
+      } else {
+        // A fresh first page drops the old rows and their cursor together.
+        setUsers(null);
+        setCursor(null);
+      }
       setError(null);
       try {
         const page = await listAdminUsers({
@@ -113,6 +118,7 @@ export function UsersAdmin() {
         <Input
           aria-label={t("search")}
           className="h-8 pl-8 text-sm"
+          maxLength={200}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("searchPlaceholder")}
           value={query}
@@ -127,7 +133,7 @@ export function UsersAdmin() {
         <AdminEmpty>{t("empty")}</AdminEmpty>
       ) : (
         <>
-          <div className="overflow-hidden rounded-xl border">
+          <div className="overflow-x-auto rounded-xl border">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -140,16 +146,18 @@ export function UsersAdmin() {
               <TableBody>
                 {users.map((user) => (
                   <TableRow key={user.id}>
-                    <TableCell className="max-w-0 px-4 py-3">
+                    <TableCell className="w-1/2 max-w-0 px-4 py-3">
                       <Link
-                        className="block truncate font-medium hover:underline"
+                        className="block min-w-48 truncate font-medium hover:underline"
                         href={`/dashboard/admin/users/${user.id}`}
                       >
                         {user.email}
                       </Link>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {user.name ?? user.username ?? "—"}
+                      <span className="block max-w-44 truncate">
+                        {user.name ?? user.username ?? "—"}
+                      </span>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {formatDate(user.createdAt)}

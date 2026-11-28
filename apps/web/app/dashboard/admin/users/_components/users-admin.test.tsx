@@ -158,3 +158,42 @@ test("a slow earlier search never replaces a newer one", async () => {
     vi.useRealTimers();
   }
 });
+
+test("a load more in flight when the search changes never appends", async () => {
+  vi.useFakeTimers();
+  try {
+    const morePage = deferred<AdminUserListResponse>();
+    const newSearch = deferred<AdminUserListResponse>();
+    api.listAdminUsers
+      .mockResolvedValueOnce(page([user()], "c2")) // initial, has a next page
+      .mockReturnValueOnce(morePage.promise) // "load more"
+      .mockReturnValueOnce(newSearch.promise); // the new search
+    await render();
+
+    // Start loading the next page, then change the search before it answers.
+    await act(async () => loadMore()!.click());
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Search users"]',
+    )!;
+    await act(async () => typeInto(input, "zed"));
+    await act(async () => {
+      vi.advanceTimersByTime(USERS_SEARCH_DEBOUNCE_MS);
+    });
+
+    // The new search answers first, then the stale load-more page.
+    await act(async () => {
+      newSearch.resolve(page([user({ id: "u3", email: "zed@example.com" })]));
+      await flush(2);
+    });
+    await act(async () => {
+      morePage.resolve(page([user({ id: "u2", email: "more@example.com" })]));
+      await flush(2);
+    });
+
+    expect(container.textContent).toContain("zed@example.com");
+    expect(container.textContent).not.toContain("more@example.com");
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
