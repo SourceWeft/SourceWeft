@@ -1,3 +1,4 @@
+import { Users } from "lucide-react";
 import { expect, test } from "vitest";
 
 import {
@@ -53,6 +54,20 @@ test("the skill review section counts both of its queues", () => {
       .map((section) => [section.key, section.pending!(overview)]),
   );
   expect(pending).toEqual({ mcpReview: 1, skillReview: 5, reports: 4 });
+});
+
+test("the users section sits between content and system", () => {
+  expect(ADMIN_SECTION_GROUPS.map((group) => group.key)).toEqual([
+    "market",
+    "content",
+    "users",
+    "system",
+  ]);
+  const group = ADMIN_SECTION_GROUPS.find((g) => g.key === "users")!;
+  expect(group.sections).toHaveLength(1);
+  expect(group.sections[0]!.key).toBe("users");
+  expect(group.sections[0]!.href).toBe("/dashboard/admin/users");
+  expect(group.sections[0]!.icon).toBe(Users);
 });
 
 test("section addresses are unique", () => {

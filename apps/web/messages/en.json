@@ -4602,6 +4602,25 @@
       "imported": "Last imported"
     }
   },
+  "dashboardAdminUsers": {
+    "heading": "Registered users",
+    "description": "Every account that has signed up. Open one to see its teams, sign-in methods, and billing.",
+    "search": "Search users",
+    "searchPlaceholder": "Email, name, or username",
+    "loading": "Loading users…",
+    "loadFailed": "Could not load the users. Try again.",
+    "empty": "No users found.",
+    "retry": "Try again",
+    "loadMore": "Load more",
+    "verified": "Email verified",
+    "admin": "Admin",
+    "columns": {
+      "email": "Email",
+      "name": "Name / username",
+      "registered": "Registered",
+      "marks": "Marks"
+    }
+  },
   "dashboardAdmin": {
     "nav": {
       "label": "Admin sections",
@@ -4609,6 +4628,7 @@
       "groups": {
         "market": "Market",
         "content": "Content",
+        "users": "Users",
         "system": "System"
       },
       "items": {
@@ -4619,6 +4639,7 @@
         "skills": "All skills",
         "collections": "Collections",
         "blog": "Blog",
+        "users": "Users",
         "marketSettings": "Market settings"
       },
       "backToApp": "Back to app",

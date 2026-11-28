@@ -4602,6 +4602,25 @@
       "imported": "上次导入"
     }
   },
+  "dashboardAdminUsers": {
+    "heading": "注册用户",
+    "description": "所有已注册的账号。打开任一用户可查看其团队、登录方式与账单。",
+    "search": "搜索用户",
+    "searchPlaceholder": "邮箱、姓名或用户名",
+    "loading": "正在加载用户…",
+    "loadFailed": "无法加载用户，请重试。",
+    "empty": "未找到用户。",
+    "retry": "重试",
+    "loadMore": "加载更多",
+    "verified": "邮箱已验证",
+    "admin": "管理员",
+    "columns": {
+      "email": "邮箱",
+      "name": "姓名 / 用户名",
+      "registered": "注册时间",
+      "marks": "标记"
+    }
+  },
   "dashboardAdmin": {
     "nav": {
       "label": "管理分区",
@@ -4609,6 +4628,7 @@
       "groups": {
         "market": "市场",
         "content": "内容",
+        "users": "用户",
         "system": "系统"
       },
       "items": {
@@ -4619,6 +4639,7 @@
         "skills": "全部技能",
         "collections": "合集",
         "blog": "博客",
+        "users": "用户",
         "marketSettings": "市场设置"
       },
       "backToApp": "返回应用",
