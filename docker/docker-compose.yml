@@ -104,6 +104,10 @@ x-sourceweft-env: &sourceweft-env
   # credential in this variable. Restart api, worker and scheduler together after
   # changing it; off hides it.
   GHOST_CONNECTOR_ENABLED: ${GHOST_CONNECTOR_ENABLED:-false}
+  # BookStack (auth kind "credential"): a stored API token (id and secret), no OAuth
+  # app and no credential in this variable. Restart api, worker and scheduler
+  # together after changing it; off hides it.
+  BOOKSTACK_CONNECTOR_ENABLED: ${BOOKSTACK_CONNECTOR_ENABLED:-false}
   BLOG_ASSET_MAX_BYTES: ${BLOG_ASSET_MAX_BYTES:-15728640}
   SOURCEWEFT_SANDBOX_ENABLED: ${SOURCEWEFT_SANDBOX_ENABLED:-false}
   SOURCEWEFT_SANDBOX_TOOL_APPROVAL_ENABLED: ${SOURCEWEFT_SANDBOX_TOOL_APPROVAL_ENABLED:-false}

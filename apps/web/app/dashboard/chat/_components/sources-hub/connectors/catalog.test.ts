@@ -13,6 +13,7 @@ import {
 } from "./components";
 import en from "../../../../../../messages/en.json";
 import zhCN from "../../../../../../messages/zh-CN.json";
+import zhTW from "../../../../../../messages/zh-TW.json";
 
 test("catalog lists only implemented connectors", () => {
   expect(
@@ -1257,5 +1258,285 @@ describe("ghost catalog entry", () => {
     expect(
       en.dashboardSourcesHub.connectors.selection.byType.ghost.itemsDescription,
     ).toMatch(/members-only and paid/i);
+  });
+});
+
+describe("bookstack catalog entry", () => {
+  const bookstack = connectorCatalog.find((item) => item.id === "bookstack")!;
+
+  test("one picker card, shown only once the backend registers the type", () => {
+    expect(
+      connectorCatalogForAvailableTypes(["notion", "rss"]).map((i) => i.id),
+    ).not.toContain("bookstack");
+    const ids = connectorCatalogForAvailableTypes(["notion", "bookstack"]).map(
+      (i) => i.id,
+    );
+    expect(ids.filter((id) => id === "bookstack")).toEqual(["bookstack"]);
+    expect(ids).toContain("notion");
+  });
+
+  test("existing entries still render beside it", () => {
+    const ids = connectorCatalogForAvailableTypes([
+      "notion",
+      "ghost",
+      "zotero",
+      "bookstack",
+    ]).map((i) => i.id);
+    expect(ids).toEqual(
+      expect.arrayContaining(["notion", "ghost", "zotero", "bookstack"]),
+    );
+  });
+
+  test("is the add-only api key entry", () => {
+    expect(bookstack).toMatchObject({
+      id: "bookstack",
+      name: "BookStack",
+      category: "Knowledge & Docs",
+      requiresBackendRegistration: true,
+      isIndexable: true,
+      supportsActions: false,
+      supportsPeriodicSync: true,
+      supportsWebhook: false,
+      addMode: "api_key",
+      capabilities: ["Books, chapters and pages", "Scheduled sync"],
+    });
+    expect(bookstack.icon).toBeDefined();
+    expect(bookstack.hiddenInPicker).toBeUndefined();
+    expect(bookstack.postOAuthMode).toBeUndefined();
+    // No BookStack artwork is shipped, so the lucide icon shows instead.
+    expect(bookstack.logoIconName).toBeUndefined();
+  });
+
+  test("never shows as connected, however many connectors exist", () => {
+    const connectors = ["b1", "b2"].map((id) => ({
+      id,
+      name: `BookStack ${id}`,
+      status: "active" as const,
+      meta: "",
+      raw: {
+        id,
+        connectorType: "bookstack",
+        status: "active",
+        configJson: { siteUrl: "https://wiki.example.com", items: [] },
+        lastError: null,
+        lastIndexedAt: null,
+      } as unknown as SourceConnector,
+    }));
+    expect(getCatalogConnector(bookstack, connectors)).toBeNull();
+  });
+
+  test("the card detail says BookStack, not Zotero or Ghost", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "dashboardSourcesHub",
+    }) as unknown as Parameters<typeof getCatalogStatus>[0]["t"];
+    const status = getCatalogStatus(
+      {
+        item: bookstack,
+        connectors: [],
+        accounts: [],
+        connectorBusyById: {},
+        connectorWaitingByType: {},
+        webhookConfigsById: {},
+        t,
+      },
+      "en",
+    );
+    expect(status.kind).toBe("available");
+    expect(status.detail).toContain("BookStack");
+    expect(status.detail).not.toContain("Zotero");
+    expect(status.detail).not.toContain("Ghost");
+  });
+
+  test("a stored readiness reason shows the BookStack summary, not the shared one", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "dashboardSourcesHub",
+    }) as unknown as Parameters<typeof formatConnectorReadinessSummary>[1];
+    const summary = (reason: string) =>
+      formatConnectorReadinessSummary(
+        { reason, message: "server text" },
+        t,
+        "bookstack",
+      );
+    expect(summary("reauth_required")).toContain("BookStack rejected");
+    expect(summary("no_api_access")).toContain("Access System API");
+    expect(summary("not_a_bookstack_site")).toContain("not a BookStack site");
+    expect(summary("blocked_endpoint")).toMatch(
+      /address the site itself uses/i,
+    );
+    // Another connector's reason keeps its own wording.
+    expect(
+      formatConnectorReadinessSummary(
+        { reason: "no_api_access", message: "server text" },
+        t,
+        "ghost",
+      ),
+    ).toBe("server text");
+  });
+
+  const BOOKSTACK_READINESS_REASONS = [
+    "reauth_required",
+    "no_api_access",
+    "not_a_bookstack_site",
+    "blocked_endpoint",
+    "config_invalid",
+    "unreachable",
+    "rate_limited",
+  ];
+
+  for (const catalogName of ["en", "zh-CN", "zh-TW"] as const) {
+    const messages = (catalogName === "en"
+      ? en
+      : catalogName === "zh-CN"
+        ? zhCN
+        : zhTW) as unknown as {
+      dashboardSourcesHub: {
+        connectors: {
+          bookstack: {
+            dialog: Record<string, string>;
+            readiness: Record<string, string>;
+            rotate: Record<string, string>;
+            siteUrlLabel: string;
+            siteUrlHint: string;
+            tokenIdLabel: string;
+            tokenIdHint: string;
+            tokenSecretLabel: string;
+            tokenSecretHint: string;
+            accessNote: string;
+            nameLabel: string;
+          };
+          detail: Record<string, string>;
+          selection: {
+            byType: Record<
+              string,
+              {
+                kinds: Record<string, string>;
+                itemsTitle: string;
+                itemsDescription: string;
+                choose: string;
+                empty: string;
+                browser: Record<string, string>;
+              }
+            >;
+          };
+        };
+      };
+    };
+
+    test(`${catalogName} has the BookStack copy keys`, () => {
+      const {
+        bookstack: copy,
+        detail,
+        selection,
+      } = messages.dashboardSourcesHub.connectors;
+      for (const key of [
+        "siteUrlLabel",
+        "siteUrlHint",
+        "tokenIdLabel",
+        "tokenIdHint",
+        "tokenSecretLabel",
+        "tokenSecretHint",
+        "accessNote",
+        "nameLabel",
+      ] as const) {
+        expect(copy[key]?.trim(), key).toBeTruthy();
+      }
+      for (const key of [
+        "title",
+        "description",
+        "check",
+        "checking",
+        "reachable",
+        "reachableHint",
+        "add",
+        "autoSync",
+        "autoSyncHint",
+        "invalidUrl",
+        "invalidTokenId",
+        "invalidTokenSecret",
+        "checkFailed",
+        "nameConflict",
+        "accountConflict",
+        "credentialNotAllowed",
+        "addFailed",
+      ]) {
+        expect(copy.dialog[key]?.trim(), key).toBeTruthy();
+      }
+      for (const key of [
+        "title",
+        "description",
+        "tokenIdLabel",
+        "tokenSecretLabel",
+        "tokenHint",
+        "save",
+        "failed",
+      ]) {
+        expect(copy.rotate[key]?.trim(), key).toBeTruthy();
+      }
+      for (const reason of BOOKSTACK_READINESS_REASONS) {
+        expect(copy.readiness[reason]?.trim(), reason).toBeTruthy();
+      }
+      expect(detail.availableAddApiKey_bookstack?.trim()).toBeTruthy();
+      const byType = selection.byType.bookstack!;
+      for (const kind of ["book", "chapter", "page"]) {
+        expect(byType.kinds[kind]?.trim(), kind).toBeTruthy();
+      }
+      for (const key of ["itemsTitle", "itemsDescription", "choose", "empty"]) {
+        expect(
+          (byType as unknown as Record<string, string>)[key]?.trim(),
+          key,
+        ).toBeTruthy();
+      }
+      for (const key of ["description", "root", "note", "emptyContainer"]) {
+        expect(byType.browser[key]?.trim(), key).toBeTruthy();
+      }
+    });
+  }
+
+  test("the English copy says where the token is made, the permission and the limits", () => {
+    const copy = en.dashboardSourcesHub.connectors.bookstack;
+    const hint = `${copy.siteUrlHint} ${copy.tokenIdHint} ${copy.tokenSecretHint}`;
+    expect(hint).toContain("My Account");
+    expect(hint).toContain("API Tokens");
+    expect(hint).toContain("Create Token");
+    expect(hint).toContain("Access System API");
+    expect(copy.accessNote).toMatch(/can view/i);
+    expect(copy.accessNote).toMatch(
+      /comments, attachments and drafts are not supported/i,
+    );
+    expect(copy.readiness.no_api_access).toContain("Access System API");
+    expect(copy.readiness.blocked_endpoint).toMatch(
+      /address the site itself uses/i,
+    );
+    expect(
+      en.dashboardSourcesHub.connectors.selection.byType.bookstack.browser.note,
+    ).toMatch(/at most 100 matches per kind/i);
+  });
+
+  test("the Traditional copy has no Mainland-only terms", () => {
+    const text = JSON.stringify(
+      (zhTW.dashboardSourcesHub.connectors as Record<string, unknown>)
+        .bookstack,
+    );
+    // Mainland-only wording (Traditional forms); Taiwan says 權杖 for token,
+    // 預設 for default, 資料 for data, 文件 for document, 登入 for sign-in.
+    for (const mainland of [
+      "令牌",
+      "默認",
+      "網絡",
+      "信息",
+      "軟件",
+      "設置",
+      "用戶",
+      "文檔",
+      "數據",
+      "登錄",
+      "服務器",
+    ]) {
+      expect(text).not.toContain(mainland);
+    }
   });
 });

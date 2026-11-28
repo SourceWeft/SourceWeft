@@ -3492,7 +3492,8 @@
         "availableAddApiKey": "使用唯讀 API 金鑰新增 Zotero 文庫。",
         "availableAddForum": "使用網址新增公開的 Discourse 論壇。",
         "availableAddSite": "使用網址新增 WordPress 站點。",
-        "availableAddApiKey_ghost": "使用 API URL 和 Content API 金鑰新增 Ghost 站點。"
+        "availableAddApiKey_ghost": "使用 API URL 和 Content API 金鑰新增 Ghost 站點。",
+        "availableAddApiKey_bookstack": "使用 API 權杖新增 BookStack 網站。"
       },
       "syncBlock": {
         "pagesLimit": "頁數額度已用完。上次同步索引了 {count} 條內容後暫停，額度恢復後會自動繼續同步。",
@@ -3798,6 +3799,53 @@
           "rate_limited": "該站點目前正在限制請求。請稍等片刻後重試。"
         }
       },
+      "bookstack": {
+        "siteUrlLabel": "BookStack 網址",
+        "siteUrlHint": "你的 BookStack 網站的網址，例如 https://wiki.example.com。如果網站會重新導向，請填寫它實際使用的網址（帶或不帶 www）。",
+        "tokenIdLabel": "權杖 ID",
+        "tokenIdHint": "在 BookStack 中依次進入個人資料選單、「我的帳號」、「API 權杖」，然後選擇「建立權杖」。權杖建立後會顯示其權杖 ID（Token ID）。",
+        "tokenSecretLabel": "權杖金鑰",
+        "tokenSecretHint": "建立權杖時請複製權杖金鑰（Token secret），BookStack 之後不會再次顯示。該權杖所屬的使用者需要「存取系統 API」（Access System API）權限。",
+        "accessNote": "只會讀取該權杖所屬使用者可以檢視的頁面。不支援留言、附件和草稿。",
+        "nameLabel": "名稱（選填）",
+        "dialog": {
+          "title": "連接 BookStack 網站",
+          "description": "輸入 BookStack 網站的網址和一個 API 權杖。SourceWeft 會先檢查連接，然後你再選擇要索引的書籍、章節或頁面。",
+          "check": "檢查連接",
+          "checking": "檢查中…",
+          "reachable": "網站已驗證",
+          "reachableHint": "接下來新增該連接器，然後在其設定中選擇要索引的內容並開始同步。在此之前不會索引任何內容；如果未選擇任何內容，一次同步會索引該權杖所屬使用者可以檢視的所有頁面（最多 5000 個）。",
+          "add": "新增網站",
+          "autoSync": "自動同步",
+          "autoSyncHint": "定期檢查新增和變更的頁面。預設關閉；開啟後只會安排日後的自動同步，不會立即索引。新增連接器不會索引任何內容——請在其設定中手動開始首次同步。",
+          "invalidUrl": "請輸入以 https:// 開頭的 BookStack 網址，不能帶使用者名稱、連接埠號、查詢字串或 # 片段，也不能使用 IP 或 localhost；主機名含非英文字元時，請使用 ASCII（punycode）形式。",
+          "invalidTokenId": "請輸入不含空白和冒號的權杖 ID（Token ID）。",
+          "invalidTokenSecret": "請輸入不含空白的權杖金鑰（Token secret）。",
+          "checkFailed": "無法檢查該網站。請重試。",
+          "nameConflict": "此工作區中已存在同名連接器。請更改名稱，或使用現有連接器。",
+          "accountConflict": "此工作區中已存在該 BookStack 網站的連接器。",
+          "credentialNotAllowed": "此部署不允許使用此網址。",
+          "addFailed": "新增網站失敗。"
+        },
+        "rotate": {
+          "title": "重新連接 BookStack",
+          "description": "請為 {name} 輸入目前有效的 API 權杖的權杖 ID 和權杖金鑰。它們將替換已儲存的權杖。",
+          "tokenIdLabel": "權杖 ID",
+          "tokenSecretLabel": "權杖金鑰",
+          "tokenHint": "在 BookStack 中建立權杖（個人資料選單、「我的帳號」、「API 權杖」、「建立權杖」），並複製其權杖 ID 和權杖金鑰。該權杖所屬的使用者需要「存取系統 API」（Access System API）權限。",
+          "save": "重新連接",
+          "failed": "無法更新 API 權杖。請重試。"
+        },
+        "readiness": {
+          "reauth_required": "BookStack 拒絕了該 API 權杖。請檢查權杖 ID 和權杖金鑰後重試。如果權杖已被刪除或已過期，請在 BookStack 中建立新的權杖（個人資料選單、「我的帳號」、「API 權杖」）。",
+          "no_api_access": "該權杖有效，但其所屬使用者無權使用 API。請讓 BookStack 管理員為該使用者授予「存取系統 API」（Access System API）權限，然後再次檢查。",
+          "not_a_bookstack_site": "此網址不是 BookStack 網站。請填寫你開啟 BookStack 時使用的網址，不要帶 /api。",
+          "blocked_endpoint": "無法使用此網址：此部署可能不允許連接該網址，或該網站會重新導向到其他網址。請填寫網站自身使用的網址（帶或不帶 www）。",
+          "config_invalid": "BookStack 網址無效。",
+          "unreachable": "無法存取該網站。請稍等片刻後重試。",
+          "rate_limited": "該網站目前正在限制請求。請稍等片刻後重試。"
+        }
+      },
       "gmail": {
         "modeTitle": "選擇 Gmail 用途",
         "modeDescription": "連接前選擇初始模式，之後仍可在連接器設定中修改。",
@@ -4101,6 +4149,24 @@
               "description": "勾選要索引的內容類型或標籤，或用標題搜尋單篇文章或頁面。",
               "root": "站點",
               "note": "僅限會員和付費文章不會被索引，即使已選擇也一樣。",
+              "emptyContainer": "這裡還沒有內容。"
+            }
+          },
+          "bookstack": {
+            "itemsTitle": "書籍、章節和頁面",
+            "itemsDescription": "選擇要索引的書籍、章節或頁面。書籍包含其下所有章節和頁面，章節包含其下所有頁面。開啟自動同步後，所選內容會依照連接器的同步排程保持同步。只會讀取該權杖所屬使用者可以檢視的頁面。",
+            "choose": "選擇要索引的內容",
+            "empty": "未選擇任何內容，因此會索引該權杖所屬使用者可以檢視的所有頁面。選擇書籍、章節或頁面可僅索引這些內容。",
+            "kinds": {
+              "book": "書籍",
+              "chapter": "章節",
+              "page": "頁面"
+            },
+            "browser": {
+              "description": "開啟一本書籍檢視其章節和頁面，或依名稱搜尋以找到某一本書籍、某個章節或某個頁面。",
+              "root": "網站",
+              "note": "搜尋每種類型最多顯示 100 個符合結果，請使用更具體的關鍵字縮小範圍。留言、附件和草稿不會被索引。",
+              "emptyRoot": "此權杖看不到任何書籍。",
               "emptyContainer": "這裡還沒有內容。"
             }
           }

@@ -253,6 +253,7 @@ function compactConnectorExecutionMeta(
  * keep showing the server message here.
  */
 const CONNECTOR_SCOPED_READINESS_TYPES: ReadonlySet<string> = new Set([
+  "bookstack",
   "discourse",
   "ghost",
   "wordpress",
@@ -470,7 +471,7 @@ function getOAuthConnectorStatus(
       input.item.addMode === "login_flow"
         ? t("connectors.detail.availableLoginFlow", { name: input.item.name })
         : input.item.addMode === "api_key"
-          ? // A per-type card line when the type has one (Ghost), else the
+          ? // A per-type card line when the type has one (Ghost, BookStack), else the
             // library-key line Zotero was built with.
             t.has(`connectors.detail.availableAddApiKey_${input.item.id}`)
             ? t(`connectors.detail.availableAddApiKey_${input.item.id}`)

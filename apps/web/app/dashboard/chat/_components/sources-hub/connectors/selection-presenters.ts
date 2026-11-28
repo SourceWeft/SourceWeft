@@ -9,6 +9,8 @@
  */
 
 import {
+  BookOpen,
+  Bookmark,
   Building2,
   File,
   FileStack,
@@ -119,6 +121,35 @@ const GHOST_PRESENTER: SelectionPresenter = {
   },
 };
 
+/**
+ * BookStack indexes pages. A selected page is its own source: its externalId is
+ * `bookstack:page:<id>` — the item id is already the kind-qualified
+ * `page:<id>`, so prefixing `bookstack:` yields the externalId the adapter
+ * emits. A book (`book:<id>`) and a chapter (`chapter:<id>`) are containers
+ * (a book opens to its chapters and then its direct pages, a chapter to its
+ * pages): the pages inside them are sources of their own, with no per-container
+ * count. Keep the `bookstack:` prefix in sync with
+ * packages/builtin-connector-bookstack.
+ */
+const BOOKSTACK_PAGE_ID = /^page:[1-9][0-9]{0,9}$/;
+const BOOKSTACK_PRESENTER: SelectionPresenter = {
+  kindIcons: {
+    book: BookOpen,
+    chapter: Bookmark,
+    page: FileText,
+  },
+  indexing: {
+    externalIdFor(item) {
+      return item.kind === "page" && BOOKSTACK_PAGE_ID.test(item.id)
+        ? `bookstack:${item.id}`
+        : null;
+    },
+    containerIndexedCount() {
+      return null;
+    },
+  },
+};
+
 export const selectionPresenters: Record<string, SelectionPresenter> = {
   dropbox: {
     // `FileText` (not the generic `File`) so Dropbox file rows keep the exact
@@ -216,6 +247,7 @@ export const selectionPresenters: Record<string, SelectionPresenter> = {
   // emit `wordpress:<post|page>:<id>` sources, so they share one presenter.
   wordpress_login: WORDPRESS_PRESENTER,
   ghost: GHOST_PRESENTER,
+  bookstack: BOOKSTACK_PRESENTER,
 };
 
 const FALLBACK_PRESENTER: SelectionPresenter = { kindIcons: {} };

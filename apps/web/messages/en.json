@@ -3492,7 +3492,8 @@
         "availableAddApiKey": "Add a Zotero library with a read-only API key.",
         "availableAddForum": "Add a public Discourse forum by its address.",
         "availableAddSite": "Add a WordPress site by its address.",
-        "availableAddApiKey_ghost": "Add a Ghost site with its API URL and a Content API key."
+        "availableAddApiKey_ghost": "Add a Ghost site with its API URL and a Content API key.",
+        "availableAddApiKey_bookstack": "Add a BookStack site with an API token."
       },
       "syncBlock": {
         "pagesLimit": "Ingestion pages are used up. The last run indexed {count} items before pausing; syncing resumes automatically when pages are available.",
@@ -3794,6 +3795,53 @@
           "not_a_ghost_site": "This address is not a Ghost site. Use the API URL shown on the custom integration page in Ghost Admin.",
           "blocked_endpoint": "This address can't be used: this deployment may not allow connections to it, or the site redirects to a different address. Enter the address the site itself uses (with or without www).",
           "config_invalid": "The API URL is not valid.",
+          "unreachable": "The site could not be reached. Try again in a moment.",
+          "rate_limited": "The site is limiting requests right now. Wait a moment and try again."
+        }
+      },
+      "bookstack": {
+        "siteUrlLabel": "BookStack URL",
+        "siteUrlHint": "The address of your BookStack site, for example https://wiki.example.com. If the site redirects, enter the address it actually uses (with or without www).",
+        "tokenIdLabel": "Token ID",
+        "tokenIdHint": "In BookStack, open the profile menu, then My Account, then API Tokens, and choose Create Token. The Token ID is shown with the token once it is created.",
+        "tokenSecretLabel": "Token secret",
+        "tokenSecretHint": "Copy the Token secret when you create the token; BookStack does not show it again. The token's user needs the \"Access System API\" permission.",
+        "accessNote": "Only pages the token's user can view are read. Comments, attachments and drafts are not supported.",
+        "nameLabel": "Name (optional)",
+        "dialog": {
+          "title": "Connect a BookStack site",
+          "description": "Enter your BookStack address and an API token. SourceWeft checks the connection first, then you choose the books, chapters or pages to index.",
+          "check": "Check connection",
+          "checking": "Checking...",
+          "reachable": "Site verified",
+          "reachableHint": "Next, add the connector, then choose what to index and start a sync in its settings. Nothing is indexed until you do; with nothing chosen, a sync indexes every page the token's user can view (up to 5,000).",
+          "add": "Add site",
+          "autoSync": "Sync automatically",
+          "autoSyncHint": "Check for new and changed pages on a schedule. Off by default; turning it on only schedules future syncs. Adding the connector does not index anything — start the first sync in its settings.",
+          "invalidUrl": "Enter the BookStack URL starting with https://, without a username, port, query or #fragment. IP addresses and localhost are not allowed. A host name with non-ASCII characters must be written in its ASCII (punycode) form.",
+          "invalidTokenId": "Enter the Token ID without spaces or a colon.",
+          "invalidTokenSecret": "Enter the Token secret without spaces.",
+          "checkFailed": "Could not check the site. Try again.",
+          "nameConflict": "A connector with this name already exists in this workspace. Change the name, or use the existing one.",
+          "accountConflict": "A connector for this BookStack site already exists in this workspace.",
+          "credentialNotAllowed": "This site address is not allowed by this deployment.",
+          "addFailed": "Failed to add the site."
+        },
+        "rotate": {
+          "title": "Reconnect BookStack",
+          "description": "Enter the Token ID and Token secret of a current API token for {name}. They replace the stored token.",
+          "tokenIdLabel": "Token ID",
+          "tokenSecretLabel": "Token secret",
+          "tokenHint": "Create a token in BookStack (profile menu, My Account, API Tokens, Create Token) and copy its Token ID and Token secret. The token's user needs the \"Access System API\" permission.",
+          "save": "Reconnect",
+          "failed": "Could not update the API token. Try again."
+        },
+        "readiness": {
+          "reauth_required": "BookStack rejected this API token. Check the Token ID and Token secret and try again. If the token was deleted or has expired, create a new one in BookStack (profile menu, My Account, API Tokens).",
+          "no_api_access": "This token works, but its user may not use the API. Ask a BookStack administrator to give the user the \"Access System API\" permission, then check again.",
+          "not_a_bookstack_site": "This address is not a BookStack site. Enter the address you open BookStack at, without /api.",
+          "blocked_endpoint": "This address can't be used: this deployment may not allow connections to it, or the site redirects to a different address. Enter the address the site itself uses (with or without www).",
+          "config_invalid": "The BookStack URL is not valid.",
           "unreachable": "The site could not be reached. Try again in a moment.",
           "rate_limited": "The site is limiting requests right now. Wait a moment and try again."
         }
@@ -4101,6 +4149,24 @@
               "description": "Tick the content types or tags to index, or search by title to find a single post or page.",
               "root": "Site",
               "note": "Members-only and paid posts are not indexed, even when selected.",
+              "emptyContainer": "Nothing here yet."
+            }
+          },
+          "bookstack": {
+            "itemsTitle": "Books, chapters and pages",
+            "itemsDescription": "Choose the books, chapters or pages to index. A book includes all its chapters and pages, and a chapter all its pages. Everything selected is kept in sync on the connector's schedule when automatic sync is on. Only pages the token's user can view are read.",
+            "choose": "Choose content to index",
+            "empty": "Nothing chosen, so every page the token's user can view is indexed. Choose books, chapters or pages to index only those.",
+            "kinds": {
+              "book": "Books",
+              "chapter": "Chapters",
+              "page": "Pages"
+            },
+            "browser": {
+              "description": "Open a book to see its chapters and pages, or search by name to find a single book, chapter or page.",
+              "root": "Site",
+              "note": "Search shows at most 100 matches per kind; refine the query to narrow them. Comments, attachments and drafts are not indexed.",
+              "emptyRoot": "No books are visible to this token.",
               "emptyContainer": "Nothing here yet."
             }
           }
