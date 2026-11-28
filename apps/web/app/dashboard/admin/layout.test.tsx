@@ -132,6 +132,7 @@ test("an admin sees every section in the navigation, with the current one marked
     ["All skills", "/dashboard/admin/market/skills"],
     ["Collections", "/dashboard/admin/market/collections"],
     ["Blog", "/dashboard/admin/blog"],
+    ["Users", "/dashboard/admin/users"],
     ["Market settings", "/dashboard/admin/market/settings"],
     ["Back to app", "/dashboard"],
   ]);
