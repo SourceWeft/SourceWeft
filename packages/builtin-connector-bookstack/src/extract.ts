@@ -22,16 +22,29 @@ export type ExtractBookstackPageInput = {
 const EXTERNAL_ID = /^bookstack:page:([1-9][0-9]{0,9})$/;
 
 /**
- * An item-level refusal is the token's user not being allowed to read this one
- * thing (403). The scan has already proved the token has API access, so here a
- * 403 means this item, and the item is skipped. Anything else is rethrown.
+ * One read of the item's page, book or chapter. Extract always runs after a
+ * scan proved the site is BookStack, and none of its requests is the probe, so:
+ *
+ * - a 200 body that is not JSON (a maintenance or login page in the middle of
+ *   a sync) arrives from the client as `NOT_A_BOOKSTACK_SITE` and is a
+ *   malformed answer here: `BAD_RESPONSE`;
+ * - a 403 (`NO_API_ACCESS`) is an item-level refusal, so the item is skipped.
+ *   The scan has already proved the token has API access, so a mass
+ *   NO_API_ACCESS-as-skip can only happen between the scan and the extract
+ *   (the permission was revoked in that window); the next scan fails with
+ *   `NO_API_ACCESS` and reports it.
+ *
+ * Anything else is rethrown.
  */
 async function readable<T>(read: () => Promise<T | null>): Promise<T | null> {
   try {
     return await read();
   } catch (error) {
-    if (error instanceof BookstackError && error.code === "NO_API_ACCESS") {
-      return null;
+    if (error instanceof BookstackError) {
+      if (error.code === "NO_API_ACCESS") return null;
+      if (error.code === "NOT_A_BOOKSTACK_SITE") {
+        throw new BookstackError("BAD_RESPONSE");
+      }
     }
     throw error;
   }

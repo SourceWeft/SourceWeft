@@ -486,6 +486,30 @@ test("a 401 or 403 in the middle of a scan propagates", async () => {
   assert.equal(await codeOf(forbidden.run()), "NO_API_ACCESS");
 });
 
+test("a 401 or 403 on a list after the first request is not remapped", async () => {
+  // Only NOT_A_BOOKSTACK_SITE is remapped to BAD_RESPONSE after the first call.
+  for (const route of ["books", "chapters", "pages"]) {
+    for (const [status, code] of [
+      [401, "BAD_CREDENTIALS"],
+      [403, "NO_API_ACCESS"],
+    ] as const) {
+      const { fake, run } = harness({
+        ...sampleState(),
+        books: manyBooks(600),
+        pages: manyPages(10),
+      });
+      fake.failNext(
+        { status },
+        1,
+        (r) =>
+          r.path === `/api/${route}` &&
+          (route !== "books" || r.query.offset === "500"),
+      );
+      assert.equal(await codeOf(run()), code, `${route} ${status}`);
+    }
+  }
+});
+
 test("a hostile slug fails the scan with LINK_INVALID", async () => {
   const hostilePage = harness({
     ...sampleState(),

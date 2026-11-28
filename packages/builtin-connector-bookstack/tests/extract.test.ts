@@ -286,18 +286,17 @@ test("a malformed page, book or chapter aborts the run", async () => {
   }
 });
 
-test("a non-JSON answer aborts the run and is not a skip", async () => {
-  const { fake, extract } = harness();
-  fake.failNext(
-    { status: 200, body: "<html></html>" },
-    1,
-    isPath("/api/pages/100"),
-  );
-  await assert.rejects(extract("bookstack:page:100"), (error) => {
-    assert.ok(error instanceof BookstackError);
-    assert.ok(!(error instanceof ConnectorItemSkipError));
-    return true;
-  });
+test("a non-JSON answer on the page, book or chapter read is BAD_RESPONSE, not a skip", async () => {
+  for (const path of ["/api/pages/100", "/api/books/1", "/api/chapters/10"]) {
+    const { fake, extract } = harness();
+    fake.failNext({ status: 200, body: "<html></html>" }, 1, isPath(path));
+    await assert.rejects(extract("bookstack:page:100"), (error) => {
+      assert.ok(!(error instanceof ConnectorItemSkipError), path);
+      assert.ok(error instanceof BookstackError, path);
+      assert.equal(error.code, "BAD_RESPONSE", path);
+      return true;
+    });
+  }
 });
 
 test("a page whose chapter belongs to another book aborts the run", async () => {
