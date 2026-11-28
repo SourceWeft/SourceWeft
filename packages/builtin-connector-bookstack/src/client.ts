@@ -199,7 +199,8 @@ function rateLimitDelayMs(
   const fallback = Math.min(limits.retryDelayMs, limits.maxRetryDelayMs);
   const header = response.headers.get("retry-after")?.trim();
   if (!header) return fallback;
-  if (/^\d{1,9}$/.test(header)) {
+  if (/^\d+$/.test(header)) {
+    // Digits of any length are honoured and capped (a huge value is Infinity).
     return Math.min(Number(header) * 1000, limits.maxRetryDelayMs);
   }
   // An HTTP date names a weekday and month; `Date.parse` alone also accepts
@@ -285,6 +286,9 @@ export function createBookstackClient(
 
   function wait(ms: number): Promise<void> {
     if (input.sleep) return input.sleep(ms);
+    // Already cancelled: no abort event will come, so do not sleep the delay.
+    if (external?.aborted) return Promise.resolve();
+    // Already cancelled: no abort event will come, so do not sleep the delay.
     return new Promise<void>((resolve) => {
       const onAbort = () => {
         clearTimeout(timer);

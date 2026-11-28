@@ -16,8 +16,10 @@
  *   403 with the same body shape. A token in the query string is ignored;
  * - lists (`books`, `chapters`, `pages`) answer `{ data: [...], total }`.
  *   `count` defaults to 100 and is clamped to 1..500, `offset` defaults to 0,
- *   `sort` is `+field` or `-field`, and `filter[field]=value` and
- *   `filter[field:op]=value` (`eq ne gt lt gte lte like`) narrow the rows. A
+ *   `sort` is `+field` or `-field` (ASSUMPTION: an invalid sort field answers
+ *   400 here; real BookStack may ignore an unknown sort instead), and
+ *   `filter[field]=value` and `filter[field:op]=value` (`eq ne gt lt gte lte
+ *   like`) narrow the rows. A
  *   `like` value uses `%` and `_` as wildcards and `\` as the escape, matched
  *   case-insensitively as in MySQL. A filter on a field the rows do not have
  *   is ignored;
@@ -27,8 +29,10 @@
  *   directly in a book), with no body and no `url`. Chapter items carry
  *   `book_slug` too, book items do not;
  * - `GET pages/<id>` adds `html`, `raw_html`, `markdown`, `tags` and
- *   `comments` and has neither `url` nor `book_slug`. A missing or hidden item
- *   is 404 with the JSON error body;
+ *   `comments` and has neither `url` nor `book_slug`. A missing item is 404
+ *   with the JSON error body. ASSUMPTION (not documented): an item the token's
+ *   user cannot view, and everything inside a hidden book or chapter (the
+ *   `visible: false` modelling), is 404 on a read and absent from lists;
  * - whether lists include drafts is not documented: `listDrafts` (default
  *   true) lets a test serve them, so the connector must filter them itself.
  *

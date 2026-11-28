@@ -282,7 +282,7 @@ test("a 429 without Retry-After waits the fixed retry delay", async () => {
 });
 
 test("an unusable Retry-After falls back to the fixed retry delay", async () => {
-  for (const value of ["soon", "-5", "1.5", "", "99999999999"]) {
+  for (const value of ["soon", "-5", "1.5", ""]) {
     const { fake, client, sleeps } = harness();
     fake.failNext({ status: 429, headers: { "retry-after": value } });
     await client.getJson("books");
@@ -305,6 +305,15 @@ test("Retry-After is capped at the maximum retry delay", async () => {
   fake.rateLimitNext(100_000);
   await client.getJson("books");
   assert.deepEqual(sleeps, [MAX_RETRY_DELAY_MS]);
+});
+
+test("a digits-only Retry-After of any length is honoured up to the cap", async () => {
+  for (const value of ["99999999999", "9".repeat(400)]) {
+    const { fake, client, sleeps } = harness();
+    fake.failNext({ status: 429, headers: { "retry-after": value } });
+    await client.getJson("books");
+    assert.deepEqual(sleeps, [MAX_RETRY_DELAY_MS], value.slice(0, 12));
+  }
 });
 
 test("a persistent 429 is RATE_LIMITED after the retries", async () => {
@@ -358,6 +367,32 @@ test("an aborted signal is SITE_UNREACHABLE and sends nothing", async () => {
   assert.equal(fake.requests.length, 0);
 });
 
+test("the real wait returns at once when the signal is already aborted", async () => {
+  const controller = new AbortController();
+  // The 429 body is cancelled while the client discards it: that cancel aborts
+  // the signal, so the retry wait starts with the signal already aborted.
+  const fetchImpl = (async () =>
+    new Response(
+      new ReadableStream({
+        cancel() {
+          controller.abort();
+        },
+      }),
+      { status: 429, headers: { "retry-after": "2" } },
+    )) as unknown as typeof fetch;
+  const client = createBookstackClient({
+    fetch: fetchImpl,
+    siteBase: SITE,
+    tokenId: TOKEN_ID,
+    tokenSecret: TOKEN_SECRET,
+    signal: controller.signal,
+  });
+  const started = Date.now();
+  assert.equal(await codeOf(client.getJson("books")), "SITE_UNREACHABLE");
+  assert.ok(Date.now() - started < 1_000, "must not sleep the Retry-After");
+  assert.equal(client.requestCount(), 1);
+});
+
 test("the request after the cap throws TOO_LARGE and is never sent", async () => {
   const { fake, client } = harness({ limits: { maxRequests: 2 } });
   await client.getJson("books");
@@ -374,8 +409,14 @@ test("retries count against the cap", async () => {
   assert.equal(fake.requests.length, 2);
 });
 
-test("the production request cap is wired through", () => {
-  assert.ok(MAX_REQUESTS >= 2);
+test("the production request cap is the default limit", async () => {
+  const { fake, client } = harness();
+  for (let i = 0; i < MAX_REQUESTS; i += 1) {
+    assert.ok(!isNotFound(await client.getJson("books")));
+  }
+  assert.equal(client.requestCount(), MAX_REQUESTS);
+  assert.equal(await codeOf(client.getJson("books")), "TOO_LARGE");
+  assert.equal(fake.requests.length, MAX_REQUESTS);
 });
 
 test("a body over maxResponseBytes is TOO_LARGE, however it is sent", async () => {
