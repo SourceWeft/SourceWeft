@@ -644,3 +644,39 @@ test("a Ghost id that describe omits keeps a placeholder, never the raw id or a 
   // Members-only and paid posts are not indexed: the section says so.
   expect(text).toMatch(/members-only and paid/i);
 });
+
+const bookstackSpec: ConnectorSelectionSpec = {
+  actions: {
+    browse: "bookstack.browse",
+    search: "bookstack.search",
+    describe: "bookstack.describe",
+  },
+  kinds: ["book", "chapter", "page"],
+  maxItems: 500,
+};
+
+test("a BookStack id that describe omits keeps a placeholder, never the raw id", async () => {
+  listSources.mockResolvedValue({
+    items: [source("bookstack:page:42", { title: "Runbook" })],
+  });
+  selectionDescribe.mockResolvedValue({
+    items: [describeItem("book:12", { kind: "book", name: "Guide" })],
+  });
+  const { container } = await mountItems({
+    connector: connectorFor("bookstack", [
+      { id: "book:12", kind: "book" },
+      { id: "chapter:7", kind: "chapter" },
+      { id: "page:42", kind: "page" },
+    ]),
+    spec: bookstackSpec,
+  });
+
+  const text = container.textContent ?? "";
+  expect(rows(group(container, "Books"))).toEqual(["Guide"]);
+  expect(rows(group(container, "Chapters"))).toEqual([
+    "Chapters · Name unavailable",
+  ]);
+  expect(group(container, "Pages")!.textContent).toContain("Runbook");
+  expect(text).not.toContain("chapter:7");
+  expect(text).not.toContain("book:12");
+});

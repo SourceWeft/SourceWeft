@@ -3492,7 +3492,8 @@
         "availableAddApiKey": "使用只读 API 密钥添加 Zotero 文库。",
         "availableAddForum": "使用网址添加公开的 Discourse 论坛。",
         "availableAddSite": "使用网址添加 WordPress 站点。",
-        "availableAddApiKey_ghost": "使用 API URL 和 Content API 密钥添加 Ghost 站点。"
+        "availableAddApiKey_ghost": "使用 API URL 和 Content API 密钥添加 Ghost 站点。",
+        "availableAddApiKey_bookstack": "使用 API 令牌添加 BookStack 网站。"
       },
       "syncBlock": {
         "pagesLimit": "页数额度已用完。上次同步索引了 {count} 条内容后暂停，额度恢复后会自动继续同步。",
@@ -3798,6 +3799,53 @@
           "rate_limited": "该站点当前正在限制请求。请稍等片刻后重试。"
         }
       },
+      "bookstack": {
+        "siteUrlLabel": "BookStack 网址",
+        "siteUrlHint": "你的 BookStack 网站的网址，例如 https://wiki.example.com。如果网站会重定向，请填写它实际使用的网址（带或不带 www）。",
+        "tokenIdLabel": "令牌 ID",
+        "tokenIdHint": "在 BookStack 中依次进入个人资料菜单、“我的账号”、“API 令牌”，然后选择“创建令牌”。令牌创建后会显示其令牌 ID（Token ID）。",
+        "tokenSecretLabel": "令牌密钥",
+        "tokenSecretHint": "创建令牌时请复制令牌密钥（Token secret），BookStack 之后不会再次显示。该令牌所属的用户需要“访问系统 API”（Access System API）权限。",
+        "accessNote": "只会读取该令牌所属用户可以查看的页面。不支持评论、附件和草稿。",
+        "nameLabel": "名称（可选）",
+        "dialog": {
+          "title": "连接 BookStack 网站",
+          "description": "输入 BookStack 网站的网址和一个 API 令牌。SourceWeft 会先检查连接，然后你再选择要索引的书籍、章节或页面。",
+          "check": "检查连接",
+          "checking": "检查中…",
+          "reachable": "网站已验证",
+          "reachableHint": "接下来添加该连接器，然后在其设置中选择要索引的内容并开始同步。在此之前不会索引任何内容；如果未选择任何内容，一次同步会索引该令牌所属用户可以查看的所有页面（最多 5000 个）。",
+          "add": "添加网站",
+          "autoSync": "自动同步",
+          "autoSyncHint": "定期检查新增和变更的页面。默认关闭；开启后只会安排日后的自动同步，不会立即索引。添加连接器不会索引任何内容——请在其设置中手动开始首次同步。",
+          "invalidUrl": "请输入以 https:// 开头的 BookStack 网址，不能带用户名、端口号、查询字符串或 # 片段，也不能使用 IP 或 localhost；主机名含非英文字符时，请使用 ASCII（punycode）形式。",
+          "invalidTokenId": "请输入不含空格和冒号的令牌 ID（Token ID）。",
+          "invalidTokenSecret": "请输入不含空格的令牌密钥（Token secret）。",
+          "checkFailed": "无法检查该网站。请重试。",
+          "nameConflict": "此工作区中已存在同名连接器。请更改名称，或使用现有连接器。",
+          "accountConflict": "此工作区中已存在该 BookStack 网站的连接器。",
+          "credentialNotAllowed": "此部署不允许使用此网址。",
+          "addFailed": "添加网站失败。"
+        },
+        "rotate": {
+          "title": "重新连接 BookStack",
+          "description": "请为 {name} 输入当前有效的 API 令牌的令牌 ID 和令牌密钥。它们将替换已保存的令牌。",
+          "tokenIdLabel": "令牌 ID",
+          "tokenSecretLabel": "令牌密钥",
+          "tokenHint": "在 BookStack 中创建令牌（个人资料菜单、“我的账号”、“API 令牌”、“创建令牌”），并复制其令牌 ID 和令牌密钥。该令牌所属的用户需要“访问系统 API”（Access System API）权限。",
+          "save": "重新连接",
+          "failed": "无法更新 API 令牌。请重试。"
+        },
+        "readiness": {
+          "reauth_required": "BookStack 拒绝了该 API 令牌。请检查令牌 ID 和令牌密钥后重试。如果令牌已被删除或已过期，请在 BookStack 中创建新的令牌（个人资料菜单、“我的账号”、“API 令牌”）。",
+          "no_api_access": "该令牌有效，但其所属用户无权使用 API。请让 BookStack 管理员为该用户授予“访问系统 API”（Access System API）权限，然后再次检查。",
+          "not_a_bookstack_site": "此网址不是 BookStack 网站。请填写你打开 BookStack 时使用的网址，不要带 /api。",
+          "blocked_endpoint": "无法使用此网址：此部署可能不允许连接该网址，或该网站会重定向到其他网址。请填写网站自身使用的网址（带或不带 www）。",
+          "config_invalid": "BookStack 网址无效。",
+          "unreachable": "无法访问该网站。请稍等片刻后重试。",
+          "rate_limited": "该网站当前正在限制请求。请稍等片刻后重试。"
+        }
+      },
       "gmail": {
         "modeTitle": "选择 Gmail 用途",
         "modeDescription": "连接前选择初始模式，之后仍可在连接器设置中修改。",
@@ -4101,6 +4149,24 @@
               "description": "勾选要索引的内容类型或标签，或用标题搜索单篇文章或页面。",
               "root": "站点",
               "note": "仅限会员和付费文章不会被索引，即使已选择也一样。",
+              "emptyContainer": "这里还没有内容。"
+            }
+          },
+          "bookstack": {
+            "itemsTitle": "书籍、章节和页面",
+            "itemsDescription": "选择要索引的书籍、章节或页面。书籍包含其下所有章节和页面，章节包含其下所有页面。开启自动同步后，所选内容会依照连接器的同步计划保持同步。只会读取该令牌所属用户可以查看的页面。",
+            "choose": "选择要索引的内容",
+            "empty": "未选择任何内容，因此会索引该令牌所属用户可以查看的所有页面。选择书籍、章节或页面可仅索引这些内容。",
+            "kinds": {
+              "book": "书籍",
+              "chapter": "章节",
+              "page": "页面"
+            },
+            "browser": {
+              "description": "打开一本书籍查看其章节和页面，或按名称搜索以找到某一本书籍、某个章节或某个页面。",
+              "root": "网站",
+              "note": "搜索每种类型最多显示 100 个匹配结果，请使用更具体的关键词缩小范围。评论、附件和草稿不会被索引。",
+              "emptyRoot": "此令牌看不到任何书籍。",
               "emptyContainer": "这里还没有内容。"
             }
           }

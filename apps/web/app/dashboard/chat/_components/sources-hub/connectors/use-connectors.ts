@@ -39,6 +39,9 @@ import {
 } from "./components";
 import { type ManageConnectorsTab } from "./manage-dialog";
 import type {
+  BookstackAddInput,
+  BookstackCheckInput,
+  BookstackCheckResult,
   ConnectorAccountItem,
   ConnectorCatalogItem,
   ConnectorItem,
@@ -62,6 +65,7 @@ import type {
   SiteCheckInput,
   SiteCheckResult,
 } from "./types";
+import { BOOKSTACK_CONNECTOR_TYPE } from "./bookstack-site-url";
 import {
   GHOST_CONNECTOR_TYPE,
   GHOST_CREDENTIAL_USERNAME,
@@ -72,8 +76,8 @@ import {
 } from "./wordpress-site-url";
 
 /** A catalog type whose add flow collects a stored credential: a username and
- * app password (WebDAV), a library ID and API key (Zotero) or a Content API
- * key (Ghost). Both the add card and the reconnect path branch on this;
+ * app password (WebDAV), a library ID and API key (Zotero), a Content API
+ * key (Ghost) or an API token id and secret (BookStack). Both the add card and the reconnect path branch on this;
  * reconnecting replaces the credential in place. */
 function isCredentialConnectorType(connectorType: string): boolean {
   const addMode = connectorCatalog.find(
@@ -1789,6 +1793,67 @@ export function useConnectors(input: {
     [displayLocale, openConnectorSettings, refreshConnectors, workspaceId, t],
   );
 
+  // Pre-create readiness check for a BookStack site: the site address and the
+  // API token's id and secret go to the check endpoint in the request body only
+  // (never a URL or a cache), with an empty selection (it means every page the
+  // token's user can view). The credential's `username` is the token id.
+  const handleCheckBookstack = useCallback(
+    async (input: BookstackCheckInput): Promise<BookstackCheckResult> => {
+      if (!workspaceId) {
+        toast.error(t("toasts.connectors.noWorkspace"));
+        return { ready: false, reason: "no_workspace", message: "" };
+      }
+      const result = await connectorsClient.checkConfig(workspaceId, {
+        connectorType: BOOKSTACK_CONNECTOR_TYPE,
+        configJson: { siteUrl: input.siteUrl, items: [] },
+        credential: { username: input.tokenId, secret: input.tokenSecret },
+      });
+      return {
+        ready: result.ready,
+        reason: result.reason ?? "",
+        message: result.message ?? "",
+      };
+    },
+    [workspaceId, t],
+  );
+
+  // Create a BookStack connector with the API token as its credential.
+  // Creating a connector never indexes anything: an empty selection means every
+  // visible page (up to the cap), a sync that large must be a deliberate
+  // choice, so — like the Ghost add flow — this opens the new connector's
+  // settings (the selection browser) and leaves the first sync to the member's
+  // own "Sync now". "Sync automatically" only schedules future syncs. Rejects
+  // on any create failure (a second connector for the same site is a 409) so
+  // the dialog stays open and shows the reason.
+  const handleAddBookstack = useCallback(
+    async (input: BookstackAddInput) => {
+      if (!workspaceId) {
+        const message = t("toasts.connectors.noWorkspace");
+        toast.error(message);
+        throw new Error(message);
+      }
+      const created = await connectorsClient.create(workspaceId, {
+        connectorType: BOOKSTACK_CONNECTOR_TYPE,
+        name: input.name,
+        configJson: { siteUrl: input.siteUrl, items: [] },
+        credential: { username: input.tokenId, secret: input.tokenSecret },
+        periodicIndexingEnabled: input.periodicIndexingEnabled,
+        indexingFrequencyMinutes: 360,
+      });
+      trackConnectorConnected({ connectorType: BOOKSTACK_CONNECTOR_TYPE });
+      await refreshConnectors();
+      openConnectorSettings(
+        mapConnectorToUi(created.connector, t, displayLocale),
+      );
+      toast.success(
+        t("toasts.connectors.connectedFallback", {
+          name: created.connector.name,
+        }),
+      );
+    },
+    [displayLocale, openConnectorSettings, refreshConnectors, workspaceId, t],
+  );
+
   // Pre-create readiness check for a credential connector. A WebDAV input runs
   // the adapter's check against the whole-endpoint root; a generic input (the
   // Zotero dialog) brings its own connector type, config and credential. It
@@ -2169,6 +2234,8 @@ export function useConnectors(input: {
     handleAddSite,
     handleCheckGhost,
     handleAddGhost,
+    handleCheckBookstack,
+    handleAddBookstack,
     handleCheckCredential,
     handleAddCredential,
     rotateCredentialConnector,

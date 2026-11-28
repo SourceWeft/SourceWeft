@@ -320,3 +320,92 @@ test("a failed Ghost rotate clears the key and never renders it", async () => {
   );
   expect(button("Reconnect").disabled).toBe(true);
 });
+
+function bookstackIdField() {
+  return document.querySelector<HTMLInputElement>(
+    'input[name="bookstackTokenId"]',
+  )!;
+}
+function bookstackSecretField() {
+  return document.querySelector<HTMLInputElement>(
+    'input[name="bookstackTokenSecret"]',
+  )!;
+}
+
+test("a BookStack connector asks for a new token id and secret and sends both", async () => {
+  const { onRotate, onOpenChange } = await mountDialog({
+    connectorName: "Team wiki",
+    connectorType: "bookstack",
+    configJson: { siteUrl: "https://wiki.example.com", items: [] },
+    initialUsername: "oldTokenId123",
+  });
+
+  expect(usernameField()).toBeNull();
+  expect(document.body.textContent).toContain("Reconnect BookStack");
+  expect(document.body.textContent).toContain("Team wiki");
+  // The token id is the credential's non-secret username: it is prefilled.
+  expect(bookstackIdField().value).toBe("oldTokenId123");
+  expect(bookstackIdField().type).toBe("text");
+  expect(bookstackSecretField().type).toBe("password");
+  expect(bookstackSecretField().getAttribute("autocomplete")).toBe(
+    "new-password",
+  );
+  expect(button("Reconnect").disabled).toBe(true);
+
+  typeInto(bookstackIdField(), "newTokenId456");
+  typeInto(bookstackSecretField(), "newTokenSecret789");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+
+  expect(onRotate).toHaveBeenCalledWith({
+    username: "newTokenId456",
+    secret: "newTokenSecret789",
+  });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("the BookStack rotate hint says where to create a token", async () => {
+  await mountDialog({ connectorType: "bookstack" });
+  const hintId = bookstackSecretField().getAttribute("aria-describedby");
+  expect(hintId).toBeTruthy();
+  const hint = document.getElementById(hintId!)?.textContent ?? "";
+  expect(hint).toContain("API Tokens");
+  expect(hint).toContain("Access System API");
+});
+
+test.each([
+  ["a token id with a colon", "bad:id", "goodSecret1"],
+  ["a token secret with a space", "goodId1", "bad secret"],
+])("%s keeps Reconnect disabled", async (_label, id, secret) => {
+  const { onRotate } = await mountDialog({
+    connectorType: "bookstack",
+    initialUsername: null,
+  });
+
+  typeInto(bookstackIdField(), id);
+  typeInto(bookstackSecretField(), secret);
+  await flush(3);
+  expect(button("Reconnect").disabled).toBe(true);
+  await click(button("Reconnect"));
+  await flush(5);
+  expect(onRotate).not.toHaveBeenCalled();
+});
+
+test("a failed BookStack rotate clears both parts and never renders the secret", async () => {
+  // An error with no message shows the BookStack fallback copy.
+  const onRotate = vi.fn().mockRejectedValue(new Error(""));
+  await mountDialog({ onRotate, connectorType: "bookstack" });
+
+  typeInto(bookstackIdField(), "TokenIdAAA111");
+  typeInto(bookstackSecretField(), "SecretSecret777");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+
+  expect(bookstackSecretField().value).toBe("");
+  expect(bookstackIdField().value).toBe("");
+  expect(document.body.innerHTML).not.toContain("SecretSecret777");
+  expect(document.body.textContent).toContain("Could not update the API token");
+  expect(button("Reconnect").disabled).toBe(true);
+});

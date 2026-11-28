@@ -40,6 +40,7 @@ function baseProps(
     onCancelConnector: vi.fn(),
     onCheckCredential: vi.fn(),
     onCheckFeed: vi.fn(),
+    onCheckBookstack: vi.fn(),
     onCheckForum: vi.fn(),
     onCheckGhost: vi.fn(),
     onCheckSite: vi.fn(),
@@ -50,6 +51,7 @@ function baseProps(
     onOpenChange: vi.fn(),
     onOpenSettings: vi.fn(),
     onSubmitCredential: vi.fn(),
+    onSubmitBookstack: vi.fn(),
     onSubmitFeed: vi.fn(),
     onSubmitForum: vi.fn(),
     onSubmitGhost: vi.fn(),
@@ -458,5 +460,83 @@ test("the Zotero card still opens the Zotero dialog, not the Ghost one", async (
   expect(
     document.querySelector('input[name="zoteroLibraryId"]'),
   ).not.toBeNull();
+  expect(document.querySelector('input[name="ghostSiteUrl"]')).toBeNull();
+});
+
+test("the BookStack card opens the BookStack dialog, never the Ghost or Zotero one, and its callbacks reach the hook", async () => {
+  const { props, handlers } = baseProps({
+    availableConnectorTypes: ["bookstack", "ghost", "zotero"],
+  });
+  handlers.onCheckBookstack.mockResolvedValue({
+    ready: true,
+    reason: "",
+    message: "",
+  });
+  handlers.onSubmitBookstack.mockResolvedValue(undefined);
+  await mountWithIntl(createElement(ManageConnectorsDialog, props));
+  const card = Array.from(document.querySelectorAll("article")).find(
+    (node) => node.querySelector("h4")?.textContent?.trim() === "BookStack",
+  )!;
+  // The card line names BookStack, not the Zotero library or Ghost line.
+  expect(card.textContent).toContain("Add a BookStack site");
+
+  expect(document.querySelector('input[name="bookstackSiteUrl"]')).toBeNull();
+  await click(buttonWithText(card, "Connect"));
+
+  expect(document.querySelector('input[name="zoteroLibraryId"]')).toBeNull();
+  expect(document.querySelector('input[name="ghostSiteUrl"]')).toBeNull();
+  const urlField = document.querySelector<HTMLInputElement>(
+    'input[name="bookstackSiteUrl"]',
+  )!;
+  expect(urlField).not.toBeNull();
+  typeInto(urlField, "https://wiki.example.com");
+  typeInto(
+    document.querySelector<HTMLInputElement>('input[name="bookstackTokenId"]')!,
+    "tokenid123",
+  );
+  typeInto(
+    document.querySelector<HTMLInputElement>(
+      'input[name="bookstackTokenSecret"]',
+    )!,
+    "tokensecret456",
+  );
+  await flush(3);
+  await click(buttonWithText(document.body, "Check connection"));
+  await flush(5);
+  expect(handlers.onCheckBookstack).toHaveBeenCalledWith({
+    siteUrl: "https://wiki.example.com",
+    tokenId: "tokenid123",
+    tokenSecret: "tokensecret456",
+  });
+
+  await click(buttonWithText(document.body, "Add site"));
+  await flush(5);
+  expect(handlers.onSubmitBookstack).toHaveBeenCalledWith({
+    siteUrl: "https://wiki.example.com",
+    tokenId: "tokenid123",
+    tokenSecret: "tokensecret456",
+    name: "BookStack",
+    periodicIndexingEnabled: false,
+  });
+  expect(handlers.onSubmitCredential).not.toHaveBeenCalled();
+  expect(handlers.onSubmitGhost).not.toHaveBeenCalled();
+  expect(handlers.onConnectConnector).not.toHaveBeenCalled();
+  expect(document.querySelector('input[name="bookstackSiteUrl"]')).toBeNull();
+});
+
+test("the Ghost and Zotero cards still open their own dialogs, not the BookStack one", async () => {
+  const { props } = baseProps({
+    availableConnectorTypes: ["bookstack", "ghost", "zotero"],
+  });
+  await mountWithIntl(createElement(ManageConnectorsDialog, props));
+  const cardFor = (name: string) =>
+    Array.from(document.querySelectorAll("article")).find(
+      (node) => node.querySelector("h4")?.textContent?.trim() === name,
+    )!;
+  await click(buttonWithText(cardFor("Zotero"), "Connect"));
+  expect(
+    document.querySelector('input[name="zoteroLibraryId"]'),
+  ).not.toBeNull();
+  expect(document.querySelector('input[name="bookstackSiteUrl"]')).toBeNull();
   expect(document.querySelector('input[name="ghostSiteUrl"]')).toBeNull();
 });

@@ -19,6 +19,12 @@ import { Label } from "@sourceweft/ui-web/components/ui/label";
 
 import { getErrorMessage } from "../lib/errors";
 import {
+  BOOKSTACK_CONNECTOR_TYPE,
+  BOOKSTACK_TOKEN_MAX_LENGTH,
+  isAcceptableBookstackTokenId,
+  isAcceptableBookstackTokenSecret,
+} from "./bookstack-site-url";
+import {
   GHOST_API_KEY_MAX_LENGTH,
   GHOST_CONNECTOR_TYPE,
   GHOST_CREDENTIAL_USERNAME,
@@ -266,6 +272,150 @@ function RotateGhostKeyForm({
               </>
             ) : (
               t("connectors.ghost.rotate.save")
+            )}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/**
+ * The BookStack rotate form: a new API token's id and secret. The token id is
+ * the credential's non-secret username (shown as the connector's display
+ * name), so it is prefilled; the secret is never shown. A new token replaces
+ * both, and the account identity is the site, which a new token never changes.
+ * Both parts are cleared on submit and on failure; the secret is never
+ * rendered.
+ */
+function RotateBookstackTokenForm({
+  connectorName,
+  initialUsername,
+  onRotate,
+  onOpenChange,
+}: Pick<
+  Parameters<typeof RotateCredentialDialog>[0],
+  "connectorName" | "initialUsername" | "onRotate"
+> & {
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("dashboardSourcesHub");
+  const [tokenId, setTokenId] = useState(initialUsername ?? "");
+  const [tokenSecret, setTokenSecret] = useState("");
+  const [rotateError, setRotateError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const idInvalid = tokenId !== "" && !isAcceptableBookstackTokenId(tokenId);
+  const secretInvalid =
+    tokenSecret !== "" && !isAcceptableBookstackTokenSecret(tokenSecret);
+  const canSave =
+    isAcceptableBookstackTokenId(tokenId) &&
+    isAcceptableBookstackTokenSecret(tokenSecret) &&
+    !isSaving;
+
+  async function handleRotate() {
+    if (!canSave) return;
+    setRotateError(null);
+    setIsSaving(true);
+    try {
+      await onRotate({ username: tokenId, secret: tokenSecret });
+      setTokenId("");
+      setTokenSecret("");
+      onOpenChange(false);
+    } catch (error) {
+      setTokenId("");
+      setTokenSecret("");
+      setRotateError(
+        getErrorMessage(error, t("connectors.bookstack.rotate.failed")),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("connectors.bookstack.rotate.title")}</DialogTitle>
+        <DialogDescription>
+          {t("connectors.bookstack.rotate.description", {
+            name: connectorName,
+          })}
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSave) void handleRotate();
+        }}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="rotate-bookstack-token-id">
+            {t("connectors.bookstack.rotate.tokenIdLabel")}
+          </Label>
+          <Input
+            aria-invalid={idInvalid}
+            autoComplete="off"
+            id="rotate-bookstack-token-id"
+            maxLength={BOOKSTACK_TOKEN_MAX_LENGTH}
+            name="bookstackTokenId"
+            onChange={(event) => {
+              setTokenId(event.target.value);
+              setRotateError(null);
+            }}
+            type="text"
+            value={tokenId}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="rotate-bookstack-token-secret">
+            {t("connectors.bookstack.rotate.tokenSecretLabel")}
+          </Label>
+          <Input
+            aria-describedby="rotate-bookstack-token-secret-hint"
+            aria-invalid={secretInvalid}
+            autoComplete="new-password"
+            id="rotate-bookstack-token-secret"
+            maxLength={BOOKSTACK_TOKEN_MAX_LENGTH}
+            name="bookstackTokenSecret"
+            onChange={(event) => {
+              setTokenSecret(event.target.value);
+              setRotateError(null);
+            }}
+            type="password"
+            value={tokenSecret}
+          />
+          <p
+            className="text-xs text-muted-foreground"
+            id="rotate-bookstack-token-secret-hint"
+          >
+            {t("connectors.bookstack.rotate.tokenHint")}
+          </p>
+        </div>
+
+        {rotateError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{rotateError}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="flex justify-end gap-2">
+          <Button
+            onClick={() => onOpenChange(false)}
+            type="button"
+            variant="outline"
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button disabled={!canSave} type="submit">
+            {isSaving ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                {t("connectors.bookstack.rotate.save")}
+              </>
+            ) : (
+              t("connectors.bookstack.rotate.save")
             )}
           </Button>
         </div>
@@ -557,7 +707,8 @@ function RotateCredentialForm({
  * and app password; WordPress (login) asks for a username and a new Application
  * Password; Zotero asks for the API key only and sends the library
  * reference derived from its config as the username; Ghost asks for the
- * Content API key only and sends a fixed placeholder username. The secret
+ * Content API key only and sends a fixed placeholder username; BookStack asks
+ * for a new API token's id and secret. The secret
  * lives only in local state and is cleared on submit, on failure and when the
  * dialog reopens; it is never rendered, logged or placed in a cache, the URL
  * or storage.
@@ -573,8 +724,8 @@ export function RotateCredentialDialog({
 }: {
   open: boolean;
   connectorName: string;
-  /** The connector's type; omitted or anything other than `zotero`, `ghost`
-   * or `wordpress_login` is the WebDAV username-and-password form. */
+  /** The connector's type; omitted or anything other than `zotero`, `ghost`,
+   * `bookstack` or `wordpress_login` is the WebDAV username-and-password form. */
   connectorType?: string | null;
   /** The connector's stored config, read for Zotero's library reference. */
   configJson?: Record<string, unknown> | null;
@@ -589,7 +740,14 @@ export function RotateCredentialDialog({
         {/* Dispatch is by connector type, with the WebDAV form as the implicit
             default: a further stored-credential connector needs its own entry
             here or a catalog field naming its form. */}
-        {connectorType === GHOST_CONNECTOR_TYPE ? (
+        {connectorType === BOOKSTACK_CONNECTOR_TYPE ? (
+          <RotateBookstackTokenForm
+            connectorName={connectorName}
+            initialUsername={initialUsername}
+            onOpenChange={onOpenChange}
+            onRotate={onRotate}
+          />
+        ) : connectorType === GHOST_CONNECTOR_TYPE ? (
           <RotateGhostKeyForm
             connectorName={connectorName}
             onOpenChange={onOpenChange}
