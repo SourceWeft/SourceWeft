@@ -110,6 +110,11 @@ const rows = (name: string) =>
     (row) => row.textContent ?? "",
   );
 
+const profileValue = (label: string) =>
+  [...section("Profile")!.querySelectorAll("dt")].find(
+    (node) => node.textContent === label,
+  )?.nextElementSibling?.textContent;
+
 test("shows profile, sign-in methods, teams, each billing account and the ledger", async () => {
   api.getAdminUser.mockResolvedValue(detail());
   await render();
@@ -126,11 +131,12 @@ test("shows profile, sign-in methods, teams, each billing account and the ledger
     "u1",
     "2026",
     "Email verified",
-    "Admin",
     "Last active",
   ]) {
     expect(profile).toContain(text);
   }
+  // The label "Admin status" also holds "Admin", so read the value alone.
+  expect(profileValue("Admin status")).toBe("Admin");
 
   const methods = section("Sign-in methods")!.textContent!;
   expect(methods).toContain("Email and password");
@@ -161,6 +167,21 @@ test("shows profile, sign-in methods, teams, each billing account and the ledger
   for (const text of ["Ada's space", "grant", "monthly_grant", "+8,000"]) {
     expect(ledger[1]).toContain(text);
   }
+});
+
+test("a user with no name is titled by email, which may wrap", async () => {
+  const base = detail();
+  api.getAdminUser.mockResolvedValue(
+    detail({
+      user: { ...base.user, name: null, username: null, isAdmin: false },
+    }),
+  );
+  await render();
+  const heading = container.querySelector("h1")!;
+  expect(heading.textContent).toBe("ada@example.com");
+  expect(heading.querySelector(".break-words")).not.toBeNull();
+  expect(profileValue("Name")).toBe("—");
+  expect(profileValue("Admin status")).toBe("Not an admin");
 });
 
 test("without billing there is no billing section", async () => {

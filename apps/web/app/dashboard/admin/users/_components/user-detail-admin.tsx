@@ -156,7 +156,14 @@ function UserSections({ detail }: { detail: AdminUserDetailResponse }) {
 
   return (
     <>
-      <AdminHeader title={user.name ?? user.username ?? user.email} />
+      <AdminHeader
+        title={
+          // The title can be a long email with nowhere to break.
+          <span className="break-words">
+            {user.name ?? user.username ?? user.email}
+          </span>
+        }
+      />
 
       <Section title={t("detail.profile")}>
         <AdminList>

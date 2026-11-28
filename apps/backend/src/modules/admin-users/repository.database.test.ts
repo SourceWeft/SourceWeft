@@ -219,6 +219,23 @@ test("a broken cursor is refused", async () => {
   );
 });
 
+test("an empty or blank name and username are read as none", async () => {
+  // Email-link and email-code sign-ups are stored with an empty name.
+  const email = `blank-${randomUUID()}@example.test`;
+  const userId = await insertUser({ email, name: "" });
+  await schema.database.query(
+    `update "user" set username = $2 where id = $1`,
+    [userId, "   "],
+  );
+
+  const detail = await repo.getUserForAdmin(userId, { includeBilling: false });
+  assert.equal(detail?.user.name, null);
+  assert.equal(detail?.user.username, null);
+  const page = await repo.listUsersForAdmin({ query: email });
+  assert.equal(page.items[0]?.name, null);
+  assert.equal(page.items[0]?.username, null);
+});
+
 test("detail lists every billing account, only the user's own ledger rows, and no secrets", async () => {
   const userId = await insertUser({
     email: `detail-${randomUUID()}@example.test`,

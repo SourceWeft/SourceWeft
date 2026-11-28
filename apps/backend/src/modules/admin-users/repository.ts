@@ -53,6 +53,35 @@ function encodeCursor(createdAt: string, id: string): string {
   );
 }
 
+/** `timestamptz::text` in the ISO DateStyle, e.g. `2026-01-01 00:00:00.5+05:30`. */
+const TIMESTAMPTZ_TEXT =
+  /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?[+-](\d{2})(?::(\d{2})(?::(\d{2}))?)?$/;
+
+/**
+ * Whether PostgreSQL will take the text as the timestamp it was cut from. JS
+ * date parsing is no guide: it accepts `1`, which `::timestamptz` rejects.
+ */
+function isTimestamptzText(value: string): boolean {
+  const match = TIMESTAMPTZ_TEXT.exec(value);
+  if (!match) return false;
+  const [year, month, day, hour, minute, second, offsetH, offsetM, offsetS] =
+    match.slice(1).map((part) => Number(part ?? 0)) as number[];
+  // A day the month does not have rolls over and no longer reads back.
+  const date = new Date(Date.UTC(year!, month! - 1, day!));
+  return (
+    year! > 0 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month! - 1 &&
+    date.getUTCDate() === day &&
+    hour! <= 23 &&
+    minute! <= 59 &&
+    second! <= 59 &&
+    offsetH! <= 15 &&
+    offsetM! <= 59 &&
+    offsetS! <= 59
+  );
+}
+
 function decodeCursor(cursor: string): AdminUserCursor {
   let parsed: unknown;
   try {
@@ -69,7 +98,7 @@ function decodeCursor(cursor: string): AdminUserCursor {
     throw new InvalidAdminUserCursorError();
   }
   const [createdAt, id] = parsed;
-  if (Number.isNaN(new Date(createdAt).getTime())) {
+  if (!isTimestamptzText(createdAt)) {
     throw new InvalidAdminUserCursorError();
   }
   return { createdAt, id };
@@ -84,12 +113,17 @@ type UserRow = {
   createdAt: Date;
 };
 
+/** Email-link and email-code sign-ups store `""` where there is no name. */
+function blankToNull(value: string | null): string | null {
+  return value?.trim() ? value : null;
+}
+
 function toSummary(row: UserRow): AdminUserSummary {
   return {
     id: row.id,
     email: row.email,
-    name: row.name,
-    username: row.username,
+    name: blankToNull(row.name),
+    username: blankToNull(row.username),
     emailVerified: row.emailVerified,
     createdAt: row.createdAt.toISOString(),
     isAdmin: isMarketAdmin(row.id),
