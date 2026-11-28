@@ -117,17 +117,32 @@ export async function scanSite(
     }
   }
 
+  let firstCall = true;
+
   /** A client call under the budget. The client has its own hard ceiling on
    * requests, checked before it sends anything: a TOO_LARGE that arrives
    * without the request counter having moved is that ceiling (an oversized
    * response moves the counter first), and ends the scan incomplete instead of
-   * failing it. */
+   * failing it. The client reads `books` as its probe route, so a 404 or a
+   * non-JSON body on any list after the scan's first request surfaces from it
+   * as `NOT_A_BOOKSTACK_SITE`; a site that already answered once is BookStack,
+   * so that is a malformed answer (`BAD_RESPONSE`) there. Only the first
+   * request may keep `NOT_A_BOOKSTACK_SITE`. */
   async function call<T>(fn: () => Promise<T>): Promise<T> {
     budget();
+    const isFirst = firstCall;
+    firstCall = false;
     const before = client.requestCount();
     try {
       return await fn();
     } catch (error) {
+      if (
+        !isFirst &&
+        error instanceof BookstackError &&
+        error.code === "NOT_A_BOOKSTACK_SITE"
+      ) {
+        throw bad();
+      }
       if (
         error instanceof BookstackError &&
         error.code === "TOO_LARGE" &&

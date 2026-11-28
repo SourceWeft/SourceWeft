@@ -20,6 +20,7 @@ import {
   DEFAULT_TOKEN_SECRET,
   sampleState,
   type FakeBookstack,
+  type FakeBook,
   type FakeBookstackOptions,
   type FakePage,
 } from "./helpers/fake-bookstack";
@@ -407,6 +408,59 @@ test("a 404 in the middle of a list is BAD_RESPONSE", async () => {
   const { fake, run } = harness({ ...sampleState(), pages: manyPages(1_200) });
   fake.failNext({ status: 404 }, 1, (r) => r.query.offset === "500");
   assert.equal(await codeOf(run()), "BAD_RESPONSE");
+});
+
+function manyBooks(count: number): FakeBook[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: 1 + i,
+    name: `Book ${1 + i}`,
+    slug: `book-${1 + i}`,
+  }));
+}
+
+test("a 404 on a books list in the middle of a scan is BAD_RESPONSE, not NOT_A_BOOKSTACK_SITE", async () => {
+  const { fake, run } = harness({
+    books: manyBooks(1_200),
+    chapters: [],
+    pages: [{ id: 100, book_id: 1, slug: "p" }],
+  });
+  fake.failNext(
+    { status: 404 },
+    1,
+    (r) => r.path === "/api/books" && r.query.offset === "500",
+  );
+  assert.equal(await codeOf(run()), "BAD_RESPONSE");
+});
+
+test("a non-JSON body on a books list in the middle of a scan is BAD_RESPONSE", async () => {
+  const { fake, run } = harness({
+    books: manyBooks(1_200),
+    chapters: [],
+    pages: [{ id: 100, book_id: 1, slug: "p" }],
+  });
+  fake.failNext(
+    { status: 200, body: "<html>maintenance</html>" },
+    1,
+    (r) => r.path === "/api/books" && r.query.offset === "500",
+  );
+  assert.equal(await codeOf(run()), "BAD_RESPONSE");
+});
+
+test("a non-JSON body on the chapters list is BAD_RESPONSE (the site already answered once)", async () => {
+  const { fake, run } = harness();
+  fake.failNext(
+    { status: 200, body: "<html>maintenance</html>" },
+    1,
+    (r) => r.path === "/api/chapters",
+  );
+  assert.equal(await codeOf(run()), "BAD_RESPONSE");
+});
+
+test("the first request of a scan answering as a non-BookStack site is NOT_A_BOOKSTACK_SITE", async () => {
+  for (const mode of ["html", "not-found"] as const) {
+    const { run } = harness({ ...sampleState(), notBookstack: mode });
+    assert.equal(await codeOf(run()), "NOT_A_BOOKSTACK_SITE", mode);
+  }
 });
 
 test("a malformed list body is BAD_RESPONSE", async () => {
