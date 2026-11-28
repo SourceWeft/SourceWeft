@@ -1,6 +1,7 @@
 import { BookstackError } from "./errors";
 import {
   BOOKSTACK_USER_AGENT,
+  PAGE_SIZE,
   MAX_REQUESTS,
   MAX_RESPONSE_BYTES,
   MAX_RETRIES,
@@ -9,6 +10,17 @@ import {
   REQUEST_TIMEOUT_MS,
   RETRY_DELAY_MS,
 } from "./limits";
+import {
+  parseBook,
+  parseChapter,
+  parseListEnvelope,
+  parsePage,
+  parsePageListItem,
+  type BookstackBook,
+  type BookstackChapter,
+  type BookstackPage,
+  type BookstackPageListItem,
+} from "./model";
 import { parseSiteUrl } from "./site-url";
 
 /** Limits a test may lower; production uses the constants in `limits.ts`. */
@@ -34,6 +46,19 @@ export function isNotFound(value: unknown): value is BookstackNotFound {
   return value instanceof BookstackNotFound;
 }
 
+/** One page of a list: its parsed items and the list's `total`. */
+export type BookstackListPage<T> = { items: T[]; total: number };
+
+/** Narrows a `pages` listing; the filters combine. */
+export type ListPagesParams = {
+  offset: number;
+  bookId?: number;
+  chapterId?: number;
+  pageId?: number;
+  /** Text the page name must contain. `\`, `%` and `_` in it are literal. */
+  nameLike?: string;
+};
+
 export type BookstackClient = {
   /**
    * A GET of an API route such as `books`, `pages` or `pages/<id>`. The URL is
@@ -47,6 +72,22 @@ export type BookstackClient = {
   ): Promise<BookstackJson | BookstackNotFound>;
   /** Requests this client has issued, retries included. */
   requestCount(): number;
+  /** `books?count=500&offset=<offset>&sort=+id`. */
+  listBooks(offset: number): Promise<BookstackListPage<BookstackBook>>;
+  /** `chapters?count=500&offset=<offset>&sort=+id`. */
+  listChapters(offset: number): Promise<BookstackListPage<BookstackChapter>>;
+  /** `pages?count=500&offset=<offset>&sort=+id` and the filters given. */
+  listPages(
+    params: ListPagesParams,
+  ): Promise<BookstackListPage<BookstackPageListItem>>;
+  /** `pages/<id>`; `null` when the page is gone or hidden (404). */
+  getPage(id: number): Promise<BookstackPage | null>;
+  /** `books/<id>`; `null` on 404. */
+  getBook(id: number): Promise<BookstackBook | null>;
+  /** `chapters/<id>`; `null` on 404. */
+  getChapter(id: number): Promise<BookstackChapter | null>;
+  /** `books?count=1`: succeeds when the site is BookStack and the token works. */
+  probe(): Promise<void>;
 };
 
 export type CreateBookstackClientInput = {
@@ -430,5 +471,83 @@ export function createBookstackClient(
     throw new BookstackError("BAD_RESPONSE");
   }
 
-  return { getJson, requestCount: () => requestCount };
+  function checkOffset(offset: number): void {
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new BookstackError("CONFIG_INVALID");
+    }
+  }
+
+  function checkId(id: number | undefined): void {
+    if (id !== undefined && (!Number.isSafeInteger(id) || id < 1)) {
+      throw new BookstackError("CONFIG_INVALID");
+    }
+  }
+
+  /** A list answer; a 404 on a list route is not "no items". */
+  async function list<T>(
+    route: string,
+    params: Record<string, string | number>,
+    parse: (raw: unknown) => T,
+  ): Promise<BookstackListPage<T>> {
+    const res = await getJson(route, params);
+    if (isNotFound(res)) throw new BookstackError("BAD_RESPONSE");
+    const { data, total } = parseListEnvelope(res.body);
+    return { items: data.map((entry) => parse(entry)), total };
+  }
+
+  /** One item; `null` on 404, BAD_RESPONSE if the site answers another one. */
+  async function read<T extends { id: number }>(
+    route: string,
+    id: number,
+    parse: (raw: unknown) => T,
+  ): Promise<T | null> {
+    checkId(id);
+    const res = await getJson(`${route}/${id}`);
+    if (isNotFound(res)) return null;
+    const item = parse(res.body);
+    if (item.id !== id) throw new BookstackError("BAD_RESPONSE");
+    return item;
+  }
+
+  function listParams(offset: number): Record<string, string | number> {
+    checkOffset(offset);
+    return { count: PAGE_SIZE, offset, sort: "+id" };
+  }
+
+  return {
+    getJson,
+    requestCount: () => requestCount,
+    listBooks: async (offset) => list("books", listParams(offset), parseBook),
+    listChapters: async (offset) =>
+      list("chapters", listParams(offset), parseChapter),
+    async listPages(params) {
+      const query = listParams(params.offset);
+      checkId(params.bookId);
+      checkId(params.chapterId);
+      checkId(params.pageId);
+      if (params.bookId !== undefined) {
+        query["filter[book_id]"] = params.bookId;
+      }
+      if (params.chapterId !== undefined) {
+        query["filter[chapter_id]"] = params.chapterId;
+      }
+      if (params.pageId !== undefined) query["filter[id]"] = params.pageId;
+      if (params.nameLike !== undefined) {
+        if (params.nameLike === "") throw new BookstackError("CONFIG_INVALID");
+        // `\`, `%` and `_` are LIKE syntax: escape them so the text is literal.
+        const escaped = params.nameLike.replace(/[\\%_]/g, "\\$&");
+        query["filter[name:like]"] = `%${escaped}%`;
+      }
+      return list("pages", query, parsePageListItem);
+    },
+    getPage: (id) => read("pages", id, parsePage),
+    getBook: (id) => read("books", id, parseBook),
+    getChapter: (id) => read("chapters", id, parseChapter),
+    async probe() {
+      const res = await getJson(PROBE_ROUTE, { count: 1 });
+      // The probe route's 404 already threw; this narrows the type.
+      if (isNotFound(res)) throw new BookstackError("NOT_A_BOOKSTACK_SITE");
+      parseListEnvelope(res.body);
+    },
+  };
 }
