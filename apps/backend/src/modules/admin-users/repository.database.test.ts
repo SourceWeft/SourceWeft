@@ -89,8 +89,9 @@ async function insertSession(options: {
   token: string;
 }): Promise<void> {
   await schema.database.query(
-    `insert into session (id, "userId", "expiresAt", token)
-     values ($1, $2, now() + interval '1 day', $3)`,
+    // "updatedAt" is required and, unlike "createdAt", has no database default.
+    `insert into session (id, "userId", "expiresAt", token, "updatedAt")
+     values ($1, $2, now() + interval '1 day', $3, now())`,
     [randomUUID(), options.userId, options.token],
   );
 }
@@ -223,10 +224,10 @@ test("an empty or blank name and username are read as none", async () => {
   // Email-link and email-code sign-ups are stored with an empty name.
   const email = `blank-${randomUUID()}@example.test`;
   const userId = await insertUser({ email, name: "" });
-  await schema.database.query(
-    `update "user" set username = $2 where id = $1`,
-    [userId, "   "],
-  );
+  await schema.database.query(`update "user" set username = $2 where id = $1`, [
+    userId,
+    "   ",
+  ]);
 
   const detail = await repo.getUserForAdmin(userId, { includeBilling: false });
   assert.equal(detail?.user.name, null);
