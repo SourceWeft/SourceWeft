@@ -3493,7 +3493,8 @@
         "availableAddForum": "Add a public Discourse forum by its address.",
         "availableAddSite": "Add a WordPress site by its address.",
         "availableAddApiKey_ghost": "Add a Ghost site with its API URL and a Content API key.",
-        "availableAddApiKey_bookstack": "Add a BookStack site with an API token."
+        "availableAddApiKey_bookstack": "Add a BookStack site with an API token.",
+        "availableAddApiKey_dev": "Add DEV Community articles from users and organizations, or your own account with an API key."
       },
       "syncBlock": {
         "pagesLimit": "Ingestion pages are used up. The last run indexed {count} items before pausing; syncing resumes automatically when pages are available.",
@@ -3846,6 +3847,55 @@
           "rate_limited": "The site is limiting requests right now. Wait a moment and try again."
         }
       },
+      "dev": {
+        "sourceLabel": "DEV user or organization",
+        "sourceHint": "Name one user or organization to start with, for example ben or devteam, or paste its dev.to profile address. After adding, search in the connector's settings for more users and organizations, or paste a dev.to article link to pick single articles.",
+        "sourceKindLabel": "Kind",
+        "kindUser": "User",
+        "kindOrg": "Organization",
+        "accountSwitchLabel": "Use my DEV account (API key)",
+        "accountSwitchHint": "Read your own articles with a DEV Community API key, instead of choosing public users and organizations.",
+        "usernameLabel": "DEV username",
+        "apiKeyLabel": "API key",
+        "apiKeyHint": "Create an API key in DEV under Settings, then Extensions, in the \"DEV Community API Keys\" section. It can be revoked there at any time.",
+        "scopeNote": "Only published articles are read: unpublished articles are not supported yet. Comments, reactions and publishing are not supported.",
+        "nameLabel": "Name (optional)",
+        "dialog": {
+          "title": "Connect DEV Community",
+          "description": "Read the published articles of DEV (dev.to) users and organizations, or your own articles with an API key. SourceWeft checks the connection first, then you choose what to index.",
+          "check": "Check",
+          "checking": "Checking...",
+          "reachable": "DEV is reachable",
+          "reachableHint": "Next, add the connector, then choose more users, organizations or articles and start a sync in its settings. Nothing is indexed until you do. With your own account, nothing chosen means all your published articles (up to 5,000).",
+          "add": "Add",
+          "autoSync": "Sync automatically",
+          "autoSyncHint": "Check for new and changed articles on a schedule. Off by default; turning it on only schedules future syncs. Adding the connector does not index anything — start the first sync in its settings.",
+          "invalidSource": "Enter a DEV username or organization name (letters, digits and underscores, up to 30 characters), or its dev.to profile address. To add a single article, paste its link in the picker after adding.",
+          "invalidUsername": "Enter your DEV username: letters, digits and underscores, up to 30 characters.",
+          "apiKeyRequired": "Enter the API key.",
+          "checkFailed": "Could not check DEV. Try again.",
+          "nameConflict": "A connector with this name already exists in this workspace. Change the name, or use the existing one.",
+          "accountConflict": "A connector for this DEV account already exists in this workspace.",
+          "credentialNotAllowed": "This deployment does not allow this DEV account.",
+          "addFailed": "Failed to add DEV Community."
+        },
+        "rotate": {
+          "title": "Reconnect DEV Community",
+          "description": "Enter the DEV username and a new API key for {name}. The new key replaces the stored one.",
+          "usernameLabel": "DEV username",
+          "apiKeyLabel": "API key",
+          "save": "Reconnect",
+          "failed": "Could not update the API key. Try again."
+        },
+        "readiness": {
+          "config_invalid": "The selection is not valid. Enter a username or organization name.",
+          "unreachable": "DEV could not be reached. Try again in a moment.",
+          "reauth_required": "DEV rejected the username or API key. Check them and try again; the key must belong to this username. You can create a new key in DEV under Settings, then Extensions.",
+          "not_found": "That user, organization or article could not be found on DEV. Check the spelling.",
+          "blocked_endpoint": "DEV can't be read: this deployment may not allow connections to it, or DEV redirects to a different address.",
+          "rate_limited": "DEV is limiting requests right now. Wait a moment and try again."
+        }
+      },
       "gmail": {
         "modeTitle": "Choose how to use Gmail",
         "modeDescription": "Choose a starting mode before connecting. You can change it later in connector settings.",
@@ -4168,6 +4218,42 @@
               "note": "Search shows at most 100 matches per kind; refine the query to narrow them. Comments, attachments and drafts are not indexed.",
               "emptyRoot": "No books are visible to this token.",
               "emptyContainer": "Nothing here yet."
+            }
+          },
+          "dev": {
+            "itemsTitle": "Users, organizations and articles",
+            "itemsDescription": "Choose the DEV users, organizations or single articles to index. A user or organization includes all of their published articles. Everything selected is kept in sync on the connector's schedule when automatic sync is on.",
+            "choose": "Choose what to index",
+            "empty": "Nothing chosen yet. Choose at least one user, organization or article to index.",
+            "kinds": {
+              "user": "Users",
+              "org": "Organizations",
+              "article": "Articles"
+            },
+            "browser": {
+              "description": "Search for a DEV username or organization name, or paste a dev.to article link, then tick what to index.",
+              "root": "DEV Community",
+              "note": "Only published articles are read. Comments, reactions and unpublished articles are not indexed.",
+              "emptyRoot": "Nothing is listed here. Search for a username or organization name, or paste a dev.to article link.",
+              "emptyContainer": "No published articles here."
+            }
+          },
+          "dev_account": {
+            "itemsTitle": "Your articles",
+            "itemsDescription": "Choose single articles to index only those. Nothing chosen indexes all your published articles. Everything selected is kept in sync on the connector's schedule when automatic sync is on.",
+            "choose": "Choose articles",
+            "empty": "Nothing chosen, so all your published articles are indexed. Choose single articles to index only those.",
+            "kinds": {
+              "user": "Users",
+              "org": "Organizations",
+              "article": "Articles"
+            },
+            "browser": {
+              "description": "Tick your articles to index only those, or paste one of your dev.to article links to find it.",
+              "root": "My articles",
+              "note": "Only published articles are read. Comments, reactions and unpublished articles are not indexed.",
+              "emptyRoot": "You have no published articles yet.",
+              "emptyContainer": "No published articles here."
             }
           }
         }

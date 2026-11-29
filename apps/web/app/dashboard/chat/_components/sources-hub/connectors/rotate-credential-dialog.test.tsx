@@ -413,3 +413,74 @@ test("a failed BookStack rotate clears the secret, keeps the token id and never 
   expect(document.body.textContent).toContain("Could not update the API token");
   expect(button("Reconnect").disabled).toBe(true);
 });
+
+function devUsernameField() {
+  return document.querySelector<HTMLInputElement>('input[name="devUsername"]')!;
+}
+function devApiKeyField() {
+  return document.querySelector<HTMLInputElement>('input[name="devApiKey"]')!;
+}
+
+test("a DEV account connector asks for the username and a new API key", async () => {
+  const { onRotate, onOpenChange } = await mountDialog({
+    connectorType: "dev_account",
+    connectorName: "My DEV",
+    initialUsername: "ben",
+  });
+
+  // DEV copy, not WebDAV, and its own field names.
+  expect(document.body.textContent).toContain("Reconnect DEV Community");
+  expect(document.body.textContent).toContain("DEV Community API Keys");
+  expect(devApiKeyField().type).toBe("password");
+  expect(devApiKeyField().getAttribute("autocomplete")).toBe("new-password");
+  expect(devUsernameField().value).toBe("ben");
+  expect(devUsernameField().getAttribute("pattern")).toBe(
+    "^[A-Za-z0-9_]{1,30}$",
+  );
+  expect(button("Reconnect").disabled).toBe(true);
+
+  typeInto(devApiKeyField(), "new-dev-key-1234");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+
+  expect(onRotate).toHaveBeenCalledWith({
+    username: "ben",
+    secret: "new-dev-key-1234",
+  });
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+test("a DEV account rotate rejects an invalid username without sending the key", async () => {
+  const { onRotate } = await mountDialog({
+    connectorType: "dev_account",
+    initialUsername: "ben",
+  });
+  typeInto(devUsernameField(), "ben-dev");
+  typeInto(devApiKeyField(), "new-dev-key-1234");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+  expect(onRotate).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain(
+    "letters, digits and underscores",
+  );
+});
+
+test("a failed DEV account rotate clears the API key and never renders it", async () => {
+  const onRotate = vi.fn().mockRejectedValue(new Error("boom"));
+  await mountDialog({
+    onRotate,
+    connectorType: "dev_account",
+    initialUsername: "ben",
+  });
+
+  typeInto(devApiKeyField(), "secret-dev-key-0000");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+
+  expect(devApiKeyField().value).toBe("");
+  expect(document.body.innerHTML).not.toContain("secret-dev-key-0000");
+  expect(button("Reconnect").disabled).toBe(true);
+});

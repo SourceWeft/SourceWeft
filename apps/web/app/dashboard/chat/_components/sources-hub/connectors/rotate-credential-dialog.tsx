@@ -19,6 +19,13 @@ import { Label } from "@sourceweft/ui-web/components/ui/label";
 
 import { getErrorMessage } from "../lib/errors";
 import {
+  DEV_ACCOUNT_CONNECTOR_TYPE,
+  DEV_API_KEY_MAX_LENGTH,
+  DEV_USERNAME_MAX_LENGTH,
+  isAcceptableDevApiKey,
+  isAcceptableDevUsername,
+} from "./dev-account";
+import {
   BOOKSTACK_CONNECTOR_TYPE,
   BOOKSTACK_TOKEN_MAX_LENGTH,
   isAcceptableBookstackTokenId,
@@ -566,6 +573,145 @@ function RotateWordpressLoginForm({
   );
 }
 
+/**
+ * The DEV account rotate form: the DEV username and a new API key. The key
+ * lives only here and is cleared on submit and on failure; it is never
+ * rendered, logged or placed in a URL. The hint says where to create a new key
+ * and that it can be revoked at any time.
+ */
+function RotateDevAccountForm({
+  connectorName,
+  initialUsername,
+  onRotate,
+  onOpenChange,
+}: Pick<
+  Parameters<typeof RotateCredentialDialog>[0],
+  "connectorName" | "initialUsername" | "onRotate"
+> & {
+  onOpenChange: (open: boolean) => void;
+}) {
+  const t = useTranslations("dashboardSourcesHub");
+  const [username, setUsername] = useState(initialUsername ?? "");
+  const [secret, setSecret] = useState("");
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [rotateError, setRotateError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const trimmedUsername = username.trim();
+  const canSave = trimmedUsername !== "" && secret.length > 0 && !isSaving;
+
+  async function handleRotate() {
+    if (!isAcceptableDevUsername(trimmedUsername)) {
+      setFieldError(t("connectors.dev.dialog.invalidUsername"));
+      return;
+    }
+    if (!isAcceptableDevApiKey(secret)) {
+      setFieldError(t("connectors.dev.dialog.apiKeyRequired"));
+      return;
+    }
+    setFieldError(null);
+    setRotateError(null);
+    setIsSaving(true);
+    try {
+      await onRotate({ username: trimmedUsername, secret });
+      setSecret("");
+      onOpenChange(false);
+    } catch (error) {
+      setSecret("");
+      setRotateError(getErrorMessage(error, t("connectors.dev.rotate.failed")));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const errorText = fieldError ?? rotateError;
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t("connectors.dev.rotate.title")}</DialogTitle>
+        <DialogDescription>
+          {t("connectors.dev.rotate.description", { name: connectorName })}
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSave) void handleRotate();
+        }}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="rotate-dev-username">
+            {t("connectors.dev.rotate.usernameLabel")}
+          </Label>
+          <Input
+            autoComplete="off"
+            id="rotate-dev-username"
+            maxLength={DEV_USERNAME_MAX_LENGTH + 32}
+            name="devUsername"
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setFieldError(null);
+              setRotateError(null);
+            }}
+            pattern="^[A-Za-z0-9_]{1,30}$"
+            value={username}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="rotate-dev-api-key">
+            {t("connectors.dev.rotate.apiKeyLabel")}
+          </Label>
+          <Input
+            autoComplete="new-password"
+            id="rotate-dev-api-key"
+            maxLength={DEV_API_KEY_MAX_LENGTH}
+            name="devApiKey"
+            onChange={(event) => {
+              setSecret(event.target.value);
+              setFieldError(null);
+              setRotateError(null);
+            }}
+            type="password"
+            value={secret}
+          />
+          <p className="text-xs text-muted-foreground">
+            {t("connectors.dev.apiKeyHint")}
+          </p>
+        </div>
+
+        {errorText ? (
+          <Alert variant="destructive">
+            <AlertDescription>{errorText}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="flex justify-end gap-2">
+          <Button
+            onClick={() => onOpenChange(false)}
+            type="button"
+            variant="outline"
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button disabled={!canSave} type="submit">
+            {isSaving ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                {t("connectors.dev.rotate.save")}
+              </>
+            ) : (
+              t("connectors.dev.rotate.save")
+            )}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
 function RotateCredentialForm({
   connectorName,
   initialUsername,
@@ -705,7 +851,7 @@ function RotateCredentialForm({
  * the stored credential in place, which is the "reconnect" path for a
  * connector whose account went `reauth_required`. WebDAV asks for a username
  * and app password; WordPress (login) asks for a username and a new Application
- * Password; Zotero asks for the API key only and sends the library reference
+ * Password; DEV (account) asks for the DEV username and a new API key; Zotero asks for the API key only and sends the library reference
  * derived from its config as the username; Ghost asks for the Content API key
  * only and sends a fixed placeholder username; BookStack asks for a new API
  * token's id and secret. The secret lives only in local state and is cleared
@@ -724,7 +870,7 @@ export function RotateCredentialDialog({
   open: boolean;
   connectorName: string;
   /** The connector's type; omitted or anything other than `zotero`, `ghost`,
-   * `bookstack` or `wordpress_login` is the WebDAV username-and-password form. */
+   * `bookstack`, `dev_account` or `wordpress_login` is the WebDAV username-and-password form. */
   connectorType?: string | null;
   /** The connector's stored config, read for Zotero's library reference. */
   configJson?: Record<string, unknown> | null;
@@ -756,6 +902,13 @@ export function RotateCredentialDialog({
           <RotateZoteroKeyForm
             configJson={configJson}
             connectorName={connectorName}
+            onOpenChange={onOpenChange}
+            onRotate={onRotate}
+          />
+        ) : connectorType === DEV_ACCOUNT_CONNECTOR_TYPE ? (
+          <RotateDevAccountForm
+            connectorName={connectorName}
+            initialUsername={initialUsername}
             onOpenChange={onOpenChange}
             onRotate={onRotate}
           />

@@ -890,3 +890,156 @@ test("reauth error shows the reconnect message", async () => {
   );
   expect(dialog().textContent).not.toContain("Dropbox authorization expired");
 });
+
+const devSpec: ConnectorSelectionSpec = {
+  actions: {
+    browse: "dev.browse",
+    search: "dev.search",
+    describe: "dev.describe",
+  },
+  kinds: ["user", "org", "article"],
+  maxItems: 500,
+};
+
+function devEntry(
+  id: string,
+  kind: "user" | "org" | "article",
+  name: string,
+  detail: string | null = null,
+): ConnectorSelectionEntry {
+  return {
+    id,
+    kind,
+    name,
+    detail,
+    selectable: true,
+    expandable: kind !== "article",
+    disabledReason: null,
+    size: null,
+    modifiedAt: null,
+  };
+}
+
+test("DEV: an empty root with search is a usable start, not a dead end", async () => {
+  // The public connector's root lists nothing: a person starts from search.
+  browseByContainer({ root: page({ entries: [] }) });
+  selectionSearch.mockResolvedValue({
+    entries: [
+      devEntry("user:ben", "user", "Ben Halpern", "@ben"),
+      devEntry("article:42", "article", "Hello DEV", "@ben"),
+    ],
+    cursor: "",
+    hasMore: false,
+  });
+  const { onConfirm } = await open({
+    connectorType: "dev",
+    providerName: "DEV Community",
+    spec: devSpec,
+  });
+
+  // The empty root says how to start; there is no Load more to follow.
+  const text = dialog().textContent ?? "";
+  expect(text).toContain("Nothing is listed here");
+  expect(rowNames()).toEqual([]);
+  expect(buttons("Load more", dialog())).toHaveLength(0);
+  const search = dialog().querySelector<HTMLInputElement>(
+    'input[type="search"]',
+  );
+  expect(search).not.toBeNull();
+
+  vi.useFakeTimers();
+  await act(async () => typeInto(search!, "https://dev.to/ben/hello-1abc"));
+  await act(async () => vi.advanceTimersByTime(300));
+  await flush(5);
+  vi.useRealTimers();
+
+  expect(selectionSearch).toHaveBeenCalledWith("ws-1", "c-1", {
+    query: "https://dev.to/ben/hello-1abc",
+  });
+  expect(rowNames()).toEqual(["Ben Halpern", "Hello DEV"]);
+
+  // The article is a leaf with a checkbox; the user is a container.
+  await click(checkbox("Hello DEV"));
+  await click(checkbox("Ben Halpern"));
+  await flush(3);
+  await click(button("Add", dialog()));
+  await flush(5);
+  expect(onConfirm).toHaveBeenCalledWith([
+    { id: "article:42", kind: "article" },
+    { id: "user:ben", kind: "user" },
+  ]);
+});
+
+test("DEV: a user found by search opens to its articles", async () => {
+  browseByContainer({
+    root: page({ entries: [] }),
+    "user:ben": page({
+      container: {
+        id: "user:ben",
+        kind: "user",
+        name: "Ben Halpern",
+        detail: null,
+      },
+      entries: [devEntry("article:42", "article", "Hello DEV")],
+    }),
+  });
+  selectionSearch.mockResolvedValue({
+    entries: [devEntry("user:ben", "user", "Ben Halpern", "@ben")],
+    cursor: "",
+    hasMore: false,
+  });
+  await open({
+    connectorType: "dev",
+    providerName: "DEV Community",
+    spec: devSpec,
+  });
+
+  vi.useFakeTimers();
+  await act(async () =>
+    typeInto(
+      dialog().querySelector<HTMLInputElement>('input[type="search"]')!,
+      "ben",
+    ),
+  );
+  await act(async () => vi.advanceTimersByTime(300));
+  await flush(5);
+  vi.useRealTimers();
+
+  await click(
+    dialog().querySelector<HTMLButtonElement>(
+      '[data-selection-entry="Ben Halpern"] button:not([role="checkbox"])',
+    )!,
+  );
+  await flush(5);
+  expect(selectionBrowse).toHaveBeenLastCalledWith("ws-1", "c-1", {
+    containerId: "user:ben",
+  });
+  expect(rowNames()).toEqual(["Hello DEV"]);
+  expect(currentCrumb()).toBe("Ben Halpern");
+});
+
+test("DEV: a search with no match says so instead of showing the root hint", async () => {
+  browseByContainer({ root: page({ entries: [] }) });
+  selectionSearch.mockResolvedValue({
+    entries: [],
+    cursor: "",
+    hasMore: false,
+  });
+  await open({
+    connectorType: "dev",
+    providerName: "DEV Community",
+    spec: devSpec,
+  });
+  vi.useFakeTimers();
+  await act(async () =>
+    typeInto(
+      dialog().querySelector<HTMLInputElement>('input[type="search"]')!,
+      "nobody",
+    ),
+  );
+  await act(async () => vi.advanceTimersByTime(300));
+  await flush(5);
+  vi.useRealTimers();
+  expect(dialog().textContent).toContain("Nothing matches your search.");
+  expect(dialog().textContent).not.toContain("Nothing is listed here");
+});

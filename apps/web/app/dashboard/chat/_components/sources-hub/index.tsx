@@ -499,6 +499,8 @@ export function SourcesHub({
     handleAddGhost,
     handleCheckBookstack,
     handleAddBookstack,
+    handleCheckDev,
+    handleAddDev,
     handleCheckCredential,
     handleAddCredential,
     rotateCredentialConnector,
@@ -1494,6 +1496,7 @@ export function SourcesHub({
         onCancelConnector={handleCancelConnector}
         onCheckCredential={handleCheckCredential}
         onCheckBookstack={handleCheckBookstack}
+        onCheckDev={handleCheckDev}
         onCheckFeed={handleCheckFeed}
         onCheckForum={handleCheckForum}
         onCheckGhost={handleCheckGhost}
@@ -1505,6 +1508,7 @@ export function SourcesHub({
         onOpenChange={setIsManageConnectorsOpen}
         onOpenSettings={openConnectorSettings}
         onSubmitBookstack={handleAddBookstack}
+        onSubmitDev={handleAddDev}
         onSubmitCredential={handleAddCredential}
         onSubmitFeed={handleAddFeed}
         onSubmitForum={handleAddForum}

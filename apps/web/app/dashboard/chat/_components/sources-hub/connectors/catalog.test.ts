@@ -1540,3 +1540,342 @@ describe("bookstack catalog entry", () => {
     }
   });
 });
+
+describe("dev catalog entry", () => {
+  const dev = connectorCatalog.find((item) => item.id === "dev")!;
+  const devAccount = connectorCatalog.find(
+    (item) => item.id === "dev_account",
+  )!;
+
+  test("one picker card, hidden when neither type is registered", () => {
+    expect(
+      connectorCatalogForAvailableTypes(["notion", "rss"]).map((i) => i.id),
+    ).not.toContain("dev");
+    expect(connectorCatalogForAvailableTypes([]).map((i) => i.id)).not.toEqual(
+      expect.arrayContaining(["dev"]),
+    );
+  });
+
+  test("shown once either type is registered, as one card", () => {
+    for (const registered of [
+      ["dev"],
+      ["dev_account"],
+      ["dev", "dev_account"],
+    ]) {
+      const ids = connectorCatalogForAvailableTypes([
+        "notion",
+        ...registered,
+      ]).map((i) => i.id);
+      expect(
+        ids.filter((id) => id === "dev"),
+        registered.join(),
+      ).toEqual(["dev"]);
+      // The account type is never its own picker card.
+      expect(ids).not.toContain("dev_account");
+    }
+  });
+
+  test("existing entries still render beside it", () => {
+    const ids = connectorCatalogForAvailableTypes([
+      "notion",
+      "ghost",
+      "wordpress",
+      "bookstack",
+      "dev",
+      "dev_account",
+    ]).map((i) => i.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "notion",
+        "ghost",
+        "wordpress",
+        "bookstack",
+        "dev",
+      ]),
+    );
+  });
+
+  test("the card is the add-only DEV Community entry", () => {
+    expect(dev).toMatchObject({
+      id: "dev",
+      name: "DEV Community",
+      category: "Knowledge & Docs",
+      requiresBackendRegistration: true,
+      isIndexable: true,
+      supportsActions: false,
+      supportsPeriodicSync: true,
+      supportsWebhook: false,
+      addMode: "api_key",
+      capabilities: ["Articles", "Scheduled sync"],
+    });
+    expect(dev.icon).toBeDefined();
+    expect(dev.hiddenInPicker).toBeUndefined();
+    expect(dev.postOAuthMode).toBeUndefined();
+    // No DEV artwork is shipped, so the lucide icon shows instead.
+    expect(dev.logoIconName).toBeUndefined();
+  });
+
+  test("the account type is a hidden entry that still resolves name and icon for its rows", () => {
+    expect(devAccount).toMatchObject({
+      id: "dev_account",
+      name: "DEV Community",
+      hiddenInPicker: true,
+      requiresBackendRegistration: true,
+      // `credential` addMode routes a reauth to the rotate dialog.
+      addMode: "credential",
+    });
+    expect(devAccount.icon).toBe(dev.icon);
+  });
+
+  test("neither DEV type ever shows as connected, however many connectors exist", () => {
+    for (const type of ["dev", "dev_account"] as const) {
+      const entry = connectorCatalog.find((item) => item.id === type)!;
+      const connectors = ["a", "b"].map((id) => ({
+        id,
+        name: `DEV ${id}`,
+        status: "active" as const,
+        meta: "",
+        raw: {
+          id,
+          connectorType: type,
+          status: "active",
+          configJson: { items: [{ id: "user:ben", kind: "user" }] },
+          lastError: null,
+          lastIndexedAt: null,
+        } as unknown as SourceConnector,
+      }));
+      expect(getCatalogConnector(entry, connectors)).toBeNull();
+    }
+  });
+
+  test("the card detail says DEV, not Zotero, Ghost or BookStack", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "dashboardSourcesHub",
+    }) as unknown as Parameters<typeof getCatalogStatus>[0]["t"];
+    const status = getCatalogStatus(
+      {
+        item: dev,
+        connectors: [],
+        accounts: [],
+        connectorBusyById: {},
+        connectorWaitingByType: {},
+        webhookConfigsById: {},
+        t,
+      },
+      "en",
+    );
+    expect(status.kind).toBe("available");
+    expect(status.detail).toContain("DEV");
+    expect(status.detail).not.toContain("Zotero");
+    expect(status.detail).not.toContain("Ghost");
+    expect(status.detail).not.toContain("BookStack");
+  });
+
+  test("a stored readiness reason shows the DEV summary for both types", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "dashboardSourcesHub",
+    }) as unknown as Parameters<typeof formatConnectorReadinessSummary>[1];
+    for (const type of ["dev", "dev_account"]) {
+      const summary = (reason: string) =>
+        formatConnectorReadinessSummary(
+          { reason, message: "server text" },
+          t,
+          type,
+        );
+      expect(summary("reauth_required"), type).toContain("DEV rejected");
+      expect(summary("not_found"), type).toContain("could not be found on DEV");
+      expect(summary("blocked_endpoint"), type).toMatch(/redirect/i);
+    }
+    // Another connector's reason keeps its own wording.
+    expect(
+      formatConnectorReadinessSummary(
+        { reason: "not_found", message: "server text" },
+        t,
+        "ghost",
+      ),
+    ).toBe("server text");
+  });
+
+  const DEV_READINESS_REASONS = [
+    "config_invalid",
+    "unreachable",
+    "reauth_required",
+    "not_found",
+    "blocked_endpoint",
+    "rate_limited",
+  ];
+
+  for (const catalogName of ["en", "zh-CN", "zh-TW"] as const) {
+    const messages = (catalogName === "en"
+      ? en
+      : catalogName === "zh-CN"
+        ? zhCN
+        : zhTW) as unknown as {
+      dashboardSourcesHub: {
+        connectors: {
+          dev: {
+            dialog: Record<string, string>;
+            readiness: Record<string, string>;
+            rotate: Record<string, string>;
+          } & Record<string, string | Record<string, string>>;
+          detail: Record<string, string>;
+          selection: {
+            byType: Record<
+              string,
+              {
+                kinds: Record<string, string>;
+                browser: Record<string, string>;
+              } & Record<string, unknown>
+            >;
+          };
+        };
+      };
+    };
+
+    test(`${catalogName} has the DEV copy keys`, () => {
+      const {
+        dev: copy,
+        detail,
+        selection,
+      } = messages.dashboardSourcesHub.connectors;
+      for (const key of [
+        "sourceLabel",
+        "sourceHint",
+        "sourceKindLabel",
+        "kindUser",
+        "kindOrg",
+        "accountSwitchLabel",
+        "accountSwitchHint",
+        "usernameLabel",
+        "apiKeyLabel",
+        "apiKeyHint",
+        "scopeNote",
+        "nameLabel",
+      ]) {
+        expect((copy[key] as string)?.trim(), key).toBeTruthy();
+      }
+      for (const key of [
+        "title",
+        "description",
+        "check",
+        "checking",
+        "reachable",
+        "reachableHint",
+        "add",
+        "autoSync",
+        "autoSyncHint",
+        "invalidSource",
+        "invalidUsername",
+        "apiKeyRequired",
+        "checkFailed",
+        "nameConflict",
+        "accountConflict",
+        "credentialNotAllowed",
+        "addFailed",
+      ]) {
+        expect(copy.dialog[key]?.trim(), key).toBeTruthy();
+      }
+      for (const key of [
+        "title",
+        "description",
+        "usernameLabel",
+        "apiKeyLabel",
+        "save",
+        "failed",
+      ]) {
+        expect(copy.rotate[key]?.trim(), key).toBeTruthy();
+      }
+      for (const reason of DEV_READINESS_REASONS) {
+        expect(copy.readiness[reason]?.trim(), reason).toBeTruthy();
+      }
+      expect(detail.availableAddApiKey_dev?.trim()).toBeTruthy();
+      for (const type of ["dev", "dev_account"]) {
+        const byType = selection.byType[type]!;
+        for (const kind of ["user", "org", "article"]) {
+          expect(byType.kinds[kind]?.trim(), `${type}.${kind}`).toBeTruthy();
+        }
+        for (const key of [
+          "itemsTitle",
+          "itemsDescription",
+          "choose",
+          "empty",
+        ]) {
+          expect(
+            (byType[key] as string)?.trim(),
+            `${type}.${key}`,
+          ).toBeTruthy();
+        }
+        for (const key of [
+          "description",
+          "root",
+          "note",
+          "emptyRoot",
+          "emptyContainer",
+        ]) {
+          expect(byType.browser[key]?.trim(), `${type}.${key}`).toBeTruthy();
+        }
+      }
+    });
+  }
+
+  test("the English copy says where the key is made and what is not supported", () => {
+    const copy = en.dashboardSourcesHub.connectors.dev;
+    expect(copy.apiKeyHint).toContain("Settings");
+    expect(copy.apiKeyHint).toContain("Extensions");
+    expect(copy.apiKeyHint).toContain("DEV Community API Keys");
+    expect(copy.scopeNote).toMatch(
+      /comments, reactions and publishing are not supported/i,
+    );
+    expect(copy.scopeNote).toMatch(
+      /unpublished articles are not supported yet/i,
+    );
+    expect(copy.sourceHint).toMatch(/article link/i);
+    const publicBrowser =
+      en.dashboardSourcesHub.connectors.selection.byType.dev.browser;
+    expect(publicBrowser.emptyRoot).toMatch(/article link/i);
+    expect(copy.readiness.reauth_required).toContain("API key");
+  });
+
+  test("the Traditional copy has no Mainland-only terms", () => {
+    const text = JSON.stringify([
+      (zhTW.dashboardSourcesHub.connectors as Record<string, unknown>).dev,
+      (
+        zhTW.dashboardSourcesHub.connectors.selection.byType as Record<
+          string,
+          unknown
+        >
+      ).dev,
+      (
+        zhTW.dashboardSourcesHub.connectors.selection.byType as Record<
+          string,
+          unknown
+        >
+      ).dev_account,
+    ]);
+    // Mainland-only wording (Traditional forms); Taiwan says 金鑰 for key,
+    // 預設 for default, 資料 for data, 文章 for article, 登入 for sign-in.
+    for (const mainland of [
+      "密鑰",
+      "秘鑰",
+      "默認",
+      "網絡",
+      "信息",
+      "軟件",
+      "設置",
+      "用戶",
+      "文檔",
+      "數據",
+      "登錄",
+      "服務器",
+      "賬號",
+      "賬戶",
+      "鏈接",
+    ]) {
+      expect(text, mainland).not.toContain(mainland);
+    }
+  });
+});

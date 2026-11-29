@@ -25,6 +25,7 @@ import {
   MessageSquare,
   SquareKanban,
   Tag,
+  User,
   Users,
 } from "lucide-react";
 import type {
@@ -150,6 +151,35 @@ const BOOKSTACK_PRESENTER: SelectionPresenter = {
   },
 };
 
+/**
+ * DEV Community indexes published articles. A selected article is its own
+ * source: its externalId is `dev:article:<id>` — the item id is already the
+ * kind-qualified `article:<id>`, so prefixing `dev:` yields the externalId the
+ * adapter emits. A user (`user:<name>`) and an organization (`org:<slug>`) are
+ * containers: their articles are sources of their own, with no per-container
+ * count. Both connector types (`dev` and `dev_account`) browse and index the
+ * same way, so they share one presenter. Keep the `dev:` prefix in sync with
+ * packages/builtin-connector-dev.
+ */
+const DEV_ARTICLE_ID = /^article:[1-9][0-9]{0,9}$/;
+const DEV_PRESENTER: SelectionPresenter = {
+  kindIcons: {
+    user: User,
+    org: Building2,
+    article: FileText,
+  },
+  indexing: {
+    externalIdFor(item) {
+      return item.kind === "article" && DEV_ARTICLE_ID.test(item.id)
+        ? `dev:${item.id}`
+        : null;
+    },
+    containerIndexedCount() {
+      return null;
+    },
+  },
+};
+
 export const selectionPresenters: Record<string, SelectionPresenter> = {
   dropbox: {
     // `FileText` (not the generic `File`) so Dropbox file rows keep the exact
@@ -248,6 +278,10 @@ export const selectionPresenters: Record<string, SelectionPresenter> = {
   wordpress_login: WORDPRESS_PRESENTER,
   ghost: GHOST_PRESENTER,
   bookstack: BOOKSTACK_PRESENTER,
+  dev: DEV_PRESENTER,
+  // The API-key connector lists the member's own articles but emits the same
+  // `dev:article:<id>` sources.
+  dev_account: DEV_PRESENTER,
 };
 
 const FALLBACK_PRESENTER: SelectionPresenter = { kindIcons: {} };
