@@ -1,5 +1,6 @@
 "use client"
 
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { recordAuthIntent } from "@/lib/analytics/auth-intent"
 import {
   authMutationKeys,
@@ -101,7 +102,9 @@ export function SignIn({
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   const Captcha = plugins.find(
     (plugin) => plugin.captchaComponent
@@ -312,7 +315,7 @@ export function SignIn({
 
                   <div className="flex flex-col gap-3">
                     <form.AuthFormSubmitButton
-                      isPending={signInEmailPending}
+                      isPending={signInEmailPending || redirectingBy === "form"}
                       className="relative overflow-visible"
                       disabled={isPending}
                     >

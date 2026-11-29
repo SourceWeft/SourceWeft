@@ -37,6 +37,7 @@ import {
   InputGroupButton,
   InputGroupInput
 } from "@sourceweft/ui-web/components/ui/input-group"
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { useSignInContinuation } from "@/lib/auth/use-sign-in-continuation"
 import { usernamePlugin } from "@/lib/auth/username-plugin"
 import { cn } from "@sourceweft/ui-web/lib/utils"
@@ -128,7 +129,9 @@ export function SignInUsername({
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
   const isSignInPending = isSignInEmailPending || isSignInUsernamePending
 
   const Captcha = plugins.find(
@@ -354,7 +357,7 @@ export function SignInUsername({
 
                   <div className="flex flex-col gap-3">
                     <form.AuthFormSubmitButton
-                      isPending={isSignInPending}
+                      isPending={isSignInPending || redirectingBy === "form"}
                       className="relative overflow-visible"
                       disabled={isPending}
                     >

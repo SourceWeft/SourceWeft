@@ -1,5 +1,6 @@
 "use client"
 
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { recordAuthIntent } from "@/lib/analytics/auth-intent"
 import { authMutationKeys } from "@better-auth-ui/core"
 import type { EmailOtpAuthClient } from "@better-auth-ui/core/plugins/email-otp"
@@ -100,7 +101,9 @@ export function EmailOtp({
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0 || isSending
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || isSending || redirectingBy !== null
 
   const sendCode = async () =>
     await sendVerificationOtp({
@@ -214,7 +217,9 @@ export function EmailOtp({
 
                 <div className="flex flex-col gap-3">
                   <form.AuthFormSubmitButton
-                    isPending={isSending || isSigningIn}
+                    isPending={
+                      isSending || isSigningIn || redirectingBy === "form"
+                    }
                     disabled={
                       isPending || isSigningIn || (codeSent && !codeComplete)
                     }

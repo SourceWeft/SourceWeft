@@ -1,5 +1,6 @@
 "use client"
 
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { recordAuthIntent } from "@/lib/analytics/auth-intent"
 import {
   type AuthView,
@@ -38,6 +39,7 @@ export function PasskeyButton({ view }: PasskeyButtonProps) {
     useAuth<PasskeyAuthClient>()
   const { localization: passkeyLocalization } = useAuthPlugin(passkeyPlugin)
   const queryClient = useQueryClient()
+  const { redirect, redirectingBy } = useSignInRedirect()
 
   const handleSuccess = useCallback(async () => {
     recordAuthIntent("passkey", redirectTo)
@@ -45,8 +47,8 @@ export function PasskeyButton({ view }: PasskeyButtonProps) {
       { queryKey: authQueryKeys.session },
       { cancelRefetch: false }
     )
-    navigate({ to: redirectTo })
-  }, [navigate, queryClient, redirectTo])
+    redirect("passkey", () => navigate({ to: redirectTo }))
+  }, [navigate, queryClient, redirect, redirectTo])
   const fetchOptions = useMemo(
     () => ({ onSuccess: handleSuccess }),
     [handleSuccess]
@@ -68,7 +70,8 @@ export function PasskeyButton({ view }: PasskeyButtonProps) {
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   // Passkey sign-in isn't relevant on the sign-up flow.
   if (view === "signUp") return null
@@ -81,7 +84,11 @@ export function PasskeyButton({ view }: PasskeyButtonProps) {
       className={cn("w-full", isPending && "pointer-events-none opacity-50")}
       onClick={() => signInPasskey({ autoFill: false, fetchOptions })}
     >
-      {passkeyPending ? <Spinner /> : <Fingerprint />}
+      {passkeyPending || redirectingBy === "passkey" ? (
+        <Spinner />
+      ) : (
+        <Fingerprint />
+      )}
       {localization.auth.continueWith.replace(
         "{{provider}}",
         passkeyLocalization.passkey

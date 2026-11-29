@@ -1,6 +1,7 @@
 "use client";
 
 import { Auth } from "../../_components/auth/auth";
+import { SignInRedirectProvider } from "../../../lib/auth/sign-in-redirect";
 import { useEffect, useMemo, useState } from "react";
 import {
   detectNativeHostKind,
@@ -63,5 +64,9 @@ export function AuthViewClient({ path }: { path: string }) {
     return <MobileLoginView path={path} />;
   }
 
-  return <Auth key={renderKey} path={path} socialLayout="grid" />;
+  return (
+    <SignInRedirectProvider key={renderKey}>
+      <Auth path={path} socialLayout="grid" />
+    </SignInRedirectProvider>
+  );
 }

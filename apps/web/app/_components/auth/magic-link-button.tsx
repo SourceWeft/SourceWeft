@@ -6,6 +6,7 @@ import { useIsMutating } from "@tanstack/react-query"
 import { Lock, Mail } from "lucide-react"
 
 import { buttonVariants } from "@sourceweft/ui-web/components/ui/button"
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { magicLinkPlugin } from "@/lib/auth/magic-link-plugin"
 import { cn } from "@sourceweft/ui-web/lib/utils"
 
@@ -29,7 +30,9 @@ export function MagicLinkButton({ view }: MagicLinkButtonProps) {
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   const { localization: magicLinkLocalization, viewPaths: magicLinkViewPaths } =
     useAuthPlugin(magicLinkPlugin)
