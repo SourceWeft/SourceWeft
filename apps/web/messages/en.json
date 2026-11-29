@@ -3866,7 +3866,7 @@
           "check": "Check",
           "checking": "Checking...",
           "reachable": "DEV is reachable",
-          "reachableHint": "Next, add the connector, then choose more users, organizations or articles and start a sync in its settings. Nothing is indexed until you do. With your own account, nothing chosen means all your published articles (up to 5,000).",
+          "reachableHint": "Next, add the connector, then choose more users, organizations or articles and start a sync in its settings. Nothing is indexed until you do. With your own account, nothing chosen means all your published articles; if you have more than 5,000, a sync indexes nothing until you select specific articles.",
           "add": "Add",
           "autoSync": "Sync automatically",
           "autoSyncHint": "Check for new and changed articles on a schedule. Off by default; turning it on only schedules future syncs. Adding the connector does not index anything — start the first sync in its settings.",
