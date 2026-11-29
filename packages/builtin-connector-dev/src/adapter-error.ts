@@ -31,15 +31,6 @@ export function unsupportedActionError(): DevAdapterError {
   );
 }
 
-/** The fixed 501 for a selection action whose implementation is not wired yet. */
-export function actionNotAvailableError(): DevAdapterError {
-  return new DevAdapterError(
-    501,
-    "DEV_ACTION_NOT_AVAILABLE",
-    "This DEV action is not available yet.",
-  );
-}
-
 /**
  * Crosses a DEV-layer failure over the adapter boundary (discover, extract,
  * the selection actions and the credential identity; readiness uses

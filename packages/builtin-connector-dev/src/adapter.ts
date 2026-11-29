@@ -11,7 +11,6 @@ import type {
 } from "@sourceweft/contracts";
 import type { ConnectorPublicFetchScope } from "@sourceweft/contracts/capability-host-services";
 import {
-  actionNotAvailableError,
   mapDevError,
   readinessFailure,
   unsupportedActionError,
@@ -29,6 +28,12 @@ import {
 } from "./limits";
 import { toBackendDevAccountManifest } from "./login-backend-manifest";
 import { scanDev, type ScanLimits } from "./scan";
+import {
+  browseSelection,
+  describeSelection,
+  searchSelection,
+  type SelectionContext,
+} from "./selection";
 import { resolveScope, type SelectionItem } from "./selection-scope";
 
 export { DevAdapterError } from "./adapter-error";
@@ -164,15 +169,21 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
    * so invalid config or a rejected credential never opens one. A `deadlineMs`
    * operation shares one wall-clock budget: aborting makes the client fail with
    * `SITE_UNREACHABLE`. DEV-layer failures stay {@link DevError}s here; callers
-   * decide how they cross the boundary.
+   * decide how they cross the boundary. A selection action does not read the
+   * config (`readConfig: false`): the member picks what to index before the
+   * connector holds a valid selection, so an empty `items` must not stop the
+   * browser.
    */
   async function useClient<T>(
-    input2: { config: Record<string, unknown>; accessToken: string },
+    source: { config: Record<string, unknown>; accessToken: string },
     operation: Operation<T>,
-    options: { deadlineMs?: number } = {},
+    options: { deadlineMs?: number; readConfig?: boolean } = {},
   ): Promise<T> {
-    const resolved = resolveConfig(input2.config, account);
-    const { apiKey, username } = keyFor(input2.accessToken);
+    const resolved =
+      options.readConfig === false
+        ? { selection: [] }
+        : resolveConfig(source.config, account);
+    const { apiKey, username } = keyFor(source.accessToken);
     const scope = openScope();
     const controller =
       options.deadlineMs === undefined ? undefined : new AbortController();
@@ -191,28 +202,30 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
       return await operation({ client, resolved, username });
     } finally {
       if (timer !== undefined) clearTimeout(timer);
+      // Stops anything an early exit left in flight before the scope closes.
+      controller?.abort();
       await scope.close();
     }
   }
 
   async function withClient<T>(
-    input2: { config: Record<string, unknown>; accessToken: string },
+    source: { config: Record<string, unknown>; accessToken: string },
     operation: Operation<T>,
-    options?: { deadlineMs?: number },
+    options?: { deadlineMs?: number; readConfig?: boolean },
   ): Promise<T> {
     try {
-      return await useClient(input2, operation, options);
+      return await useClient(source, operation, options);
     } catch (error) {
       return mapDevError(error);
     }
   }
 
   async function* pages(
-    input2: ConnectorDiscoverInput,
+    source: ConnectorDiscoverInput,
   ): AsyncGenerator<ConnectorDiscoveryPage> {
     let page: ConnectorDiscoveryPage;
     try {
-      page = await useClient(input2, async ({ client, resolved }) => {
+      page = await useClient(source, async ({ client, resolved }) => {
         const { warnings, ...rest } = await scanDev({
           client,
           flavor: input.flavor,
@@ -261,16 +274,37 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
     }
   }
 
+  /** One selection action: a fresh client over a fresh scope under the action
+   * deadline, whatever the config holds. */
+  const selectionAction = (
+    source: ConnectorActionInput,
+    run: (context: SelectionContext) => Promise<unknown>,
+  ): Promise<ConnectorActionResult> =>
+    withClient(
+      source,
+      async ({ client, username }) => ({
+        result: (await run({
+          client,
+          flavor: input.flavor,
+          ...(username === undefined ? {} : { username }),
+          request: source.request,
+          now,
+          deadlineMs,
+        })) as Record<string, unknown>,
+      }),
+      { deadlineMs, readConfig: false },
+    );
+
   const adapter: ConnectorAdapter = {
     capabilityId: "sourceweft/dev",
     getManifest,
 
     async checkSyncReadiness(
-      input2: ConnectorDiscoverInput,
+      source: ConnectorDiscoverInput,
     ): Promise<ConnectorSyncReadinessResult> {
       try {
         return await useClient(
-          input2,
+          source,
           async ({ client, resolved, username }) => {
             if (account) {
               // The key must belong to the stored account: a key that works
@@ -292,34 +326,34 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
       }
     },
 
-    discover(input2: ConnectorDiscoverInput) {
+    discover(source: ConnectorDiscoverInput) {
       return (async function* () {
-        for await (const page of pages(input2)) {
+        for await (const page of pages(source)) {
           for (const item of page.items) yield item;
         }
       })();
     },
 
-    discoverPages(input2: ConnectorDiscoverInput) {
-      return pages(input2);
+    discoverPages(source: ConnectorDiscoverInput) {
+      return pages(source);
     },
 
-    extract(input2: ConnectorExtractInput): Promise<ConnectorExtractedContent> {
-      return withClient(input2, ({ client }) =>
-        extractDevArticle({ client, externalId: input2.item.externalId }),
+    extract(source: ConnectorExtractInput): Promise<ConnectorExtractedContent> {
+      return withClient(source, ({ client }) =>
+        extractDevArticle({ client, externalId: source.item.externalId }),
       );
     },
 
     async executeAction(
-      input2: ConnectorActionInput,
+      source: ConnectorActionInput,
     ): Promise<ConnectorActionResult> {
-      switch (input2.actionType) {
+      switch (source.actionType) {
         case `${connectorId}.browse`:
+          return selectionAction(source, browseSelection);
         case `${connectorId}.search`:
+          return selectionAction(source, searchSelection);
         case `${connectorId}.describe`:
-          // replaced in Task 6: the selection actions are not wired yet. They
-          // fail loudly rather than answering with an empty result.
-          throw actionNotAvailableError();
+          return selectionAction(source, describeSelection);
         default:
           throw unsupportedActionError();
       }

@@ -199,6 +199,38 @@ test("readiness: a hung request hits the deadline and still closes the scope", a
   assert.equal(h.closed(), 1);
 });
 
+test("readiness: a deadline that passes between two lookups is a failure, never ready", async () => {
+  // The request gap makes the second lookup wait; the deadline falls inside
+  // that wait, after the first lookup has already succeeded.
+  const h = harness({
+    flavor: "public",
+    limits: { ACTION_DEADLINE_MS: 20, minRequestGapMs: 400 },
+  });
+  const result = await h.adapter.checkSyncReadiness!(
+    baseInput(publicConfig(sel("user:ben", "user:ada", "org:acme"))),
+  );
+  assert.equal(result.ready, false);
+  assert.equal(result.reason, "unreachable");
+  assert.equal(h.fake.requests.length, 1);
+  assert.equal(h.opened(), 1);
+  assert.equal(h.closed(), 1);
+});
+
+test("readiness: the second of several lookups hanging past the deadline is a failure, never ready", async () => {
+  const h = harness({ flavor: "public", limits: { ACTION_DEADLINE_MS: 20 } });
+  h.fake.failNext({ hang: true }, 1, (request) => request.query.url === "ada");
+  const result = await h.adapter.checkSyncReadiness!(
+    baseInput(publicConfig(sel("user:ben", "user:ada", "org:acme"))),
+  );
+  assert.equal(result.ready, false);
+  assert.equal(result.reason, "unreachable");
+  assert.deepEqual(
+    h.fake.requests.map((request) => request.query.url),
+    ["ben", "ada"],
+  );
+  assert.equal(h.closed(), 1);
+});
+
 test("readiness: 101 selected users make exactly 100 lookups and are ready", async () => {
   const names = Array.from({ length: 101 }, (_, i) => `u${i}`);
   const h = harness({
@@ -853,27 +885,7 @@ test("an unsupported action is a fixed 400 and opens no scope", async () => {
   assert.equal(h.opened(), 0);
 });
 
-test("the selection actions fail with a clear fixed error until they are wired", async () => {
-  for (const flavor of ["public", "account"] as const) {
-    const h = harness({ flavor });
-    const prefix = flavor === "public" ? "dev" : "dev_account";
-    for (const verb of ["browse", "search", "describe"]) {
-      const error = await errorOf(
-        h.adapter.executeAction(
-          actionInput(
-            `${prefix}.${verb}`,
-            {},
-            publicConfig(),
-            credentialToken(),
-          ),
-        ),
-      );
-      assert.equal(error.code, "DEV_ACTION_NOT_AVAILABLE", `${prefix}.${verb}`);
-      assert.equal(error.statusCode, 501);
-    }
-    assert.equal(h.opened(), 0);
-  }
-  // The other flavor's prefix is not accepted.
+test("the other flavor's selection action prefix is not accepted", async () => {
   const h = harness({ flavor: "public" });
   const error = await errorOf(
     h.adapter.executeAction(
@@ -881,6 +893,7 @@ test("the selection actions fail with a clear fixed error until they are wired",
     ),
   );
   assert.equal(error.code, "DEV_UNSUPPORTED_ACTION");
+  assert.equal(h.opened(), 0);
 });
 
 // ---- misc -----------------------------------------------------------------
