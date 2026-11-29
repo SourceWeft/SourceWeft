@@ -174,9 +174,12 @@ export function UsersAdmin() {
         id: "email",
         header: t("columns.user"),
         sortable: true,
-        className: "w-1/2 max-w-0 px-4",
+        // Takes the room that is left, but never less than 12rem plus padding:
+        // on a phone the table scrolls. The floor has to be on the cell, as
+        // `max-w-0` ignores what is inside it.
+        className: "w-1/2 max-w-0 min-w-56 px-4",
         cell: (user) => (
-          <div className="min-w-48">
+          <>
             <Link
               className="block truncate font-medium hover:underline"
               href={`/dashboard/admin/users/${user.id}`}
@@ -186,7 +189,7 @@ export function UsersAdmin() {
             <span className="block truncate text-xs text-muted-foreground">
               {user.name ?? user.username}
             </span>
-          </div>
+          </>
         ),
       },
       {
