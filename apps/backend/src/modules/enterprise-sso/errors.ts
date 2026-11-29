@@ -1,5 +1,6 @@
 import { APIError } from "better-auth/api";
 import { config } from "../../shared/config";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 
 /**
  * Error codes for enterprise SSO (OIDC + SAML for team organizations). This one
@@ -110,6 +111,23 @@ export function ssoError(
  * skipped by `JSON.stringify` and never leaks into the serialized body.
  */
 export function ssoErrorRedirect(code: SsoErrorCode, cause?: unknown): APIError {
+  return errorPageRedirect(code, cause);
+}
+
+/**
+ * The account-suspension refusal for the SSO callback, as the same error-URL
+ * 302 every other SSO refusal produces but carrying `ACCOUNT_SUSPENDED` (Issue
+ * #783). `provisionSsoUser` throws it after the sign-in transaction has
+ * committed — where no provider row lock is held — so a suspended member's SSO
+ * sign-in lands on the error page with no session cookie. The code is shared
+ * with the rest of the suspension stack rather than re-spelled here.
+ */
+export function ssoAccountSuspendedRedirect(cause?: unknown): APIError {
+  return errorPageRedirect(ACCOUNT_SUSPENDED_CODE, cause);
+}
+
+/** Shared builder for the error-page 302 (never a body, never a cookie). */
+function errorPageRedirect(code: string, cause?: unknown): APIError {
   const url = new URL(config.auth.errorUrl);
   url.searchParams.set("error", code);
   const error = new APIError(

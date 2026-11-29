@@ -65,6 +65,7 @@ import {
 } from "./thread/model-catalog";
 import { downloadChatImageObject } from "../sources/storage";
 import { durableChatRunService } from "./durable/service";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import { seedThreadSourceSelection } from "./source-selection-service";
 import { findChatThreadRunByIdempotencyKey } from "./durable/repository";
 import { RUN_IDEMPOTENCY_CONSTRAINT } from "./durable/run-constants";
@@ -386,6 +387,19 @@ export async function startHostTurn(input: StartHostTurnInput): Promise<{
       idempotencyKey: key,
     });
     if (!existingRun) {
+      idempotencyKey = key;
+      break;
+    }
+    // A run that failed only because its user was suspended (#783) is not a real
+    // prior result: once the user is restored, `getOrCreateRun` discards the
+    // dead run and starts a genuinely fresh one under this same key. Reuse the
+    // key (don't replay the terminal refusal, don't strand the dead run under a
+    // burned retry key) and let `getOrCreateRun` do the discard — it still
+    // checks ownership before discarding.
+    if (
+      existingRun.status === "failed" &&
+      existingRun.errorCode === ACCOUNT_SUSPENDED_CODE
+    ) {
       idempotencyKey = key;
       break;
     }

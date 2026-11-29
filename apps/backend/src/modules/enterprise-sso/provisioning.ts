@@ -10,9 +10,11 @@ import {
 import {
   SSO_ERROR_CODES,
   SSO_ERROR_MESSAGES_EN,
+  ssoAccountSuspendedRedirect,
   ssoErrorRedirect,
   type SsoErrorCode,
 } from "./errors";
+import { isUserSuspended } from "../user-suspension/store";
 import { takeSsoSignInCapture } from "./sso-sign-in-capture";
 
 /**
@@ -573,6 +575,38 @@ export async function provisionSsoUser(input: {
   // never cross-read each other's capture.
   const capture = takeSsoSignInCapture();
   const isNewUser = capture?.userCreated ?? false;
+
+  // Refuse a suspended account on the SSO path (Issue #783). The session-create
+  // hook cannot check suspension inside the sign-in transaction without checking
+  // out a second pooled connection and deadlocking the pool while the provider
+  // row lock is held, so the refusal lives here instead: `provisionUser` runs
+  // after that transaction has committed and holds no lock. The session row
+  // exists but its cookie is set only once this returns, so revoking it and
+  // throwing the error-URL redirect hands out no usable session. A failing
+  // lookup refuses too (it never reads as "not suspended").
+  let suspended = true;
+  try {
+    suspended = await isUserSuspended(input.userId);
+  } catch (error) {
+    logger.error("sso_suspension_check_failed", {
+      organizationId: input.organizationId,
+      providerId: input.providerId,
+      reason: "suspension_check_failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  if (suspended) {
+    await revokeSsoSignInSession(
+      context,
+      {
+        userId: input.userId,
+        organizationId: input.organizationId,
+        providerId: input.providerId,
+      },
+      capture?.sessionId,
+    );
+    throw ssoAccountSuspendedRedirect();
+  }
 
   // Serialize the membership step per (org, user) so concurrent sign-ins of one
   // identity cannot each insert a member row. Any failure in here is turned into
