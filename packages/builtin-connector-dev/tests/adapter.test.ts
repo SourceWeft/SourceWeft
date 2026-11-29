@@ -737,18 +737,20 @@ test("a malformed stored credential is DEV_REAUTH_REQUIRED before any scope open
   assert.equal(h.fake.requests.length, 0);
 });
 
-test("discover reads the key's own list; the account check belongs to readiness", async () => {
+test("discover refuses a key whose account is not the stored username", async () => {
   const h = harness({
     flavor: "account",
     fake: { ...sampleState(), account: "ada" },
   });
-  const [page] = await collect(
-    h.adapter.discoverPages!(
-      baseInput(accountConfig([]), credentialToken(), "dev_account"),
+  const error = await errorOf(
+    collect(
+      h.adapter.discoverPages!(
+        baseInput(accountConfig([]), credentialToken(), "dev_account"),
+      ),
     ),
   );
-  // The scan has no account check: me/published is whatever the key owns.
-  assert.ok(page!.items.every((i) => i.externalId.startsWith("dev:article:2")));
+  assert.equal(error.code, "DEV_REAUTH_REQUIRED");
+  assert.equal(h.closed(), h.opened());
 });
 
 // ---- network discipline ---------------------------------------------------

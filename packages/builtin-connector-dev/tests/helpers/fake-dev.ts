@@ -31,9 +31,11 @@
  * - with the key in the `api-key` header: `/api/users/me` and
  *   `/api/articles/me`, `/me/published`, `/me/unpublished`, `/me/all` serve the
  *   key's account. Without a key or with a wrong one these are 401
- *   `{"error":"unauthorized","status":401}`. ASSUMPTION (not verified without a
- *   real key): `me/*` list items also carry `body_markdown` and `published`.
- *   A key in the query string is ignored.
+ *   `{"error":"unauthorized","status":401}`. Verified with a real key on
+ *   2026-11-30: `me/*` list items carry `body_markdown` and `published` and do
+ *   NOT carry `edited_at`, `created_at` or `body_html` (the public lists and
+ *   the single reads do carry `edited_at`). A key in the query string is
+ *   ignored.
  *
  * Faults (status overrides, network errors, hangs, redirects), header
  * mutations, a `beforeRequest` hook and direct state mutation are available to
@@ -345,6 +347,14 @@ export function createFakeDev(options: FakeDevOptions = {}): FakeDev {
     };
   }
 
+  /** A `me/*` list item: a list item without the keys that route lacks. */
+  function ownListObject(a: FakeArticle): Record<string, unknown> {
+    const out = listObject(a, true);
+    delete out.edited_at;
+    delete out.created_at;
+    return out;
+  }
+
   /** A single read: `tag_list` a string, `tags` an array, with bodies. */
   function singleObject(a: FakeArticle): Record<string, unknown> {
     const tags = a.tags ?? [];
@@ -395,7 +405,7 @@ export function createFakeDev(options: FakeDevOptions = {}): FakeDev {
     return json(
       newestFirst(rows)
         .slice(offset, offset + perPage)
-        .map((a) => listObject(a, withBody)),
+        .map((a) => (withBody ? ownListObject(a) : listObject(a, false))),
     );
   }
 

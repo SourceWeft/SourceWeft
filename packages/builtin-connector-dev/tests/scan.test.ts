@@ -29,6 +29,7 @@ const article = (id: number): Item => ({
 
 type RunOptions = {
   items?: Item[];
+  username?: string;
   limits?: Partial<ScanLimits>;
   now?: () => number;
   signal?: AbortSignal;
@@ -56,6 +57,7 @@ function harness(
       scanDev({
         client,
         flavor,
+        ...(flavor === "account" ? { username: opts.username ?? "ben" } : {}),
         items: opts.items ?? [],
         ...(opts.limits ? { limits: opts.limits } : {}),
         ...(opts.now ? { now: opts.now } : {}),
@@ -423,15 +425,66 @@ test("an article unpublished between two complete scans is absent from the secon
   assert.equal(second.reconcileMissing, true);
 });
 
-test("the account flavor lists me/published and sends the key", async () => {
+test("the account flavor checks the key's account, then lists its published articles through the public list", async () => {
   const h = harness("account");
   const page = await h.run();
   assert.deepEqual(ids(page), ["dev:article:101", "dev:article:102"]);
   assert.equal(page.reconcileMissing, true);
-  assert.equal(h.fake.requests.length, 1);
-  const request = h.fake.requests[0]!;
-  assert.equal(request.path, "/api/articles/me/published");
-  assert.equal(request.headers["api-key"], DEFAULT_API_KEY);
+  assert.deepEqual(
+    h.fake.requests.map((r) => r.path),
+    ["/api/users/me", "/api/articles"],
+  );
+  // `me/published` items carry no `edited_at`, so the scan hash would miss an
+  // edit; the public list carries it (checked with a real key, 2026-11-30).
+  const list = h.fake.requests[1]!;
+  assert.equal(list.query.username, "ben");
+  assert.ok(
+    h.fake.requests.every((r) => r.headers["api-key"] === DEFAULT_API_KEY),
+  );
+});
+
+test("the account flavor refuses a key that belongs to another account", async () => {
+  const h = harness("account", { ...sampleState(), account: "ada" });
+  assert.equal(await codeOf(h.run()), "BAD_CREDENTIALS");
+  assert.deepEqual(
+    h.fake.requests.map((r) => r.path),
+    ["/api/users/me"],
+  );
+});
+
+test("the account flavor hashes an edited article like the public flavor does", async () => {
+  const account = harness("account");
+  const accountPage = await account.run();
+  const publicHarness = harness("public");
+  const publicPage = await publicHarness.run({ items: [user("ben")] });
+  const edited = (page: {
+    items: { externalId: string; contentHash?: string | null }[];
+  }) => page.items.find((i) => i.externalId === "dev:article:102")?.contentHash;
+  assert.ok(edited(accountPage));
+  assert.equal(edited(accountPage), edited(publicPage));
+});
+
+test("the account flavor sees an edit of a never-edited article", async () => {
+  const h = harness("account");
+  const before = (await h.run()).items.find(
+    (i) => i.externalId === "dev:article:101",
+  )?.contentHash;
+  h.fake.state.articles.find((a) => a.id === 101)!.edited_at =
+    "2026-02-01T00:00:00Z";
+  const after = (await h.run()).items.find(
+    (i) => i.externalId === "dev:article:101",
+  )?.contentHash;
+  assert.ok(before && after);
+  assert.notEqual(after, before);
+});
+
+test("the account flavor needs the account username for the list scan", async () => {
+  const h = harness("account");
+  assert.equal(
+    await codeOf(scanDev({ client: h.client, flavor: "account", items: [] })),
+    "CONFIG_INVALID",
+  );
+  assert.equal(h.fake.requests.length, 0);
 });
 
 test("the account flavor with article items reads only those articles", async () => {
