@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, test } from "vitest";
-import { adminUserDetailResponseSchema } from "@sourceweft/contracts";
+import {
+  type AdminUserListQuery,
+  adminUserDetailResponseSchema,
+  adminUserListQuerySchema,
+  adminUserListResponseSchema,
+  type PlanFamily,
+} from "@sourceweft/contracts";
 import { createIsolatedTestDatabase } from "../../test/isolated-database";
 
 /**
@@ -10,8 +16,7 @@ import { createIsolatedTestDatabase } from "../../test/isolated-database";
  * distinct search term so the tests never read one another's rows. Secrets
  * (password hashes, OAuth tokens, session tokens) are planted on purpose to
  * prove they never reach an admin payload. ISO 8601 times are asserted
- * directly; the cursor keeps the raw microsecond text. Needs a database;
- * runs under vitest.database.config.ts (pnpm test:database).
+ * directly. Needs a database; runs under vitest.database.config.ts (pnpm test:database).
  */
 
 let schema: typeof import("@sourceweft/db");
@@ -40,20 +45,22 @@ async function insertUser(options: {
   email: string;
   name?: string;
   createdAt?: string;
+  emailVerified?: boolean;
 }): Promise<string> {
   const id = options.id ?? `user-${randomUUID()}`;
   const name = options.name ?? options.email;
+  const emailVerified = options.emailVerified ?? true;
   if (options.createdAt) {
     await schema.database.query(
       `insert into "user" (id, name, email, "emailVerified", "createdAt")
-       values ($1, $2, $3, true, $4::timestamptz)`,
-      [id, name, options.email, options.createdAt],
+       values ($1, $2, $3, $4, $5::timestamptz)`,
+      [id, name, options.email, emailVerified, options.createdAt],
     );
   } else {
     await schema.database.query(
       `insert into "user" (id, name, email, "emailVerified")
-       values ($1, $2, $3, true)`,
-      [id, name, options.email],
+       values ($1, $2, $3, $4)`,
+      [id, name, options.email, emailVerified],
     );
   }
   return id;
@@ -89,12 +96,14 @@ async function insertAccount(options: {
 async function insertSession(options: {
   userId: string;
   token: string;
+  updatedAt?: string;
 }): Promise<void> {
   await schema.database.query(
     // "updatedAt" is required and, unlike "createdAt", has no database default.
     `insert into session (id, "userId", "expiresAt", token, "updatedAt")
-     values ($1, $2, now() + interval '1 day', $3, now())`,
-    [randomUUID(), options.userId, options.token],
+     values ($1, $2, now() + interval '1 day', $3,
+             coalesce($4::timestamptz, now()))`,
+    [randomUUID(), options.userId, options.token, options.updatedAt ?? null],
   );
 }
 
@@ -130,6 +139,7 @@ async function insertMember(options: {
 async function insertBillingAccount(options: {
   teamId: string;
   userId: string;
+  planFamily?: PlanFamily;
 }): Promise<void> {
   await schema.database.query(
     `insert into billing_accounts (
@@ -137,8 +147,8 @@ async function insertBillingAccount(options: {
        cycle_anchor_at, cycle_start_at, cycle_end_at,
        pages_limit, monthly_credits_grant, monthly_credits_balance,
        add_on_credits_balance, credits_reserved, credits_consumed_this_cycle
-     ) values ($1, $2, 'individual_free', now(), now(), now(), 0, 0, 0, 0, 0, 0)`,
-    [options.teamId, options.userId],
+     ) values ($1, $2, $3, now(), now(), now(), 0, 0, 0, 0, 0, 0)`,
+    [options.teamId, options.userId, options.planFamily ?? "individual_free"],
   );
 }
 
@@ -155,42 +165,241 @@ async function insertLedger(options: {
   );
 }
 
+/** The list as the route calls it: unspecified parameters take their defaults. */
+function list(input: Partial<AdminUserListQuery>) {
+  return repo.listUsersForAdmin(adminUserListQuerySchema.parse(input));
+}
+
 async function emails(query: string): Promise<string[]> {
-  const page = await repo.listUsersForAdmin({ query });
+  const page = await list({ query });
   return page.items.map((item) => item.email);
+}
+
+async function ids(input: Partial<AdminUserListQuery>): Promise<string[]> {
+  return (await list(input)).items.map((item) => item.id);
+}
+
+/** A search term no other test's users can match. */
+const uniqueTerm = (label: string) => `${label}-${randomUUID()}`;
+
+/** Users `<term>-0@…`, `<term>-1@…` and so on, in that order. */
+async function insertUsers(term: string, count: number): Promise<string[]> {
+  const inserted: string[] = [];
+  for (let index = 0; index < count; index += 1) {
+    inserted.push(await insertUser({ email: `${term}-${index}@example.test` }));
+  }
+  return inserted;
 }
 
 const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
-test("pages newest first without repeating or skipping, at microsecond precision", async () => {
-  await insertUser({
-    id: "page-1",
-    email: "page-1@example.test",
-    createdAt: "2026-01-01 00:00:00.000001+00",
+test("pages by number with the true total", async () => {
+  const term = uniqueTerm("numbered");
+  const inserted = await insertUsers(term, 25);
+
+  const first = await list({ query: term });
+  const second = await list({ query: term, page: 2 });
+  assert.equal(first.items.length, 20);
+  assert.equal(second.items.length, 5);
+  assert.deepEqual([first.total, first.page, first.pageSize], [25, 1, 20]);
+  assert.deepEqual([second.total, second.page, second.pageSize], [25, 2, 20]);
+  assert.deepEqual(
+    [...first.items, ...second.items].map((item) => item.id).sort(),
+    [...inserted].sort(),
+  );
+  adminUserListResponseSchema.parse({ ...first, billingAvailable: true });
+});
+
+test("a page past the end is empty and keeps the total", async () => {
+  const term = uniqueTerm("past-end");
+  await insertUsers(term, 25);
+
+  const page = await list({ query: term, page: 9 });
+  assert.deepEqual(page.items, []);
+  assert.equal(page.total, 25);
+});
+
+test("sorts by email and by registration, both directions", async () => {
+  const term = uniqueTerm("sorted");
+  // Registration order b, c, a: it differs from the email order.
+  const [b, c, a] = [
+    await insertUser({
+      email: `${term}-b@example.test`,
+      createdAt: "2026-01-01 00:00:00.000001+00",
+    }),
+    await insertUser({
+      email: `${term}-c@example.test`,
+      createdAt: "2026-01-01 00:00:00.000002+00",
+    }),
+    await insertUser({
+      email: `${term}-a@example.test`,
+      createdAt: "2026-01-01 00:00:00.000003+00",
+    }),
+  ];
+
+  const query = term;
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "asc" }), [
+    b,
+    c,
+    a,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "desc" }), [
+    a,
+    c,
+    b,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "email", order: "asc" }), [
+    a,
+    b,
+    c,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "email", order: "desc" }), [
+    c,
+    b,
+    a,
+  ]);
+});
+
+test("sorts by last activity with never-active users last", async () => {
+  const term = uniqueTerm("seen");
+  const [earlier, later, never] = await insertUsers(term, 3);
+  await insertSession({
+    userId: earlier!,
+    token: randomUUID(),
+    updatedAt: "2026-01-02 00:00:00+00",
   });
-  await insertUser({
-    id: "page-2",
-    email: "page-2@example.test",
-    createdAt: "2026-01-01 00:00:00.000002+00",
-  });
-  await insertUser({
-    id: "page-3",
-    email: "page-3@example.test",
-    createdAt: "2026-01-01 00:00:00.000003+00",
+  // The latest of a user's sessions counts, and it is one row, not two.
+  for (const updatedAt of [
+    "2026-01-01 00:00:00+00",
+    "2026-01-03 00:00:00+00",
+  ]) {
+    await insertSession({ userId: later!, token: randomUUID(), updatedAt });
+  }
+
+  const query = term;
+  assert.deepEqual(await ids({ query, sort: "lastSeenAt", order: "asc" }), [
+    earlier,
+    later,
+    never,
+  ]);
+  const descending = await list({ query, sort: "lastSeenAt", order: "desc" });
+  assert.equal(descending.total, 3);
+  assert.deepEqual(
+    descending.items.map((item) => [item.id, item.lastSeenAt]),
+    [
+      [later, "2026-01-03T00:00:00.000Z"],
+      [earlier, "2026-01-02T00:00:00.000Z"],
+      [never, null],
+    ],
+  );
+});
+
+test("equal sort values are ordered by id, in the same direction", async () => {
+  const term = uniqueTerm("tied");
+  const [a, b, c, active] = ["a", "b", "c", "d"].map(
+    (suffix) => `${term}-id-${suffix}`,
+  );
+  const createdAt = "2026-01-01 00:00:00+00";
+  // Inserted out of id order, so neither direction is the order of insertion.
+  for (const id of [b!, active!, c!, a!]) {
+    await insertUser({ id, email: `${id}@example.test`, createdAt });
+  }
+  await insertSession({ userId: active!, token: randomUUID() });
+
+  const query = term;
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "asc" }), [
+    a,
+    b,
+    c,
+    active,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "desc" }), [
+    active,
+    c,
+    b,
+    a,
+  ]);
+  // The never-active stay last; among themselves the id decides.
+  assert.deepEqual(await ids({ query, sort: "lastSeenAt", order: "asc" }), [
+    active,
+    a,
+    b,
+    c,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "lastSeenAt", order: "desc" }), [
+    active,
+    c,
+    b,
+    a,
+  ]);
+});
+
+test("filters by status", async () => {
+  const term = uniqueTerm("status");
+  const [held, ...free] = await insertUsers(term, 3);
+  await suspensions.suspensionRecord({
+    actorUserId: "admin-1",
+    targetUserId: held!,
+    reason: "spam",
   });
 
-  const ids: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await repo.listUsersForAdmin({
-      query: "page-",
-      cursor,
-      limit: 1,
+  const suspended = await list({ query: term, status: "suspended" });
+  assert.equal(suspended.total, 1);
+  assert.deepEqual(
+    suspended.items.map((item) => item.id),
+    [held],
+  );
+  const active = await list({ query: term, status: "active" });
+  assert.equal(active.total, 2);
+  assert.deepEqual(
+    active.items.map((item) => item.id).sort(),
+    [...free].sort(),
+  );
+});
+
+test("filters by verified email", async () => {
+  const term = uniqueTerm("verified");
+  await insertUsers(term, 2);
+  const unverified = await insertUser({
+    email: `${term}-unverified@example.test`,
+    emailVerified: false,
+  });
+
+  const yes = await list({ query: term, verified: "true" });
+  assert.equal(yes.total, 2);
+  assert.equal(yes.items.length, 2);
+  const no = await list({ query: term, verified: "false" });
+  assert.equal(no.total, 1);
+  assert.deepEqual(
+    no.items.map((item) => item.id),
+    [unverified],
+  );
+});
+
+test("filters by the highest plan", async () => {
+  const term = uniqueTerm("plan");
+  const [paying, bare] = await insertUsers(term, 2);
+  for (const planFamily of ["individual_free", "individual_pro"] as const) {
+    await insertBillingAccount({
+      teamId: `team-${randomUUID()}`,
+      userId: paying!,
+      planFamily,
     });
-    ids.push(...page.items.map((item) => item.id));
-    cursor = page.nextCursor ?? undefined;
-  } while (cursor);
-  assert.deepEqual(ids, ["page-3", "page-2", "page-1"]);
+  }
+
+  const pro = await list({ query: term, plan: "individual_pro" });
+  assert.equal(pro.total, 1);
+  assert.deepEqual(
+    pro.items.map((item) => item.id),
+    [paying],
+  );
+  // No billing account at all counts as the free plan.
+  const free = await list({ query: term, plan: "individual_free" });
+  assert.equal(free.total, 1);
+  assert.deepEqual(
+    free.items.map((item) => item.id),
+    [bare],
+  );
 });
 
 test("search matches email or username in part, the id exactly, and % _ literally", async () => {
@@ -208,17 +417,10 @@ test("search matches email or username in part, the id exactly, and % _ literall
     id: exactId,
     email: `exact-${randomUUID()}@example.test`,
   });
-  const byId = await repo.listUsersForAdmin({ query: exactId });
+  const byId = await list({ query: exactId });
   assert.deepEqual(
     byId.items.map((item) => item.id),
     [exactId],
-  );
-});
-
-test("a broken cursor is refused", async () => {
-  await assert.rejects(
-    repo.listUsersForAdmin({ cursor: "nonsense" }),
-    repo.InvalidAdminUserCursorError,
   );
 });
 
@@ -234,7 +436,7 @@ test("an empty or blank name and username are read as none", async () => {
   const detail = await repo.getUserForAdmin(userId, { includeBilling: false });
   assert.equal(detail?.user.name, null);
   assert.equal(detail?.user.username, null);
-  const page = await repo.listUsersForAdmin({ query: email });
+  const page = await list({ query: email });
   assert.equal(page.items[0]?.name, null);
   assert.equal(page.items[0]?.username, null);
 });
@@ -316,6 +518,14 @@ test("detail lists every billing account, only the user's own ledger rows, and n
   assert.equal(teamKinds[teamOrg], "team");
 
   adminUserDetailResponseSchema.parse(detail);
+
+  // The list reads the same tables, so the same secrets stay out of it.
+  const page = await list({ query: userId });
+  assert.equal(page.items[0]?.lastSeenAt, detail.lastSeenAt);
+  assert.doesNotMatch(
+    JSON.stringify(page),
+    /secret-hash|secret-token|secret-session/,
+  );
 });
 
 test("no account rows is fine; billing off is null; unknown id is null", async () => {
@@ -351,7 +561,7 @@ test("list and detail show who is suspended", async () => {
     reason: "spam",
   });
 
-  const page = await repo.listUsersForAdmin({ query: "held-" });
+  const page = await list({ query: "held-" });
   assert.deepEqual(
     page.items.map((item) => item.suspended),
     [true, false],

@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   suspend: vi.fn(),
   unsuspend: vi.fn(),
-  InvalidCursorError: class InvalidAdminUserCursorError extends Error {},
 }));
 
 vi.mock("../middleware/auth-session", () => ({
@@ -33,7 +32,6 @@ vi.mock("../../modules/user-suspension/service", () => ({
 vi.mock("../../modules/admin-users/repository", () => ({
   listUsersForAdmin: mocks.list,
   getUserForAdmin: mocks.get,
-  InvalidAdminUserCursorError: mocks.InvalidCursorError,
 }));
 vi.mock("../../billing-host/bindings", () => ({
   getBillingDeploymentCapabilities: () => ({
@@ -71,12 +69,19 @@ const detail = {
   suspension: null,
 };
 
+const listPage = {
+  items: [{ ...user, lastSeenAt: null }],
+  total: 41,
+  page: 1,
+  pageSize: 20,
+};
+
 beforeEach(() => {
   mocks.session.mockReset().mockResolvedValue({ user: { id: "admin_1" } });
   mocks.admin = true;
   mocks.isAdmin = null;
   mocks.billingAvailable = true;
-  mocks.list.mockReset().mockResolvedValue({ items: [user], nextCursor: "c2" });
+  mocks.list.mockReset().mockResolvedValue(listPage);
   mocks.get.mockReset().mockResolvedValue(detail);
   mocks.suspend.mockReset().mockResolvedValue(undefined);
   mocks.unsuspend.mockReset().mockResolvedValue(undefined);
@@ -109,19 +114,45 @@ test("signed out is 401 and a non-admin is 403, before anything is read", async 
   assert.equal(mocks.get.mock.calls.length, 0);
 });
 
-test("an admin lists users, uncached, with query and cursor passed through", async () => {
-  const response = await createTestApp().request(
-    "/v1/admin/users?query=ann&cursor=c1&limit=100000",
-  );
+test("an admin lists a page with defaults filled in", async () => {
+  const response = await createTestApp().request("/v1/admin/users?query=ann");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.deepEqual(await response.json(), {
-    items: [user],
-    nextCursor: "c2",
+    ...listPage,
+    billingAvailable: true,
   });
-  // Strict equality: a caller-chosen limit never reaches the repository.
   assert.deepStrictEqual(mocks.list.mock.calls, [
-    [{ query: "ann", cursor: "c1" }],
+    [
+      {
+        query: "ann",
+        page: 1,
+        pageSize: 20,
+        sort: "createdAt",
+        order: "desc",
+      },
+    ],
+  ]);
+});
+
+test("chosen page, size, sort and filters reach the repository", async () => {
+  const response = await createTestApp().request(
+    "/v1/admin/users?page=3&pageSize=100&sort=lastSeenAt&order=asc&status=suspended&verified=false&plan=team_premium&limit=100000",
+  );
+  assert.equal(response.status, 200);
+  // Strict equality: an unknown parameter never reaches the repository.
+  assert.deepStrictEqual(mocks.list.mock.calls, [
+    [
+      {
+        page: 3,
+        pageSize: 100,
+        sort: "lastSeenAt",
+        order: "asc",
+        status: "suspended",
+        verified: "false",
+        plan: "team_premium",
+      },
+    ],
   ]);
 });
 
@@ -132,20 +163,36 @@ test("an admin reads one user, uncached", async () => {
   assert.deepEqual(await response.json(), detail);
 });
 
-test("a broken cursor and an over-long query are 400", async () => {
-  mocks.list.mockRejectedValue(new mocks.InvalidCursorError("bad cursor"));
-  assert.equal(
-    (await createTestApp().request("/v1/admin/users?cursor=nope")).status,
-    400,
-  );
-
-  mocks.list.mockClear();
-  assert.equal(
-    (await createTestApp().request(`/v1/admin/users?query=${"a".repeat(201)}`))
-      .status,
-    400,
-  );
+test("invalid list parameters are 400", async () => {
+  for (const search of [
+    "pageSize=7",
+    "page=0",
+    "sort=password",
+    "status=deleted",
+    "order=sideways",
+    "verified=maybe",
+    "plan=gold",
+    "page=100001",
+    `query=${"a".repeat(201)}`,
+  ]) {
+    const response = await createTestApp().request(`/v1/admin/users?${search}`);
+    assert.equal(response.status, 400, search);
+  }
   assert.equal(mocks.list.mock.calls.length, 0);
+});
+
+test("a plan filter is refused without billing", async () => {
+  mocks.billingAvailable = false;
+  const refused = await createTestApp().request(
+    "/v1/admin/users?plan=individual_pro",
+  );
+  assert.equal(refused.status, 400);
+  assert.equal(mocks.list.mock.calls.length, 0);
+
+  // Without the filter the list still works and says billing is off.
+  const response = await createTestApp().request("/v1/admin/users");
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).billingAvailable, false);
 });
 
 test("any other repository failure is not reported as the caller's mistake", async () => {

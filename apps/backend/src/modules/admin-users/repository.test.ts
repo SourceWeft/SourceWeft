@@ -10,11 +10,7 @@ vi.mock("@sourceweft/db", () => ({ database: { query } }));
 // The real module reads the deployment config, which needs its env.
 vi.mock("../market/admin", () => ({ isMarketAdmin: () => false }));
 
-import {
-  getUserForAdmin,
-  InvalidAdminUserCursorError,
-  listUsersForAdmin,
-} from "./repository";
+import { getUserForAdmin, listUsersForAdmin } from "./repository";
 
 beforeEach(() => {
   query.mockReset().mockResolvedValue({ rows: [] });
@@ -22,39 +18,87 @@ beforeEach(() => {
   store.getUserSuspension.mockReset().mockResolvedValue(null);
 });
 
-const cursorFor = (createdAt: string) =>
-  Buffer.from(JSON.stringify([createdAt, "u1"]), "utf8").toString("base64url");
+const defaults = {
+  page: 1,
+  pageSize: 20,
+  sort: "createdAt",
+  order: "desc",
+} as const;
 
-test.each([
-  "2026-01-01 00:00:00.000001+00",
-  "2026-01-01 00:00:00+00",
-  "2026-12-31 23:59:59.5-08",
-  "2028-02-29 05:30:00.123456+05:30",
-])("a cursor holding %s reaches the query untouched", async (createdAt) => {
-  await listUsersForAdmin({ cursor: cursorFor(createdAt) });
-  expect(query.mock.calls[0]![1]).toEqual([createdAt, "u1", 51]);
+/** Answers the count with `total` and the page query with `rows`. */
+function answer(rows: object[], total = rows.length) {
+  query.mockImplementation(async (text: string) => ({
+    rows: text.includes("count(*)") ? [{ total }] : rows,
+  }));
+}
+
+/** The count query and the page query, however they were ordered. */
+function listCalls() {
+  const calls = query.mock.calls as [string, unknown[]][];
+  return {
+    count: calls.find(([text]) => text.includes("count(*)"))!,
+    page: calls.find(([text]) => !text.includes("count(*)"))!,
+  };
+}
+
+test("the count and the page share one filter, and input stays in parameters", async () => {
+  answer([], 41);
+  const result = await listUsersForAdmin({
+    page: 3,
+    pageSize: 50,
+    sort: "email",
+    order: "asc",
+    query: " o'hara_% ",
+    status: "active",
+    verified: "false",
+    plan: "team_standard",
+  });
+  expect(result).toEqual({ items: [], total: 41, page: 3, pageSize: 50 });
+
+  const { count, page } = listCalls();
+  const filters = ["%o'hara\\_\\%%", "o'hara_%", false, 2];
+  expect(count[1]).toEqual(filters);
+  expect(page[1]).toEqual([...filters, 50, 100]);
+  const where = count[0].slice(count[0].indexOf("where"));
+  expect(page[0]).toContain(where);
+  expect(where).toContain("not exists");
+  expect(page[0]).toContain("order by u.email asc nulls last, u.id asc");
+  for (const text of [count[0], page[0]]) {
+    expect(text).not.toContain("hara");
+    expect(text).not.toContain("*, ");
+    expect(text).not.toMatch(/select\s+\*/);
+  }
+});
+
+test("the plan filter ranks every plan in SQL and passes only the rank", async () => {
+  answer([]);
+  await listUsersForAdmin({ ...defaults, plan: "enterprise_usage" });
+  const { count } = listCalls();
+  expect(count[1]).toEqual([4]);
+  expect(count[0].match(/when '\w+' then \d+/g)).toEqual([
+    "when 'individual_free' then 0",
+    "when 'individual_pro' then 1",
+    "when 'team_standard' then 2",
+    "when 'team_premium' then 3",
+    "when 'enterprise_usage' then 4",
+  ]);
+
+  // The chosen plan changes the parameter and never the text.
+  query.mockClear();
+  await listUsersForAdmin({ ...defaults, plan: "individual_free" });
+  expect(listCalls().count[0]).toBe(count[0]);
+  expect(listCalls().count[1]).toEqual([0]);
 });
 
 test.each([
-  "1",
-  "2026",
-  "2026-01-01",
-  "2026-01-01T00:00:00.000Z",
-  "Thu, 01 Jan 2026 00:00:00 GMT",
-  "2026-01-01 00:00:00",
-  "2026-02-30 00:00:00+00",
-  "2026-13-01 00:00:00+00",
-  "2026-01-01 24:00:01+00",
-  "2026-01-01 00:60:00+00",
-  "2026-01-01 00:00:00+99",
-  "2026-01-01 00:00:00.0000001+00",
-  "0000-01-01 00:00:00+00",
-  "2026-01-01 00:00:00+00 junk",
-])("a cursor holding %s is refused before any query", async (createdAt) => {
-  await expect(
-    listUsersForAdmin({ cursor: cursorFor(createdAt) }),
-  ).rejects.toBeInstanceOf(InvalidAdminUserCursorError);
-  expect(query).not.toHaveBeenCalled();
+  ["createdAt", "desc", 'u."createdAt" desc nulls last, u.id desc'],
+  ["lastSeenAt", "asc", 'seen."lastSeenAt" asc nulls last, u.id asc'],
+] as const)("sorting by %s %s", async (sort, order, clause) => {
+  answer([]);
+  await listUsersForAdmin({ ...defaults, sort, order });
+  expect(listCalls().page[0]).toContain(`order by ${clause}`);
+  expect(listCalls().count[1]).toEqual([]);
+  expect(listCalls().page[1]).toEqual([20, 0]);
 });
 
 test("an empty or blank name and username are read as none", async () => {
@@ -62,18 +106,14 @@ test("an empty or blank name and username are read as none", async () => {
     email: "link@example.test",
     emailVerified: true,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
-    createdAtText: "2026-01-01 00:00:00+00",
+    lastSeenAt: null,
   };
-  query.mockResolvedValue({
-    rows: [
-      { ...row, id: "u1", name: "", username: "  " },
-      { ...row, id: "u2", name: " Ada ", username: null },
-    ],
-  });
-  const page = await listUsersForAdmin({});
-  expect(
-    page.items.map(({ name, username }) => ({ name, username })),
-  ).toEqual([
+  answer([
+    { ...row, id: "u1", name: "", username: "  " },
+    { ...row, id: "u2", name: " Ada ", username: null },
+  ]);
+  const page = await listUsersForAdmin(defaults);
+  expect(page.items.map(({ name, username }) => ({ name, username }))).toEqual([
     { name: null, username: null },
     { name: " Ada ", username: null },
   ]);
@@ -86,15 +126,18 @@ test("a page asks about suspensions once, and the detail carries one", async () 
     username: null,
     emailVerified: true,
     createdAt: new Date("2026-01-01T00:00:00.000Z"),
-    createdAtText: "2026-01-01 00:00:00+00",
   };
-  // One row over the limit: it is not on the page, so it is not asked about.
-  query.mockResolvedValue({
-    rows: ["u1", "u2", "u3"].map((id) => ({ ...row, id })),
-  });
+  answer([
+    { ...row, id: "u1", lastSeenAt: new Date("2026-01-05T00:00:00.000Z") },
+    { ...row, id: "u2", lastSeenAt: null },
+  ]);
   store.findSuspendedUserIds.mockResolvedValue(new Set(["u1"]));
-  const page = await listUsersForAdmin({ limit: 2 });
+  const page = await listUsersForAdmin(defaults);
   expect(page.items.map((item) => item.suspended)).toEqual([true, false]);
+  expect(page.items.map((item) => item.lastSeenAt)).toEqual([
+    "2026-01-05T00:00:00.000Z",
+    null,
+  ]);
   expect(store.findSuspendedUserIds.mock.calls).toEqual([[["u1", "u2"]]]);
 
   query.mockImplementation(async (text: string) => ({

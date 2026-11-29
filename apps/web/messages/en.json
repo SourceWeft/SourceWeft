@@ -4766,15 +4766,36 @@
     "loadFailed": "Could not load the users. Try again.",
     "empty": "No users found.",
     "retry": "Try again",
-    "loadMore": "Load more",
     "verified": "Email verified",
     "admin": "Admin",
     "suspended": "Suspended",
     "columns": {
+      "user": "User",
       "email": "Email",
-      "name": "Name / username",
       "registered": "Registered",
+      "lastActive": "Last active",
       "marks": "Marks"
+    },
+    "neverActive": "—",
+    "filters": {
+      "status": "Status",
+      "verification": "Email verification",
+      "plan": "Plan",
+      "all": "All",
+      "active": "Active",
+      "suspended": "Suspended",
+      "verified": "Verified",
+      "unverified": "Not verified",
+      "reset": "Reset"
+    },
+    "pagination": {
+      "range": "{from}–{to} of {total}",
+      "rowsPerPage": "Rows per page",
+      "pageOf": "Page {page} of {pages}",
+      "firstPage": "First page",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "lastPage": "Last page"
     },
     "detail": {
       "back": "Back to users",
