@@ -1118,6 +1118,136 @@ test("a steward who lost access pauses the assistant; nothing new starts and run
   assert.equal(f.started.length, 0);
 });
 
+// ── Suspension (Issue #783) ─────────────────────────────────────────────
+
+test("a suspended steward's assistant waits without pausing", async () => {
+  const s = await setup();
+  const now = new Date();
+  const ticket = await queuedTicket(s, { payer: s.a, at: minutesAgo(now, 5) });
+  f.state.suspended.add(s.steward);
+
+  await tick(now, f.ports);
+
+  // Not paused (suspension is reversible, and `steward_left` is not its
+  // cause): the assistant stays active and untouched, nothing is audited, and
+  // no work starts while the steward is suspended.
+  const assistant = await assistantRow(s);
+  assert.equal(assistant.status, "active");
+  assert.equal(assistant.statusReason, null);
+  assert.equal(assistant.version, s.assistant.version);
+  assert.equal(f.started.length, 0);
+  assert.deepEqual(
+    f.audits.filter((entry) => entry.action === "assistant.paused"),
+    [],
+  );
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "queued");
+
+  // Restored: the next tick runs the ticket it was holding.
+  f.reset();
+  f.state.suspended.delete(s.steward);
+  await tick(new Date(now.getTime() + 60_000), f.ports);
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "working");
+});
+
+test("a suspended payer's ticket and router batch wait while others proceed", async () => {
+  const s = await setup();
+  const now = new Date();
+  const ofA = await queuedTicket(s, { payer: s.a, at: minutesAgo(now, 10) });
+  const ofB = await queuedTicket(s, { payer: s.b, at: minutesAgo(now, 5) });
+  const fromA = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "From A", idempotencyKey: "a-1" },
+  );
+  const fromB = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.b },
+    { text: "From B", idempotencyKey: "b-1" },
+  );
+  f.state.suspended.add(s.a);
+
+  await tick(now, f.ports);
+
+  // A's ticket is untouched: still queued, not blocked, no run, no slot taken.
+  const rowA = (await f.ticketRow(ofA.id))!;
+  assert.equal(rowA.stage, "queued");
+  assert.equal(rowA.outcome, null);
+  assert.equal(rowA.currentRunId, null);
+  // B's ticket starts as usual.
+  assert.equal((await f.ticketRow(ofB.id))!.stage, "working");
+  assert.deepEqual(
+    startsOf("assistant_ticket", s.workspaceId).map((input) => input.userId),
+    [s.b],
+  );
+
+  // A's Router batch waits with no attempt counted and its key untouched; B's
+  // batch is the one that starts.
+  const triggerA = (await f.triggerRow(fromA.item.id))!;
+  assert.equal(triggerA.status, "pending_eval");
+  assert.equal(triggerA.evalAttempts, 0);
+  assert.equal(triggerA.routerBatchKey, null);
+  const routerStarts = startsOf("assistant_router", s.workspaceId);
+  assert.equal(routerStarts.length, 1);
+  assert.equal(routerStarts[0]!.userId, s.b);
+  assert.equal((await f.triggerRow(fromB.item.id))!.status, "in_eval");
+
+  // Suspension is silent: no "blocked" notification to the suspended payer.
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_ticket_blocked"),
+    [],
+  );
+
+  // Restored: A's ticket starts on a later tick (the Router is busy with B's
+  // run until it settles, so only the ticket is asserted here).
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(now.getTime() + 60_000), f.ports);
+  assert.deepEqual(
+    startsOf("assistant_ticket", s.workspaceId).map(
+      (input) => input.hostContext?.ticketId,
+    ),
+    [ofA.id],
+  );
+});
+
+test("router recovery does not spend an attempt on a suspended payer", async () => {
+  const s = await setup();
+  // An orphaned batch: claimed into `in_eval` but its Router run was never
+  // recorded, so the tick's recovery path starts it directly — bypassing the
+  // payer-by-payer selection.
+  const trigger = await f.insertTrigger({
+    teamId: s.teamId,
+    workspaceId: s.workspaceId,
+    assistantId: s.assistant.id,
+    payerUserId: s.a,
+    text: "Orphaned",
+  });
+  const batchKey = batchKeyOf([trigger.id]);
+  await f.schema.db
+    .update(f.schema.assistantTriggers)
+    .set({ status: "in_eval", routerBatchKey: batchKey })
+    .where(eq(f.schema.assistantTriggers.id, trigger.id));
+  f.state.suspended.add(s.a);
+
+  await tick(new Date(), f.ports);
+
+  // Nothing started, no attempt counted, and the batch is left exactly as it
+  // was for a later tick to recover.
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+  const after = (await f.triggerRow(trigger.id))!;
+  assert.equal(after.status, "in_eval");
+  assert.equal(after.evalAttempts, 0);
+  assert.equal(after.routerBatchKey, batchKey);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+
+  // Restored: the same batch is recovered and started under its own key.
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  const starts = startsOf("assistant_router", s.workspaceId);
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0]!.idempotencyKey, batchKey);
+  assert.ok((await assistantRow(s)).currentRouterRunId);
+});
+
 // ── Isolation between assistants ────────────────────────────────────────
 
 test("one assistant failing mid-tick does not stop the others", async () => {

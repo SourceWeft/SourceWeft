@@ -568,6 +568,14 @@ async function dispatchTicket(
   const scope = scopeOf(assistant);
   const ticketScope = { ...scope, ticketId: ticket.id };
 
+  // A suspended payer's ticket waits (Issue #783): nothing is written, nobody
+  // is told, no slot is taken, and other tickets go on. The ticket keeps its
+  // state, so a later tick after restore dispatches it unchanged. The same
+  // "did not start, try again" result a busy worker conversation returns.
+  if (await ports.isSuspended(ticket.payerUserId)) {
+    return "skipped";
+  }
+
   // No credits: blocked and the payer told, without taking a slot — and
   // without holding up anyone else's ticket (Review Focus 3). Told once:
   // a ticket already blocked for this is left as it is.
@@ -864,6 +872,14 @@ async function startRouterTurn(
 ): Promise<RouterStartOutcome> {
   const scope = scopeOf(assistant);
   const payerUserId = rows[0]!.payerUserId!;
+  // A suspended payer's batch is not started (Issue #783). This also guards
+  // the recovery path, which reaches here for an orphaned `in_eval` batch
+  // without passing the payer-by-payer selection in `startNextRouterBatch`.
+  // Return before starting, leaving the events exactly as they are (not
+  // released, not expired) and counting no evaluation attempt, so a later
+  // tick after restore starts the same batch. Reported as "busy" — the same
+  // "could not start now, try later" the callers already ignore.
+  if (await ports.isSuspended(payerUserId)) return "busy";
   const ordered = [...rows].sort(
     (a, b) =>
       a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
@@ -1107,6 +1123,15 @@ async function startNextRouterBatch(
   for (;;) {
     const batch = selectNextBatch(rows, excluded);
     if (!batch) return;
+    // A suspended payer's batch waits (Issue #783): passed over silently (no
+    // notification, unlike the no-credits case), its events left
+    // `pending_eval` with no attempt counted, and the next payer's batch is
+    // tried in the same pass so other payers proceed. Restore lets a later
+    // tick select it again.
+    if (await ports.isSuspended(batch.payerUserId)) {
+      excluded.add(batch.payerUserId);
+      continue;
+    }
     const hasCredits = await ports.hasCredits({
       teamId: assistant.teamId,
       userId: batch.payerUserId,
@@ -1149,6 +1174,12 @@ async function tickAssistant(
     workspaceId: row.workspaceId,
   });
   if (!assistant || assistant.status !== "active") return;
+
+  // A suspended steward's assistant simply waits (Issue #783): it is not
+  // paused (suspension is reversible and `steward_left` is not its cause), so
+  // the next tick after restore picks it up where it left off. Checked before
+  // the steward-access gate so a suspended steward is never read as "left".
+  if (await ports.isSuspended(assistant.stewardUserId)) return;
 
   const stewardAccess = await ports.workspaceAccess({
     workspaceId: assistant.workspaceId,

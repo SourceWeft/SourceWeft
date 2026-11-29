@@ -41,6 +41,8 @@ export async function createAssistantFixture(label: string) {
     credits: true,
     /** Payers who have no credits left, on top of `credits` (all payers). */
     noCreditsFor: new Set<string>(),
+    /** People the suspension store reports as suspended (Issue #783). */
+    suspended: new Set<string>(),
     /** Thrown by the next `startTurn` calls, one per call. */
     startErrors: [] as unknown[],
   };
@@ -49,6 +51,7 @@ export async function createAssistantFixture(label: string) {
     workspaceAccess: assistants.assistantPorts.workspaceAccess,
     hasCredits: async ({ userId }) =>
       state.credits && !state.noCreditsFor.has(userId),
+    isSuspended: async (userId) => state.suspended.has(userId),
     // What `startHostTurn` leaves behind, without a queue or a worker: the
     // conversation (unless it already exists) and a queued chat run, found
     // again by its idempotency key on a replay.
@@ -433,6 +436,7 @@ export async function createAssistantFixture(label: string) {
     kicked.length = 0;
     state.credits = true;
     state.noCreditsFor.clear();
+    state.suspended.clear();
     state.startErrors.length = 0;
   }
 

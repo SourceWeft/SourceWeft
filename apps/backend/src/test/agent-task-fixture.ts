@@ -64,6 +64,8 @@ export async function createAgentTaskFixture(label: string) {
     toolsAvailable: true,
     credentialsExpired: false,
     maxActiveTasks: 10,
+    /** Owners the suspension store reports as suspended (Issue #783). */
+    suspended: new Set<string>(),
     /** Thrown by the next `startTurn` calls, one per call. */
     startErrors: [] as unknown[],
     /** The time of the tick in progress; chat runs are created at it. */
@@ -78,6 +80,7 @@ export async function createAgentTaskFixture(label: string) {
   );
 
   const ports: AgentTaskPorts = {
+    isSuspended: async (userId) => state.suspended.has(userId),
     hasWorkspaceAccess: tasks.agentTaskPorts.hasWorkspaceAccess,
     resolveBillingTeamId: async ({ teamId }) => teamId,
     hasCredits: async () => state.credits,
@@ -271,6 +274,7 @@ export async function createAgentTaskFixture(label: string) {
     state.toolsAvailable = true;
     state.credentialsExpired = false;
     state.maxActiveTasks = 10;
+    state.suspended.clear();
     state.startErrors = [];
     state.now = null;
   }

@@ -10,6 +10,9 @@ import type { AgentTaskRow } from "./repository";
  * actually start the turn. Tests replace them to drive each outcome.
  */
 export interface AgentTaskPorts {
+  /** Whether the task's owner is suspended (Issue #783); a suspended owner's
+   * due slot is skipped without changing the task, and resumes after restore. */
+  isSuspended(userId: string): Promise<boolean>;
   /** Whether the person can still work in the workspace the task lives in. */
   hasWorkspaceAccess(input: {
     workspaceId: string;
@@ -49,6 +52,11 @@ export interface AgentTaskPorts {
 /** The production wiring. Loaded lazily: the scheduler, the api and unit
  * tests import this module without pulling the chat stack in at load time. */
 export const agentTaskPorts: AgentTaskPorts = {
+  async isSuspended(userId) {
+    const { isUserSuspended } = await import("../user-suspension/store");
+    return isUserSuspended(userId);
+  },
+
   async hasWorkspaceAccess(input) {
     const { workspaceService } = await import("../workspace");
     return Boolean(await workspaceService.resolveWorkspace(input));

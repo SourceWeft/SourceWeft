@@ -29,6 +29,10 @@ export interface AssistantPorts {
   } | null>;
   /** False only when billing is enforced and the person has no credits left. */
   hasCredits(input: { teamId: string; userId: string }): Promise<boolean>;
+  /** Whether the person is suspended (Issue #783); a suspended steward's
+   * assistant waits without pausing, and a suspended payer's ticket or Router
+   * batch waits while other payers proceed, resuming after restore. */
+  isSuspended(userId: string): Promise<boolean>;
   startTurn(input: StartHostTurnInput): Promise<{
     thread: { id: string };
     run: { id: string };
@@ -84,6 +88,11 @@ export const assistantPorts: AssistantPorts = {
       userId: input.userId,
     });
     return decision.allowed;
+  },
+
+  async isSuspended(userId) {
+    const { isUserSuspended } = await import("../user-suspension/store");
+    return isUserSuspended(userId);
   },
 
   async startTurn(input) {

@@ -45,6 +45,10 @@ import type {
   DurableRunRequestSnapshot,
 } from "./types";
 import { logger } from "../../../shared/logger";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  isUserSuspended,
+} from "../../user-suspension/store";
 import { logChatRunStarted } from "./run-activity-log";
 import {
   ACTIVE_RUN_CONSTRAINT,
@@ -232,6 +236,55 @@ async function finishRunWithDependencies(
   return finished;
 }
 
+/** The English fallback a suspended user's chat work is refused with (Issue
+ * #783); clients localize by {@link ACCOUNT_SUSPENDED_CODE}. */
+const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
+
+/**
+ * Refuses a new run for a suspended user before any run row is created (Issue
+ * #783). `getOrCreateRun` calls this only after its idempotent hit, so a
+ * replay of a run made before suspension still returns that run; only a
+ * brand-new run is refused. The suspension record already blocks the HTTP
+ * entry points; this closes the host/worker paths that reach `getOrCreateRun`
+ * without passing one.
+ */
+async function assertRunStartNotSuspended(
+  userId: string,
+  isSuspended: (userId: string) => Promise<boolean> = isUserSuspended,
+): Promise<void> {
+  if (await isSuspended(userId)) {
+    throw new ContentError(
+      403,
+      ACCOUNT_SUSPENDED_CODE,
+      ACCOUNT_SUSPENDED_MESSAGE,
+    );
+  }
+}
+
+/**
+ * Fails a queued run before it runs a model when its owner is suspended (Issue
+ * #783): no model is called, the run reaches a terminal `failed` state (not
+ * retried — the job runs with `attempts: 1`), task/ticket state is left for a
+ * fresh run after restore. Returns the terminal run, or null when the user is
+ * not suspended (the run proceeds) or the run was already terminalized by a
+ * concurrent delivery (the caller falls through to its normal handling).
+ */
+async function failQueuedRunIfSuspended(
+  run: ChatThreadRunRecord,
+  dependencies: {
+    isSuspended?: (userId: string) => Promise<boolean>;
+    failRun?: typeof failRunBeforeMessages;
+  } = {},
+): Promise<ChatThreadRunRecord | null> {
+  const isSuspended = dependencies.isSuspended ?? isUserSuspended;
+  if (!(await isSuspended(run.userId))) return null;
+  const failRun = dependencies.failRun ?? failRunBeforeMessages;
+  return failRun(run, {
+    code: ACCOUNT_SUSPENDED_CODE,
+    message: ACCOUNT_SUSPENDED_MESSAGE,
+  });
+}
+
 export class DurableChatRunService {
   async findLatestMessageLessFailure(input: {
     workspaceId: string;
@@ -331,6 +384,11 @@ export class DurableChatRunService {
       }
       return { run: existing, created: false };
     }
+
+    // A suspended user starts no new run (Issue #783). After the idempotent
+    // hit above, so a replay of a run started before suspension still returns
+    // it; nothing is created here.
+    await assertRunStartNotSuspended(input.userId);
 
     // Only the host starts turns in a conversation it owns; refused here,
     // before a run row exists, and again by the turn preparer.
@@ -771,6 +829,24 @@ export class DurableChatRunService {
       return resolveRedeliveredActiveRun(run);
     }
 
+    // A user suspended while this run sat queued never reaches a model: it
+    // fails here, terminal and un-retried, and resumes only as a fresh run
+    // after restore (Issue #783).
+    const suspendedFailure = await failQueuedRunIfSuspended(run);
+    if (suspendedFailure) {
+      return {
+        status: toTerminalJobStatus(suspendedFailure.status),
+        runId: suspendedFailure.id,
+        assistantMessageId: suspendedFailure.assistantMessageId,
+        ...(suspendedFailure.errorCode
+          ? { errorCode: suspendedFailure.errorCode }
+          : {}),
+        ...(suspendedFailure.errorMessage
+          ? { errorMessage: suspendedFailure.errorMessage }
+          : {}),
+      };
+    }
+
     const running = await markChatThreadRunRunning({
       runId: run.id,
       teamId: run.teamId,
@@ -909,6 +985,8 @@ export class DurableChatRunService {
 export const durableChatRunService = new DurableChatRunService();
 
 export const testExports = {
+  assertRunStartNotSuspended,
+  failQueuedRunIfSuspended,
   buildAssistantMessageSnapshotMetadata,
   finishRunWithDependencies,
   shouldReleaseSandboxLeaseForFinishedRun,

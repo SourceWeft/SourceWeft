@@ -386,6 +386,21 @@ async function decideAndStart(
     skipReason: ScheduleSkipReason,
   ) => settleDispatch({ occurrenceId: occurrence.id, status, skipReason, now });
 
+  // A suspended owner's slot does not run (Issue #783). The occurrence is
+  // settled as cancelled — a clean "did not run", like `task_not_runnable` —
+  // without touching the task's status (no `stopTask`) or notifying, so the
+  // task stays active and its next slot runs on its own once the owner is
+  // restored.
+  if (await ports.isSuspended(task.ownerUserId)) {
+    await settleDispatch({
+      occurrenceId: occurrence.id,
+      status: "cancelled",
+      error: "account_suspended",
+      now,
+    });
+    return;
+  }
+
   if (
     !(await ports.hasWorkspaceAccess({
       workspaceId: task.workspaceId,

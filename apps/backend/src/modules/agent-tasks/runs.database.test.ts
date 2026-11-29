@@ -342,6 +342,44 @@ test("without credits the slot and the task are blocked and the owner is told; c
   assert.deepEqual([latest.status, latest.isCatchUp], ["queued", false]);
 });
 
+test("a suspended owner's scheduled task is skipped and stays active", async () => {
+  const { owner, taskId } = await dueTask();
+  f.state.suspended.add(owner);
+  await f.tick(new Date(SLOT.getTime() + 6 * 60_000));
+
+  // The slot is settled as cancelled (a clean "did not run"), not blocked or
+  // failed, and carries the reason.
+  const [occurrence] = await f.occurrences(taskId);
+  assert.deepEqual(
+    [occurrence!.status, occurrence!.skipReason, occurrence!.lastError],
+    ["cancelled", null, "account_suspended"],
+  );
+  // The task itself is untouched: still active, its schedule still enabled,
+  // nobody told, nothing audited, no run started.
+  const task = await f.taskRow(taskId);
+  assert.deepEqual([task.status, task.statusReason], ["active", null]);
+  assert.equal((await f.scheduleRow(taskId)).enabled, true);
+  assert.equal(f.started.length, 0);
+  assert.deepEqual(f.notifications, []);
+  assert.deepEqual(f.audits, []);
+});
+
+test("after restore the suspended owner's scheduled task runs again", async () => {
+  const { owner, taskId } = await dueTask();
+  f.state.suspended.add(owner);
+  await f.tick(new Date(SLOT.getTime() + 6 * 60_000));
+  assert.equal((await f.occurrences(taskId))[0]!.status, "cancelled");
+  assert.equal(f.started.length, 0);
+
+  // Restored: the next slot runs on its own, on time (the one missed while
+  // suspended is not made up as a catch-up).
+  f.state.suspended.delete(owner);
+  await f.tick(new Date(at(1).getTime() + 6 * 60_000));
+  const latest = (await f.occurrences(taskId)).at(-1)!;
+  assert.deepEqual([latest.status, latest.isCatchUp], ["queued", false]);
+  assert.equal(f.started.length, 1);
+});
+
 test("a run on the owner's own model key does not need credits", async () => {
   const { taskId } = await dueTask({
     input: {
