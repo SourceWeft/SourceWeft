@@ -35,7 +35,12 @@ const DEFAULTS: ScanLimits = {
 };
 
 export type ScanDevInput = {
-  /** Public flavor: a client without a key. Account flavor: a keyed client. */
+  /**
+   * Public flavor: a client without a key. Account flavor: a keyed client.
+   * The client must be fresh for this scan: the request budget reads the
+   * client's lifetime request count, so a reused client starts the scan with
+   * part of its budget already spent.
+   */
   client: DevClient;
   flavor: "public" | "account";
   /** The connector's selection (kind-qualified ids). */

@@ -2,37 +2,7 @@ import type {
   CapabilityConnectorContribution,
   CreateConnectorAdapters,
 } from "@sourceweft/contracts/capability-host-services";
-import type {
-  ConnectorAdapter,
-  ConnectorManifest,
-} from "@sourceweft/contracts/connectors";
-import { toBackendDevManifest } from "./backend-manifest";
-import { toBackendDevAccountManifest } from "./login-backend-manifest";
-
-const CAPABILITY_ID = "sourceweft/dev";
-
-// replaced in Task 5: the real adapter factory (scan, extract, selection
-// actions, readiness, credential identity) lands there. Until then the enabled
-// branch registers these minimal, valid adapters so the registry and any
-// startup check that iterates adapters see both connector types.
-function placeholderAdapter(
-  manifest: ConnectorManifest,
-  credential: boolean,
-): ConnectorAdapter {
-  const notImplemented = (): never => {
-    throw new Error("DEV connector is not implemented yet");
-  };
-  return {
-    capabilityId: CAPABILITY_ID,
-    getManifest: () => manifest,
-    ...(credential ? { credentialIdentity: notImplemented } : {}),
-    async *discover() {
-      notImplemented();
-    },
-    extract: async () => notImplemented(),
-    executeAction: async () => notImplemented(),
-  };
-}
+import { createDevAdapter } from "./adapter";
 
 /**
  * DEV Community is gated behind a strict boolean deployment switch, exactly
@@ -52,6 +22,7 @@ export const createConnectorAdapters: CreateConnectorAdapters = ({
   env,
   publicFetch,
   credentialedFetch,
+  logger,
 }): CapabilityConnectorContribution => {
   const activation = env.get("DEV_CONNECTOR_ENABLED")?.trim().toLowerCase();
   if (!activation || activation === "false" || activation === "0") {
@@ -72,8 +43,8 @@ export const createConnectorAdapters: CreateConnectorAdapters = ({
   }
   return {
     adapters: [
-      placeholderAdapter(toBackendDevManifest(), false),
-      placeholderAdapter(toBackendDevAccountManifest(), true),
+      createDevAdapter({ flavor: "public", publicFetch, logger }),
+      createDevAdapter({ flavor: "account", credentialedFetch, logger }),
     ],
     agentToolDefs: [],
   };

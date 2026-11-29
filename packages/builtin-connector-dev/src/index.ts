@@ -10,6 +10,12 @@ export { toBackendDevManifest } from "./backend-manifest";
 export { toBackendDevAccountManifest } from "./login-backend-manifest";
 export { createConnectorAdapters } from "./host-services";
 export {
+  createDevAdapter,
+  DevAdapterError,
+  type DevAdapterInput,
+} from "./adapter";
+export { devCredentialIdentity } from "./identity";
+export {
   PER_PAGE,
   MAX_ITEMS,
   MAX_REQUESTS,

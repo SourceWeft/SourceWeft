@@ -142,9 +142,9 @@ test("a directly selected article is read once and carries the same hash", async
   const direct = await h.run({ items: [article(101)] });
   const listed = await h.run({ items: [user("ben")] });
   assert.equal(direct.items.length, 1);
-  assert.equal(
-    direct.items[0]!.contentHash,
-    listed.items.find((i) => i.externalId === "dev:article:101")!.contentHash,
+  assert.deepEqual(
+    direct.items[0],
+    listed.items.find((i) => i.externalId === "dev:article:101"),
   );
 });
 
@@ -192,6 +192,46 @@ test("the first page shifting once restarts the list and then succeeds", async (
   assert.equal(page.items.length, 1_501);
   // 3 requests, then the restarted list: 2 pages + re-read.
   assert.equal(h.fake.requests.length, 3 + 3);
+});
+
+test("the first id unchanged but the last id of page 1 changed restarts the list", async () => {
+  const h = harness("public", {
+    users: [{ username: "big" }],
+    articles: bulk("big", 1_500),
+  });
+  let removed = false;
+  h.fake.onBeforeRequest((request, fake) => {
+    // Just before the re-read of page 1 (the third request): drop an article
+    // from the middle of page 1, so the newest id is the same but the last id
+    // of the page is now the first of page 2.
+    if (!removed && fake.requests.length === 3 && request.query.page === "1") {
+      removed = true;
+      // Ids run 1000..2499, newest first: 1999 sits mid-page 1.
+      fake.state.articles = fake.state.articles.filter((a) => a.id !== 1_999);
+    }
+  });
+  const page = await h.run({ items: [user("big")] });
+  assert.equal(removed, true);
+  assert.equal(page.reconcileMissing, true);
+  assert.equal(page.items.length, 1_499);
+  assert.ok(!ids(page).includes("dev:article:1999"));
+  // 3 requests, then the restarted list: 2 pages + re-read.
+  assert.equal(h.fake.requests.length, 3 + 3);
+});
+
+test("a stable list of exactly 2,000 takes two full pages, an empty third and one re-read", async () => {
+  const h = harness("public", {
+    users: [{ username: "big" }],
+    articles: bulk("big", 2_000),
+  });
+  const page = await h.run({ items: [user("big")] });
+  assert.equal(page.items.length, 2_000);
+  assert.equal(page.reconcileMissing, true);
+  assert.deepEqual(page.warnings, []);
+  assert.deepEqual(
+    h.fake.requests.map((r) => r.query.page),
+    ["1", "2", "3", "1"],
+  );
 });
 
 test("a list that always shifts gives the incomplete result", async () => {
@@ -254,8 +294,9 @@ test("the request cap gives an incomplete, non-reconciling result", async () => 
   assert.deepEqual(page.items, []);
   assert.equal(page.reconcileMissing, false);
   assert.deepEqual(page.warnings, [SCAN_NARROW_WARNING]);
-  assert.ok(h.fake.requests.length <= 6);
-  assert.ok(h.fake.requests.length >= 1);
+  // The budget keeps MAX_RETRIES + 1 requests of headroom: calls start at
+  // request counts 0, 1, 2 and 3 only.
+  assert.equal(h.fake.requests.length, 4);
 });
 
 test("the client's own request ceiling is an incomplete scan, not a failure", async () => {
