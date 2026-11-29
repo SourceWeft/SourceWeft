@@ -91,3 +91,11 @@ test("a port number is 連接埠號 in the phrase 用户名、端口号、", () 
     "不能帶使用者名稱、連接埠號、查詢內容",
   );
 });
+
+test("underscore, spelling and search use Taiwan wording", () => {
+  // OpenCC leaves 下划线 as 下劃線 (Taiwan says 底線) and 拼写 as 拼寫 (拼字),
+  // and sometimes leaves 搜索 unconverted next to a following word.
+  assert.equal(toTaiwanTraditional("字母、数字和下划线"), "字母、數字和底線");
+  assert.equal(toTaiwanTraditional("请检查拼写"), "請檢查拼字");
+  assert.equal(toTaiwanTraditional("搜索更多用户和组织"), "搜尋更多使用者和組織");
+});

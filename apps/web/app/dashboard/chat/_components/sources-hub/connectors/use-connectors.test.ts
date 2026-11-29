@@ -2576,3 +2576,203 @@ test("reconnecting a bookstack connector opens the rotate-credential dialog", as
 
   expect(api().rotateCredentialConnector?.id).toBe("bookstack-1");
 });
+
+function devConnector(overrides: Partial<SourceConnector> = {}) {
+  return fakeConnector({
+    id: "dev-1",
+    connectorType: "dev",
+    name: "DEV Community",
+    configJson: { items: [{ id: "user:ben", kind: "user" }] },
+    ...overrides,
+  });
+}
+
+test("handleCheckDev checks the public type with the chosen items and no credential", async () => {
+  checkConfig.mockResolvedValue({ ready: true, reason: "", message: "" });
+  await mountHook(baseInput("ws-dev"));
+
+  const result = await api().handleCheckDev({
+    access: "public",
+    items: [{ id: "user:ben", kind: "user" }],
+  });
+
+  expect(checkConfig).toHaveBeenCalledWith("ws-dev", {
+    connectorType: "dev",
+    configJson: { items: [{ id: "user:ben", kind: "user" }] },
+  });
+  expect("credential" in checkConfig.mock.calls[0]![1]).toBe(false);
+  expect(result).toEqual({ ready: true, reason: "", message: "" });
+});
+
+test("handleCheckDev checks the account type with the credential and an empty selection", async () => {
+  checkConfig.mockResolvedValue({
+    ready: false,
+    reason: "reauth_required",
+    message: "",
+  });
+  await mountHook(baseInput("ws-dev-account"));
+
+  const result = await api().handleCheckDev({
+    access: "account",
+    credential: { username: "ben", secret: "dev key" },
+  });
+
+  expect(checkConfig).toHaveBeenCalledWith("ws-dev-account", {
+    connectorType: "dev_account",
+    configJson: { items: [] },
+    credential: { username: "ben", secret: "dev key" },
+  });
+  // Unpublished articles are not supported yet, so the flag is never sent.
+  expect("includeUnpublished" in checkConfig.mock.calls[0]![1].configJson).toBe(
+    false,
+  );
+  expect(result.reason).toBe("reauth_required");
+});
+
+test("handleCheckDev with no workspace toasts and does not call the API", async () => {
+  await mountHook(baseInput("", { workspaceId: null }));
+
+  const result = await api().handleCheckDev({
+    access: "public",
+    items: [{ id: "user:ben", kind: "user" }],
+  });
+
+  expect(checkConfig).not.toHaveBeenCalled();
+  expect(toastError).toHaveBeenCalledWith("No workspace selected yet.");
+  expect(result.ready).toBe(false);
+});
+
+test("handleAddDev creates a public dev connector with the chosen items, opens its settings and does not sync", async () => {
+  const created = devConnector();
+  create.mockResolvedValue({ connector: created });
+  list.mockResolvedValue({ items: [created] });
+  await mountHook(baseInput("ws-dev-add"));
+
+  await act(async () => {
+    await api().handleAddDev({
+      access: "public",
+      items: [{ id: "user:ben", kind: "user" }],
+      name: "DEV Community",
+      periodicIndexingEnabled: false,
+    });
+  });
+  await flush(25);
+
+  expect(create).toHaveBeenCalledWith("ws-dev-add", {
+    connectorType: "dev",
+    name: "DEV Community",
+    configJson: { items: [{ id: "user:ben", kind: "user" }] },
+    periodicIndexingEnabled: false,
+    indexingFrequencyMinutes: 360,
+  });
+  expect("credential" in create.mock.calls[0]![1]).toBe(false);
+  expect(sync).not.toHaveBeenCalled();
+  expect(api().connectorSettingsConnector?.id).toBe("dev-1");
+  expect(toastSuccess).toHaveBeenCalledWith("DEV Community connected.");
+});
+
+test("handleAddDev creates dev_account with the credential and an empty selection, and does not sync", async () => {
+  const created = devConnector({
+    id: "dev-account-1",
+    connectorType: "dev_account",
+    configJson: { items: [] },
+  });
+  create.mockResolvedValue({ connector: created });
+  list.mockResolvedValue({ items: [created] });
+  await mountHook(baseInput("ws-dev-account-add"));
+
+  await act(async () => {
+    await api().handleAddDev({
+      access: "account",
+      credential: { username: "ben", secret: "dev key" },
+      name: "My DEV",
+      periodicIndexingEnabled: true,
+    });
+  });
+  await flush(25);
+
+  expect(create).toHaveBeenCalledWith("ws-dev-account-add", {
+    connectorType: "dev_account",
+    name: "My DEV",
+    configJson: { items: [] },
+    credential: { username: "ben", secret: "dev key" },
+    periodicIndexingEnabled: true,
+    indexingFrequencyMinutes: 360,
+  });
+  expect("includeUnpublished" in create.mock.calls[0]![1].configJson).toBe(
+    false,
+  );
+  expect(sync).not.toHaveBeenCalled();
+  expect(api().connectorSettingsConnector?.id).toBe("dev-account-1");
+});
+
+test("handleAddDev never saves an empty public selection", async () => {
+  await mountHook(baseInput("ws-dev-empty"));
+
+  await expect(
+    api().handleAddDev({
+      access: "public",
+      items: [],
+      name: "DEV Community",
+      periodicIndexingEnabled: false,
+    }),
+  ).rejects.toThrow();
+
+  expect(create).not.toHaveBeenCalled();
+});
+
+test("handleAddDev rethrows a 409 without toasting", async () => {
+  create.mockRejectedValue(
+    new HttpClientError({
+      message: "exists",
+      status: 409,
+      statusText: "Conflict",
+      code: "CONNECTOR_ALREADY_EXISTS",
+    }),
+  );
+  await mountHook(baseInput("ws-dev-dup"));
+
+  await expect(
+    api().handleAddDev({
+      access: "public",
+      items: [{ id: "user:ben", kind: "user" }],
+      name: "DEV Community",
+      periodicIndexingEnabled: false,
+    }),
+  ).rejects.toMatchObject({ code: "CONNECTOR_ALREADY_EXISTS" });
+
+  expect(toastSuccess).not.toHaveBeenCalled();
+});
+
+test("handleAddDev with no workspace toasts and does not create", async () => {
+  await mountHook(baseInput("", { workspaceId: null }));
+
+  await expect(
+    api().handleAddDev({
+      access: "public",
+      items: [{ id: "user:ben", kind: "user" }],
+      name: "DEV Community",
+      periodicIndexingEnabled: false,
+    }),
+  ).rejects.toThrow("No workspace selected yet.");
+
+  expect(create).not.toHaveBeenCalled();
+});
+
+test("reconnecting a dev_account connector opens the rotate dialog; a public dev one never needs it", async () => {
+  const account = devConnector({
+    id: "dev-account-2",
+    connectorType: "dev_account",
+    configJson: { items: [] },
+  });
+  list.mockResolvedValue({ items: [account] });
+  await mountHook(baseInput("ws-dev-rotate"));
+  await flush(10);
+
+  act(() => {
+    api().handleReconnectConnector(
+      api().connectors.find((c) => c.id === "dev-account-2")!,
+    );
+  });
+  expect(api().rotateCredentialConnector?.id).toBe("dev-account-2");
+});

@@ -40,6 +40,7 @@ import {
 } from "./catalog";
 import { AddApiKeyDialog } from "./add-api-key-dialog";
 import { AddBookstackDialog } from "./add-bookstack-dialog";
+import { AddDevDialog } from "./add-dev-dialog";
 import { AddCredentialDialog } from "./add-credential-dialog";
 import { AddFeedDialog } from "./add-feed-dialog";
 import { AddForumDialog } from "./add-forum-dialog";
@@ -70,6 +71,9 @@ import type {
   CredentialAddInput,
   CredentialCheckInput,
   CredentialCheckResult,
+  DevAddInput,
+  DevCheckInput,
+  DevCheckResult,
   FeedCheckResult,
   ForumAddInput,
   ForumCheckInput,
@@ -129,6 +133,7 @@ export function ManageConnectorsDialog({
   onCopyWebhook,
   onCheckBookstack,
   onCheckCredential,
+  onCheckDev,
   onCheckFeed,
   onCheckForum,
   onCheckGhost,
@@ -139,6 +144,7 @@ export function ManageConnectorsDialog({
   onOpenSettings,
   onSubmitBookstack,
   onSubmitCredential,
+  onSubmitDev,
   onSubmitFeed,
   onSubmitForum,
   onSubmitGhost,
@@ -171,6 +177,7 @@ export function ManageConnectorsDialog({
   onCheckCredential: (
     input: CredentialCheckInput,
   ) => Promise<CredentialCheckResult>;
+  onCheckDev: (input: DevCheckInput) => Promise<DevCheckResult>;
   onCheckFeed: (feedUrl: string) => Promise<FeedCheckResult>;
   onCheckForum: (input: ForumCheckInput) => Promise<ForumCheckResult>;
   onCheckGhost: (input: GhostCheckInput) => Promise<GhostCheckResult>;
@@ -182,6 +189,7 @@ export function ManageConnectorsDialog({
   onOpenSettings: (connector: ConnectorItem) => void;
   onSubmitBookstack: (input: BookstackAddInput) => Promise<void>;
   onSubmitCredential: (input: CredentialAddInput) => Promise<void>;
+  onSubmitDev: (input: DevAddInput) => Promise<void>;
   onSubmitFeed: (input: { name: string; feedUrl: string }) => Promise<void>;
   onSubmitForum: (input: ForumAddInput) => Promise<void>;
   onSubmitGhost: (input: GhostAddInput) => Promise<void>;
@@ -211,8 +219,9 @@ export function ManageConnectorsDialog({
   const [pendingCredential, setPendingCredential] =
     useState<ConnectorCatalogItem | null>(null);
   // Add-only API-key catalog item (`addMode === "api_key"`) whose dialog is
-  // open: Zotero's library ID and key, Ghost's API URL and Content API key, or
-  // BookStack's address and API token.
+  // open: Zotero's library ID and key, Ghost's API URL and Content API key,
+  // BookStack's address and API token, or DEV Community's users and optional
+  // API key.
   const [pendingApiKey, setPendingApiKey] =
     useState<ConnectorCatalogItem | null>(null);
   // Add-only forum catalog item (`addMode === "forum_url"`) whose forum
@@ -600,7 +609,8 @@ export function ManageConnectorsDialog({
         open={
           pendingApiKey !== null &&
           pendingApiKey.id !== "ghost" &&
-          pendingApiKey.id !== "bookstack"
+          pendingApiKey.id !== "bookstack" &&
+          pendingApiKey.id !== "dev"
         }
       />
       <AddGhostDialog
@@ -618,6 +628,14 @@ export function ManageConnectorsDialog({
           if (!nextOpen) setPendingApiKey(null);
         }}
         open={pendingApiKey?.id === "bookstack"}
+      />
+      <AddDevDialog
+        onAdd={onSubmitDev}
+        onCheck={onCheckDev}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPendingApiKey(null);
+        }}
+        open={pendingApiKey?.id === "dev"}
       />
       <AddForumDialog
         onAdd={onSubmitForum}

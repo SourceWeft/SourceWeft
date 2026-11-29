@@ -74,6 +74,7 @@ import {
 } from "./components";
 import { GmailBrokerNoticeDialog } from "./gmail-broker-notice-dialog";
 import { needsGmailBrokerNotice } from "./gmail-mode";
+import { DEV_CONNECTOR_TYPE } from "./dev-account";
 import { SelectionItems } from "./selection-items";
 import { commitSelection } from "./selection";
 import { selectionPresenterFor } from "./selection-presenters";
@@ -441,6 +442,17 @@ export function ConnectorSettingsDialog({
     const hasIndexing = Boolean(
       selectionPresenterFor(currentConnector.raw.connectorType).indexing,
     );
+    // The public DEV connector cannot hold an empty selection (an empty list
+    // would mean all of dev.to, and the adapter rejects it), so removing its
+    // last item is refused here without saving. The account connector may be
+    // empty: that means all the member's own published articles.
+    if (
+      currentConnector.raw.connectorType === DEV_CONNECTOR_TYPE &&
+      items.length === 0
+    ) {
+      toast.error(t("connectors.dev.lastItemBlocked"));
+      return Promise.resolve(false);
+    }
     // A DAV files connector (WebDAV, Nextcloud) stores its selection as
     // `configJson.roots` (trailing-slash collection paths), not the generic
     // `configJson.items`. Bridge the shared picker's items back to roots in this

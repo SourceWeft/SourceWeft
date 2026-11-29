@@ -15,6 +15,7 @@ import {
   MessageSquare,
   SquareKanban,
   Tag,
+  User,
   Users,
 } from "lucide-react";
 import {
@@ -522,4 +523,82 @@ describe("selectionPresenters.bookstack", () => {
   test("the generic icon fallback for containers still applies to unknown containers", () => {
     expect(selectionIconFor(presenter, "shelf", true)).toBe(Folder);
   });
+});
+
+describe.each(["dev", "dev_account"] as const)(
+  "selectionPresenters.%s",
+  (type) => {
+    const presenter = selectionPresenters[type]!;
+    const entry = (id: string, kind: string) =>
+      ({
+        id,
+        kind,
+        name: id,
+        detail: null,
+        selectable: true,
+        expandable: kind === "user" || kind === "org",
+        disabledReason: null,
+        size: null,
+        modifiedAt: null,
+      }) as never;
+
+    test("registers an icon for every selection kind", () => {
+      expect(presenter.kindIcons.user).toBe(User);
+      expect(presenter.kindIcons.org).toBe(Building2);
+      expect(presenter.kindIcons.article).toBe(FileText);
+    });
+
+    test("is indexed, so saving a selection triggers a sync", () => {
+      expect(presenter.indexing).toBeDefined();
+    });
+
+    test("an article maps to its own source; a user or organization maps to none", () => {
+      expect(
+        presenter.indexing?.externalIdFor(entry("article:1234", "article")),
+      ).toBe("dev:article:1234");
+      expect(
+        presenter.indexing?.externalIdFor(entry("user:ben", "user")),
+      ).toBeNull();
+      expect(
+        presenter.indexing?.externalIdFor(entry("org:devteam", "org")),
+      ).toBeNull();
+    });
+
+    test("an article id that is not a plain positive number maps to none", () => {
+      for (const id of [
+        "article:0",
+        "article:012",
+        "article:abc",
+        "article:",
+      ]) {
+        expect(
+          presenter.indexing?.externalIdFor(entry(id, "article")),
+          id,
+        ).toBeNull();
+      }
+      // A user id never maps, even when it is shaped like an article id.
+      expect(
+        presenter.indexing?.externalIdFor(entry("article:12", "user")),
+      ).toBeNull();
+    });
+
+    test("a container's indexed sources cannot be counted", () => {
+      for (const item of [
+        entry("user:ben", "user"),
+        entry("org:devteam", "org"),
+      ]) {
+        expect(
+          presenter.indexing?.containerIndexedCount({
+            item,
+            described: null,
+            sources: [{ status: "indexed", metadata: {} }],
+          }),
+        ).toBeNull();
+      }
+    });
+  },
+);
+
+test("both DEV types share one presenter", () => {
+  expect(selectionPresenters.dev_account).toBe(selectionPresenters.dev);
 });

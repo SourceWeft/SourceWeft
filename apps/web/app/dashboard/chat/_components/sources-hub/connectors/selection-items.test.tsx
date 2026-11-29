@@ -32,6 +32,10 @@ vi.mock("../../../../../../lib/sdk", () => ({
   contentClient: { listSources },
 }));
 
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
+
 vi.mock("@/lib/billing-edition/capabilities", () => ({
   useBillingAvailable: () => false,
 }));
@@ -238,6 +242,7 @@ function rows(scope: ParentNode) {
 }
 
 beforeEach(() => {
+  toastError.mockReset();
   selectionDescribe.mockReset();
   selectionBrowse.mockReset();
   listSources.mockReset();
@@ -679,4 +684,91 @@ test("a BookStack id that describe omits keeps a placeholder, never the raw id",
   expect(group(container, "Pages")!.textContent).toContain("Runbook");
   expect(text).not.toContain("chapter:7");
   expect(text).not.toContain("book:12");
+});
+
+const devSpec: ConnectorSelectionSpec = {
+  actions: {
+    browse: "dev.browse",
+    search: "dev.search",
+    describe: "dev.describe",
+  },
+  kinds: ["user", "org", "article"],
+  maxItems: 500,
+};
+
+test("DEV: removing the last item of a public connector is blocked and saves nothing", async () => {
+  selectionDescribe.mockResolvedValue({
+    items: [describeItem("user:ben", { kind: "user", name: "Ben Halpern" })],
+  });
+  const connector = connectorFor("dev", [{ id: "user:ben", kind: "user" }]);
+  const onSaveSettings = vi.fn(async () => true);
+  const onSyncConnector = vi.fn();
+  await mountSettings(connector, {
+    onSaveSettings,
+    onSyncConnector,
+    selectionSpec: devSpec,
+  });
+
+  await click(
+    document.querySelector<HTMLElement>('button[title="Remove Ben Halpern"]')!,
+  );
+  await flush(5);
+
+  expect(onSaveSettings).not.toHaveBeenCalled();
+  expect(onSyncConnector).not.toHaveBeenCalled();
+  expect(toastError).toHaveBeenCalledWith(
+    expect.stringContaining("needs at least one user, organization or article"),
+  );
+});
+
+test("DEV: removing one of several items of a public connector still saves", async () => {
+  selectionDescribe.mockResolvedValue({
+    items: [
+      describeItem("user:ben", { kind: "user", name: "Ben Halpern" }),
+      describeItem("org:devteam", { kind: "org", name: "The DEV Team" }),
+    ],
+  });
+  const connector = connectorFor("dev", [
+    { id: "user:ben", kind: "user" },
+    { id: "org:devteam", kind: "org" },
+  ]);
+  const onSaveSettings = vi.fn(async () => true);
+  await mountSettings(connector, { onSaveSettings, selectionSpec: devSpec });
+
+  await click(
+    document.querySelector<HTMLElement>('button[title="Remove Ben Halpern"]')!,
+  );
+  await flush(5);
+
+  expect(onSaveSettings).toHaveBeenCalledWith(connector, {
+    name: "Person",
+    periodicIndexingEnabled: true,
+    indexingFrequencyMinutes: 360,
+    configJson: { items: [{ id: "org:devteam", kind: "org" }] },
+  });
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+test("DEV: the account connector may remove its last article (empty means all)", async () => {
+  selectionDescribe.mockResolvedValue({
+    items: [describeItem("article:42", { kind: "article", name: "Hello DEV" })],
+  });
+  const connector = connectorFor("dev_account", [
+    { id: "article:42", kind: "article" },
+  ]);
+  const onSaveSettings = vi.fn(async () => true);
+  await mountSettings(connector, { onSaveSettings, selectionSpec: devSpec });
+
+  await click(
+    document.querySelector<HTMLElement>('button[title="Remove Hello DEV"]')!,
+  );
+  await flush(5);
+
+  expect(onSaveSettings).toHaveBeenCalledWith(connector, {
+    name: "Person",
+    periodicIndexingEnabled: true,
+    indexingFrequencyMinutes: 360,
+    configJson: { items: [] },
+  });
+  expect(toastError).not.toHaveBeenCalled();
 });
