@@ -27,6 +27,7 @@ import {
   GITHUB_REGISTRY_INTERVAL_MS,
   scheduleGithubRegistryEnrichment,
 } from "./schedules/github-registry";
+import { INDEXNOW_INTERVAL_MS, scheduleIndexNow } from "./schedules/indexnow";
 import { scheduleMarketFederation } from "./schedules/market-federation";
 import { scheduleMcpOverviews } from "./schedules/mcp-overview";
 import { scheduleMcpSummaryTranslations } from "./schedules/mcp-summary-translation";
@@ -235,6 +236,19 @@ async function skillMarketTick() {
   }
 }
 
+// IndexNow: once an hour, tell search engines which public pages changed.
+async function indexNowTick() {
+  if (!config.indexNow.enabled) {
+    return;
+  }
+  try {
+    await scheduleIndexNow();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error("IndexNow pass failed", { message });
+  }
+}
+
 void tick();
 const timer = setInterval(() => {
   void tick();
@@ -273,6 +287,11 @@ void githubRegistryTick();
 const githubRegistryTimer = setInterval(() => {
   void githubRegistryTick();
 }, GITHUB_REGISTRY_INTERVAL_MS);
+
+void indexNowTick();
+const indexNowTimer = setInterval(() => {
+  void indexNowTick();
+}, INDEXNOW_INTERVAL_MS);
 
 // OAuth keep-alive refreshes a batch of idle connector accounts so their
 // refresh token does not silently expire from disuse. It is not pushed into
@@ -321,6 +340,7 @@ async function shutdown() {
   clearInterval(mcpStdioValidationTimer);
   clearInterval(skillMarketTimer);
   clearInterval(githubRegistryTimer);
+  clearInterval(indexNowTimer);
   clearInterval(connectorTokenKeepAliveTimer);
   clearInterval(connectorPersonalDataTimer);
   logger.info("Scheduler shutting down");

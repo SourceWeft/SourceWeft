@@ -2,6 +2,7 @@ import "dotenv/config";
 
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { parseBooleanEnv as parseBoolean, parseStrictBooleanEnv } from "./env";
+import { resolveIndexNowSettings } from "./indexnow-settings";
 import { parseAllowedInternalOrigins } from "./security/endpoint-policy";
 
 type AlertLevel = "warn" | "error" | "critical";
@@ -771,6 +772,10 @@ export const config = {
       30000,
     ),
   },
+  // IndexNow: tell participating search engines which public pages changed.
+  // Off unless INDEXNOW_ENABLED is true; then INDEXNOW_KEY is required. A
+  // malformed switch or key fails configuration loading.
+  indexNow: resolveIndexNowSettings(),
   market: {
     // The MCP catalog now lives in-process (sourceweft-api retired). This flag
     // just feature-gates the market; there is no external service, signing, or
