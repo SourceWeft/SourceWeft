@@ -189,6 +189,10 @@ test("browse: 1,200 articles are paged 500 at a time with a cursor", async () =>
       containerId: "user:ben",
       ...(cursor === undefined ? {} : { cursor }),
     });
+    assert.deepEqual(
+      connectorSelectionBrowseResultSchema.parse(result),
+      result,
+    );
     assert.ok(result.entries.length <= MAX_BROWSE_ENTRIES);
     sizes.push(result.entries.length);
     hasMore.push(result.hasMore);
@@ -232,6 +236,34 @@ test("browse: a list that ends exactly on a page boundary ends with an empty pag
   assert.deepEqual(third.entries, []);
   assert.equal(third.hasMore, false);
   assert.equal(third.cursor, "");
+});
+
+test("browse: page 30 is the last readable page: its cursor is accepted and a full page 30 ends the list", async () => {
+  const h = bigAccount(30_000);
+  const encode = (position: { p: number; o: number }) =>
+    Buffer.from(JSON.stringify(position)).toString("base64url");
+
+  // {p:30, o:0} is accepted and costs a request for page 30.
+  const first = await run<Browse>(h, "browse", {
+    containerId: "user:ben",
+    cursor: encode({ p: 30, o: 0 }),
+  });
+  assert.deepEqual(connectorSelectionBrowseResultSchema.parse(first), first);
+  assert.ok(h.fake.requests.some((r) => r.query.page === "30"));
+  assert.equal(first.entries.length, MAX_BROWSE_ENTRIES);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.cursor, encode({ p: 30, o: MAX_BROWSE_ENTRIES }));
+
+  // The rest of the full page 30 ends the list: DEV cannot serve page 31.
+  const last = await run<Browse>(h, "browse", {
+    containerId: "user:ben",
+    cursor: first.cursor,
+  });
+  assert.deepEqual(connectorSelectionBrowseResultSchema.parse(last), last);
+  assert.equal(last.entries.length, MAX_BROWSE_ENTRIES);
+  assert.equal(last.hasMore, false);
+  assert.equal(last.cursor, "");
+  assert.ok(h.fake.requests.every((r) => r.query.page !== "31"));
 });
 
 test("browse: a short list has no cursor", async () => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, test, vi } from "vitest";
 import { ConnectorRegistry } from "./registry";
 import type { ConnectorAdapter, ConnectorManifest } from "./types";
@@ -14,13 +14,13 @@ import type { ConnectorAdapter, ConnectorManifest } from "./types";
  * - `dev_account`: `credential` (`api_key`) auth with a declared selection
  *   (article items only, zero allowed) and `includeUnpublished`. Created
  *   together with its credential `{ username, secret }`; the stored account
- *   identity is `sha256("dev\n" + lower(username))`, never derived from the
- *   secret.
+ *   identity is whatever the adapter's `credentialIdentity` returns (the real
+ *   one hashes the lower-cased username only, never the secret).
  *
- * The backend never imports a capability package, so the manifests below are
- * LOCAL COPIES of what `toBackendDevManifest()` and
- * `toBackendDevAccountManifest()` produce (same `configSchema`, `selection`
- * and `auth`), and the adapters are SYNTHETIC doubles. The real
+ * The backend never imports a capability package, so the manifests are loaded
+ * from a JSON fixture that the package keeps equal to
+ * `toBackendDevManifest()` and `toBackendDevAccountManifest()`, and the
+ * adapters are SYNTHETIC doubles. The real
  * {@link ConnectorService} and {@link ConnectorSyncOrchestrator} run over an
  * in-memory repository, in the mock lane.
  */
@@ -118,174 +118,34 @@ const USER_ITEM = { id: "user:ben", kind: "user" };
 const ORG_ITEM = { id: "org:acme", kind: "org" };
 const ARTICLE_ITEM = { id: "article:101", kind: "article" };
 
-// ---- Local copies of the package manifests ---------------------------------
+// ---- The package manifests, loaded from the shared JSON fixture -----------
 
-const DEV_ID_PATTERN = "^((user|org):[a-z0-9_]{1,30}|article:[1-9][0-9]{0,9})$";
-const DEV_CONTAINER_ID_PATTERN = "^(user|org):[a-z0-9_]{1,30}$";
-const DEV_ARTICLE_ID_PATTERN = "^article:[1-9][0-9]{0,9}$";
-
-const devItemsSchema = {
-  type: "array",
-  minItems: 1,
-  maxItems: 500,
-  uniqueItems: true,
-  items: {
-    type: "object",
-    additionalProperties: false,
-    required: ["id", "kind"],
-    properties: {
-      id: { type: "string", pattern: DEV_ID_PATTERN },
-      kind: { type: "string", enum: ["user", "org", "article"] },
-    },
-  },
-};
-
-const devAccountItemsSchema = {
-  type: "array",
-  default: [],
-  maxItems: 500,
-  uniqueItems: true,
-  items: {
-    type: "object",
-    additionalProperties: false,
-    required: ["id", "kind"],
-    properties: {
-      id: { type: "string", pattern: DEV_ARTICLE_ID_PATTERN },
-      kind: { type: "string", enum: ["article"] },
-    },
-  },
-};
-
-function actionsFor(id: string) {
-  const base = {
-    capabilities: ["connector_read"],
-    riskLevel: "low",
-    requiresApproval: false,
-    visibility: "internal",
-  };
-  return [
-    {
-      ...base,
-      type: `${id}.browse`,
-      displayName: "Browse DEV",
-      description: "List the articles of a DEV user or organization.",
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-          containerId: {
-            type: ["string", "null"],
-            pattern: DEV_CONTAINER_ID_PATTERN,
-          },
-          cursor: { type: "string", maxLength: 4096 },
-        },
-      },
-    },
-    {
-      ...base,
-      type: `${id}.search`,
-      displayName: "Search DEV",
-      description: "Search the articles of DEV.",
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["query"],
-        properties: {
-          query: { type: "string", minLength: 1, maxLength: 300 },
-          cursor: { type: "string", maxLength: 4096 },
-        },
-      },
-    },
-    {
-      ...base,
-      type: `${id}.describe`,
-      displayName: "Describe DEV items",
-      description: "Describe the selected DEV items.",
-      inputSchema: {
-        type: "object",
-        additionalProperties: false,
-        required: ["ids"],
-        properties: {
-          ids: {
-            type: "array",
-            minItems: 1,
-            maxItems: 100,
-            items: { type: "string", pattern: DEV_ID_PATTERN },
-          },
-        },
-      },
-    },
-  ];
-}
-
-function selectionFor(id: string) {
-  return {
-    actions: {
-      browse: `${id}.browse`,
-      search: `${id}.search`,
-      describe: `${id}.describe`,
-    },
-    kinds: ["user", "org", "article"],
-    maxItems: 500,
-  };
-}
-
-const syncFor = {
-  supportsIncremental: false,
-  defaultFrequencyMinutes: 360,
-  minFrequencyMinutes: 60,
-  resources: [
-    {
-      type: "dev_article",
-      displayName: "Article",
-      supportsDeleteDetection: true,
-    },
-  ],
-};
-
-const devManifest = {
-  type: DEV_TYPE,
-  displayName: "DEV Community",
-  auth: { kind: "none" },
-  sync: syncFor,
-  actions: actionsFor(DEV_TYPE),
-  configSchema: {
-    type: "object",
-    additionalProperties: false,
-    required: ["items"],
-    properties: { items: devItemsSchema },
-  },
-  selection: selectionFor(DEV_TYPE),
-} as unknown as ConnectorManifest;
-
-const accountManifest = {
-  type: ACCOUNT_TYPE,
-  displayName: "DEV Community (account)",
-  auth: { kind: "credential", scheme: "api_key" },
-  sync: syncFor,
-  actions: actionsFor(ACCOUNT_TYPE),
-  configSchema: {
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      items: devAccountItemsSchema,
-      includeUnpublished: { type: "boolean", default: false },
-    },
-  },
-  selection: selectionFor(ACCOUNT_TYPE),
-} as unknown as ConnectorManifest;
+// The backend never imports a capability package, so the two backend manifests
+// come from a JSON fixture. The package's
+// `tests/backend-manifest-fixture.test.ts` asserts the fixture deep-equals
+// `toBackendDevManifest()` and `toBackendDevAccountManifest()`, so these cannot
+// drift from the shipped `configSchema`, `selection`, `auth` and `sync`.
+const fixtures = JSON.parse(
+  readFileSync(
+    new URL("./test-fixtures/dev-manifests.json", import.meta.url),
+    "utf8",
+  ),
+) as { dev: ConnectorManifest; dev_account: ConnectorManifest };
+const devManifest = fixtures.dev;
+const accountManifest = fixtures.dev_account;
 
 // ---- Adapter doubles -------------------------------------------------------
 
-/** Mirrors `devCredentialIdentity`: a hash of a fixed prefix and the
- * lower-cased username, never of the secret and never of the config. */
+/** An obviously arbitrary stub: it is NOT the real identity function. These
+ * tests pin the platform's WIRING (the service stores what the adapter returns
+ * and calls `credentialIdentity` with the connector's config and the entered
+ * credential). The real `sha256("dev\n" + lower(username))` is pinned by the
+ * package's `tests/identity.test.ts`. */
 function identityOf(
   _config: Record<string, unknown>,
   credential: { username: string; secret: string },
 ) {
-  return createHash("sha256")
-    .update(`dev\n${credential.username.toLowerCase()}`)
-    .digest("hex");
+  return `id:${credential.username.toLowerCase()}`;
 }
 
 const credentialIdentity = vi.fn(identityOf);
@@ -708,7 +568,7 @@ describe("the account DEV connector (credential auth) with no selected articles"
     assert.deepEqual(checkAccountReadiness.mock.calls[0]?.[0].config, config);
   });
 
-  test("is created with the config keys omitted as well", async () => {
+  test("dev_account accepts an empty config object", async () => {
     const created = await createAccount({});
     assert.deepEqual(created.connector.configJson, {});
     assert.equal(repo.createCredentialConnectorRecord.mock.calls.length, 1);
@@ -718,10 +578,12 @@ describe("the account DEV connector (credential auth) with no selected articles"
     await createAccount({ items: [] });
 
     const persisted = repo.createCredentialConnectorRecord.mock.calls[0]?.[0];
-    assert.equal(
-      persisted.providerAccountId,
-      createHash("sha256").update("dev\nben").digest("hex"),
-    );
+    // The service stores what the adapter returned for the entered credential.
+    assert.equal(persisted.providerAccountId, "id:ben");
+    assert.deepEqual(credentialIdentity.mock.calls[0], [
+      { items: [] },
+      { username: USERNAME, secret: SECRET },
+    ]);
     assert.ok(!persisted.providerAccountId.includes(SECRET));
     assert.ok(!JSON.stringify(persisted.configJson).includes(SECRET));
     assert.ok(!String(persisted.accessTokenEncrypted).includes(SECRET));
@@ -799,8 +661,17 @@ describe("the account DEV connector identity", () => {
     const identityBefore = accounts.get("acc_1")?.providerAccountId;
     checkAccountReadiness.mockClear();
 
+    credentialIdentity.mockClear();
+
     await rotate();
 
+    // The rotated credential and the connector's config go to the adapter.
+    assert.deepEqual(credentialIdentity.mock.calls, [
+      [
+        { items: [ARTICLE_ITEM] },
+        { username: USERNAME, secret: ROTATED_SECRET },
+      ],
+    ]);
     const account = accounts.get("acc_1");
     assert.equal(account?.providerAccountId, identityBefore);
     assert.equal(account?.status, "active");
@@ -836,31 +707,16 @@ describe("the account DEV connector identity", () => {
     await createAccount({ items: [] });
     const identityBefore = accounts.get("acc_1")?.providerAccountId;
 
+    credentialIdentity.mockClear();
+
     await rotate({ username: "other", secret: ROTATED_SECRET });
 
     const account = accounts.get("acc_1");
+    assert.deepEqual(credentialIdentity.mock.calls, [
+      [{ items: [] }, { username: "other", secret: ROTATED_SECRET }],
+    ]);
     assert.notEqual(account?.providerAccountId, identityBefore);
-    assert.equal(
-      account?.providerAccountId,
-      createHash("sha256").update("dev\nother").digest("hex"),
-    );
-  });
-
-  test("the identity is sha256(dev, newline, lower(username)): it ignores the secret and the config and differs by username", () => {
-    const base = identityOf({}, { username: USERNAME, secret: SECRET });
-    assert.equal(base, createHash("sha256").update("dev\nben").digest("hex"));
-    assert.equal(
-      base,
-      identityOf(
-        { items: [ARTICLE_ITEM] },
-        { username: USERNAME, secret: "x" },
-      ),
-    );
-    assert.equal(base, identityOf({}, { username: "BEN", secret: SECRET }));
-    assert.notEqual(
-      base,
-      identityOf({}, { username: "other", secret: SECRET }),
-    );
+    assert.equal(account?.providerAccountId, "id:other");
   });
 });
 
