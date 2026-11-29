@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DevError, type DevErrorCode } from "../src/errors";
 import { MAX_METADATA_TERMS } from "../src/limits";
+import { longSlug } from "./helpers/fake-dev";
 import {
   articleUrl,
   contentHashOf,
@@ -283,7 +284,7 @@ test("a slug outside the plain slug shape is BAD_RESPONSE", () => {
     "a\nb",
     "a[b](c)",
     "é",
-    "x".repeat(101),
+    "x".repeat(256),
     5,
   ]) {
     assert.equal(
@@ -296,10 +297,24 @@ test("a slug outside the plain slug shape is BAD_RESPONSE", () => {
     parseArticleListItem(listItem({ slug: "a_b-C9" })).slug,
     "a_b-C9",
   );
-  assert.equal(
-    parseArticleListItem(listItem({ slug: "x".repeat(100) })).slug.length,
-    100,
-  );
+  // Real slugs run well past 100 characters; the bound is 255.
+  for (const length of [100, 101, 210, 255]) {
+    assert.equal(
+      parseArticleListItem(listItem({ slug: longSlug(length) })).slug.length,
+      length,
+    );
+  }
+});
+
+test("a 255-character slug is a valid article url, metadata and hash", () => {
+  const slug = longSlug(255);
+  const url = `https://dev.to/ben/${slug}`;
+  assert.equal(articleUrl(url), url);
+  const item = parseArticleListItem(listItem({ slug, url }));
+  const out = toConnectorItem(item);
+  assert.equal(out.externalUri, url);
+  assert.equal(out.metadata.slug, slug);
+  assert.match(out.contentHash as string, /^[0-9a-f]{64}$/);
 });
 
 test("parseUser keeps only username and name and never exposes email", () => {

@@ -162,6 +162,21 @@ export type FakeDev = {
 export const DEFAULT_API_KEY = "Zk3Rw8NvYp5TqL2mBx7HcJd4";
 
 export const DEV_HOST = "dev.to";
+
+/**
+ * A slug of exactly `length` characters in the real alphabet. Real dev.to
+ * slugs run past 100 characters (up to at least 210 were seen on a busy
+ * account), so tests use this to exercise long ones.
+ */
+export function longSlug(length: number): string {
+  const tail = "-1a2b";
+  return (
+    `${"long-slug-".repeat(Math.ceil(length / 10))}`.slice(
+      0,
+      Math.max(0, length - tail.length),
+    ) + tail.slice(0, length)
+  );
+}
 export const FOREM_V1_ACCEPT = "application/vnd.forem.api-v1+json";
 
 const DEFAULT_PER_PAGE = 30;

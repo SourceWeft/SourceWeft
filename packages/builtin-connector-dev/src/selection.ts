@@ -8,7 +8,12 @@ import type {
 import type { DevClient } from "./client";
 import { DEV_CONTAINER_ID_PATTERN, DEV_ID_PATTERN } from "./contribution";
 import { DevError } from "./errors";
-import { ACTION_DEADLINE_MS, MAX_BROWSE_ENTRIES, PER_PAGE } from "./limits";
+import {
+  ACTION_DEADLINE_MS,
+  ARTICLE_SLUG,
+  MAX_BROWSE_ENTRIES,
+  PER_PAGE,
+} from "./limits";
 import {
   isoOf,
   titleOf,
@@ -36,7 +41,6 @@ const DESCRIBE_ID = new RegExp(DEV_ID_PATTERN);
 /** A user or organization name as typed, with an optional leading `@`. */
 const NAME_QUERY = /^@?([A-Za-z0-9_]{1,30})$/;
 const URL_USER = /^[A-Za-z0-9_]{1,30}$/;
-const URL_SLUG = /^[A-Za-z0-9_-]{1,100}$/;
 const ARTICLE_URL_PREFIX = "https://dev.to/";
 
 /** What every selection action receives: a client and the request as the
@@ -313,7 +317,7 @@ function parseArticleAddress(
     username === undefined ||
     slug === undefined ||
     !URL_USER.test(username) ||
-    !URL_SLUG.test(slug)
+    !ARTICLE_SLUG.test(slug)
   ) {
     return null;
   }

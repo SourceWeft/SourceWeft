@@ -59,3 +59,14 @@ export const MAX_BROWSE_ENTRIES = 500;
 /** Sent on every DEV request. */
 export const DEV_USER_AGENT =
   "SourceWeft-DevConnector/1.0 (+https://sourceweft.com)";
+
+/**
+ * Longest article slug accepted. Real dev.to slugs run well past 100
+ * characters (210 were seen on a busy account); the alphabet is always
+ * `[A-Za-z0-9_-]`. Shared by the list parser, the client path check and the
+ * article-URL search.
+ */
+export const MAX_SLUG_LENGTH = 255;
+
+/** An article slug: plain characters, 1..{@link MAX_SLUG_LENGTH} of them. */
+export const ARTICLE_SLUG = new RegExp(`^[A-Za-z0-9_-]{1,${MAX_SLUG_LENGTH}}$`);

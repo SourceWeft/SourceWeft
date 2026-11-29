@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ConnectorItem } from "@sourceweft/contracts";
 import { DevError } from "./errors";
-import { MAX_METADATA_TERMS } from "./limits";
+import { ARTICLE_SLUG, MAX_METADATA_TERMS } from "./limits";
 
 /**
  * The typed shape of a DEV API answer and the parsers that turn the untrusted
@@ -45,8 +45,6 @@ export type DevOrg = { username: string; name: string };
 const TITLE_MAX = 1_000;
 const NAME_MAX = 1_000;
 const TAG_MAX = 1_000;
-/** The shape of an article slug; it ends up in metadata and in request paths. */
-const SLUG = /^[A-Za-z0-9_-]{1,100}$/;
 const FALLBACK_TITLE = "Untitled";
 /** Raw text longer than this is cut before any processing: a name is short. */
 const RAW_TEXT_MAX = 20_000;
@@ -177,7 +175,7 @@ function parseOrganizationName(value: unknown): string | null {
 export function parseArticleListItem(raw: unknown): DevArticleListItem {
   if (!isRecord(raw) || !isId(raw.id)) throw bad();
   if (typeof raw.url !== "string" || raw.url === "") throw bad();
-  if (typeof raw.slug !== "string" || !SLUG.test(raw.slug)) throw bad();
+  if (typeof raw.slug !== "string" || !ARTICLE_SLUG.test(raw.slug)) throw bad();
   const user = raw.user;
   if (!isRecord(user)) throw bad();
   const editedAt =

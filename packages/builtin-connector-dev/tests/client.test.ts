@@ -191,7 +191,7 @@ test("a path segment or parameter outside the allowed shapes is CONFIG_INVALID a
     "articles/ben/a b",
     "articles/ben/a%2fb",
     "articles/ben/my.post",
-    "articles/ben/" + "a".repeat(101),
+    "articles/ben/" + "a".repeat(256),
     "articles/" + "a".repeat(31) + "/slug",
     "articles/bad-name/slug",
     "articles/0",

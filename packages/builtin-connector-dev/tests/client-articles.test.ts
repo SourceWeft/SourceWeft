@@ -6,6 +6,7 @@ import { PER_PAGE } from "../src/limits";
 import {
   createFakeDev,
   DEFAULT_API_KEY,
+  longSlug,
   sampleState,
   type FakeDev,
 } from "./helpers/fake-dev";
@@ -203,4 +204,31 @@ test("an empty-string api key is rejected before any request", async () => {
     "BAD_CREDENTIALS",
   );
   assert.equal(fake.requests.length, 0);
+});
+
+test("a long real-world slug lists, reads by slug, and 256 characters is refused", async () => {
+  const slug = longSlug(210);
+  const edge = longSlug(255);
+  const fake = createFakeDev({
+    ...sampleState(),
+    articles: [
+      { id: 401, username: "ben", slug },
+      { id: 402, username: "ben", slug: edge },
+    ],
+  });
+  const client = createDevClient({
+    fetch: fake.fetch,
+    sleep: async () => undefined,
+    limits: { minRequestGapMs: 0 },
+  });
+  const listed = await client.listUserArticles("ben", 1);
+  assert.deepEqual(listed.map((a) => a.slug).sort(), [slug, edge].sort());
+  assert.equal((await client.getArticleBySlug("ben", edge))?.id, 402);
+  assert.equal((await client.getArticleBySlug("ben", slug))?.id, 401);
+  const before = fake.requests.length;
+  assert.equal(
+    await codeOf(client.getArticleBySlug("ben", longSlug(256))),
+    "CONFIG_INVALID",
+  );
+  assert.equal(fake.requests.length, before);
 });

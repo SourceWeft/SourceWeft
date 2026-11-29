@@ -12,6 +12,7 @@ import {
 import {
   createFakeDev,
   DEFAULT_API_KEY,
+  longSlug,
   sampleState,
   type FakeArticle,
   type FakeDev,
@@ -492,4 +493,29 @@ test("an aborted signal fails with a DevError", async () => {
     await codeOf(h.run({ items: [user("ben")], signal: controller.signal })),
     "SITE_UNREACHABLE",
   );
+});
+
+test("an article with a 210-character slug scans with a valid item", async () => {
+  const slug = longSlug(210);
+  const h = harness("public", {
+    ...sampleState(),
+    articles: [
+      { id: 501, username: "ben", slug, title: "Long slug" },
+      ...sampleState().articles.filter((a) => a.username === "ben"),
+    ],
+  });
+  const page = await h.run({ items: [user("ben")] });
+  const item = page.items.find((i) => i.externalId === "dev:article:501");
+  assert.ok(item);
+  assert.equal(item.externalUri, `https://dev.to/ben/${slug}`);
+  assert.equal(item.metadata.slug, slug);
+  assert.match(item.contentHash as string, /^[0-9a-f]{64}$/);
+});
+
+test("a list page with a 256-character slug fails with BAD_RESPONSE", async () => {
+  const h = harness("public", {
+    ...sampleState(),
+    articles: [{ id: 502, username: "ben", slug: longSlug(256) }],
+  });
+  assert.equal(await codeOf(h.run({ items: [user("ben")] })), "BAD_RESPONSE");
 });

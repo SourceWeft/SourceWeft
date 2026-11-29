@@ -1,5 +1,6 @@
 import { DevError } from "./errors";
 import {
+  ARTICLE_SLUG,
   DEV_USER_AGENT,
   MAX_REQUESTS,
   MAX_RESPONSE_BYTES,
@@ -95,8 +96,6 @@ const ACCEPT = "application/vnd.forem.api-v1+json";
 const ID = /^[1-9][0-9]{0,9}$/;
 /** Usernames and organization slugs. */
 const NAME = /^[A-Za-z0-9_]{1,30}$/;
-/** Article slugs. */
-const SLUG = /^[A-Za-z0-9_-]{1,100}$/;
 const ME_SCOPES = new Set(["published", "unpublished", "all"]);
 /** Query parameter names. */
 const PARAM_NAME = /^[a-z_]+$/;
@@ -114,7 +113,7 @@ function isValidPath(path: string): boolean {
     if (a === undefined) return true;
     if (b === undefined) return a === "me" || ID.test(a);
     if (a === "me") return ME_SCOPES.has(b);
-    return NAME.test(a) && SLUG.test(b);
+    return NAME.test(a) && ARTICLE_SLUG.test(b);
   }
   if (head === "organizations") {
     if (a === undefined || !NAME.test(a)) return false;

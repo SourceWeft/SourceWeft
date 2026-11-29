@@ -20,6 +20,7 @@ import {
 import {
   createFakeDev,
   DEFAULT_API_KEY,
+  longSlug,
   sampleState,
   type FakeArticle,
 } from "./helpers/fake-dev";
@@ -469,7 +470,7 @@ test("search: anything that is not a strict dev.to article URL or a name is empt
     "https://dev.to\\@evil.example/ben/x",
     "https://dev.to/" + "a".repeat(40) + "/slug",
     "javascript:alert(1)",
-    "https://dev.to/ben/" + "s".repeat(101),
+    "https://dev.to/ben/" + "s".repeat(256),
     "x".repeat(31),
     "a".repeat(5000),
     "!!!",
@@ -800,4 +801,23 @@ test("an unwired action prefix is still unsupported", async () => {
     h.adapter.executeAction(actionInput("dev.delete", {}, publicConfig())),
   );
   assert.equal(error.code, "DEV_UNSUPPORTED_ACTION");
+});
+
+test("search: a dev.to URL with a long real-world slug resolves", async () => {
+  for (const length of [200, 255]) {
+    const slug = longSlug(length);
+    const h = harness({
+      flavor: "public",
+      fake: {
+        ...sampleState(),
+        articles: [{ id: 601, username: "ben", slug, title: "Long one" }],
+      },
+    });
+    const result = await run<Search>(h, "search", {
+      query: `https://dev.to/ben/${slug}?utm_source=x`,
+    });
+    assert.equal(result.entries.length, 1, String(length));
+    assert.equal(result.entries[0]!.id, "article:601");
+    assert.equal(h.fake.requests[0]!.path, `/api/articles/ben/${slug}`);
+  }
 });
