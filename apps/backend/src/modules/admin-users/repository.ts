@@ -2,7 +2,9 @@ import type {
   AdminUserBillingAccount,
   AdminUserDetailResponse,
   AdminUserLedgerEntry,
+  AdminUserListQuery,
   AdminUserListResponse,
+  AdminUserSort,
   AdminUserSummary,
   AdminUserTeam,
   PlanFamily,
@@ -24,16 +26,7 @@ import {
  * into an admin payload by accident. Times leave here as ISO 8601 strings.
  */
 
-const DEFAULT_LIMIT = 50;
 const LEDGER_LIMIT = 20;
-
-/** Thrown when a list cursor cannot be decoded back into a (createdAt, id) pair. */
-export class InvalidAdminUserCursorError extends Error {
-  constructor(message = "Invalid admin user list cursor") {
-    super(message);
-    this.name = "InvalidAdminUserCursorError";
-  }
-}
 
 /**
  * A search term as a literal inside a LIKE/ILIKE pattern. PostgreSQL's default
@@ -42,70 +35,6 @@ export class InvalidAdminUserCursorError extends Error {
  */
 function escapeLikePattern(term: string): string {
   return term.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
-
-type AdminUserCursor = { createdAt: string; id: string };
-
-/**
- * The cursor carries the raw `"createdAt"::text` (microsecond precision) and
- * the id, so paging never repeats or skips a row even when two rows share a
- * millisecond — `toISOString()` would have truncated the tie-breaker away.
- */
-function encodeCursor(createdAt: string, id: string): string {
-  return Buffer.from(JSON.stringify([createdAt, id]), "utf8").toString(
-    "base64url",
-  );
-}
-
-/** `timestamptz::text` in the ISO DateStyle, e.g. `2026-01-01 00:00:00.5+05:30`. */
-const TIMESTAMPTZ_TEXT =
-  /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?[+-](\d{2})(?::(\d{2})(?::(\d{2}))?)?$/;
-
-/**
- * Whether PostgreSQL will take the text as the timestamp it was cut from. JS
- * date parsing is no guide: it accepts `1`, which `::timestamptz` rejects.
- */
-function isTimestamptzText(value: string): boolean {
-  const match = TIMESTAMPTZ_TEXT.exec(value);
-  if (!match) return false;
-  const [year, month, day, hour, minute, second, offsetH, offsetM, offsetS] =
-    match.slice(1).map((part) => Number(part ?? 0)) as number[];
-  // A day the month does not have rolls over and no longer reads back.
-  const date = new Date(Date.UTC(year!, month! - 1, day!));
-  return (
-    year! > 0 &&
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month! - 1 &&
-    date.getUTCDate() === day &&
-    hour! <= 23 &&
-    minute! <= 59 &&
-    second! <= 59 &&
-    offsetH! <= 15 &&
-    offsetM! <= 59 &&
-    offsetS! <= 59
-  );
-}
-
-function decodeCursor(cursor: string): AdminUserCursor {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-  } catch {
-    throw new InvalidAdminUserCursorError();
-  }
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length !== 2 ||
-    typeof parsed[0] !== "string" ||
-    typeof parsed[1] !== "string"
-  ) {
-    throw new InvalidAdminUserCursorError();
-  }
-  const [createdAt, id] = parsed;
-  if (!isTimestamptzText(createdAt)) {
-    throw new InvalidAdminUserCursorError();
-  }
-  return { createdAt, id };
 }
 
 type UserRow = {
@@ -135,14 +64,30 @@ function toSummary(row: UserRow, suspended: boolean): AdminUserSummary {
   };
 }
 
-export async function listUsersForAdmin(input: {
-  query?: string;
-  cursor?: string;
-  limit?: number;
-}): Promise<AdminUserListResponse> {
-  const limit =
-    input.limit && input.limit > 0 ? Math.floor(input.limit) : DEFAULT_LIMIT;
+/** The only text that reaches `order by`: input picks a key, never SQL. */
+const SORT_COLUMNS: Record<AdminUserSort, string> = {
+  createdAt: 'u."createdAt"',
+  email: "u.email",
+  lastSeenAt: 'seen."lastSeenAt"',
+};
 
+/**
+ * A user's plan is the highest one among their billing accounts. The `case` in
+ * the plan filter ranks the same way.
+ */
+const PLAN_RANKS: Record<PlanFamily, number> = {
+  individual_free: 0,
+  individual_pro: 1,
+  team_standard: 2,
+  team_premium: 3,
+  enterprise_usage: 4,
+};
+
+/** The filters, shared by the count and the page so the two always agree. */
+function buildListFilter(input: AdminUserListQuery): {
+  where: string;
+  params: unknown[];
+} {
   const conditions: string[] = [];
   const params: unknown[] = [];
 
@@ -157,49 +102,84 @@ export async function listUsersForAdmin(input: {
     );
   }
 
-  if (input.cursor) {
-    const cursor = decodeCursor(input.cursor);
-    params.push(cursor.createdAt);
-    const tsIndex = params.length;
-    params.push(cursor.id);
-    const idIndex = params.length;
+  if (input.status) {
+    const negation = input.status === "active" ? "not " : "";
     conditions.push(
-      `(u."createdAt", u.id) < ($${tsIndex}::timestamptz, $${idIndex})`,
+      `${negation}exists (select 1 from user_suspensions x where x.user_id = u.id)`,
     );
   }
 
-  params.push(limit + 1);
-  const limitIndex = params.length;
+  if (input.verified) {
+    params.push(input.verified === "true");
+    conditions.push(`u."emailVerified" = $${params.length}`);
+  }
 
-  const where =
-    conditions.length > 0 ? `where ${conditions.join(" and ")}` : "";
-
-  const result = await database.query<UserRow & { createdAtText: string }>(
-    `select
-       u.id,
-       u.email,
-       u.name,
-       u.username,
-       u."emailVerified",
-       u."createdAt",
-       u."createdAt"::text as "createdAtText"
-     from "user" u
-     ${where}
-     order by u."createdAt" desc, u.id desc
-     limit $${limitIndex}`,
-    params,
-  );
-
-  const hasMore = result.rows.length > limit;
-  const pageRows = hasMore ? result.rows.slice(0, limit) : result.rows;
-  const last = pageRows[pageRows.length - 1];
-  // One lookup for the whole page.
-  const suspended = await findSuspendedUserIds(pageRows.map((row) => row.id));
+  if (input.plan) {
+    // No billing account reads as the free plan.
+    params.push(PLAN_RANKS[input.plan]);
+    conditions.push(
+      `coalesce((select max(case b.plan_family
+         when 'individual_pro' then 1 when 'team_standard' then 2
+         when 'team_premium' then 3 when 'enterprise_usage' then 4 else 0 end)
+         from billing_accounts b where b.user_id = u.id), 0) = $${params.length}`,
+    );
+  }
 
   return {
-    items: pageRows.map((row) => toSummary(row, suspended.has(row.id))),
-    nextCursor:
-      hasMore && last ? encodeCursor(last.createdAtText, last.id) : null,
+    where: conditions.length > 0 ? `where ${conditions.join(" and ")}` : "",
+    params,
+  };
+}
+
+export async function listUsersForAdmin(
+  input: AdminUserListQuery,
+): Promise<Omit<AdminUserListResponse, "billingAvailable">> {
+  const { page, pageSize } = input;
+  const { where, params } = buildListFilter(input);
+  const direction = input.order === "asc" ? "asc" : "desc";
+
+  const [counted, result] = await Promise.all([
+    database.query<{ total: number }>(
+      `select count(*)::int as total
+       from "user" u
+       ${where}`,
+      params,
+    ),
+    database.query<UserRow & { lastSeenAt: Date | null }>(
+      `select
+         u.id,
+         u.email,
+         u.name,
+         u.username,
+         u."emailVerified",
+         u."createdAt",
+         seen."lastSeenAt"
+       from "user" u
+       left join lateral (
+         select max(s."updatedAt") as "lastSeenAt"
+         from session s
+         where s."userId" = u.id
+       ) seen on true
+       ${where}
+       order by ${SORT_COLUMNS[input.sort]} ${direction} nulls last, u.id ${direction}
+       limit $${params.length + 1} offset $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
+    ),
+  ]);
+
+  // One lookup for the whole page.
+  const suspended = await findSuspendedUserIds(
+    result.rows.map((row) => row.id),
+  );
+
+  return {
+    items: result.rows.map((row) => ({
+      ...toSummary(row, suspended.has(row.id)),
+      lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
+    })),
+    total: counted.rows[0]?.total ?? 0,
+    page,
+    pageSize,
   };
 }
 

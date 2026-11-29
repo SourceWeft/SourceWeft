@@ -9,7 +9,6 @@ import {
 import { getBillingDeploymentCapabilities } from "../../billing-host/bindings";
 import {
   getUserForAdmin,
-  InvalidAdminUserCursorError,
   listUsersForAdmin,
 } from "../../modules/admin-users/repository";
 import { isMarketAdmin } from "../../modules/market/admin";
@@ -52,22 +51,26 @@ async function requireUserDetail(c: Context, userId: string) {
 export function registerAdminUserRoutes(app: Hono) {
   app.get("/v1/admin/users", async (c) => {
     await requireSkillMarketAdmin(c);
-    // The schema keeps only `query` and `cursor`: the page size is not the
-    // caller's to choose.
+    // The schema drops unknown parameters and takes only the offered page sizes.
     const input = adminUserListQuerySchema.safeParse(c.req.query());
     if (!input.success) {
       throw ApiError.validation(
         input.error.flatten() as Record<string, unknown>,
       );
     }
-    const page = await listUsersForAdmin(input.data).catch((error: unknown) => {
-      if (error instanceof InvalidAdminUserCursorError) {
-        throw ApiError.validation({ cursor: error.message });
-      }
-      throw error;
-    });
+    const billingAvailable =
+      getBillingDeploymentCapabilities().billing.available;
+    if (input.data.plan && !billingAvailable) {
+      throw ApiError.validation({
+        plan: "This deployment has no billing to filter by.",
+      });
+    }
+    const page = await listUsersForAdmin(input.data);
     c.header("Cache-Control", "no-store");
-    return ApiResponse.success(c, adminUserListResponseSchema.parse(page));
+    return ApiResponse.success(
+      c,
+      adminUserListResponseSchema.parse({ ...page, billingAvailable }),
+    );
   });
 
   app.get("/v1/admin/users/:userId", async (c) => {
