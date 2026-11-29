@@ -24,34 +24,34 @@ const ALL = "all";
 /** The search box and filters above the user list. */
 export function UsersToolbar({
   view,
+  revision,
   billingAvailable,
   onChange,
 }: {
+  /** The view last asked for, which may be ahead of the address. */
   view: AdminUsersView;
+  /** Changes when the view came from elsewhere (back, a link). */
+  revision: number;
   billingAvailable: boolean;
   onChange: (change: Partial<AdminUsersView>) => void;
 }) {
   const t = useTranslations("dashboardAdminUsers");
   const [draft, setDraft] = React.useState(view.query);
-  // `applied` is the address's search as last seen, `sent` what this box last
-  // asked for. An address that differs from both changed elsewhere (back, a
-  // link), so the box takes it; our own write must not overwrite newer typing.
-  const [seen, setSeen] = React.useState({
-    applied: view.query,
-    sent: view.query,
-  });
-  if (view.query !== seen.applied) {
-    setSeen({ applied: view.query, sent: view.query });
-    if (view.query !== seen.sent) setDraft(view.query);
+  // The box takes a search that came from elsewhere; our own writes must not
+  // overwrite newer typing.
+  const [seenRevision, setSeenRevision] = React.useState(revision);
+  if (revision !== seenRevision) {
+    setSeenRevision(revision);
+    setDraft(view.query);
   }
 
   React.useEffect(() => {
     const query = draft.trim();
     if (query === view.query) return;
-    const handle = setTimeout(() => {
-      setSeen((current) => ({ ...current, sent: query }));
-      onChange({ query });
-    }, USERS_SEARCH_DEBOUNCE_MS);
+    const handle = setTimeout(
+      () => onChange({ query }),
+      USERS_SEARCH_DEBOUNCE_MS,
+    );
     return () => clearTimeout(handle);
   }, [draft, view.query, onChange]);
 
@@ -60,7 +60,6 @@ export function UsersToolbar({
   );
   const reset = () => {
     setDraft("");
-    setSeen((current) => ({ ...current, sent: "" }));
     onChange({
       query: "",
       status: undefined,

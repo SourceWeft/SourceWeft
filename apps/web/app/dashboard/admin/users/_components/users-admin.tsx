@@ -29,30 +29,58 @@ import { AdminError, AdminHeader } from "../../_components/admin-ui";
 import { UsersToolbar } from "./users-toolbar";
 
 /**
- * Every registered user, a page at a time; an email opens the user's own page.
- * What is shown (page, sort, search, filters) lives in the address.
+ * The list's view as kept in the address. `router.replace` commits some time
+ * after it is called, so changes build on the view last asked for, or a second
+ * change would undo the first.
  */
-export function UsersAdmin() {
-  const t = useTranslations("dashboardAdminUsers");
-  const locale = useLocale();
+function useUsersAddress() {
   const router = useRouter();
   const pathname = usePathname();
   // Rewritten from the parsed view, so unrelated parameters do not reload.
   const address = usersViewSearch(parseUsersView(useSearchParams()));
+
+  const [navigation, setNavigation] = React.useState({
+    /** The address as last seen. */
+    address,
+    /** Addresses asked for and not yet seen, oldest first. */
+    asked: [] as string[],
+    /** Counts the addresses that came from elsewhere: back, forward, a link. */
+    revision: 0,
+  });
+  if (navigation.address !== address) {
+    const index = navigation.asked.indexOf(address);
+    setNavigation({
+      address,
+      // Ours: those asked before it were overtaken. Not ours: all of them were.
+      asked: index < 0 ? [] : navigation.asked.slice(index + 1),
+      revision: navigation.revision + (index < 0 ? 1 : 0),
+    });
+  }
+  const latest = navigation.asked.at(-1) ?? navigation.address;
+
   const view = React.useMemo(
     () => parseUsersView(new URLSearchParams(address)),
     [address],
   );
+  const requested = React.useMemo(
+    () => parseUsersView(new URLSearchParams(latest)),
+    [latest],
+  );
 
-  const [data, setData] = React.useState<AdminUserListResponse | null>(null);
-  const [busy, setBusy] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  // The latest load; an older one that answers after it is dropped.
-  const request = React.useRef(0);
+  /** Whether a change is still on its way, for answers that arrive meanwhile. */
+  const pending = React.useRef(false);
+  React.useEffect(() => {
+    pending.current = navigation.asked.length > 0;
+  }, [navigation]);
 
   const go = React.useCallback(
     (next: AdminUsersView) => {
       const search = usersViewSearch(next);
+      setNavigation((current) => ({
+        ...current,
+        // Going back to the address already shown changes nothing to wait for.
+        asked: search === current.address ? [] : [...current.asked, search],
+      }));
       router.replace(search ? `${pathname}?${search}` : pathname, {
         scroll: false,
       });
@@ -61,11 +89,38 @@ export function UsersAdmin() {
   );
   const apply = React.useCallback(
     (change: Partial<AdminUsersView>) => {
-      const next = changeUsersView(view, change);
-      if (usersViewSearch(next) !== usersViewSearch(view)) go(next);
+      const next = changeUsersView(requested, change);
+      if (usersViewSearch(next) !== usersViewSearch(requested)) go(next);
     },
-    [view, go],
+    [requested, go],
   );
+
+  return {
+    view,
+    requested,
+    revision: navigation.revision,
+    pending,
+    go,
+    apply,
+  };
+}
+
+/**
+ * Every registered user, a page at a time; an email opens the user's own page.
+ * What is shown (page, sort, search, filters) lives in the address.
+ */
+export function UsersAdmin() {
+  const t = useTranslations("dashboardAdminUsers");
+  const locale = useLocale();
+  // `view` is what the address shows and what is loaded; `requested` is what the
+  // controls show and change.
+  const { view, requested, revision, pending, go, apply } = useUsersAddress();
+
+  const [data, setData] = React.useState<AdminUserListResponse | null>(null);
+  const [busy, setBusy] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  // The latest load; an older one that answers after it is dropped.
+  const request = React.useRef(0);
 
   const load = React.useCallback(async () => {
     const id = ++request.current;
@@ -78,7 +133,8 @@ export function UsersAdmin() {
       // Past the end (an old link, or fewer users now): stay busy and move to
       // the last page rather than show an empty one.
       if (response.items.length === 0 && lastPage > 0 && view.page > lastPage) {
-        go({ ...view, page: lastPage });
+        // A change already on its way wins; its own load follows.
+        if (!pending.current) go({ ...view, page: lastPage });
         return;
       }
       setData(response);
@@ -87,7 +143,7 @@ export function UsersAdmin() {
       setError(errorMessage(caught, t("loadFailed")));
     }
     setBusy(false);
-  }, [view, go, t]);
+  }, [view, pending, go, t]);
 
   React.useEffect(() => {
     void load();
@@ -173,8 +229,8 @@ export function UsersAdmin() {
   const sortBy = (id: string) => {
     const sort = id as AdminUserSort;
     const first = sort === "email" ? "asc" : "desc";
-    const flipped = view.order === "asc" ? "desc" : "asc";
-    apply({ sort, order: sort === view.sort ? flipped : first });
+    const flipped = requested.order === "asc" ? "desc" : "asc";
+    apply({ sort, order: sort === requested.sort ? flipped : first });
   };
 
   return (
@@ -185,7 +241,8 @@ export function UsersAdmin() {
         <UsersToolbar
           billingAvailable={data?.billingAvailable ?? false}
           onChange={apply}
-          view={view}
+          revision={revision}
+          view={requested}
         />
 
         {data === null && !error ? (
@@ -215,9 +272,9 @@ export function UsersAdmin() {
               apply({ pageSize: size as AdminUsersView["pageSize"] })
             }
             onSort={sortBy}
-            order={view.order}
-            page={view.page}
-            pageSize={view.pageSize}
+            order={requested.order}
+            page={requested.page}
+            pageSize={requested.pageSize}
             // The footer fills these placeholders itself.
             paginationLabels={{
               paginationRange: t("pagination.range", {
@@ -236,7 +293,7 @@ export function UsersAdmin() {
               lastPage: t("pagination.lastPage"),
             }}
             rows={data?.items ?? null}
-            sort={view.sort}
+            sort={requested.sort}
             total={data?.total ?? 0}
           />
         )}

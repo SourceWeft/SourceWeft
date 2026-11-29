@@ -400,3 +400,127 @@ test("shows the error with a retry", async () => {
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.textContent).toContain("ada@example.com");
 });
+
+/**
+ * The real router applies an address some time after `replace`. This one only
+ * records what was asked for, until the test commits it.
+ */
+function deferRouter() {
+  const asked: string[] = [];
+  router.replace.mockImplementation((url: string) => {
+    asked.push(url);
+  });
+  return {
+    asked,
+    commit: (url = asked.at(-1)!) =>
+      act(async () => address.set(url.split("?")[1] ?? "")),
+  };
+}
+
+const BASE = "/dashboard/admin/users";
+
+async function renderDeferred(search = "") {
+  vi.useFakeTimers();
+  api.listAdminUsers.mockResolvedValue(response([user()], { total: 60 }));
+  const navigation = deferRouter();
+  await render(search);
+  return navigation;
+}
+
+test("reset is not undone by the search box before the address catches up", async () => {
+  const { asked, commit } = await renderDeferred("q=ada&status=suspended");
+
+  await click(button("Reset"));
+  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  expect(asked).toEqual([BASE]);
+
+  await commit();
+  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  expect(asked).toEqual([BASE]);
+  expect(searchBox().value).toBe("");
+});
+
+test("a filter chosen while a search is waiting keeps both", async () => {
+  const { asked, commit } = await renderDeferred();
+
+  await type("bob");
+  await choose("Status", "Suspended");
+  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  expect(asked.at(-1)).toBe(`${BASE}?q=bob&status=suspended`);
+
+  await commit();
+  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  expect(asked).toHaveLength(2);
+  expect(searchBox().value).toBe("bob");
+});
+
+test("quick changes build on each other, even as earlier ones arrive", async () => {
+  const { asked, commit } = await renderDeferred();
+
+  await choose("Status", "Suspended");
+  await choose("Email verification", "Not verified");
+  expect(asked.at(-1)).toBe(`${BASE}?status=suspended&verified=false`);
+
+  await commit(asked[0]);
+  await choose("Plan", "Pro");
+  expect(asked.at(-1)).toBe(
+    `${BASE}?status=suspended&verified=false&plan=individual_pro`,
+  );
+});
+
+test("an address from elsewhere replaces what was still on its way", async () => {
+  const { asked } = await renderDeferred();
+
+  await choose("Status", "Suspended");
+  await act(async () => address.set("verified=true"));
+  await choose("Plan", "Pro");
+  expect(asked.at(-1)).toBe(`${BASE}?verified=true&plan=individual_pro`);
+});
+
+test.each([
+  [
+    "reset to where it started",
+    async () => {
+      await click(button("Reset"));
+    },
+  ],
+  [
+    "overtaken by a later change",
+    async (commit: () => Promise<void>) => {
+      await choose("Status", "Suspended");
+      await commit();
+    },
+  ],
+])(
+  "a search that never arrived (%s) does not hide a later visit to it",
+  async (_, supersede) => {
+    const { asked, commit } = await renderDeferred();
+    await type("al");
+    await wait(USERS_SEARCH_DEBOUNCE_MS);
+    await supersede(commit);
+    await act(async () => address.set(""));
+    const before = asked.length;
+
+    // Typed on since, then the old search is visited from history or a link.
+    await type("zed");
+    await act(async () => address.set("q=al"));
+    await wait(USERS_SEARCH_DEBOUNCE_MS);
+    expect(searchBox().value).toBe("al");
+    expect(asked).toHaveLength(before);
+  },
+);
+
+test("a page past the end does not override a change still on its way", async () => {
+  const first = deferred<AdminUserListResponse>();
+  api.listAdminUsers.mockReturnValueOnce(first.promise);
+  const { asked } = deferRouter();
+  await render("page=9");
+
+  await choose("Status", "Suspended");
+  await act(async () => {
+    first.resolve(response([], { total: 25, page: 9 }));
+  });
+  await flush(2);
+
+  expect(asked).toEqual([`${BASE}?status=suspended`]);
+});
