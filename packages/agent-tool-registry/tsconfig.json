@@ -27,6 +27,9 @@
       "@sourceweft/builtin-connector-wordpress": [
         "../builtin-connector-wordpress/src/index.ts"
       ],
+      "@sourceweft/builtin-connector-dev": [
+        "../builtin-connector-dev/src/index.ts"
+      ],
       "@sourceweft/builtin-connector-github": [
         "../builtin-connector-github/src/index.ts"
       ],
