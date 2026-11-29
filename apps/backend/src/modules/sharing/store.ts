@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { artifacts, db, shareLinks } from "@sourceweft/db";
+import { artifacts, db, shareLinks, userSuspensions } from "@sourceweft/db";
 import type { ShareAccessLevel, ShareTargetType } from "@sourceweft/contracts";
 import { generateShareToken } from "./token";
 
 export type ShareLinkRow = typeof shareLinks.$inferSelect;
+
+/**
+ * Holds for every link except a suspended creator's (Issue #783). The public
+ * reads apply it and the share row is left as it is, so lifting the suspension
+ * brings the link back unchanged.
+ */
+const creatorNotSuspended = sql`not exists (select 1 from ${userSuspensions} where ${userSuspensions.userId} = ${shareLinks.createdBy})`;
 
 /** The single live (non-revoked) share for a target, if any. */
 export async function findActiveShareByTarget(input: {
@@ -28,7 +35,8 @@ export async function findActiveShareByTarget(input: {
 
 /**
  * The subset of the given artifact ids that currently have a live, public share
- * link (non-revoked, unexpired, `is_public`), each mapped to that link's token.
+ * link (non-revoked, unexpired, `is_public`, creator not suspended), each mapped
+ * to that link's token.
  * Backs the "Public" badge in the artifacts hub and the artifact cards of a
  * shared chat, resolved in one batched query rather than a per-artifact
  * lookup. The partial unique index allows one live share per target, so each
@@ -52,6 +60,7 @@ export async function findPubliclySharedArtifactIds(
         eq(shareLinks.isPublic, true),
         isNull(shareLinks.revokedAt),
         sql`(${shareLinks.expiresAt} is null or ${shareLinks.expiresAt} > now())`,
+        creatorNotSuspended,
       ),
     );
 
@@ -60,8 +69,9 @@ export async function findPubliclySharedArtifactIds(
 
 /**
  * A live share resolved by its public token — the read path for `/s/:token`.
- * Returns null when the token is unknown, revoked, or expired, so callers never
- * have to special-case those separately from "not found".
+ * Returns null when the token is unknown, revoked, expired, or its creator is
+ * suspended, so callers never have to special-case those separately from "not
+ * found".
  */
 export async function findLiveShareByToken(token: string) {
   const [row] = await db
@@ -72,6 +82,7 @@ export async function findLiveShareByToken(token: string) {
         eq(shareLinks.token, token),
         isNull(shareLinks.revokedAt),
         sql`(${shareLinks.expiresAt} is null or ${shareLinks.expiresAt} > now())`,
+        creatorNotSuspended,
       ),
     )
     .limit(1);
