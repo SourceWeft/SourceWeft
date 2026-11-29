@@ -4,6 +4,7 @@ import type {
 } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
 
+import type { AdminUsersView } from "./admin-users-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
@@ -15,14 +16,20 @@ const http = new HttpClient({ baseUrl: apiBaseUrl, credentials: "include" });
 
 const BASE = "/v1/admin/users";
 
-/** A page of registered users, filtered by `query`, continued from `cursor`. */
-export function listAdminUsers(input: { query?: string; cursor?: string }) {
-  const search = new URLSearchParams();
-  const query = input.query?.trim();
+/** One page of the registered users matching the view's search and filters. */
+export function listAdminUsers(view: AdminUsersView) {
+  const search = new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+    sort: view.sort,
+    order: view.order,
+  });
+  const query = view.query.trim();
   if (query) search.set("query", query);
-  if (input.cursor) search.set("cursor", input.cursor);
-  const qs = search.toString();
-  return http.get<AdminUserListResponse>(`${BASE}${qs ? `?${qs}` : ""}`);
+  if (view.status) search.set("status", view.status);
+  if (view.verified) search.set("verified", view.verified);
+  if (view.plan) search.set("plan", view.plan);
+  return http.get<AdminUserListResponse>(`${BASE}?${search}`);
 }
 
 /** One registered user's full record. */

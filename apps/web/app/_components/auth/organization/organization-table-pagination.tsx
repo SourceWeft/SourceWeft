@@ -29,6 +29,7 @@ export function OrganizationTablePagination({
   pageCount,
   pageIndex,
   pageSize,
+  pageSizeOptions = ORGANIZATION_TABLE_PAGE_SIZE_OPTIONS,
   rowCount,
   visibleRowCount,
   canNextPage,
@@ -44,11 +45,21 @@ export function OrganizationTablePagination({
   pageCount: number
   pageIndex: number
   pageSize: number
+  pageSizeOptions?: readonly number[]
   rowCount: number
   visibleRowCount: number
   canNextPage: boolean
   canPreviousPage: boolean
-  localization: OrganizationLocalization
+  localization: Pick<
+    OrganizationLocalization,
+    | "paginationRange"
+    | "rowsPerPage"
+    | "pageOf"
+    | "firstPage"
+    | "previousPage"
+    | "nextPage"
+    | "lastPage"
+  >
 }) {
   if (rowCount === 0) return null
 
@@ -78,9 +89,7 @@ export function OrganizationTablePagination({
               value={String(pageSize)}
               onValueChange={(value) => onPageSizeChange(Number(value))}
             >
-              {Array.from(
-                new Set([...ORGANIZATION_TABLE_PAGE_SIZE_OPTIONS, pageSize])
-              )
+              {Array.from(new Set([...pageSizeOptions, pageSize]))
                 .sort((left, right) => left - right)
                 .map((size) => (
                   <DropdownMenuRadioItem key={size} value={String(size)}>
