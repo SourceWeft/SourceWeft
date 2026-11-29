@@ -73,13 +73,16 @@ export function usersViewSearch(view: AdminUsersView): string {
   return search.toString();
 }
 
-/** Applies a change; any change other than `page` returns to page 1. */
+/**
+ * Applies a change; changing the value of anything but `page` returns to page 1.
+ */
 export function changeUsersView(
   view: AdminUsersView,
   change: Partial<AdminUsersView>,
 ): AdminUsersView {
   const next = { ...view, ...change };
-  return Object.keys(change).every((key) => key === "page")
-    ? next
-    : { ...next, page: 1 };
+  const unchanged = (Object.keys(change) as (keyof AdminUsersView)[]).every(
+    (key) => key === "page" || next[key] === view[key],
+  );
+  return unchanged ? next : { ...next, page: 1 };
 }

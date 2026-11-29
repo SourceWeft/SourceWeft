@@ -4766,15 +4766,36 @@
     "loadFailed": "無法載入使用者，請重試。",
     "empty": "找不到使用者。",
     "retry": "重試",
-    "loadMore": "載入更多",
     "verified": "電子郵件已驗證",
     "admin": "管理員",
     "suspended": "已停用",
     "columns": {
+      "user": "使用者",
       "email": "電子郵件",
-      "name": "姓名 / 使用者名稱",
       "registered": "註冊時間",
+      "lastActive": "最近活動時間",
       "marks": "標記"
+    },
+    "neverActive": "—",
+    "filters": {
+      "status": "狀態",
+      "verification": "電子郵件驗證",
+      "plan": "方案",
+      "all": "全部",
+      "active": "正常",
+      "suspended": "已停用",
+      "verified": "已驗證",
+      "unverified": "未驗證",
+      "reset": "重設"
+    },
+    "pagination": {
+      "range": "{from}–{to}，共 {total} 位使用者",
+      "rowsPerPage": "每頁顯示",
+      "pageOf": "第 {page} / {pages} 頁",
+      "firstPage": "第一頁",
+      "previousPage": "上一頁",
+      "nextPage": "下一頁",
+      "lastPage": "最後一頁"
     },
     "detail": {
       "back": "返回註冊使用者",

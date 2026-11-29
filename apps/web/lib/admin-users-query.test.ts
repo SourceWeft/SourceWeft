@@ -83,3 +83,14 @@ test("any change other than the page returns to page 1", () => {
   expect(changeUsersView(view, { pageSize: 100, page: 4 }).page).toBe(1);
   expect(changeUsersView(view, { page: 4 })).toEqual({ ...view, page: 4 });
 });
+
+test("a change that changes nothing keeps the page", () => {
+  for (const change of [
+    { query: "ann" },
+    { status: "suspended" },
+    { verified: undefined },
+    { pageSize: 50 },
+  ] as const) {
+    expect(changeUsersView(view, change).page, JSON.stringify(change)).toBe(3);
+  }
+});
