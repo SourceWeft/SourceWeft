@@ -1,26 +1,38 @@
 # Extension
 
-This directory hosts the browser extension application.
+Chrome extension (Manifest V3, WXT) that shows the SourceWeft web app in the
+browser's side panel. There is no second frontend: the panel is an extension
+page that frames the web app, and the web app runs on its ordinary session. The
+extension holds no tokens.
 
-Framework: WXT.
+- `entrypoints/background.ts`: opens the side panel from the toolbar icon
+- `entrypoints/sidepanel/`: the frame, with loading, offline and retry states
+- `lib/targets.ts`: which web and API hosts a build may reach
+- `public/_locales/`: the panel's own strings
 
-Compatibility target (V1):
+## Build
 
-- Chrome (default)
-- Edge
-- Manifest Version 3
+Set the deployment at build time (`.env.example`):
 
-- `entrypoints/background.ts`: background lifecycle and queue coordination
-- `entrypoints/content.ts`: content script integration point (`<all_urls>` in this skeleton)
-- `entrypoints/popup/index.html` + `entrypoints/popup/main.ts`: popup UI entry
-- `lib/sdk.ts`: shared SDK bootstrap placeholder for extension clients
+```bash
+VITE_WEB_BASE_URL=https://sourceweft.com VITE_API_BASE_URL=https://api.sourceweft.com pnpm --filter @sourceweft/extension build
+```
 
-Auth MVP:
+Load `apps/extension/.output/chrome-mv3` from `chrome://extensions` with
+Developer mode on.
 
-- Uses OAuth2 Authorization Code + PKCE via `chrome.identity.launchWebAuthFlow`.
-- Stores OAuth tokens in extension local storage.
-- Popup supports sign-in, refresh, user-info check, and sign-out.
+## Allow the extension to frame the app
 
-The extension should use shared contracts and SDK from `packages/`.
+Nothing may frame SourceWeft until the deployment names the extension. Set its
+id (shown on `chrome://extensions`) as `AUTH_EXTENSION_ID` for **both** the API
+and the web service, then restart them. The web service then sends
+`frame-ancestors 'self' chrome-extension://<id>`, and the API allows the same
+origin to frame artifact previews.
 
-Environment template: `apps/extension/.env.example`.
+## Limits
+
+- Host permissions must cover the web and the API host, or the framed app is
+  signed out. The two hosts must be on the same site.
+- Sign-in, connector consent and MCP authorization open in a tab.
+- Voice dictation is hidden in the panel.
+- Saving pages from the browser is not built yet.

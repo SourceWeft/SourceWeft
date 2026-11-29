@@ -6598,6 +6598,13 @@
       "signUpErrorFallback": "Unable to create your account. Check your details and try again.",
       "signInErrorFallback": "Unable to sign in. Check your email and password and try again."
     },
+    "extensionLogin": {
+      "title": "Sign in to SourceWeft",
+      "description": "Sign in in a new tab. This panel continues on its own.",
+      "signIn": "Sign in in a new tab",
+      "openAgain": "Open sign-in again",
+      "waiting": "Waiting for you to sign in…"
+    },
     "desktopLogin": {
       "describeSignUp": "Create your account in the browser, then return here automatically.",
       "describeRecovery": "Finish account recovery in the browser, then return to SourceWeft.",

@@ -206,6 +206,8 @@ export function useDictation(input: {
     available &&
     supported &&
     host.kind !== "mobile" &&
+    // A side panel cannot ask for the microphone.
+    host.kind !== "extension" &&
     host.kind !== "unknown";
 
   const toggle = useCallback(() => {

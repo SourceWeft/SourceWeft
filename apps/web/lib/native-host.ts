@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
+import { isExtensionFrame } from "./extension-host";
 import {
   findHostNativeBridge,
   type NativeInfo,
@@ -20,11 +21,14 @@ export type NativeHost =
   | { kind: "unknown" }
   | { kind: "web" }
   | { kind: "desktop" }
+  /** The browser extension's side panel. */
+  | { kind: "extension" }
   | { kind: "mobile"; platform: string | null };
 
 const UNKNOWN: NativeHost = { kind: "unknown" };
 const WEB: NativeHost = { kind: "web" };
 const DESKTOP: NativeHost = { kind: "desktop" };
+const EXTENSION: NativeHost = { kind: "extension" };
 
 /**
  * Whether anything may be sold or offered for sale here.
@@ -72,7 +76,7 @@ function hostFromBridge(
   bridge: SourceWeftNativeBridge | undefined,
 ): NativeHost {
   if (!bridge) {
-    return WEB;
+    return isExtensionFrame() ? EXTENSION : WEB;
   }
   if (bridge.kind === "desktop") {
     return DESKTOP;

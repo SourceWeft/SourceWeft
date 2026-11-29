@@ -6598,6 +6598,13 @@
       "signUpErrorFallback": "無法建立你的帳號。請檢查填寫資訊後重試。",
       "signInErrorFallback": "無法登入。請檢查電子郵件和密碼後重試。"
     },
+    "extensionLogin": {
+      "title": "登入 SourceWeft",
+      "description": "請在新分頁中登入，本面板會自動繼續。",
+      "signIn": "在新分頁登入",
+      "openAgain": "重新開啟登入頁",
+      "waiting": "正在等待你完成登入……"
+    },
     "desktopLogin": {
       "describeSignUp": "在瀏覽器中建立你的帳號，隨後會自動返回這裡。",
       "describeRecovery": "在瀏覽器中完成帳號找回，隨後返回 SourceWeft。",

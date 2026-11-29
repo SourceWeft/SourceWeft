@@ -547,10 +547,6 @@ importers:
         version: 5.9.2
 
   apps/extension:
-    dependencies:
-      '@sourceweft/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
     devDependencies:
       '@rolldown/binding-darwin-arm64':
         specifier: 1.0.0-rc.11

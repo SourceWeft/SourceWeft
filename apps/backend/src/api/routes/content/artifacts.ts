@@ -66,13 +66,16 @@ function applyFilePolicy(
     c.header(ARTIFACT_EXECUTION_POLICY_HEADER, file.executionPolicy);
     c.header(
       "Content-Security-Policy",
-      artifactExecutionCsp(file.executionPolicy, [config.auth.webBaseUrl]),
+      artifactExecutionCsp(
+        file.executionPolicy,
+        config.auth.artifactFrameOrigins,
+      ),
     );
     c.header("Cache-Control", "private, no-store");
   } else {
     c.header(
       "Content-Security-Policy",
-      inertArtifactCsp([config.auth.webBaseUrl]),
+      inertArtifactCsp(config.auth.artifactFrameOrigins),
     );
     if (c.req.query("artifactVersionId"))
       c.header("Cache-Control", "private, no-store");

@@ -169,3 +169,19 @@ describe("findHostNativeBridge", () => {
     expect(findHostNativeBridge()).toBeUndefined();
   });
 });
+
+describe("the browser extension's side panel", () => {
+  it("is its own host, not a mobile app, and may sell", async () => {
+    Object.defineProperty(window.location, "ancestorOrigins", {
+      configurable: true,
+      value: ["chrome-extension://abcdefghijklmnopabcdefghijklmnop"],
+    });
+    await mount(createElement(Probe));
+    await flush();
+    expect(shown()).toBe("extension:-:true");
+    Object.defineProperty(window.location, "ancestorOrigins", {
+      configurable: true,
+      value: undefined,
+    });
+  });
+});

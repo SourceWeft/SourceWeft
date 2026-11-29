@@ -1,5 +1,6 @@
 import type { Locale } from "@sourceweft/i18n/locales";
 
+import { scriptCookieSameSite } from "../extension-host";
 import { SW_LOCALE_COOKIE, SW_LOCALE_COOKIE_MAX_AGE } from "./constants";
 
 /**
@@ -12,14 +13,14 @@ export function setLocaleCookie(locale: Locale) {
   if (typeof document === "undefined") {
     return;
   }
-  document.cookie = `${SW_LOCALE_COOKIE}=${locale}; path=/; max-age=${SW_LOCALE_COOKIE_MAX_AGE}; samesite=lax`;
+  document.cookie = `${SW_LOCALE_COOKIE}=${locale}; path=/; max-age=${SW_LOCALE_COOKIE_MAX_AGE}; ${scriptCookieSameSite()}`;
 }
 
 export function clearLocaleCookie() {
   if (typeof document === "undefined") {
     return;
   }
-  document.cookie = `${SW_LOCALE_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  document.cookie = `${SW_LOCALE_COOKIE}=; path=/; max-age=0; ${scriptCookieSameSite()}`;
 }
 
 /** The raw cookie value, if one is currently pinned (`null` otherwise). Lets a

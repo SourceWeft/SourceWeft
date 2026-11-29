@@ -1,0 +1,20 @@
+{
+  "extensionDescription": {
+    "message": "在網頁旁開啟 SourceWeft"
+  },
+  "actionTitle": {
+    "message": "開啟 SourceWeft"
+  },
+  "loading": {
+    "message": "正在載入 SourceWeft……"
+  },
+  "offline": {
+    "message": "目前處於離線狀態。"
+  },
+  "failed": {
+    "message": "無法載入 SourceWeft。"
+  },
+  "retry": {
+    "message": "重試"
+  }
+}

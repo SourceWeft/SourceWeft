@@ -2,6 +2,7 @@ import {
   artifactExecutionCsp,
   ARTIFACT_EXECUTION_POLICY_HEADER,
 } from "@sourceweft/contracts/artifact-execution";
+import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 import {
   buildArtifactRestUrl,
   buildArtifactVersionMediaRestUrl,
@@ -12,20 +13,21 @@ import {
 import { NextResponse, type NextRequest } from "next/server";
 import { internalApiBaseUrl } from "../../../lib/internal-api-base-url";
 
-const GENERIC_HTML_ARTIFACT_CSP = [
-  "sandbox",
-  "default-src 'none'",
-  "base-uri 'none'",
-  "object-src 'none'",
-  "frame-ancestors 'self'",
-  "script-src 'none'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "connect-src 'none'",
-  "form-action 'none'",
-].join("; ");
+const genericHtmlArtifactCsp = (frameOrigins: readonly string[]) =>
+  [
+    "sandbox",
+    "default-src 'none'",
+    "base-uri 'none'",
+    "object-src 'none'",
+    ["frame-ancestors 'self'", ...frameOrigins].join(" "),
+    "script-src 'none'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'none'",
+    "form-action 'none'",
+  ].join("; ");
 
 function badRequest(message: string) {
   return new NextResponse(message, { status: 400 });
@@ -157,11 +159,15 @@ export async function proxyArtifactFile(request: NextRequest) {
       return new NextResponse("Unsupported artifact execution policy", {
         status: 502,
       });
+    const extensionOrigin = chromeExtensionOrigin(
+      process.env.AUTH_EXTENSION_ID,
+    );
+    const frameOrigins = extensionOrigin ? [extensionOrigin] : [];
     headers.set(
       "Content-Security-Policy",
       policy === "sandboxed-html"
-        ? artifactExecutionCsp(policy)
-        : GENERIC_HTML_ARTIFACT_CSP,
+        ? artifactExecutionCsp(policy, frameOrigins)
+        : genericHtmlArtifactCsp(frameOrigins),
     );
     headers.set("Referrer-Policy", "no-referrer");
     headers.set("Cache-Control", "private, no-store");

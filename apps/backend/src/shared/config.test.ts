@@ -596,3 +596,26 @@ test("closing budget supports a strict override and rejects unsafe combined budg
     /MAX_STEPS \+ SOURCEWEFT_AGENT_CLOSING_STEPS must be a safe integer/,
   );
 });
+
+test("the configured extension may frame artifact bytes beside the web app", async () => {
+  const id = "abcdefghijklmnopabcdefghijklmnop";
+  const previous = process.env.AUTH_EXTENSION_ID;
+  try {
+    process.env.AUTH_EXTENSION_ID = "";
+    vi.resetModules();
+    const without = (await import("./config")).config.auth;
+    assert.deepEqual(without.artifactFrameOrigins, [without.webBaseUrl]);
+
+    process.env.AUTH_EXTENSION_ID = id;
+    vi.resetModules();
+    const withExtension = (await import("./config")).config.auth;
+    assert.deepEqual(withExtension.artifactFrameOrigins, [
+      withExtension.webBaseUrl,
+      `chrome-extension://${id}`,
+    ]);
+  } finally {
+    if (previous === undefined) delete process.env.AUTH_EXTENSION_ID;
+    else process.env.AUTH_EXTENSION_ID = previous;
+    vi.resetModules();
+  }
+});

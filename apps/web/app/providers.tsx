@@ -22,6 +22,7 @@ import { DEFAULT_USER_THEME } from "@sourceweft/contracts";
 import { AuthProvider } from "./_components/auth/auth-provider";
 import { GoogleOneTap } from "./google-one-tap";
 import { MobileAppRuntime } from "./_components/mobile-app-runtime";
+import { ExtensionHostRuntime } from "./_components/extension-host-runtime";
 import { MobileRouteSheetProvider } from "./mobile-route-sheet-provider";
 import { authClient } from "../lib/auth-client";
 import {
@@ -277,6 +278,7 @@ export function Providers({
           <SessionRefreshSync />
           <AuthAnalyticsTracker />
           <MobileAppRuntime />
+          <ExtensionHostRuntime />
           <SkeletonPulseSync />
           <GoogleOneTap />
           <UiLocalizationProvider messages={{ close: t("close") }}>
