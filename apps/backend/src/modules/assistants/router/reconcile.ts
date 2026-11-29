@@ -10,6 +10,7 @@ import { ASSISTANT_LIMITS } from "../limits";
 import { assistantPorts, type AssistantPorts } from "../ports";
 import {
   findAssistantRow,
+  releaseInEvalTriggerRows,
   requeueOrExpireInEvalTriggerRows,
   updateAssistantRow,
   type AssistantRow,
@@ -101,4 +102,44 @@ export async function reconcileRouterRun(
   }
 
   return { requeued: requeued.length, unavailable: unavailable.length };
+}
+
+/**
+ * The suspension counterpart of {@link reconcileRouterRun} (Issue #783): a
+ * Router run the run layer refused because its payer was suspended is not a
+ * failure. Its batch's events go back to `pending_eval` with **no** evaluation
+ * attempt counted (`releaseInEvalTriggerRows`, not `requeueOrExpire…`) and the
+ * steward is **not** notified; the current-run bookkeeping is cleared so a
+ * later tick selects the batch again — passing over the suspended payer until
+ * restore. The same fresh, `FOR UPDATE` stale/duplicate guard applies: a
+ * delayed call for a run the assistant has since moved past is a no-op.
+ */
+export async function releaseRouterRunForSuspension(
+  assistant: AssistantRow,
+  run: { id: string },
+): Promise<void> {
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const current = await findAssistantRow(
+      { workspaceId: assistant.workspaceId, teamId: assistant.teamId },
+      tx,
+      { forUpdate: true },
+    );
+    if (!current || current.currentRouterRunId !== run.id) {
+      return;
+    }
+    if (current.currentRouterBatchKey) {
+      await releaseInEvalTriggerRows(tx, {
+        assistantId: current.id,
+        teamId: current.teamId,
+        workspaceId: current.workspaceId,
+        routerBatchKey: current.currentRouterBatchKey,
+      });
+    }
+    await updateAssistantRow(tx, current.id, {
+      currentRouterRunId: null,
+      currentRouterBatchKey: null,
+      updatedAt: now,
+    });
+  });
 }

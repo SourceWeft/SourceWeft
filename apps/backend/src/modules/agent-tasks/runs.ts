@@ -7,6 +7,8 @@ import type {
 } from "@sourceweft/contracts/scheduled-tasks";
 import { db } from "@sourceweft/db";
 import { logger } from "../../shared/logger";
+import { isContentError } from "../content/errors";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import type { NotificationKind } from "../notifications";
 import {
   claimDispatchableOccurrences,
@@ -309,6 +311,15 @@ function isPermanentStartError(error: unknown) {
 }
 
 /**
+ * Whether a thrown error is the run layer refusing a suspended owner (#783):
+ * `getOrCreateRun` throws this when the owner is suspended between the
+ * in-loop gate and the actual start. It is a skip, never a start failure.
+ */
+function isAccountSuspendedRefusal(error: unknown): boolean {
+  return isContentError(error) && error.code === ACCOUNT_SUSPENDED_CODE;
+}
+
+/**
  * Decides what a claimed slot does and does it: start the run, or record why
  * not. Every reason a slot does not run ends up on the occurrence, where the
  * owner can see it. Safe to replay: the conversation and run ids are derived
@@ -328,6 +339,19 @@ export async function dispatchAgentTaskOccurrence(
   try {
     await decideAndStart(item, ports, now);
   } catch (error) {
+    if (isAccountSuspendedRefusal(error)) {
+      // Owner suspended between the in-loop gate and the start (#783): the
+      // same skip the gate performs, not a failure. Settle the slot cancelled
+      // without counting a failure or notifying; the task stays active and
+      // its next slot runs after restore.
+      await settleDispatch({
+        occurrenceId: occurrence.id,
+        status: "cancelled",
+        error: "account_suspended",
+        now,
+      });
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
     logger.error("Failed to start a scheduled task run", {
       taskId: schedule.agentTaskId,
@@ -710,6 +734,13 @@ export async function reconcileAgentTaskRun(
       await finish("succeeded", null);
       return;
     case "failed":
+      if (run.errorCode === ACCOUNT_SUSPENDED_CODE) {
+        // The run layer refused a suspended owner (#783): not a task failure.
+        // Settle the slot cancelled — no failure counted, nobody told — so the
+        // task stays active and its next slot runs after restore.
+        await finish("cancelled", "account_suspended");
+        return;
+      }
       await finish("failed", run.errorCode ?? "CHAT_RUN_FAILED");
       return;
     case "cancelled":

@@ -30,6 +30,7 @@ import { db } from "@sourceweft/db";
 import type { TicketBlockedReason } from "@sourceweft/contracts/assistants";
 import { deterministicId } from "../agent-tasks/runs";
 import { isContentError } from "../content/errors";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import { RUN_CREDIT_CAP_EXCEEDED } from "../threads/agent/middleware/run-credit-cap";
 import type { BillingAdmissionError } from "../../shared/model-gateway/billing/admission";
 import { logger } from "../../shared/logger";
@@ -71,7 +72,10 @@ import {
   type PendingTrigger,
   type RouterBatch,
 } from "./router/batch";
-import { reconcileRouterRun } from "./router/reconcile";
+import {
+  reconcileRouterRun,
+  releaseRouterRunForSuspension,
+} from "./router/reconcile";
 import {
   fetchRouterBatchContext,
   renderBatch,
@@ -202,6 +206,16 @@ async function settleRouterRun(
     workspaceId: assistant.workspaceId,
   });
   if (run && !TERMINAL_RUN_STATUSES.has(run.status)) return;
+  if (run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE) {
+    // The run layer refused a suspended payer (#783): not a Router failure.
+    // Give the batch back to `pending_eval` (no evaluation attempt counted,
+    // nobody told) and clear the current-run bookkeeping, so a later tick
+    // selects it again — passing over the suspended payer until restore.
+    await releaseRouterRunForSuspension(assistant, {
+      id: assistant.currentRouterRunId,
+    });
+    return;
+  }
   if (!run) {
     logger.warn("Assistant Router run is missing; reconciling it as ended", {
       assistantId: assistant.id,
@@ -327,9 +341,14 @@ async function settleWorkerRun(
     });
   }
 
+  // The run layer refused a suspended payer (#783): not a worker failure.
+  const suspensionRefusal =
+    run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE;
+
   // Checked before the transaction (it is a call to billing, not a row of
   // ours), and only when the run ended in an ordinary failure.
   const genericFailure =
+    !suspensionRefusal &&
     run?.status !== "completed" &&
     !(
       run?.status === "failed" &&
@@ -382,6 +401,15 @@ async function settleWorkerRun(
         stage: "waiting_person",
         consecutiveFailures: 0,
       });
+      return null;
+    }
+
+    if (suspensionRefusal) {
+      // Clear the run and return the ticket to `queued` so a later tick
+      // dispatches it again (its gate skips while still suspended, starts
+      // after restore). No failure counted, no block, nobody told; the
+      // failure count is left as it was.
+      await updateScopedTicketRow(tx, scope, { ...clear, stage: "queued" });
       return null;
     }
 
@@ -704,6 +732,12 @@ async function dispatchTicket(
     });
     runId = started.run.id;
   } catch (error) {
+    if (isContentError(error) && error.code === ACCOUNT_SUSPENDED_CODE) {
+      // Payer suspended between the gate and the start (#783): the same wait
+      // the gate performs. The ticket is untouched (its run was never
+      // recorded), nothing counted, nobody told; a later tick retries.
+      return "skipped";
+    }
     if (isContentError(error) && error.code === CHAT_RUN_ALREADY_ACTIVE) {
       // Something is still running in the worker's conversation; try again
       // next tick, nothing counted.
@@ -918,6 +952,20 @@ async function startRouterTurn(
     });
     runId = started.run.id;
   } catch (error) {
+    if (isContentError(error) && error.code === ACCOUNT_SUSPENDED_CODE) {
+      // Payer suspended between the gate and the start (#783): not a failure
+      // and no evaluation attempt. A freshly claimed batch is given back to
+      // `pending_eval`; a recovered orphan is left `in_eval` for the next
+      // tick (as a 409 would). Either way it resumes after restore.
+      if (!options.recovering) {
+        await releaseInEvalTriggerRows(db, {
+          ...scope,
+          routerBatchKey: batchKey,
+          ids: rows.map((row) => row.id),
+        });
+      }
+      return "busy";
+    }
     if (isContentError(error) && error.code === CHAT_RUN_ALREADY_ACTIVE) {
       const release =
         !options.recovering &&

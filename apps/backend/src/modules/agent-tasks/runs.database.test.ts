@@ -6,6 +6,7 @@ import {
   createAgentTaskFixture,
   type AgentTaskFixture,
 } from "../../test/agent-task-fixture";
+import { ContentError } from "../content/errors";
 
 let f: AgentTaskFixture;
 
@@ -378,6 +379,55 @@ test("after restore the suspended owner's scheduled task runs again", async () =
   const latest = (await f.occurrences(taskId)).at(-1)!;
   assert.deepEqual([latest.status, latest.isCatchUp], ["queued", false]);
   assert.equal(f.started.length, 1);
+});
+
+test("a run refused for suspension is reconciled as cancelled, not a task failure", async () => {
+  const { taskId } = await dueTask();
+  await f.tick(new Date(SLOT.getTime() + 6 * 60_000));
+  const [occurrence] = await f.occurrences(taskId);
+  // Started while active, then the owner is suspended: the run layer fails the
+  // run with ACCOUNT_SUSPENDED before it runs a model.
+  await f.setRunStatus(occurrence!.chatRunId!, "failed", {
+    errorCode: "ACCOUNT_SUSPENDED",
+  });
+  await f.tick(new Date(SLOT.getTime() + 20 * 60_000));
+
+  // Reconciled as cancelled, not failed: no failure counted, nobody told, the
+  // task stays active so its next slot runs after restore.
+  const [after] = await f.occurrences(taskId);
+  assert.deepEqual(
+    [after!.status, after!.lastError],
+    ["cancelled", "account_suspended"],
+  );
+  assert.equal((await f.taskRow(taskId)).consecutiveFailures, 0);
+  assert.equal((await f.taskRow(taskId)).status, "active");
+  assert.deepEqual(kinds(), []);
+});
+
+test("an owner suspended between the gate and the start settles the slot cancelled", async () => {
+  const { taskId } = await dueTask();
+  // The in-loop gate passes (the owner is not yet seen as suspended), then the
+  // run start itself refuses with ACCOUNT_SUSPENDED.
+  f.state.startErrors = [
+    new ContentError(
+      403,
+      "ACCOUNT_SUSPENDED",
+      "This account has been suspended.",
+    ),
+  ];
+  await f.tick(new Date(SLOT.getTime() + 6 * 60_000));
+
+  // Settled cancelled like the in-loop skip — not a permanent start failure:
+  // no failure counted, nobody told, the task stays active.
+  const [occurrence] = await f.occurrences(taskId);
+  assert.deepEqual(
+    [occurrence!.status, occurrence!.skipReason, occurrence!.lastError],
+    ["cancelled", null, "account_suspended"],
+  );
+  assert.equal(f.started.length, 1);
+  assert.equal((await f.taskRow(taskId)).consecutiveFailures, 0);
+  assert.equal((await f.taskRow(taskId)).status, "active");
+  assert.deepEqual(kinds(), []);
 });
 
 test("a run on the owner's own model key does not need credits", async () => {
