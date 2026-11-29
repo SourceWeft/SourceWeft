@@ -8,6 +8,7 @@ import {
 import { createDevAdapter } from "../src/adapter";
 import { DevAdapterError } from "../src/adapter-error";
 import { DEV_ERROR_MESSAGES } from "../src/errors";
+import { MAX_READINESS_LOOKUPS } from "../src/limits";
 import { SCAN_NARROW_WARNING } from "../src/scan";
 import {
   accountConfig,
@@ -101,7 +102,7 @@ test("the adapter's credential identity rejects a bad username with a fixed erro
 
 // ---- readiness: public ----------------------------------------------------
 
-test("readiness: a public selection of a user, an organization and an article is ready", async () => {
+test("readiness: a public selection of a user, an organization and an article is ready, and no article is read", async () => {
   const h = harness({ flavor: "public" });
   const result = await h.adapter.checkSyncReadiness!(
     baseInput(publicConfig(sel("user:ben", "org:acme", "article:101"))),
@@ -109,19 +110,17 @@ test("readiness: a public selection of a user, an organization and an article is
   assert.deepEqual(result, { ready: true });
   assert.deepEqual(
     h.fake.requests.map((r) => r.path),
-    ["/api/users/by_username", "/api/organizations/acme", "/api/articles/101"],
+    ["/api/users/by_username", "/api/organizations/acme"],
+  );
+  assert.ok(
+    h.fake.requests.every((r) => !/^\/api\/articles\/\d+$/.test(r.path)),
   );
   assert.equal(h.opened(), 1);
   assert.equal(h.closed(), 1);
 });
 
-test("readiness: an unknown user, organization or article is not_found", async () => {
-  for (const id of [
-    "user:nobody",
-    "org:ghost",
-    "article:999999",
-    "article:103",
-  ]) {
+test("readiness: an unknown user or organization is not_found", async () => {
+  for (const id of ["user:nobody", "org:ghost"]) {
     const h = harness({ flavor: "public" });
     const result = await h.adapter.checkSyncReadiness!(
       baseInput(publicConfig(sel(id))),
@@ -134,7 +133,7 @@ test("readiness: an unknown user, organization or article is not_found", async (
   }
 });
 
-test("readiness: every selected item is checked, the first missing one fails", async () => {
+test("readiness: every selected user and organization is checked, the first missing one fails", async () => {
   const h = harness({ flavor: "public" });
   const result = await h.adapter.checkSyncReadiness!(
     baseInput(publicConfig(sel("user:ben", "user:nobody", "org:acme"))),
@@ -190,7 +189,7 @@ test("readiness: the user lookup's email is never surfaced", async () => {
 });
 
 test("readiness: a hung request hits the deadline and still closes the scope", async () => {
-  const h = harness({ flavor: "public", limits: { SCAN_TIMEOUT_MS: 5 } });
+  const h = harness({ flavor: "public", limits: { ACTION_DEADLINE_MS: 5 } });
   h.fake.failNext({ hang: true }, 1);
   const result = await h.adapter.checkSyncReadiness!(
     baseInput(publicConfig(sel("user:ben"))),
@@ -200,9 +199,61 @@ test("readiness: a hung request hits the deadline and still closes the scope", a
   assert.equal(h.closed(), 1);
 });
 
+test("readiness: 101 selected users make exactly 100 lookups and are ready", async () => {
+  const names = Array.from({ length: 101 }, (_, i) => `u${i}`);
+  const h = harness({
+    flavor: "public",
+    fake: { users: names.map((username) => ({ username })) },
+  });
+  const result = await h.adapter.checkSyncReadiness!(
+    baseInput(publicConfig(sel(...names.map((n) => `user:${n}`)))),
+  );
+  assert.deepEqual(result, { ready: true });
+  assert.equal(h.fake.requests.length, MAX_READINESS_LOOKUPS);
+  assert.equal(MAX_READINESS_LOOKUPS, 100);
+  // The first 100 in selection order were looked up; the 101st was not.
+  assert.equal(h.fake.requests.at(-1)!.query.url, "u99");
+});
+
+test("readiness: an unknown organization beyond position 100 is not caught by readiness (the scan catches it)", async () => {
+  const names = Array.from({ length: 100 }, (_, i) => `u${i}`);
+  const items = sel(...names.map((n) => `user:${n}`), "org:ghost");
+  const h = harness({
+    flavor: "public",
+    fake: { users: names.map((username) => ({ username })) },
+  });
+  const result = await h.adapter.checkSyncReadiness!(
+    baseInput(publicConfig(items)),
+  );
+  assert.deepEqual(result, { ready: true });
+  assert.equal(h.fake.requests.length, 100);
+  assert.ok(h.fake.requests.every((r) => !r.path.includes("ghost")));
+  // The scan then aborts with NOT_FOUND: the organization's list route 404s.
+  const error = await errorOf(
+    collect(h.adapter.discoverPages!(baseInput(publicConfig(items)))),
+  );
+  assert.equal(error.code, "DEV_NOT_FOUND");
+});
+
+test("readiness: an unknown user or organization within the first 100 is still not_found", async () => {
+  // The bad item is the 100th, the last one readiness looks up.
+  const names = Array.from({ length: 99 }, (_, i) => `u${i}`);
+  for (const bad of ["user:nobody", "org:ghost"]) {
+    const h = harness({
+      flavor: "public",
+      fake: { users: names.map((username) => ({ username })) },
+    });
+    const items = sel(...names.map((n) => `user:${n}`), bad);
+    const result = await h.adapter.checkSyncReadiness!(
+      baseInput(publicConfig(items)),
+    );
+    assert.equal(result.reason, "not_found", bad);
+  }
+});
+
 // ---- readiness: account ---------------------------------------------------
 
-test("readiness: the account is checked first, then the selected articles", async () => {
+test("readiness: the account is checked first and selected articles are not looked up", async () => {
   const h = harness({ flavor: "account" });
   const result = await h.adapter.checkSyncReadiness!(
     baseInput(
@@ -214,10 +265,27 @@ test("readiness: the account is checked first, then the selected articles", asyn
   assert.deepEqual(result, { ready: true });
   assert.deepEqual(
     h.fake.requests.map((r) => r.path),
-    ["/api/users/me", "/api/articles/101", "/api/articles/102"],
+    ["/api/users/me"],
   );
   assert.ok(
     h.fake.requests.every((r) => r.headers["api-key"] === DEFAULT_API_KEY),
+  );
+});
+
+test("readiness: an own article that only exists as unpublished keeps the account ready", async () => {
+  const h = harness({ flavor: "account" });
+  // Article 103 is ben's unpublished draft: the public read answers 404.
+  const result = await h.adapter.checkSyncReadiness!(
+    baseInput(
+      accountConfig(sel("article:103", "article:999999")),
+      credentialToken(),
+      "dev_account",
+    ),
+  );
+  assert.deepEqual(result, { ready: true });
+  assert.deepEqual(
+    h.fake.requests.map((r) => r.path),
+    ["/api/users/me"],
   );
 });
 
@@ -281,18 +349,6 @@ test("readiness: a valid key of another user is reauth_required (BAD_CREDENTIALS
     h.fake.requests.map((r) => r.path),
     ["/api/users/me"],
   );
-});
-
-test("readiness: an unknown selected article is not_found for the account too", async () => {
-  const h = harness({ flavor: "account" });
-  const result = await h.adapter.checkSyncReadiness!(
-    baseInput(
-      accountConfig(sel("article:999999")),
-      credentialToken(),
-      "dev_account",
-    ),
-  );
-  assert.equal(result.reason, "not_found");
 });
 
 test("readiness: a malformed stored credential is reauth_required before any request or scope", async () => {

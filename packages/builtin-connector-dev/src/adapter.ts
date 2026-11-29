@@ -24,8 +24,8 @@ import { extractDevArticle } from "./extract";
 import { devCredentialIdentity, parseStoredCredential } from "./identity";
 import {
   ACTION_DEADLINE_MS,
+  MAX_READINESS_LOOKUPS,
   MAX_SELECTED_ITEMS,
-  SCAN_TIMEOUT_MS,
 } from "./limits";
 import { toBackendDevAccountManifest } from "./login-backend-manifest";
 import { scanDev, type ScanLimits } from "./scan";
@@ -139,7 +139,7 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
     ? toBackendDevAccountManifest
     : toBackendDevManifest;
   const { logger, now, limits } = input;
-  const readinessDeadlineMs = limits?.SCAN_TIMEOUT_MS ?? SCAN_TIMEOUT_MS;
+  const deadlineMs = limits?.ACTION_DEADLINE_MS ?? ACTION_DEADLINE_MS;
 
   /** The stored key of the account flavor, or undefined for the public one
    * (which never has a key, and is never given an empty one). A malformed token
@@ -231,23 +231,33 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
     yield page;
   }
 
-  /** Every selected item must exist; the first missing one is `NOT_FOUND`. */
+  /**
+   * Readiness looks up the selected users and organizations only, the first
+   * {@link MAX_READINESS_LOOKUPS} of them in selection order (users, then
+   * organizations, each in the order selected), and the first missing one is
+   * `NOT_FOUND`. Selected articles are deliberately not looked up: a gone
+   * article is skipped by the scan by design, so a lookup adds nothing, and
+   * for the account flavor the public read would wrongly fail an own
+   * unpublished article. Items beyond the bound are left to the scan: an
+   * unknown organization then aborts the scan with `NOT_FOUND` (its list route
+   * 404s), an unknown username lists as empty. The bound keeps the lookups
+   * (one request each at the request gap) inside the action deadline; an
+   * overrun is a thrown `SITE_UNREACHABLE`, never a silent "ready".
+   */
   async function verifySelection(
     client: DevClient,
     selection: SelectionItem[],
   ): Promise<void> {
-    const scope = resolveScope(selection);
+    const lookups = selection
+      .filter((item) => item.kind === "user" || item.kind === "org")
+      .slice(0, MAX_READINESS_LOOKUPS);
+    const scope = resolveScope(lookups);
     for (const name of scope.users) {
       if ((await client.getUser(name)) === null)
         throw new DevError("NOT_FOUND");
     }
     for (const slug of scope.orgs) {
       if ((await client.getOrg(slug)) === null) throw new DevError("NOT_FOUND");
-    }
-    for (const id of scope.articleIds) {
-      if ((await client.getArticle(id)) === null) {
-        throw new DevError("NOT_FOUND");
-      }
     }
   }
 
@@ -273,10 +283,7 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
             await verifySelection(client, resolved.selection);
             return { ready: true };
           },
-          // One lookup per selected item at the client's request gap: a full
-          // selection outlasts a selection action's deadline, so readiness
-          // shares the scan's wall-clock budget instead.
-          { deadlineMs: readinessDeadlineMs },
+          { deadlineMs },
         );
       } catch (error) {
         const result = readinessFailure(error);

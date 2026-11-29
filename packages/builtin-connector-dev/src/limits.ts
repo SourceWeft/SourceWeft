@@ -46,6 +46,13 @@ export const ACTION_DEADLINE_MS = 60_000;
 /** Times a scan restarts after the list changes under it. */
 export const MAX_SCAN_RESTARTS = 2;
 
+/**
+ * Users and organizations a readiness check looks up (in selection order);
+ * the rest are left to the scan. One lookup costs a request at the request
+ * gap, so this keeps readiness within {@link ACTION_DEADLINE_MS}.
+ */
+export const MAX_READINESS_LOOKUPS = 100;
+
 /** Entries one browse or search action returns. */
 export const MAX_BROWSE_ENTRIES = 500;
 

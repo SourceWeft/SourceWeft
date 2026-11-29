@@ -4,6 +4,7 @@ import {
   ACTION_DEADLINE_MS,
   DEV_ID_PATTERN,
   MAX_BROWSE_ENTRIES,
+  MAX_READINESS_LOOKUPS,
   MAX_ITEMS,
   MAX_METADATA_TERMS,
   MAX_REQUESTS,
@@ -93,6 +94,7 @@ test("limits carry the agreed values", () => {
   assert.equal(ACTION_DEADLINE_MS, 60_000);
   assert.equal(MAX_SCAN_RESTARTS, 2);
   assert.equal(MAX_BROWSE_ENTRIES, 500);
+  assert.equal(MAX_READINESS_LOOKUPS, 100);
 });
 
 test("dev config accepts user, org and article items", () => {
