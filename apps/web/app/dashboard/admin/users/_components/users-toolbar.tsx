@@ -135,6 +135,9 @@ function FilterSelect<Value extends string>({
   onChange: (value: Value | undefined) => void;
 }) {
   const t = useTranslations("dashboardAdminUsers");
+  // A combobox is not named by its content, so point at both parts.
+  const labelId = React.useId();
+  const valueId = React.useId();
   return (
     <Select
       onValueChange={(next) =>
@@ -142,9 +145,11 @@ function FilterSelect<Value extends string>({
       }
       value={value ?? ALL}
     >
-      <SelectTrigger aria-label={label}>
-        <span className="text-muted-foreground">{label}</span>
-        <SelectValue />
+      <SelectTrigger aria-labelledby={`${labelId} ${valueId}`}>
+        <span className="text-muted-foreground" id={labelId}>
+          {label}
+        </span>
+        <SelectValue id={valueId} />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>{t("filters.all")}</SelectItem>

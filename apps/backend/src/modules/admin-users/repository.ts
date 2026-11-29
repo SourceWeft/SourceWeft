@@ -71,10 +71,7 @@ const SORT_COLUMNS: Record<AdminUserSort, string> = {
   lastSeenAt: 'seen."lastSeenAt"',
 };
 
-/**
- * A user's plan is the highest one among their billing accounts. The `case` in
- * the plan filter ranks the same way.
- */
+/** A user's plan is the highest one among their billing accounts. */
 const PLAN_RANKS: Record<PlanFamily, number> = {
   individual_free: 0,
   individual_pro: 1,
@@ -82,6 +79,11 @@ const PLAN_RANKS: Record<PlanFamily, number> = {
   team_premium: 3,
   enterprise_usage: 4,
 };
+
+/** The ranks as `case` arms: the constants above, never input. */
+const PLAN_RANK_ARMS = Object.entries(PLAN_RANKS)
+  .map(([family, rank]) => `when '${family}' then ${rank}`)
+  .join(" ");
 
 /** The filters, shared by the count and the page so the two always agree. */
 function buildListFilter(input: AdminUserListQuery): {
@@ -118,9 +120,7 @@ function buildListFilter(input: AdminUserListQuery): {
     // No billing account reads as the free plan.
     params.push(PLAN_RANKS[input.plan]);
     conditions.push(
-      `coalesce((select max(case b.plan_family
-         when 'individual_pro' then 1 when 'team_standard' then 2
-         when 'team_premium' then 3 when 'enterprise_usage' then 4 else 0 end)
+      `coalesce((select max(case b.plan_family ${PLAN_RANK_ARMS} else 0 end)
          from billing_accounts b where b.user_id = u.id), 0) = $${params.length}`,
     );
   }

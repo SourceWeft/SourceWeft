@@ -70,6 +70,26 @@ test("the count and the page share one filter, and input stays in parameters", a
   }
 });
 
+test("the plan filter ranks every plan in SQL and passes only the rank", async () => {
+  answer([]);
+  await listUsersForAdmin({ ...defaults, plan: "enterprise_usage" });
+  const { count } = listCalls();
+  expect(count[1]).toEqual([4]);
+  expect(count[0].match(/when '\w+' then \d+/g)).toEqual([
+    "when 'individual_free' then 0",
+    "when 'individual_pro' then 1",
+    "when 'team_standard' then 2",
+    "when 'team_premium' then 3",
+    "when 'enterprise_usage' then 4",
+  ]);
+
+  // The chosen plan changes the parameter and never the text.
+  query.mockClear();
+  await listUsersForAdmin({ ...defaults, plan: "individual_free" });
+  expect(listCalls().count[0]).toBe(count[0]);
+  expect(listCalls().count[1]).toEqual([0]);
+});
+
 test.each([
   ["createdAt", "desc", 'u."createdAt" desc nulls last, u.id desc'],
   ["lastSeenAt", "asc", 'seen."lastSeenAt" asc nulls last, u.id asc'],

@@ -79,7 +79,12 @@ function useUsersAddress() {
       setNavigation((current) => ({
         ...current,
         // Going back to the address already shown changes nothing to wait for.
-        asked: search === current.address ? [] : [...current.asked, search],
+        // Each address is listed once, as last asked: an earlier copy would
+        // outlive the commit and leave the list waiting.
+        asked:
+          search === current.address
+            ? []
+            : [...current.asked.filter((past) => past !== search), search],
       }));
       router.replace(search ? `${pathname}?${search}` : pathname, {
         scroll: false,

@@ -294,6 +294,46 @@ test("sorts by last activity with never-active users last", async () => {
   );
 });
 
+test("equal sort values are ordered by id, in the same direction", async () => {
+  const term = uniqueTerm("tied");
+  const [a, b, c, active] = ["a", "b", "c", "d"].map(
+    (suffix) => `${term}-id-${suffix}`,
+  );
+  const createdAt = "2026-01-01 00:00:00+00";
+  // Inserted out of id order, so neither direction is the order of insertion.
+  for (const id of [b!, active!, c!, a!]) {
+    await insertUser({ id, email: `${id}@example.test`, createdAt });
+  }
+  await insertSession({ userId: active!, token: randomUUID() });
+
+  const query = term;
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "asc" }), [
+    a,
+    b,
+    c,
+    active,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "createdAt", order: "desc" }), [
+    active,
+    c,
+    b,
+    a,
+  ]);
+  // The never-active stay last; among themselves the id decides.
+  assert.deepEqual(await ids({ query, sort: "lastSeenAt", order: "asc" }), [
+    active,
+    a,
+    b,
+    c,
+  ]);
+  assert.deepEqual(await ids({ query, sort: "lastSeenAt", order: "desc" }), [
+    active,
+    c,
+    b,
+    a,
+  ]);
+});
+
 test("filters by status", async () => {
   const term = uniqueTerm("status");
   const [held, ...free] = await insertUsers(term, 3);

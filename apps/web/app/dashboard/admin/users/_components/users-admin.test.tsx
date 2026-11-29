@@ -127,6 +127,17 @@ const rows = () => [...container.querySelectorAll("tbody tr")];
 const lastView = () => api.listAdminUsers.mock.lastCall?.[0];
 const labelled = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+/** What a screen reader calls the node: the text `aria-labelledby` points to. */
+const accessibleName = (node: Element) =>
+  (node.getAttribute("aria-labelledby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ")
+    .trim();
+const filterTrigger = (filter: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="combobox"]')].find(
+    (node) => accessibleName(node).startsWith(`${filter} `),
+  ) ?? null;
 const header = (label: string) =>
   button(label, container.querySelector("thead")!);
 
@@ -147,7 +158,7 @@ const press = (node: Element, key: string) =>
   });
 
 async function choose(filter: string, option: string) {
-  await press(labelled(filter)!, "Enter");
+  await press(filterTrigger(filter)!, "Enter");
   const item = [...document.querySelectorAll('[role="option"]')].find(
     (node) => node.textContent?.trim() === option,
   )!;
@@ -209,7 +220,24 @@ test("reads filters and page from the address", async () => {
   });
   expect(searchBox().value).toBe("ada");
   expect(searchBox().maxLength).toBe(200);
-  expect(labelled("Status")!.textContent).toContain("Suspended");
+  expect(filterTrigger("Status")!.textContent).toContain("Suspended");
+});
+
+test("a filter is announced with its name and its selected value", async () => {
+  api.listAdminUsers.mockResolvedValue(response([user()]));
+  await render("status=suspended");
+  const names = () =>
+    [...container.querySelectorAll('[role="combobox"]')]
+      .slice(0, 3)
+      .map(accessibleName);
+  expect(names()).toEqual([
+    "Status Suspended",
+    "Email verification All",
+    "Plan All",
+  ]);
+
+  await choose("Plan", "Pro");
+  expect(names()[2]).toBe("Plan Pro");
 });
 
 test("changing a filter or sort returns to page 1", async () => {
@@ -346,15 +374,15 @@ test("a page past the end moves to the last page", async () => {
 test("hides the plan filter without billing", async () => {
   api.listAdminUsers.mockResolvedValue(response([user()]));
   await render();
-  expect(labelled("Plan")).not.toBeNull();
+  expect(filterTrigger("Plan")).not.toBeNull();
 
   await unmountAll();
   api.listAdminUsers.mockResolvedValue(
     response([user()], { billingAvailable: false }),
   );
   await render();
-  expect(labelled("Status")).not.toBeNull();
-  expect(labelled("Plan")).toBeNull();
+  expect(filterTrigger("Status")).not.toBeNull();
+  expect(filterTrigger("Plan")).toBeNull();
 });
 
 test("a slow earlier response never replaces a newer one", async () => {
@@ -523,4 +551,20 @@ test("a page past the end does not override a change still on its way", async ()
   await flush(2);
 
   expect(asked).toEqual([`${BASE}?status=suspended`]);
+});
+
+test("asking for the same address again leaves nothing to wait for", async () => {
+  const { asked, commit } = await renderDeferred();
+
+  // Page 2, page 3, back to page 2; only the last one commits.
+  await click(labelled("Next page")!);
+  await click(labelled("Next page")!);
+  await click(labelled("Previous page")!);
+  expect(asked).toEqual([`${BASE}?page=2`, `${BASE}?page=3`, `${BASE}?page=2`]);
+
+  // Fewer users by now: a settled list moves to the last page.
+  api.listAdminUsers.mockResolvedValue(response([], { total: 15, page: 2 }));
+  await commit();
+  await flush(2);
+  expect(asked.at(-1)).toBe(BASE);
 });
