@@ -171,8 +171,7 @@ test("query names and values are percent-encoded", async () => {
   const { fake, client } = harness();
   await client.getJson("users/by_username", { url: "a b&c=d#e'\"%é" });
   const request = fake.requests[0]!;
-  assert.ok(!request.search.includes(" "));
-  assert.ok(!/[#'"&=].*[#'"]/.test(request.search.replace("url=", "")));
+  assert.equal(request.search, "url=a%20b%26c%3Dd%23e%27%22%25%C3%A9");
   assert.equal(request.query.url, "a b&c=d#e'\"%é");
   assert.deepEqual(Object.keys(request.queryAll), ["url"]);
 });

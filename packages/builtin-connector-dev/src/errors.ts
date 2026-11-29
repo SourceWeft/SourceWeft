@@ -18,7 +18,7 @@ export const DEV_ERROR_MESSAGES: Record<DevErrorCode, string> = {
   NOT_FOUND: "A selected DEV user, organization or article could not be found.",
   SITE_UNREACHABLE: "DEV Community could not be reached.",
   BAD_CREDENTIALS: "The DEV API key was not accepted.",
-  BLOCKED_ENDPOINT: "DEV Community answered with a redirect, which is refused.",
+  BLOCKED_ENDPOINT: "DEV Community request was refused.",
   LINK_INVALID:
     "DEV Community reported an article address that cannot be linked.",
   RATE_LIMITED: "DEV Community is limiting requests. Try again later.",

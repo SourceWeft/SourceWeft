@@ -6,9 +6,20 @@ import {
   MAX_RETRIES,
   MAX_RETRY_DELAY_MS,
   MIN_REQUEST_GAP_MS,
+  PER_PAGE,
   REQUEST_TIMEOUT_MS,
   RETRY_DELAY_MS,
 } from "./limits";
+import {
+  parseArticle,
+  parseArticleList,
+  parseOrg,
+  parseUser,
+  type DevArticle,
+  type DevArticleListItem,
+  type DevOrg,
+  type DevUser,
+} from "./model";
 
 /** Limits a test may lower; production uses the constants in `limits.ts`. */
 export type ClientLimits = {
@@ -26,6 +37,7 @@ export type ClientLimits = {
  */
 export type DevJson = { status: 200 | 404; body: unknown };
 
+/** Calls must be made sequentially: the request gap and count are read before each await. */
 export type DevClient = {
   /**
    * A GET of an API path such as `articles`, `articles/<id>`,
@@ -40,6 +52,26 @@ export type DevClient = {
   ): Promise<DevJson>;
   /** Requests this client has issued, retries included. */
   requestCount(): number;
+  /** One page of a user's published articles. An unknown user is an empty page. */
+  listUserArticles(
+    username: string,
+    page: number,
+  ): Promise<DevArticleListItem[]>;
+  /** One page of an organization's articles; an unknown organization is `NOT_FOUND`. */
+  listOrgArticles(slug: string, page: number): Promise<DevArticleListItem[]>;
+  /** One page of the key's own articles. Keyed client only (else `CONFIG_INVALID`). */
+  listOwnArticles(
+    scope: "published" | "unpublished",
+    page: number,
+  ): Promise<DevArticleListItem[]>;
+  /** A single article with its body; `null` when it does not exist (404). */
+  getArticle(id: number): Promise<DevArticle | null>;
+  getArticleBySlug(username: string, slug: string): Promise<DevArticle | null>;
+  /** `username` and `name` only (the lookup's `email` is never read); `null` for 404. */
+  getUser(username: string): Promise<DevUser | null>;
+  getOrg(slug: string): Promise<DevOrg | null>;
+  /** The key's own account. Keyed client only (else `CONFIG_INVALID`). */
+  getMe(): Promise<DevUser>;
 };
 
 export type CreateDevClientInput = {
@@ -431,5 +463,66 @@ export function createDevClient(input: CreateDevClientInput): DevClient {
     throw new DevError("BAD_RESPONSE");
   }
 
-  return { getJson, requestCount: () => requestCount };
+  /** Throws `CONFIG_INVALID` for a client without a key, before any request. */
+  function requireKey(): void {
+    if (input.apiKey === undefined) throw new DevError("CONFIG_INVALID");
+  }
+
+  function pageParams(page: number): Record<string, number> {
+    if (!Number.isSafeInteger(page) || page < 1) {
+      throw new DevError("CONFIG_INVALID");
+    }
+    return { per_page: PER_PAGE, page };
+  }
+
+  /** A list route: a 404 is never an empty list (that would look complete). */
+  async function list(
+    path: string,
+    params: Record<string, string | number>,
+  ): Promise<DevArticleListItem[]> {
+    const result = await getJson(path, params);
+    if (result.status === 404) throw new DevError("NOT_FOUND");
+    return parseArticleList(result.body);
+  }
+
+  /** A single read: 404 is `null` and its (absent) body is never looked at. */
+  async function read<T>(
+    path: string,
+    params: Record<string, string | number> | undefined,
+    parse: (body: unknown) => T,
+  ): Promise<T | null> {
+    const result = await getJson(path, params);
+    if (result.status === 404) return null;
+    return parse(result.body);
+  }
+
+  return {
+    getJson,
+    requestCount: () => requestCount,
+    listUserArticles: async (username, page) => {
+      if (!NAME.test(username)) throw new DevError("CONFIG_INVALID");
+      return list("articles", { username, ...pageParams(page) });
+    },
+    listOrgArticles: async (slug, page) =>
+      list(`organizations/${slug}/articles`, pageParams(page)),
+    listOwnArticles: async (scope, page) => {
+      requireKey();
+      return list(`articles/me/${scope}`, pageParams(page));
+    },
+    getArticle: (id) => read(`articles/${id}`, undefined, parseArticle),
+    getArticleBySlug: (username, slug) =>
+      read(`articles/${username}/${slug}`, undefined, parseArticle),
+    getUser: async (username) => {
+      if (!NAME.test(username)) throw new DevError("CONFIG_INVALID");
+      return read("users/by_username", { url: username }, parseUser);
+    },
+    getOrg: (slug) => read(`organizations/${slug}`, undefined, parseOrg),
+    getMe: async () => {
+      requireKey();
+      const me = await read("users/me", undefined, parseUser);
+      // The key's own account always exists; anything else is not DEV's contract.
+      if (me === null) throw new DevError("BAD_RESPONSE");
+      return me;
+    },
+  };
 }
