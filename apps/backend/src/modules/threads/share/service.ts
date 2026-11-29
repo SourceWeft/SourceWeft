@@ -8,6 +8,7 @@ import {
   findActiveShareByTarget,
   findLiveShareByToken,
   findPubliclySharedArtifactIds,
+  isShareCreatorSuspended,
   revokeShareLink,
   updateShareLink,
   type ShareLinkRow,
@@ -240,6 +241,13 @@ export class ThreadShareService {
       targetType: "thread",
       targetId: input.threadId,
     });
+    // Re-sharing a chat whose live link was created by a since-suspended
+    // account must fail before the snapshot is written, not quietly refresh the
+    // dead row (Issue #783). The createShareLink path below covers the fresh
+    // case; this covers an already-shared chat.
+    if (existing && (await isShareCreatorSuspended(existing.createdBy))) {
+      return { ok: false, reason: "creator_suspended" };
+    }
     const row =
       existing ??
       (await createShareLink({

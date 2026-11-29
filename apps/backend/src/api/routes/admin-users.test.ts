@@ -191,23 +191,41 @@ test("suspend and unsuspend are 401 signed out and 403 for a non-admin", async (
   assert.equal(mocks.unsuspend.mock.calls.length, 0);
 });
 
-test("suspending or unsuspending an admin or oneself is 409 and skips the service", async () => {
+test("suspending an admin or oneself is 409 and skips the service", async () => {
   // admin_1 is the acting admin; admin_2 is another admin.
   mocks.isAdmin = (id) => id === "admin_1" || id === "admin_2";
-  for (const method of ["POST", "DELETE"] as const) {
-    for (const targetId of ["admin_1", "admin_2"]) {
-      const response = await suspendReq(
-        `/v1/admin/users/${targetId}/suspension`,
-        method,
-        { reason: "spam" },
-      );
-      assert.equal(response.status, 409);
-      assert.equal((await response.json()).code, "ADMIN_USER_PROTECTED");
-    }
+  for (const targetId of ["admin_1", "admin_2"]) {
+    const response = await suspendReq(
+      `/v1/admin/users/${targetId}/suspension`,
+      "POST",
+      { reason: "spam" },
+    );
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, "ADMIN_USER_PROTECTED");
   }
   assert.equal(mocks.suspend.mock.calls.length, 0);
-  assert.equal(mocks.unsuspend.mock.calls.length, 0);
   assert.equal(mocks.get.mock.calls.length, 0);
+});
+
+test("restoring an admin is allowed, so a user suspended before joining the admin list can be restored (#783)", async () => {
+  // The suspend guard never blocks restore: an admin may still be unsuspended.
+  mocks.isAdmin = (id) => id === "admin_1" || id === "admin_2";
+  const response = await suspendReq(
+    "/v1/admin/users/admin_2/suspension",
+    "DELETE",
+    { reason: "appeal approved" },
+  );
+  assert.equal(response.status, 200);
+  assert.deepStrictEqual(mocks.unsuspend.mock.calls, [
+    [
+      {
+        actorUserId: "admin_1",
+        targetUserId: "admin_2",
+        reason: "appeal approved",
+      },
+    ],
+  ]);
+  assert.equal(mocks.suspend.mock.calls.length, 0);
 });
 
 test("suspending or unsuspending an unknown user is 404 and skips the service", async () => {

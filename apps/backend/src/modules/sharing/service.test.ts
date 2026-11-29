@@ -58,6 +58,7 @@ vi.mock("./store", () => ({
   revokeShareLinksForThreadArtifacts: (...a: unknown[]) =>
     mockRevokeForThread(...a),
   updateShareLink: vi.fn(),
+  ShareCreatorSuspendedError: class ShareCreatorSuspendedError extends Error {},
 }));
 vi.mock("../../shared/config", () => ({
   config: {
@@ -131,6 +132,21 @@ test("the artifact's creator may share it", async () => {
 
   assert.equal(result.ok, true);
   assert.equal(result.ok && result.value.url, "https://app.test/artifact/tok");
+});
+
+test("re-sharing when the live link's creator is suspended fails as creator_suspended (#783)", async () => {
+  mockFindArtifact.mockResolvedValue(artifact({ createdBy: "actor" }));
+  const { ShareCreatorSuspendedError } = await import("./store");
+  mockCreateShare.mockRejectedValue(new ShareCreatorSuspendedError());
+
+  const result = await sharingService.shareArtifact({
+    workspaceId: "ws-1",
+    artifactId: "art-1",
+    userId: "actor",
+  });
+
+  assert.deepEqual(result, { ok: false, reason: "creator_suspended" });
+  assert.equal(mockAuditRecord.mock.calls.length, 0);
 });
 
 test("a non-creator without container admin cannot share", async () => {

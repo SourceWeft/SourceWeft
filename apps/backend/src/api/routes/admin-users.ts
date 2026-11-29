@@ -23,8 +23,8 @@ import { requireSkillMarketAdmin } from "./skills-market-admin";
 
 /**
  * A user the account is forbidden to suspend: the acting admin themselves or
- * any other admin. Admins are never suspended, so the same guard also protects
- * the unsuspend route.
+ * any other admin. Guards the suspend route only — restoring is never blocked,
+ * so a user suspended before joining the admin list can still be restored.
  */
 function assertSuspendable(targetUserId: string, actorUserId: string) {
   if (targetUserId === actorUserId || isMarketAdmin(targetUserId)) {
@@ -111,7 +111,10 @@ export function registerAdminUserRoutes(app: Hono) {
     const session = await requireSkillMarketAdmin(c);
     const actorUserId = getSessionUserId(session);
     const targetUserId = c.req.param("userId");
-    assertSuspendable(targetUserId, actorUserId);
+    // No `assertSuspendable` here: the suspend route's self/admin guard keeps an
+    // admin from being suspended in the first place, but a user suspended before
+    // being added to the admin list must still be restorable (Issue #783).
+    // Restoring an account that is not suspended is a harmless no-op.
 
     const body = adminUnsuspendUserBodySchema.safeParse(await readJsonBody(c));
     if (!body.success) {

@@ -66,7 +66,11 @@ beforeEach(() => {
   });
   mocks.commit.mockResolvedValue({ generation: 2 });
 });
-function runtime(discoverPages = vi.fn()) {
+function runtime(
+  discoverPages = vi.fn(),
+  resolveBillingActor: (input: unknown) => Promise<string | null> = async () =>
+    "owner",
+) {
   const manifest = { type: "gmail", sync: { resources: [] } };
   const registry = {
     getManifest: () => manifest,
@@ -82,7 +86,7 @@ function runtime(discoverPages = vi.fn()) {
       billing as never,
       registry as never,
       oauth as never,
-      async () => "owner",
+      resolveBillingActor as never,
     ),
   };
 }
@@ -133,6 +137,45 @@ it("rechecks the actor's permission before requesting the next Gmail page", asyn
   expect(next).toHaveBeenCalledTimes(1);
   expect(close).toHaveBeenCalledOnce();
 });
+it("blocks a run whose billing owner is suspended mid-sync, before fetching the next page (#783)", async () => {
+  let ownerBillable = true;
+  const resolveBillingActor = vi.fn(async () =>
+    ownerBillable ? "owner" : null,
+  );
+  const next = vi
+    .fn()
+    .mockResolvedValueOnce({
+      done: false,
+      value: { items: [], complete: false },
+    })
+    .mockResolvedValueOnce({ done: true });
+  const close = vi.fn().mockResolvedValue({ done: true });
+  // The owner is suspended right after the first page commits; the per-page
+  // re-check then blocks the run before the next page is ever fetched.
+  mocks.commit.mockImplementation(async () => {
+    ownerBillable = false;
+    return { generation: 2 };
+  });
+  const discover = vi.fn(() => ({
+    [Symbol.asyncIterator]: () => ({ next, return: close }),
+  }));
+  const { orchestrator } = runtime(discover, resolveBillingActor);
+
+  await orchestrator.run(input);
+
+  // Only the first page was fetched; the second (which could carry a
+  // reconcile-missing/complete marker) is never listed, so nothing unseen is
+  // archived. The run is blocked, not failed, on the owner-unavailable code.
+  expect(next).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledOnce();
+  expect(mocks.updateRun).toHaveBeenCalledWith(
+    expect.objectContaining({
+      status: "blocked",
+      errorCode: "CONNECTOR_BILLING_OWNER_UNAVAILABLE",
+    }),
+  );
+});
+
 it("runs an actorless scheduled Gmail sync like any other connector", async () => {
   mocks.run.mockResolvedValue({
     id: "run",

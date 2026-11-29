@@ -18,8 +18,8 @@ export const AUTH_LOCALE_COOKIE = "sw_locale";
  * itself is {@link ACCOUNT_SUSPENDED_CODE} in the suspension store.
  */
 export const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
-const ACCOUNT_SUSPENDED_MESSAGE_ZH_CN = "此账号已被封禁。";
-const ACCOUNT_SUSPENDED_MESSAGE_ZH_TW = "此帳號已遭停權。";
+const ACCOUNT_SUSPENDED_MESSAGE_ZH_CN = "此账号已被停用。";
+const ACCOUNT_SUSPENDED_MESSAGE_ZH_TW = "此帳號已被停用。";
 
 /**
  * Our own enterprise-SSO error messages (design §16 / task 7), keyed by

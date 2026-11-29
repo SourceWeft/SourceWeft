@@ -394,7 +394,7 @@ export class DurableChatRunService {
       // the gate below still refuses while the user is suspended, so a
       // still-suspended retry creates nothing.
       if (
-        isTerminalRunStatus(existing.status) &&
+        existing.status === "failed" &&
         existing.errorCode === ACCOUNT_SUSPENDED_CODE
       ) {
         await discardFailedChatThreadRun({

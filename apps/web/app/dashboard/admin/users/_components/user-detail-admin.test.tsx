@@ -356,6 +356,25 @@ test("admins have no suspend button", async () => {
   expect(buttons("Restore", container)).toHaveLength(0);
 });
 
+test("a suspended admin can still be restored (#783)", async () => {
+  // Suspended before joining the admin list: no suspend, but restore is offered.
+  const base = suspended();
+  api.getAdminUser.mockResolvedValue({
+    ...base,
+    user: { ...base.user, isAdmin: true },
+  });
+  api.unsuspendAdminUser.mockResolvedValue(member());
+  await render();
+  expect(buttons("Suspend", container)).toHaveLength(0);
+  expect(buttons("Restore", container)).toHaveLength(1);
+
+  await openDialog("Restore");
+  await click(button("Restore account", dialog()!));
+  await flush(2);
+  expect(api.unsuspendAdminUser).toHaveBeenCalledWith("u1", undefined);
+  expect(section("Account suspended")).toBeNull();
+});
+
 test("a suspended user shows the reason and offers restore", async () => {
   api.getAdminUser.mockResolvedValue(suspended());
   api.unsuspendAdminUser.mockResolvedValue(member());

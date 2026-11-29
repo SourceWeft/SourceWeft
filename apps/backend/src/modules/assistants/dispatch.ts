@@ -39,6 +39,7 @@ import { assistantPorts, type AssistantPorts } from "./ports";
 import {
   chatRunExistsForKey,
   countWorkingTicketRows,
+  discardCancelledRouterRun,
   findAssistantRowById,
   findChatRunRow,
   findScopedTicketRow,
@@ -206,14 +207,30 @@ async function settleRouterRun(
     workspaceId: assistant.workspaceId,
   });
   if (run && !TERMINAL_RUN_STATUSES.has(run.status)) return;
-  if (run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE) {
-    // The run layer refused a suspended payer (#783): not a Router failure.
-    // Give the batch back to `pending_eval` (no evaluation attempt counted,
-    // nobody told) and clear the current-run bookkeeping, so a later tick
-    // selects it again — passing over the suspended payer until restore.
+  // A run the run layer refused (a queued run failed with ACCOUNT_SUSPENDED) or
+  // revocation cancelled because its payer was suspended (#783) is not a Router
+  // failure. Give the batch back to `pending_eval` (no evaluation attempt
+  // counted, nobody told) and clear the current-run bookkeeping, so a later tick
+  // selects it again — passing over the suspended payer until restore.
+  const failedForSuspension =
+    run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE;
+  const cancelledForSuspension =
+    run?.status === "cancelled" && (await ports.isSuspended(run.userId));
+  if (failedForSuspension || cancelledForSuspension) {
     await releaseRouterRunForSuspension(assistant, {
       id: assistant.currentRouterRunId,
     });
+    if (cancelledForSuspension) {
+      // A failed ACCOUNT_SUSPENDED run is discarded on key reuse, so the released
+      // batch starts fresh; a cancelled run is not, so drop it here or the batch
+      // (which keeps its key) would resurrect the dead run and loop after
+      // restore.
+      await discardCancelledRouterRun({
+        runId: assistant.currentRouterRunId,
+        teamId: assistant.teamId,
+        workspaceId: assistant.workspaceId,
+      });
+    }
     return;
   }
   if (!run) {
@@ -341,9 +358,14 @@ async function settleWorkerRun(
     });
   }
 
-  // The run layer refused a suspended payer (#783): not a worker failure.
+  // A run the run layer refused (failed with ACCOUNT_SUSPENDED) or revocation
+  // cancelled because its payer was suspended (#783): not a worker failure. A
+  // cancelled run needs no discard here — the ticket's next retry is keyed by
+  // its (now bumped) `updated_at`, so it never reuses the dead run's key.
   const suspensionRefusal =
-    run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE;
+    (run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE) ||
+    (run?.status === "cancelled" &&
+      (await ports.isSuspended(ticket.payerUserId)));
 
   // Checked before the transaction (it is a call to billing, not a row of
   // ours), and only when the run ended in an ordinary failure.
@@ -1129,6 +1151,13 @@ async function startNextRouterBatch(
   ) {
     return;
   }
+
+  // A suspended steward's assistant starts no new Router turn (Issue #783). The
+  // tick gate returns before it ever reaches here; this closes the kick path,
+  // which calls this directly without that gate, so a teammate's message under
+  // a suspended steward starts nothing. It resumes after the steward's restore.
+  if (await ports.isSuspended(assistant.stewardUserId)) return;
+
   const scope = scopeOf(assistant);
 
   const inEval = await listAllInEvalTriggerRows(scope);

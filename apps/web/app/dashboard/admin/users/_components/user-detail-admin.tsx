@@ -168,8 +168,10 @@ function UserSections({
     <>
       <AdminHeader
         actions={
-          // The server refuses to suspend or restore an admin.
-          user.isAdmin ? null : (
+          // An admin cannot be suspended, but one suspended before joining the
+          // admin list can still be restored (Issue #783). `!= null` so an older
+          // response without the field does not read as suspended.
+          user.isAdmin && suspension == null ? null : (
             <SuspendDialog
               disabled={revoking}
               onDone={onChange}
@@ -178,7 +180,7 @@ function UserSections({
                   (account) => account.planFamily !== "individual_free",
                 ) ?? false
               }
-              suspended={suspension !== null}
+              suspended={suspension != null}
               userId={user.id}
               userLabel={user.email}
             />

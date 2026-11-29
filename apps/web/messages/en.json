@@ -1150,7 +1150,8 @@
         "allowSearchEnginesOff": "Off: only people with the link can find it.",
         "views": "{count, plural, one {# view} other {# views}}",
         "updateError": "Couldn't update sharing.",
-        "forbidden": "Only the chat's creator or a workspace admin can share it."
+        "forbidden": "Only the chat's creator or a workspace admin can share it.",
+        "creatorSuspended": "This link was made by a suspended account. Stop sharing, then share again."
       }
     },
     "account": {
@@ -2697,6 +2698,7 @@
       "deleted": "Artifact deleted.",
       "deleteFailed": "Could not delete the artifact.",
       "shareChangeFailed": "Could not change sharing.",
+      "shareCreatorSuspended": "This link was made by a suspended account. Turn off sharing, then share again.",
       "searchVisibilityFailed": "Could not update search visibility.",
       "copyLinkFailed": "Could not copy the link.",
       "noCitationContent": "No citation content is available for this page yet.",
@@ -6580,7 +6582,8 @@
         "SSO_DOMAIN_NOT_VERIFIED": "This domain has not been verified yet. Ask your administrator to finish setup.",
         "SSO_PROVIDER_NOT_FOUND": "No single sign-on is set up for this email address.",
         "SSO_SAML_ALGORITHM_NOT_ALLOWED": "Your identity provider's SAML response uses signature settings that aren't supported. Ask your administrator to sign with SHA-256 and to send unencrypted assertions.",
-        "SSO_ORGANIZATION_REQUIRED": "Single sign-on isn't available for this team right now. Contact your administrator."
+        "SSO_ORGANIZATION_REQUIRED": "Single sign-on isn't available for this team right now. Contact your administrator.",
+        "ACCOUNT_SUSPENDED": "This account has been suspended."
       }
     },
     "guestInvite": {

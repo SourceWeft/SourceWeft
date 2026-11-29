@@ -1150,7 +1150,8 @@
         "allowSearchEnginesOff": "关闭时，只有拿到链接的人能看到。",
         "views": "{count} 次浏览",
         "updateError": "无法更新分享设置。",
-        "forbidden": "只有对话的创建者或工作区管理员可以分享。"
+        "forbidden": "只有对话的创建者或工作区管理员可以分享。",
+        "creatorSuspended": "该链接由已停用的账号创建。请先停止分享，然后重新分享。"
       }
     },
     "account": {
@@ -2697,6 +2698,7 @@
       "deleted": "制品已删除。",
       "deleteFailed": "无法删除该制品。",
       "shareChangeFailed": "无法更改分享设置。",
+      "shareCreatorSuspended": "该链接由已停用的账号创建。请先关闭分享，然后重新分享。",
       "searchVisibilityFailed": "无法更新搜索可见性。",
       "copyLinkFailed": "无法复制链接。",
       "noCitationContent": "此网页暂无可用的引用内容。",
@@ -6580,7 +6582,8 @@
         "SSO_DOMAIN_NOT_VERIFIED": "该域名尚未完成验证，请联系管理员完成配置。",
         "SSO_PROVIDER_NOT_FOUND": "该邮箱未配置企业单点登录。",
         "SSO_SAML_ALGORITHM_NOT_ALLOWED": "身份源返回的 SAML 响应使用了不支持的签名设置。请联系管理员改用 SHA-256 签名，并发送未加密的断言。",
-        "SSO_ORGANIZATION_REQUIRED": "此团队暂时无法使用单点登录，请联系管理员。"
+        "SSO_ORGANIZATION_REQUIRED": "此团队暂时无法使用单点登录，请联系管理员。",
+        "ACCOUNT_SUSPENDED": "此账号已被停用。"
       }
     },
     "guestInvite": {

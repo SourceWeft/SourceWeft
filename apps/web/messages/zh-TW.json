@@ -1150,7 +1150,8 @@
         "allowSearchEnginesOff": "關閉時，只有拿到連結的人能看到。",
         "views": "{count} 次瀏覽",
         "updateError": "無法更新分享設定。",
-        "forbidden": "只有對話的建立者或工作區管理員可以分享。"
+        "forbidden": "只有對話的建立者或工作區管理員可以分享。",
+        "creatorSuspended": "該連結由已停用的帳號建立。請先停止分享，然後重新分享。"
       }
     },
     "account": {
@@ -2697,6 +2698,7 @@
       "deleted": "製品已刪除。",
       "deleteFailed": "無法刪除該製品。",
       "shareChangeFailed": "無法更改分享設定。",
+      "shareCreatorSuspended": "該連結由已停用的帳號建立。請先關閉分享，然後重新分享。",
       "searchVisibilityFailed": "無法更新搜尋可見性。",
       "copyLinkFailed": "無法複製連結。",
       "noCitationContent": "此網頁暫無可用的引用內容。",
@@ -6580,7 +6582,8 @@
         "SSO_DOMAIN_NOT_VERIFIED": "該網域尚未完成驗證，請聯絡管理員完成設定。",
         "SSO_PROVIDER_NOT_FOUND": "該電子郵件未設定企業單一登入。",
         "SSO_SAML_ALGORITHM_NOT_ALLOWED": "身分提供者回傳的 SAML 回應使用了不支援的簽名設定。請聯絡管理員改用 SHA-256 簽名，並傳送未加密的斷言。",
-        "SSO_ORGANIZATION_REQUIRED": "此團隊暫時無法使用單一登入，請聯絡管理員。"
+        "SSO_ORGANIZATION_REQUIRED": "此團隊暫時無法使用單一登入，請聯絡管理員。",
+        "ACCOUNT_SUSPENDED": "此帳號已被停用。"
       }
     },
     "guestInvite": {

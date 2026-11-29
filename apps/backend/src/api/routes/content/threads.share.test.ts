@@ -177,6 +177,22 @@ test("forbidden maps to 403 with the chat sharing message", async () => {
   );
 });
 
+test("creator_suspended maps POST to 409 SHARE_CREATOR_SUSPENDED (#783)", async () => {
+  mocks.shareThread.mockResolvedValue({
+    ok: false,
+    reason: "creator_suspended",
+  });
+
+  const response = await shareRequest("POST", {});
+
+  expect(response.status).toBe(409);
+  const body = await response.json();
+  expect(body.code).toBe("SHARE_CREATOR_SUSPENDED");
+  expect(body.message).toBe(
+    "This link was created by a suspended account. Remove it and share again.",
+  );
+});
+
 test("not_found maps to 404 THREAD_NOT_FOUND on every verb", async () => {
   mocks.getThreadShare.mockResolvedValue({ ok: false, reason: "not_found" });
   mocks.shareThread.mockResolvedValue({ ok: false, reason: "not_found" });

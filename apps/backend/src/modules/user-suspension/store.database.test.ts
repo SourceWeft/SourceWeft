@@ -128,12 +128,14 @@ test("a failed event write leaves nobody suspended", async () => {
         targetUserId: "u3",
         reason: "x",
       }),
+      /no_writes/,
     );
     assert.equal(await store.isUserSuspended("u3"), false);
 
     // The same holds the other way: no event, no lift.
     await assert.rejects(
       store.liftSuspensionRecord({ actorUserId: "a", targetUserId: "u4" }),
+      /no_writes/,
     );
     assert.equal(await store.isUserSuspended("u4"), true);
   } finally {

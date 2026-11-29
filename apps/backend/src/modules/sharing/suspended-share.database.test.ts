@@ -116,3 +116,75 @@ test("a suspended creator's links stop resolving and come back after", async () 
   );
   assert.deepEqual(await ownRow(), before);
 });
+
+test("re-sharing a suspended creator's live link fails, then works after restore (#783)", async () => {
+  const teamId = randomUUID();
+  const workspaceId = randomUUID();
+  const creator = randomUUID();
+  const teammate = randomUUID();
+  const targetId = randomUUID();
+  await schema.database.query(
+    'insert into organization (id, name, slug, "createdAt") values ($1,$1,$1,now())',
+    [teamId],
+  );
+  await schema.db.insert(schema.workspaces).values({
+    id: workspaceId,
+    organizationId: teamId,
+    name: "Re-share suspended",
+    slug: workspaceId,
+  });
+
+  const shareInput = {
+    teamId,
+    workspaceId,
+    targetType: "artifact" as const,
+    targetId,
+    accessLevel: "viewer" as const,
+    isPublic: true,
+    noindex: false,
+    expiresAt: null,
+  };
+  const created = await shares.createShareLink({
+    ...shareInput,
+    createdBy: creator,
+  });
+  // Not suspended yet: a teammate re-sharing gets the existing live row back.
+  const again = await shares.createShareLink({
+    ...shareInput,
+    createdBy: teammate,
+  });
+  assert.equal(again.id, created.id);
+
+  const rowBefore = () =>
+    schema.db
+      .select()
+      .from(schema.shareLinks)
+      .where(eq(schema.shareLinks.id, created.id));
+  const snapshot = await rowBefore();
+
+  await suspensions.suspensionRecord({
+    actorUserId: "admin",
+    targetUserId: creator,
+    reason: "spam",
+  });
+
+  // Re-sharing now fails without touching the row.
+  await assert.rejects(
+    shares.createShareLink({ ...shareInput, createdBy: teammate }),
+    (error: unknown) => error instanceof shares.ShareCreatorSuspendedError,
+  );
+  assert.deepEqual(await rowBefore(), snapshot);
+
+  await suspensions.liftSuspensionRecord({
+    actorUserId: "admin",
+    targetUserId: creator,
+  });
+
+  // After restore, re-sharing returns the same row as before, unchanged.
+  const back = await shares.createShareLink({
+    ...shareInput,
+    createdBy: teammate,
+  });
+  assert.equal(back.id, created.id);
+  assert.deepEqual(await rowBefore(), snapshot);
+});

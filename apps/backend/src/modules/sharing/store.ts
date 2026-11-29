@@ -13,6 +13,38 @@ export type ShareLinkRow = typeof shareLinks.$inferSelect;
  */
 const creatorNotSuspended = sql`not exists (select 1 from ${userSuspensions} where ${userSuspensions.userId} = ${shareLinks.createdBy})`;
 
+/**
+ * Thrown by {@link createShareLink} when the target already has a live share
+ * whose creator is suspended (Issue #783): the public link 404s for everyone,
+ * so re-sharing must not hand that dead row back as a success. The row is left
+ * untouched — reading and revoking it still work, and after restore the link
+ * comes back unchanged.
+ */
+export class ShareCreatorSuspendedError extends Error {
+  constructor() {
+    super(
+      "This link was created by a suspended account. Remove it and share again.",
+    );
+    this.name = "ShareCreatorSuspendedError";
+  }
+}
+
+/**
+ * Whether a share link's creator is currently suspended (Issue #783). A link
+ * with no recorded creator belongs to nobody who can be suspended.
+ */
+export async function isShareCreatorSuspended(
+  createdBy: string | null,
+): Promise<boolean> {
+  if (!createdBy) return false;
+  const [row] = await db
+    .select({ userId: userSuspensions.userId })
+    .from(userSuspensions)
+    .where(eq(userSuspensions.userId, createdBy))
+    .limit(1);
+  return Boolean(row);
+}
+
 /** The single live (non-revoked) share for a target, if any. */
 export async function findActiveShareByTarget(input: {
   targetType: ShareTargetType;
@@ -108,6 +140,11 @@ export async function createShareLink(input: {
 }): Promise<ShareLinkRow> {
   const existing = await findActiveShareByTarget(input);
   if (existing) {
+    // Re-sharing a target whose live link was created by a since-suspended
+    // account must fail, not silently return the dead row (Issue #783).
+    if (await isShareCreatorSuspended(existing.createdBy)) {
+      throw new ShareCreatorSuspendedError();
+    }
     return existing;
   }
 

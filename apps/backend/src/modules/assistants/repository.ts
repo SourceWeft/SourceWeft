@@ -982,6 +982,32 @@ export async function findChatRunRow(input: {
   return row ?? null;
 }
 
+/**
+ * Deletes a terminal `cancelled` chat run by id in this tenant (Issue #783).
+ * A Router run cancelled by revocation because its payer was suspended is given
+ * back to `pending_eval` with no evaluation attempt counted, so its batch key is
+ * unchanged; unlike a `failed` ACCOUNT_SUSPENDED run, it is not discarded on key
+ * reuse, so its row is dropped here. Otherwise the released batch would reuse the
+ * same key, resurrect the dead run, and loop after restore. Guarded to a
+ * `cancelled` row so a live run is never removed by a stale id.
+ */
+export async function discardCancelledRouterRun(input: {
+  runId: string;
+  teamId: string;
+  workspaceId: string;
+}): Promise<void> {
+  await db
+    .delete(chatThreadRuns)
+    .where(
+      and(
+        eq(chatThreadRuns.id, input.runId),
+        eq(chatThreadRuns.teamId, input.teamId),
+        eq(chatThreadRuns.workspaceId, input.workspaceId),
+        eq(chatThreadRuns.status, "cancelled"),
+      ),
+    );
+}
+
 /** Whether a chat run was ever recorded under `idempotencyKey` in this
  * tenant, in any status (a Router batch's key is its run's key). */
 export async function chatRunExistsForKey(input: {
