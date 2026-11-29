@@ -4680,6 +4680,7 @@
     "loadMore": "Load more",
     "verified": "Email verified",
     "admin": "Admin",
+    "suspended": "Suspended",
     "columns": {
       "email": "Email",
       "name": "Name / username",
@@ -4739,6 +4740,33 @@
       "feature": "Feature",
       "change": "Change",
       "balanceAfter": "Balance after"
+    },
+    "suspension": {
+      "heading": "Account suspended",
+      "reason": "Reason",
+      "by": "Suspended by (user ID)",
+      "at": "Suspended at",
+      "cancel": "Cancel",
+      "afterRestore": "After a restore, the user has to sign in again, and the browser extension has to be authorized again.",
+      "paidNotice": "Paid subscriptions are not cancelled automatically.",
+      "suspend": {
+        "open": "Suspend",
+        "title": "Suspend this account?",
+        "description": "{email} will be signed out and cannot use the account until it is restored.",
+        "reasonLabel": "Reason (required)",
+        "confirm": "Suspend account",
+        "pending": "Suspending…",
+        "failed": "Could not suspend this account. Try again."
+      },
+      "restore": {
+        "open": "Restore",
+        "title": "Restore this account?",
+        "description": "{email} will be able to use the account again.",
+        "reasonLabel": "Reason (optional)",
+        "confirm": "Restore account",
+        "pending": "Restoring…",
+        "failed": "Could not restore this account. Try again."
+      }
     }
   },
   "dashboardAdmin": {

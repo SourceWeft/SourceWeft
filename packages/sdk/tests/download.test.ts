@@ -77,3 +77,23 @@ test("exportThread asks for the chat's export with locale and time zone", async 
     "/v1/workspaces/ws%20%2F%201/threads/t%201/export?locale=zh-TW&timeZone=Asia%2FTaipei",
   ]);
 });
+
+test("delete sends a JSON body only when given one", async () => {
+  const original = globalThis.fetch;
+  const sent: [unknown, string | null][] = [];
+  globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
+    sent.push([init?.body, new Headers(init?.headers).get("content-type")]);
+    return new Response("{}");
+  }) as typeof fetch;
+  try {
+    const http = new HttpClient({ baseUrl: "https://api.test" });
+    await http.delete("/v1/x");
+    await http.delete("/v1/x", { reason: "done" });
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.deepEqual(sent, [
+    [undefined, null],
+    ['{"reason":"done"}', "application/json"],
+  ]);
+});

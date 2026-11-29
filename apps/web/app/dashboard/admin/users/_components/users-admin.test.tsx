@@ -198,3 +198,16 @@ test("a load more in flight when the search changes never appends", async () => 
     vi.useRealTimers();
   }
 });
+
+test("marks suspended users", async () => {
+  api.listAdminUsers.mockResolvedValue(
+    page([
+      user({ suspended: true }),
+      user({ id: "u2", email: "bob@example.com" }),
+    ]),
+  );
+  await render();
+  const [first, second] = [...container.querySelectorAll("tbody tr")];
+  expect(first!.textContent).toContain("Suspended");
+  expect(second!.textContent).not.toContain("Suspended");
+});

@@ -129,8 +129,16 @@ export class HttpClient {
     });
   }
 
-  async delete<T>(path: string): Promise<T> {
-    return this.request<T>(path, { method: "DELETE" });
+  async delete<T>(path: string, body?: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: "DELETE",
+      ...(body === undefined
+        ? {}
+        : {
+            body: JSON.stringify(body),
+            headers: { "content-type": "application/json" },
+          }),
+    });
   }
 
   async getBlob(path: string, signal?: AbortSignal): Promise<Blob> {

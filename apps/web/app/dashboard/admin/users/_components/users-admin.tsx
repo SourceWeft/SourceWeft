@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BadgeCheck, Loader2, Search, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Ban, Loader2, Search, ShieldCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { AdminUserSummary } from "@sourceweft/contracts";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
@@ -164,6 +164,12 @@ export function UsersAdmin() {
                     </TableCell>
                     <TableCell className="px-4">
                       <span className="flex flex-wrap gap-1">
+                        {user.suspended ? (
+                          <Badge className="gap-1" variant="destructive">
+                            <Ban className="size-3" />
+                            {t("suspended")}
+                          </Badge>
+                        ) : null}
                         {user.emailVerified ? (
                           <Badge className="gap-1" variant="secondary">
                             <BadgeCheck className="size-3" />
