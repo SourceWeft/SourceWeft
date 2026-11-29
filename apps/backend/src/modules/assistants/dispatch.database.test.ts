@@ -1310,6 +1310,60 @@ test("a Router run refused for suspension releases its batch to pending_eval, co
   assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
 });
 
+test("after restore a suspension-failed Router batch runs under a fresh non-terminal run and its events are decided, with no loop (#783)", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  await tick(new Date(), f.ports);
+  const r0 = (await assistantRow(s)).currentRouterRunId!;
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  // Suspended; the run layer fails the recorded Router run.
+  await f.setRunStatus(r0, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+  f.reset();
+  f.state.suspended.add(s.a);
+  await tick(new Date(), f.ports);
+  // Settled: events waiting, nothing pinned or started while suspended.
+  assert.equal((await f.triggerRow(message.item.id))!.status, "pending_eval");
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+
+  // Restored: the batch runs under a genuinely fresh, non-terminal run — not
+  // the terminal refusal, which is discarded on key reuse (so the same key
+  // yields a new run rather than resurrecting the dead one every tick).
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  const r1 = (await assistantRow(s)).currentRouterRunId;
+  assert.ok(r1 && r1 !== r0);
+  const [run1] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r1!));
+  assert.equal(run1!.status, "queued");
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  const [dead] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r0));
+  assert.equal(dead, undefined);
+
+  // The fresh run decides the event; a second post-restore tick settles cleanly
+  // — no loop, no attempt counted, no re-pin of a terminal run.
+  await f.schema.db
+    .update(f.schema.assistantTriggers)
+    .set({ status: "decided" })
+    .where(eq(f.schema.assistantTriggers.id, message.item.id));
+  await f.setRunStatus(r1!, { status: "completed" });
+  f.reset();
+  await tick(new Date(), f.ports);
+  const decided = (await f.triggerRow(message.item.id))!;
+  assert.equal(decided.status, "decided");
+  assert.equal(decided.evalAttempts, 0);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+});
+
 test("a ticket start that refuses with suspension counts no failure and leaves the ticket queued", async () => {
   const s = await setup();
   const ticket = await queuedTicket(s, { payer: s.a, at: minutesAgo(new Date(), 5) });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "vitest";
 import { routerBatchKey, selectNextBatch, type PendingTrigger } from "./batch";
+import { batchKeyFor } from "../dispatch";
 
 function row(input: {
   payerUserId: string;
@@ -16,6 +17,25 @@ function row(input: {
     createdAt: new Date(Date.now() - input.minutesAgo * 60_000),
   };
 }
+
+test("a suspension that leaves eval_attempts unchanged reuses the batch key; only a bumped attempt changes it (#783)", () => {
+  const id = randomUUID();
+  // A suspension release never bumps eval_attempts (that would push the events
+  // toward `unavailable`), so after restore the very same events derive the
+  // identical batch key. That is exactly why the terminal suspension-refused
+  // run under that key must be freed rather than re-keyed — reusing the key is
+  // unavoidable, so the run must not survive to be resurrected.
+  assert.equal(
+    batchKeyFor([{ id, evalAttempts: 0 }]),
+    batchKeyFor([{ id, evalAttempts: 0 }]),
+  );
+  // A genuine evaluation retry does bump the attempt, and that does change the
+  // key (the normal path's way of never reusing a run's key).
+  assert.notEqual(
+    batchKeyFor([{ id, evalAttempts: 0 }]),
+    batchKeyFor([{ id, evalAttempts: 1 }]),
+  );
+});
 
 test("a group with a member_message is picked ahead of an older worker_report-only group", () => {
   const payerA = "payer-a";

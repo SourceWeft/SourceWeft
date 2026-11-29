@@ -87,6 +87,20 @@ export async function createAssistantFixture(label: string) {
           ...(input.visibility ? { visibility: input.visibility } : {}),
         });
       }
+      // Mirror getOrCreateRun (#783): a run that failed only because its user
+      // was suspended does not block a fresh run under the same key after
+      // restore — it is dropped so the insert below starts a genuinely new run
+      // instead of returning the terminal refusal.
+      await schema.db
+        .delete(schema.chatThreadRuns)
+        .where(
+          and(
+            eq(schema.chatThreadRuns.workspaceId, input.workspaceId),
+            eq(schema.chatThreadRuns.idempotencyKey, input.idempotencyKey),
+            eq(schema.chatThreadRuns.status, "failed"),
+            eq(schema.chatThreadRuns.errorCode, "ACCOUNT_SUSPENDED"),
+          ),
+        );
       const inserted = await schema.db
         .insert(schema.chatThreadRuns)
         .values({

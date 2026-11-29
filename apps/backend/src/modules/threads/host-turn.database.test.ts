@@ -217,6 +217,46 @@ test("the Router conversation is reused: another member starting the next run is
   );
 });
 
+test("a run failed only by suspension is discarded so the same key starts a fresh run after restore (#783)", async () => {
+  const router = await routerThread();
+  const idempotencyKey = key();
+  const first = await startHostTurn({
+    workspaceId,
+    userId: colleague,
+    threadId: router.id,
+    idempotencyKey,
+    title: "ignored",
+    content: "batch 1",
+    origin: "assistant_router",
+    existingThread: true,
+  });
+  // The run layer fails it because the user was suspended (ACCOUNT_SUSPENDED).
+  await schema.db
+    .update(schema.chatThreadRuns)
+    .set({ status: "failed", errorCode: "ACCOUNT_SUSPENDED", finishedAt: new Date() })
+    .where(eq(schema.chatThreadRuns.id, first.run.id));
+
+  // Restored (no suspension row): the very same idempotency key starts a
+  // genuinely fresh run instead of resurrecting the terminal refusal, and the
+  // dead run is gone — so the assistant cannot loop on it.
+  const second = await startHostTurn({
+    workspaceId,
+    userId: colleague,
+    threadId: router.id,
+    idempotencyKey,
+    title: "ignored",
+    content: "batch 1 again",
+    origin: "assistant_router",
+    existingThread: true,
+  });
+  assert.equal(second.created, true);
+  assert.notEqual(second.run.id, first.run.id);
+  assert.equal(second.run.status, "queued");
+  const all = await runs();
+  assert.equal(all.length, 1);
+  assert.equal(all[0]!.id, second.run.id);
+});
+
 test("a fresh-context start queues a run with no base checkpoint and a graph thread of its own", async () => {
   const router = await routerThread();
   const idempotencyKey = key();

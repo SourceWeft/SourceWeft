@@ -19,6 +19,7 @@ import type {
 import type { StreamThreadEventInput } from "../turn/types";
 import {
   createChatThreadRun,
+  discardFailedChatThreadRun,
   findActiveChatThreadRun,
   findLatestChatThreadRunSummary,
   findChatThreadRunById,
@@ -382,7 +383,28 @@ export class DurableChatRunService {
       ) {
         throw new ContentError(404, "CHAT_RUN_NOT_FOUND", "Chat run not found");
       }
-      return { run: existing, created: false };
+      // A run that failed only because its user was suspended is not a real
+      // prior result (Issue #783): once the user is restored, this same
+      // idempotency key must start a genuinely fresh run instead of
+      // resurrecting the terminal refusal. Resurrecting it loops the workspace
+      // assistant — the Router re-pins the dead run and re-settles it every
+      // tick, starving other batches, because the released batch keeps its key
+      // (releasing never bumps `eval_attempts`, which would push the events
+      // toward `unavailable`). Drop it and fall through to create a new one;
+      // the gate below still refuses while the user is suspended, so a
+      // still-suspended retry creates nothing.
+      if (
+        isTerminalRunStatus(existing.status) &&
+        existing.errorCode === ACCOUNT_SUSPENDED_CODE
+      ) {
+        await discardFailedChatThreadRun({
+          runId: existing.id,
+          teamId: workspace.organizationId,
+          workspaceId: workspace.id,
+        });
+      } else {
+        return { run: existing, created: false };
+      }
     }
 
     // A suspended user starts no new run (Issue #783). After the idempotent
