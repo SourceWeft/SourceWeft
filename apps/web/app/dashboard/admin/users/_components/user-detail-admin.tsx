@@ -25,6 +25,7 @@ import {
   AdminList,
   AdminLoading,
 } from "../../_components/admin-ui";
+import { RevokeAgain } from "./revoke-again";
 import { SuspendDialog } from "./suspend-dialog";
 
 /** The sign-in providers with a display name; any other shows its own id. */
@@ -108,6 +109,7 @@ function UserSections({
   const locale = useLocale();
   const { user, signInMethods, lastSeenAt, teams, billing, suspension } =
     detail;
+  const [revoking, setRevoking] = React.useState(false);
 
   const formatDate = (value: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -169,8 +171,7 @@ function UserSections({
           // The server refuses to suspend or restore an admin.
           user.isAdmin ? null : (
             <SuspendDialog
-              // Suspending and restoring never share a typed reason or error.
-              key={suspension ? "restore" : "suspend"}
+              disabled={revoking}
               onDone={onChange}
               paid={
                 billing?.accounts.some(
@@ -212,6 +213,15 @@ function UserSections({
             <dt className="text-muted-foreground">{t("suspension.at")}</dt>
             <dd className="min-w-0">{formatDate(suspension.createdAt)}</dd>
           </dl>
+          {user.isAdmin ? null : (
+            <RevokeAgain
+              onDone={onChange}
+              onPendingChange={setRevoking}
+              pending={revoking}
+              reason={suspension.reason}
+              userId={user.id}
+            />
+          )}
         </section>
       ) : null}
 

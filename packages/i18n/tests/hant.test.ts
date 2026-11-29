@@ -91,3 +91,9 @@ test("a port number is 連接埠號 in the phrase 用户名、端口号、", () 
     "不能帶使用者名稱、連接埠號、查詢內容",
   );
 });
+
+test("blocked IPs and sealed things are not read as a suspension", () => {
+  for (const text of ["避免 IP 被封禁", "密封禁止打开"]) {
+    assert.doesNotMatch(toTaiwanTraditional(text), /停權/, text);
+  }
+});

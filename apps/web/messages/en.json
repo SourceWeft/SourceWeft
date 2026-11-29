@@ -4756,7 +4756,8 @@
         "reasonLabel": "Reason (required)",
         "confirm": "Suspend account",
         "pending": "Suspending…",
-        "failed": "Could not suspend this account. Try again."
+        "failed": "Could not suspend this account. Try again.",
+        "mayBeRecorded": "The suspension may already be recorded while access is not fully revoked. If the page shows this account as suspended, use “Revoke access again”."
       },
       "restore": {
         "open": "Restore",
@@ -4766,6 +4767,13 @@
         "confirm": "Restore account",
         "pending": "Restoring…",
         "failed": "Could not restore this account. Try again."
+      },
+      "revoke": {
+        "hint": "If suspending reported an error, some sessions, tokens, connections or runs may still be live.",
+        "open": "Revoke access again",
+        "pending": "Revoking…",
+        "done": "Access revoked.",
+        "failed": "Could not revoke access. Try again."
       }
     }
   },

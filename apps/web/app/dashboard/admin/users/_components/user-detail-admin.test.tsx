@@ -427,3 +427,85 @@ test("a late suspend answer never lands on another user", async () => {
   expect(container.textContent).toContain("bob@example.com");
   expect(container.textContent).not.toContain("Spam sign-ups");
 });
+
+const MAY_BE_RECORDED = "The suspension may already be recorded";
+const serverError = () =>
+  Object.assign(new Error("revocation failed"), { status: 500 });
+
+test("a 500 after the suspension was recorded keeps the dialog and says so", async () => {
+  api.getAdminUser
+    .mockResolvedValueOnce(member())
+    .mockResolvedValueOnce(suspended("Abuse"));
+  api.suspendAdminUser
+    .mockRejectedValueOnce(serverError())
+    .mockResolvedValueOnce(suspended("Abuse"));
+  await render();
+  await openDialog("Suspend");
+  await type("Abuse");
+  await click(button("Suspend account", dialog()!));
+  await flush(4);
+
+  // The record behind the dialog is current; the dialog keeps its state.
+  expect(api.getAdminUser).toHaveBeenCalledTimes(2);
+  expect(section("Account suspended")).not.toBeNull();
+  expect(reasonField().value).toBe("Abuse");
+  expect(dialog()!.textContent).toContain("revocation failed");
+  expect(dialog()!.textContent).toContain(MAY_BE_RECORDED);
+
+  // Confirming again still suspends, which re-runs the revocation.
+  await click(button("Suspend account", dialog()!));
+  await flush(4);
+  expect(api.suspendAdminUser).toHaveBeenCalledTimes(2);
+  expect(api.unsuspendAdminUser).not.toHaveBeenCalled();
+  expect(dialog()).toBeNull();
+  // Focus goes back to the button that opened the dialog, now Restore.
+  await act(() => new Promise((done) => setTimeout(done, 0)));
+  expect(document.activeElement).toBe(button("Restore", container));
+});
+
+test("a refused suspend does not claim it may be recorded", async () => {
+  api.getAdminUser.mockResolvedValue(member());
+  api.suspendAdminUser.mockRejectedValue(
+    Object.assign(new Error("Admin accounts cannot be suspended."), {
+      status: 409,
+    }),
+  );
+  await render();
+  await openDialog("Suspend");
+  await type("Abuse");
+  await click(button("Suspend account", dialog()!));
+  await flush(4);
+  expect(dialog()!.textContent).toContain("cannot be suspended");
+  expect(dialog()!.textContent).not.toContain(MAY_BE_RECORDED);
+});
+
+test("a suspended account can have its access revoked again", async () => {
+  api.getAdminUser.mockResolvedValue(suspended());
+  let reject!: (error: unknown) => void;
+  api.suspendAdminUser
+    .mockReturnValueOnce(
+      new Promise((_, rej) => {
+        reject = rej;
+      }),
+    )
+    .mockResolvedValueOnce(suspended());
+  await render();
+
+  await click(button("Revoke access again", container));
+  // Restoring waits, so the two answers cannot cross.
+  expect(button("Revoking…", container).disabled).toBe(true);
+  expect(button("Restore", container).disabled).toBe(true);
+  await act(async () => reject(serverError()));
+  await flush(4);
+  expect(section("Account suspended")!.textContent).toContain(
+    "revocation failed",
+  );
+
+  await click(button("Revoke access again", container));
+  await flush(4);
+  expect(api.suspendAdminUser).toHaveBeenLastCalledWith("u1", "Spam sign-ups");
+  const status = section("Account suspended")!.textContent!;
+  expect(status).toContain("Access revoked.");
+  expect(status).not.toContain("revocation failed");
+  expect(button("Restore", container).disabled).toBe(false);
+});

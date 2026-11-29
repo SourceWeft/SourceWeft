@@ -4680,7 +4680,7 @@
     "loadMore": "載入更多",
     "verified": "電子郵件已驗證",
     "admin": "管理員",
-    "suspended": "已停權",
+    "suspended": "已停用",
     "columns": {
       "email": "電子郵件",
       "name": "姓名 / 使用者名稱",
@@ -4742,30 +4742,38 @@
       "balanceAfter": "變動後餘額"
     },
     "suspension": {
-      "heading": "帳號已停權",
+      "heading": "帳號已停用",
       "reason": "原因",
       "by": "操作者（使用者 ID）",
-      "at": "停權時間",
+      "at": "停用時間",
       "cancel": "取消",
-      "afterRestore": "解除停權後，使用者需要重新登入，瀏覽器擴充功能也需要重新授權。",
+      "afterRestore": "恢復帳號後，使用者需要重新登入，瀏覽器擴充功能也需要重新授權。",
       "paidNotice": "付費訂閱不會自動取消。",
       "suspend": {
-        "open": "停權",
-        "title": "停權該帳號？",
-        "description": "{email} 將被登出，解除停權前無法使用該帳號。",
+        "open": "停用",
+        "title": "停用該帳號？",
+        "description": "{email} 將被登出，恢復前無法使用該帳號。",
         "reasonLabel": "原因（必填）",
-        "confirm": "停權帳號",
-        "pending": "正在停權…",
-        "failed": "無法停權該帳號，請重試。"
+        "confirm": "停用帳號",
+        "pending": "正在停用…",
+        "failed": "無法停用該帳號，請重試。",
+        "mayBeRecorded": "停用記錄可能已經儲存，但存取權限尚未全部撤銷。如果頁面顯示該帳號已停用，請使用「重新撤銷存取權限」。"
       },
       "restore": {
-        "open": "解除停權",
-        "title": "解除該帳號的停權？",
+        "open": "恢復",
+        "title": "恢復該帳號？",
         "description": "{email} 將可以重新使用該帳號。",
         "reasonLabel": "原因（選填）",
-        "confirm": "解除停權",
-        "pending": "正在解除停權…",
-        "failed": "無法解除該帳號的停權，請重試。"
+        "confirm": "恢復帳號",
+        "pending": "正在恢復…",
+        "failed": "無法恢復該帳號，請重試。"
+      },
+      "revoke": {
+        "hint": "如果停用時發生過錯誤，部分登入工作階段、權杖、連接或任務可能仍然有效。",
+        "open": "重新撤銷存取權限",
+        "pending": "正在撤銷…",
+        "done": "存取權限已撤銷。",
+        "failed": "無法撤銷存取權限，請重試。"
       }
     }
   },

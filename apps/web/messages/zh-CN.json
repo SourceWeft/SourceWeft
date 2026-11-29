@@ -4680,7 +4680,7 @@
     "loadMore": "加载更多",
     "verified": "邮箱已验证",
     "admin": "管理员",
-    "suspended": "已封禁",
+    "suspended": "已停用",
     "columns": {
       "email": "邮箱",
       "name": "姓名 / 用户名",
@@ -4742,30 +4742,38 @@
       "balanceAfter": "变动后余额"
     },
     "suspension": {
-      "heading": "账号已封禁",
+      "heading": "账号已停用",
       "reason": "原因",
       "by": "操作者（用户 ID）",
-      "at": "封禁时间",
+      "at": "停用时间",
       "cancel": "取消",
-      "afterRestore": "解除封禁后，用户需要重新登录，浏览器扩展也需要重新授权。",
+      "afterRestore": "恢复账号后，用户需要重新登录，浏览器扩展也需要重新授权。",
       "paidNotice": "付费订阅不会自动取消。",
       "suspend": {
-        "open": "封禁",
-        "title": "封禁该账号？",
-        "description": "{email} 将被退出登录，解除封禁前无法使用该账号。",
+        "open": "停用",
+        "title": "停用该账号？",
+        "description": "{email} 将被退出登录，恢复前无法使用该账号。",
         "reasonLabel": "原因（必填）",
-        "confirm": "封禁账号",
-        "pending": "正在封禁…",
-        "failed": "无法封禁该账号，请重试。"
+        "confirm": "停用账号",
+        "pending": "正在停用…",
+        "failed": "无法停用该账号，请重试。",
+        "mayBeRecorded": "停用记录可能已经保存，但访问权限尚未全部撤销。如果页面显示该账号已停用，请使用“重新撤销访问权限”。"
       },
       "restore": {
-        "open": "解除封禁",
-        "title": "解除该账号的封禁？",
+        "open": "恢复",
+        "title": "恢复该账号？",
         "description": "{email} 将可以重新使用该账号。",
         "reasonLabel": "原因（选填）",
-        "confirm": "解除封禁",
-        "pending": "正在解除封禁…",
-        "failed": "无法解除该账号的封禁，请重试。"
+        "confirm": "恢复账号",
+        "pending": "正在恢复…",
+        "failed": "无法恢复该账号，请重试。"
+      },
+      "revoke": {
+        "hint": "如果停用时发生过错误，部分登录会话、令牌、连接或任务可能仍然有效。",
+        "open": "重新撤销访问权限",
+        "pending": "正在撤销…",
+        "done": "访问权限已撤销。",
+        "failed": "无法撤销访问权限，请重试。"
       }
     }
   },
