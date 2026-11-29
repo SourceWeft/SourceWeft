@@ -27,8 +27,9 @@ const DESCRIBE_MAX_IDS = 100;
 /** A pasted article address is cut off here; no valid one is longer. */
 const URL_QUERY_MAX = 2_048;
 /** Past this a cursor can never be valid: DEV stops paging at an offset of
- * 30,000, which is page 31 at {@link PER_PAGE} per page. */
-const MAX_PAGE = 1_000;
+ * 30,000, which is page 31 at {@link PER_PAGE} per page, so page 30 is the
+ * last one that can be read. */
+const MAX_PAGE = 30_000 / PER_PAGE;
 
 const CONTAINER_ID = new RegExp(DEV_CONTAINER_ID_PATTERN);
 const DESCRIBE_ID = new RegExp(DEV_ID_PATTERN);

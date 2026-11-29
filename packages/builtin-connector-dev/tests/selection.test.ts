@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  connectorSelectionBrowseResultSchema,
+  connectorSelectionDescribeResultSchema,
+  connectorSelectionSearchResultSchema,
+} from "@sourceweft/contracts";
 import { createDevClient } from "../src/client";
 import { DevAdapterError } from "../src/adapter-error";
 import { DevError } from "../src/errors";
@@ -100,6 +105,10 @@ test("browse: the public root lists nothing and sends no request", async () => {
   const h = harness({ flavor: "public" });
   for (const request of [{}, { containerId: null }]) {
     const result = await run<Browse>(h, "browse", request);
+    assert.deepEqual(
+      connectorSelectionBrowseResultSchema.parse(result),
+      result,
+    );
     assert.deepEqual(result, {
       container: null,
       breadcrumbs: [],
@@ -115,6 +124,7 @@ test("browse: the public root lists nothing and sends no request", async () => {
 test("browse: a user container lists its published articles as leaves", async () => {
   const h = harness({ flavor: "public" });
   const result = await run<Browse>(h, "browse", { containerId: "user:ben" });
+  assert.deepEqual(connectorSelectionBrowseResultSchema.parse(result), result);
   assert.deepEqual(result.container, {
     id: "user:ben",
     kind: "user",
@@ -146,6 +156,7 @@ test("browse: a user container lists its published articles as leaves", async ()
 test("browse: an organization container lists the organization's articles", async () => {
   const h = harness({ flavor: "public" });
   const result = await run<Browse>(h, "browse", { containerId: "org:acme" });
+  assert.deepEqual(connectorSelectionBrowseResultSchema.parse(result), result);
   assert.deepEqual(result.container, {
     id: "org:acme",
     kind: "org",
@@ -257,6 +268,27 @@ test("browse: a malformed container id or cursor is CONFIG_INVALID", async () =>
         "base64url",
       ),
     },
+    // Page 31 would start at DEV's 30,000 offset, which DEV refuses.
+    {
+      containerId: "user:ben",
+      cursor: Buffer.from(JSON.stringify({ p: 31, o: 0 })).toString(
+        "base64url",
+      ),
+    },
+    // Not the canonical base64url of any position.
+    { containerId: "user:ben", cursor: "e30=" },
+    {
+      containerId: "user:ben",
+      cursor: Buffer.from(JSON.stringify({ p: 1.5, o: 0 })).toString(
+        "base64url",
+      ),
+    },
+    {
+      containerId: "user:ben",
+      cursor: Buffer.from(JSON.stringify({ p: "1", o: 0 })).toString(
+        "base64url",
+      ),
+    },
     // The public root has nothing to continue.
     { cursor: "e30" },
   ];
@@ -271,6 +303,7 @@ test("browse: a malformed container id or cursor is CONFIG_INVALID", async () =>
 test("browse: the account root lists the member's own published articles", async () => {
   const h = harness({ flavor: "account" });
   const result = await run<Browse>(h, "browse", {});
+  assert.deepEqual(connectorSelectionBrowseResultSchema.parse(result), result);
   assert.equal(result.container, null);
   assert.deepEqual(result.breadcrumbs, []);
   assert.deepEqual(
@@ -345,6 +378,10 @@ test("search: a dev.to article URL resolves to one article entry", async () => {
   ];
   for (const query of variants) {
     const result = await run<Search>(h, "search", { query });
+    assert.deepEqual(
+      connectorSelectionSearchResultSchema.parse(result),
+      result,
+    );
     assert.equal(result.entries.length, 1, query);
     const [entry] = result.entries;
     assert.equal(entry!.id, "article:101");
@@ -440,6 +477,7 @@ test("search: a name is looked up as user and as organization", async () => {
     },
   });
   const ben = await run<Search>(h, "search", { query: "ben" });
+  assert.deepEqual(connectorSelectionSearchResultSchema.parse(ben), ben);
   assert.deepEqual(ben.entries, [
     {
       id: "user:ben",
@@ -559,6 +597,10 @@ test("describe: kind-qualified ids map to names and unknown ids are omitted", as
       "user:ben",
     ],
   });
+  assert.deepEqual(
+    connectorSelectionDescribeResultSchema.parse(result),
+    result,
+  );
   assert.deepEqual(
     result.items.map((i) => [i.id, i.kind, i.name, i.exists]),
     [
