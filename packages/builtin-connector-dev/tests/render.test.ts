@@ -163,3 +163,22 @@ test("a hostile article url fails with LINK_INVALID", () => {
       error instanceof DevError && error.code === "LINK_INVALID",
   );
 });
+
+test("a url with link syntax in its path cannot render a forged link", () => {
+  const hostile = "https://dev.to/a[b](https://evil.example)";
+  const text = renderContent(article({ url: hostile }));
+  const row = text.split("\n").find((line) => line.startsWith("- URL: "));
+  assert.equal(row, "- URL: https://dev.to/a\\[b\\](https://evil.example)");
+  // Every bracket in the header is escaped, so no link can form.
+  const head = text.split("\n\nFirst paragraph.")[0] as string;
+  assert.ok(!/(^|[^\\])[[\]]/.test(head));
+});
+
+test("a plain dev.to url renders unchanged", () => {
+  const text = renderContent(
+    article({ url: "https://dev.to/ben/post-1a2b?x=1&y=2#top" }),
+  );
+  assert.ok(
+    text.includes("\n- URL: https://dev.to/ben/post-1a2b?x=1&y=2#top\n"),
+  );
+});

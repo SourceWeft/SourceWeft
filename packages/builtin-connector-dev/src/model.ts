@@ -45,7 +45,8 @@ export type DevOrg = { username: string; name: string };
 const TITLE_MAX = 1_000;
 const NAME_MAX = 1_000;
 const TAG_MAX = 1_000;
-const SLUG_MAX = 1_000;
+/** The shape of an article slug; it ends up in metadata and in request paths. */
+const SLUG = /^[A-Za-z0-9_-]{1,100}$/;
 const FALLBACK_TITLE = "Untitled";
 /** Raw text longer than this is cut before any processing: a name is short. */
 const RAW_TEXT_MAX = 20_000;
@@ -176,7 +177,7 @@ function parseOrganizationName(value: unknown): string | null {
 export function parseArticleListItem(raw: unknown): DevArticleListItem {
   if (!isRecord(raw) || !isId(raw.id)) throw bad();
   if (typeof raw.url !== "string" || raw.url === "") throw bad();
-  if (typeof raw.slug !== "string" || raw.slug.length > SLUG_MAX) throw bad();
+  if (typeof raw.slug !== "string" || !SLUG.test(raw.slug)) throw bad();
   const user = raw.user;
   if (!isRecord(user)) throw bad();
   const editedAt =

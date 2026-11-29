@@ -250,16 +250,56 @@ test("the hash ignores the order of tags and fields that are not hashed", () => 
   );
 });
 
-test("the hash joins fields so values cannot slide between them", () => {
-  const a = contentHashOf(
-    parseArticleListItem(listItem({ title: "ab", slug: "x" })),
+test("the hash separators cannot be forged by the values", () => {
+  const hashOf = (overrides: Record<string, unknown>) =>
+    contentHashOf(parseArticleListItem(listItem(overrides)));
+  // A NUL or U+0001 in a title is flattened to a space by oneLine, so it can
+  // never act as a field separator.
+  assert.equal(hashOf({ title: "a\u0000b" }), hashOf({ title: "a b" }));
+  assert.equal(hashOf({ title: "a\u0001b" }), hashOf({ title: "a b" }));
+  // Tag boundaries are part of the hash: ["ab"] is not ["a", "b"].
+  assert.notEqual(
+    hashOf({ tag_list: ["ab"], tags: "ab" }),
+    hashOf({ tag_list: ["a", "b"], tags: "a, b" }),
   );
-  const b = contentHashOf(
-    parseArticleListItem(
-      listItem({ title: "a", url: "https://dev.to/ben/bfirst-post-1a2b" }),
-    ),
+});
+
+test("a list item and a single read hash alike with edited_at and an organization", () => {
+  const organization = { name: "Acme Inc", username: "acme", slug: "acme" };
+  const edited = "2026-01-03T10:00:00Z";
+  const a = parseArticleListItem(listItem({ edited_at: edited, organization }));
+  const b = parseArticle(single({ edited_at: edited, organization }));
+  assert.equal(a.editedAt, edited);
+  assert.equal(a.organization, "Acme Inc");
+  assert.equal(contentHashOf(a), contentHashOf(b));
+  assert.equal(toConnectorItem(a).contentHash, toConnectorItem(b).contentHash);
+});
+
+test("a slug outside the plain slug shape is BAD_RESPONSE", () => {
+  for (const slug of [
+    "",
+    "a/b",
+    "a b",
+    "a\nb",
+    "a[b](c)",
+    "é",
+    "x".repeat(101),
+    5,
+  ]) {
+    assert.equal(
+      codeOf(() => parseArticleListItem(listItem({ slug }))),
+      "BAD_RESPONSE",
+      String(slug).slice(0, 20),
+    );
+  }
+  assert.equal(
+    parseArticleListItem(listItem({ slug: "a_b-C9" })).slug,
+    "a_b-C9",
   );
-  assert.notEqual(a, b);
+  assert.equal(
+    parseArticleListItem(listItem({ slug: "x".repeat(100) })).slug.length,
+    100,
+  );
 });
 
 test("parseUser keeps only username and name and never exposes email", () => {

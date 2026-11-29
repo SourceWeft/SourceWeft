@@ -81,7 +81,9 @@ export function renderContent(
   if (article.editedAt !== null) {
     rows.push(`- Edited: ${isoOf(article.editedAt)}`);
   }
-  rows.push(`- URL: ${url}`);
+  // Escaped like every other row: a valid dev.to address may still contain
+  // brackets and parentheses that would otherwise form a link.
+  rows.push(`- URL: ${inline(url, FIELD_MAX) ?? url}`);
   const canonical = httpsUrlOrNull(article.canonicalUrl);
   if (canonical !== null && canonical !== url) {
     const escaped = inline(canonical, FIELD_MAX);
