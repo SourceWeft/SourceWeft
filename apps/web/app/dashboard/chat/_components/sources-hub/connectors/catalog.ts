@@ -4,6 +4,7 @@ import {
   BookMarked,
   Box,
   Cloud,
+  Code,
   FileText,
   FolderGit2,
   Ghost,
@@ -299,12 +300,53 @@ export const connectorCatalog: ConnectorCatalogItem[] = [
     supportsWebhook: false,
     addMode: "api_key",
   },
+  {
+    id: "dev",
+    name: "DEV Community",
+    category: "Knowledge & Docs",
+    description:
+      "Index the published articles of the DEV users and organizations you choose, or your own articles with an API key, and keep them in sync.",
+    capabilities: ["Articles", "Scheduled sync"],
+    requiresBackendRegistration: true,
+    // One card for the public and the account type; either registration shows it.
+    alsoAvailableWith: ["dev_account"],
+    // A generic Lucide mark, per the icon rules: no DEV artwork is shipped.
+    icon: Code,
+    isIndexable: true,
+    supportsActions: false,
+    supportsPeriodicSync: true,
+    supportsWebhook: false,
+    addMode: "api_key",
+  },
+  {
+    // The API-key connector has no picker card of its own: the one `dev` card
+    // creates it when the member turns on "Use my DEV account". This hidden
+    // entry only resolves the name, icon, readiness copy and rotate (reconnect)
+    // dialog for existing `dev_account` rows. `credential` addMode routes
+    // reconnect to the rotate dialog; it never shows an add card.
+    id: "dev_account",
+    name: "DEV Community",
+    category: "Knowledge & Docs",
+    description:
+      "Index your own published DEV articles with an API key, and keep them in sync.",
+    capabilities: ["Articles", "Scheduled sync"],
+    requiresBackendRegistration: true,
+    hiddenInPicker: true,
+    icon: Code,
+    isIndexable: true,
+    supportsActions: false,
+    supportsPeriodicSync: true,
+    supportsWebhook: false,
+    addMode: "credential",
+  },
 ];
 
 // Some connectors ship behind a backend rollout gate; hide each until the API
 // registers its type as available. A `hiddenInPicker` entry is never a picker
 // card (it exists only to resolve rows of a product's second backend type, e.g.
 // `wordpress_login`), so it is filtered out whether or not it is registered.
+// A card that fronts two backend types (`dev`, `dev_account`) lists the second
+// in `alsoAvailableWith` and shows once either one is registered.
 export function connectorCatalogForAvailableTypes(
   availableConnectorTypes: readonly string[],
 ): ConnectorCatalogItem[] {
@@ -312,7 +354,10 @@ export function connectorCatalogForAvailableTypes(
     (item) =>
       !item.hiddenInPicker &&
       (!item.requiresBackendRegistration ||
-        availableConnectorTypes.includes(item.id)),
+        availableConnectorTypes.includes(item.id) ||
+        (item.alsoAvailableWith ?? []).some((type) =>
+          availableConnectorTypes.includes(type),
+        )),
   );
 }
 

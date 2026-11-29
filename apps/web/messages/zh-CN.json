@@ -3495,7 +3495,8 @@
         "availableAddForum": "使用网址添加公开的 Discourse 论坛。",
         "availableAddSite": "使用网址添加 WordPress 站点。",
         "availableAddApiKey_ghost": "使用 API URL 和 Content API 密钥添加 Ghost 站点。",
-        "availableAddApiKey_bookstack": "使用 API 令牌添加 BookStack 网站。"
+        "availableAddApiKey_bookstack": "使用 API 令牌添加 BookStack 网站。",
+        "availableAddApiKey_dev": "添加 DEV Community 文章：选择用户和组织，或使用 API 密钥添加你自己的账号。"
       },
       "syncBlock": {
         "pagesLimit": "页数额度已用完。上次同步索引了 {count} 条内容后暂停，额度恢复后会自动继续同步。",
@@ -3848,6 +3849,58 @@
           "rate_limited": "该网站当前正在限制请求。请稍等片刻后重试。"
         }
       },
+      "dev": {
+        "sourceLabel": "DEV 用户或组织",
+        "sourceHint": "先填写一个用户或组织的名称（例如 ben 或 devteam），也可以粘贴其 dev.to 个人资料页网址。添加后，可在连接器设置中搜索更多用户和组织，或粘贴 dev.to 文章链接来选择单篇文章。",
+        "sourceKindLabel": "类型",
+        "kindUser": "用户",
+        "kindOrg": "组织",
+        "accountSwitchLabel": "使用我的 DEV 账号（API 密钥）",
+        "accountSwitchHint": "使用 DEV Community 的 API 密钥读取你自己的文章，而不是选择公开的用户和组织。",
+        "usernameLabel": "DEV 用户名",
+        "apiKeyLabel": "API 密钥",
+        "apiKeyHint": "在 DEV 中依次进入“Settings”、“Extensions”，在“DEV Community API Keys”部分创建 API 密钥。你可以随时在那里撤销它。",
+        "scopeNote": "只会读取已发布的文章，暂不支持未发布的文章。不支持评论、表情回应和发布。",
+        "nameLabel": "名称（可选）",
+        "dialog": {
+          "title": "连接 DEV Community",
+          "description": "读取 DEV（dev.to）用户和组织已发布的文章，或使用 API 密钥读取你自己的文章。SourceWeft 会先检查连接，然后你再选择要索引的内容。",
+          "check": "检查",
+          "checking": "检查中…",
+          "reachable": "DEV 已连通",
+          "reachableHint": "接下来添加该连接器，然后在其设置中选择更多用户、组织或文章并开始同步。在此之前不会索引任何内容。使用你自己的账号时，如果未选择任何内容，会索引你已发布的所有文章；如果超过 5000 篇，则在你选择具体文章之前，同步不会索引任何内容。",
+          "add": "添加",
+          "autoSync": "自动同步",
+          "autoSyncHint": "定期检查新增和变更的文章。默认关闭；开启后只会安排日后的自动同步，不会立即索引。添加连接器不会索引任何内容——请在其设置中手动开始首次同步。",
+          "invalidSource": "请输入 DEV 用户名或组织名称（字母、数字和下划线，最多 30 个字符），或其 dev.to 个人资料页网址。要添加单篇文章，请在添加后于选择器中粘贴文章链接。",
+          "invalidUsername": "请输入你的 DEV 用户名：字母、数字和下划线，最多 30 个字符。",
+          "apiKeyRequired": "请输入 API 密钥。",
+          "checkFailed": "无法检查 DEV。请重试。",
+          "nameConflict": "此工作区中已存在同名连接器。请更改名称，或使用现有连接器。",
+          "accountConflict": "此工作区中已存在该 DEV 账号的连接器。",
+          "credentialNotAllowed": "此部署不允许使用该 DEV 账号。",
+          "addFailed": "添加 DEV Community 失败。"
+        },
+        "rotate": {
+          "title": "重新连接 DEV Community",
+          "description": "请为 {name} 输入 DEV 用户名和新的 API 密钥。新密钥将替换已保存的密钥。",
+          "usernameLabel": "DEV 用户名",
+          "usernameLockedHint": "用户名无法更改：要使用其他 DEV 账号的密钥，需要为它单独创建连接器。",
+          "usernameNote": "请使用与之前相同的 DEV 用户名。不同的用户名代表不同的 DEV 账号，会被视为另一个连接器。",
+          "apiKeyLabel": "API 密钥",
+          "save": "重新连接",
+          "failed": "无法更新 API 密钥。请重试。"
+        },
+        "lastItemBlocked": "DEV 连接器至少需要一个用户、组织或文章。请先添加其他内容，再移除最后一项。",
+        "readiness": {
+          "config_invalid": "所选内容无效。请输入用户名或组织名称。",
+          "unreachable": "无法访问 DEV。请稍等片刻后重试。",
+          "reauth_required": "DEV 拒绝了该用户名或 API 密钥。请检查后重试，该密钥必须属于这个用户名。你也可以在 DEV 的“Settings”、“Extensions”中创建新的密钥。",
+          "not_found": "在 DEV 上找不到该用户、组织或文章。请检查拼写。",
+          "blocked_endpoint": "无法读取 DEV：此部署可能不允许连接它，或 DEV 会重定向到其他网址。",
+          "rate_limited": "DEV 当前正在限制请求。请稍等片刻后重试。"
+        }
+      },
       "gmail": {
         "modeTitle": "选择 Gmail 用途",
         "modeDescription": "连接前选择初始模式，之后仍可在连接器设置中修改。",
@@ -4170,6 +4223,40 @@
               "note": "搜索每种类型最多显示 100 个匹配结果，请使用更具体的关键词缩小范围。评论、附件和草稿不会被索引。",
               "emptyRoot": "此令牌看不到任何书籍。",
               "emptyContainer": "这里还没有内容。"
+            }
+          },
+          "dev": {
+            "itemsTitle": "用户、组织和文章",
+            "itemsDescription": "选择要索引的 DEV 用户、组织或单篇文章。用户或组织包含其已发布的所有文章。开启自动同步后，所选内容会依照连接器的同步计划保持同步。",
+            "choose": "选择要索引的内容",
+            "empty": "尚未选择任何内容。请至少选择一个用户、组织或文章来索引。",
+            "kinds": {
+              "user": "用户",
+              "org": "组织",
+              "article": "文章"
+            },
+            "browser": {
+              "description": "搜索 DEV 用户名或组织名称，或粘贴 dev.to 文章链接，然后勾选要索引的内容。",
+              "root": "DEV Community",
+              "note": "只会读取已发布的文章。评论、表情回应和未发布的文章不会被索引。",
+              "emptyRoot": "这里没有可列出的内容。请搜索用户名或组织名称，或粘贴 dev.to 文章链接。",
+              "emptyContainer": "这里没有已发布的文章。"
+            }
+          },
+          "dev_account": {
+            "itemsTitle": "你的文章",
+            "itemsDescription": "选择单篇文章可仅索引这些文章。未选择任何内容时，会索引你已发布的所有文章。开启自动同步后，所选内容会依照连接器的同步计划保持同步。",
+            "choose": "选择文章",
+            "empty": "未选择任何内容，因此会索引你已发布的所有文章。选择单篇文章可仅索引这些文章。",
+            "kinds": {
+              "article": "文章"
+            },
+            "browser": {
+              "description": "勾选你的文章可仅索引这些文章，也可以粘贴你自己的 dev.to 文章链接来找到它。",
+              "root": "我的文章",
+              "note": "只会读取已发布的文章。评论、表情回应和未发布的文章不会被索引。",
+              "emptyRoot": "你还没有已发布的文章。",
+              "emptyContainer": "这里没有已发布的文章。"
             }
           }
         }

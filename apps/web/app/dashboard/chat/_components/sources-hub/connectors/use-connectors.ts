@@ -58,6 +58,9 @@ import type {
   ForumCheckResult,
   GenericCredentialAddInput,
   GenericCredentialCheckInput,
+  DevAddInput,
+  DevCheckInput,
+  DevCheckResult,
   GhostAddInput,
   GhostCheckInput,
   GhostCheckResult,
@@ -66,6 +69,7 @@ import type {
   SiteCheckResult,
 } from "./types";
 import { BOOKSTACK_CONNECTOR_TYPE } from "./bookstack-site-url";
+import { DEV_ACCOUNT_CONNECTOR_TYPE, DEV_CONNECTOR_TYPE } from "./dev-account";
 import {
   GHOST_CONNECTOR_TYPE,
   GHOST_CREDENTIAL_USERNAME,
@@ -77,7 +81,8 @@ import {
 
 /** A catalog type whose add flow collects a stored credential: a username and
  * app password (WebDAV), a library ID and API key (Zotero), a Content API key
- * (Ghost) or an API token id and secret (BookStack). Both the add card and the
+ * (Ghost), an API token id and secret (BookStack) or an optional DEV API key
+ * (DEV Community). Both the add card and the
  * reconnect path branch on this; reconnecting replaces the credential in
  * place. */
 function isCredentialConnectorType(connectorType: string): boolean {
@@ -1855,6 +1860,99 @@ export function useConnectors(input: {
     [displayLocale, openConnectorSettings, refreshConnectors, workspaceId, t],
   );
 
+  // Pre-create readiness check for DEV Community. The access choice decides the
+  // connector type: the public choice checks `dev` with the first users and
+  // organizations to read and no credential; the account choice checks
+  // `dev_account` with the API key and an empty selection (all the member's
+  // published articles). The key travels in the request body only, never a URL
+  // or a cache, and `includeUnpublished` is never sent (not supported yet).
+  const handleCheckDev = useCallback(
+    async (input: DevCheckInput): Promise<DevCheckResult> => {
+      if (!workspaceId) {
+        toast.error(t("toasts.connectors.noWorkspace"));
+        return { ready: false, reason: "no_workspace", message: "" };
+      }
+      const result = await connectorsClient.checkConfig(
+        workspaceId,
+        input.access === "account"
+          ? {
+              connectorType: DEV_ACCOUNT_CONNECTOR_TYPE,
+              configJson: { items: [] },
+              credential: {
+                username: input.credential.username,
+                secret: input.credential.secret,
+              },
+            }
+          : {
+              connectorType: DEV_CONNECTOR_TYPE,
+              configJson: { items: input.items },
+            },
+      );
+      return {
+        ready: result.ready,
+        reason: result.reason ?? "",
+        message: result.message ?? "",
+      };
+    },
+    [workspaceId, t],
+  );
+
+  // Create a DEV Community connector. The public choice creates `dev` with the
+  // first users and organizations the member named: the public type cannot be
+  // saved with an empty selection (an empty list would mean all of dev.to), so
+  // an empty list is refused here and never reaches the API. The account choice
+  // creates `dev_account` with the API key and an empty selection (all the
+  // member's published articles). Creating a connector never indexes anything,
+  // so — like the WordPress add flow — this opens the new connector's settings
+  // (the selection browser, where more users, organizations and single articles
+  // are added) and leaves the first sync to the member's own "Sync now".
+  // "Sync automatically" only schedules future syncs. Rejects on any create
+  // failure so the dialog stays open and shows the reason.
+  const handleAddDev = useCallback(
+    async (input: DevAddInput) => {
+      if (!workspaceId) {
+        const message = t("toasts.connectors.noWorkspace");
+        toast.error(message);
+        throw new Error(message);
+      }
+      if (input.access === "public" && input.items.length === 0) {
+        throw new Error(
+          "A DEV selection needs at least one user or organization.",
+        );
+      }
+      const connectorType =
+        input.access === "account"
+          ? DEV_ACCOUNT_CONNECTOR_TYPE
+          : DEV_CONNECTOR_TYPE;
+      const created = await connectorsClient.create(workspaceId, {
+        connectorType,
+        name: input.name,
+        ...(input.access === "account"
+          ? {
+              configJson: { items: [] },
+              credential: {
+                username: input.credential.username,
+                secret: input.credential.secret,
+              },
+            }
+          : { configJson: { items: input.items } }),
+        periodicIndexingEnabled: input.periodicIndexingEnabled,
+        indexingFrequencyMinutes: 360,
+      });
+      trackConnectorConnected({ connectorType });
+      await refreshConnectors();
+      openConnectorSettings(
+        mapConnectorToUi(created.connector, t, displayLocale),
+      );
+      toast.success(
+        t("toasts.connectors.connectedFallback", {
+          name: created.connector.name,
+        }),
+      );
+    },
+    [displayLocale, openConnectorSettings, refreshConnectors, workspaceId, t],
+  );
+
   // Pre-create readiness check for a credential connector. A WebDAV input runs
   // the adapter's check against the whole-endpoint root; a generic input (the
   // Zotero dialog) brings its own connector type, config and credential. It
@@ -2237,6 +2335,8 @@ export function useConnectors(input: {
     handleAddGhost,
     handleCheckBookstack,
     handleAddBookstack,
+    handleCheckDev,
+    handleAddDev,
     handleCheckCredential,
     handleAddCredential,
     rotateCredentialConnector,

@@ -41,6 +41,7 @@ function baseProps(
     onCheckCredential: vi.fn(),
     onCheckFeed: vi.fn(),
     onCheckBookstack: vi.fn(),
+    onCheckDev: vi.fn(),
     onCheckForum: vi.fn(),
     onCheckGhost: vi.fn(),
     onCheckSite: vi.fn(),
@@ -52,6 +53,7 @@ function baseProps(
     onOpenSettings: vi.fn(),
     onSubmitCredential: vi.fn(),
     onSubmitBookstack: vi.fn(),
+    onSubmitDev: vi.fn(),
     onSubmitFeed: vi.fn(),
     onSubmitForum: vi.fn(),
     onSubmitGhost: vi.fn(),
@@ -539,4 +541,80 @@ test("the Ghost and Zotero cards still open their own dialogs, not the BookStack
   ).not.toBeNull();
   expect(document.querySelector('input[name="bookstackSiteUrl"]')).toBeNull();
   expect(document.querySelector('input[name="ghostSiteUrl"]')).toBeNull();
+});
+
+test("the DEV card opens the DEV dialog, never the Zotero, Ghost or BookStack one, and its callbacks reach the hook", async () => {
+  const { props, handlers } = baseProps({
+    availableConnectorTypes: [
+      "dev",
+      "dev_account",
+      "bookstack",
+      "ghost",
+      "zotero",
+    ],
+  });
+  handlers.onCheckDev.mockResolvedValue({
+    ready: true,
+    reason: "",
+    message: "",
+  });
+  handlers.onSubmitDev.mockResolvedValue(undefined);
+  await mountWithIntl(createElement(ManageConnectorsDialog, props));
+  const cards = Array.from(document.querySelectorAll("article")).filter(
+    (node) => node.querySelector("h4")?.textContent?.trim() === "DEV Community",
+  );
+  // One picker card for the pair, with its own card line.
+  expect(cards).toHaveLength(1);
+  const card = cards[0]!;
+  expect(card.textContent).toContain("Add DEV Community articles");
+
+  expect(document.querySelector('input[name="devSource"]')).toBeNull();
+  await click(buttonWithText(card, "Connect"));
+
+  expect(document.querySelector('input[name="zoteroLibraryId"]')).toBeNull();
+  expect(document.querySelector('input[name="ghostSiteUrl"]')).toBeNull();
+  expect(document.querySelector('input[name="bookstackSiteUrl"]')).toBeNull();
+  const source = document.querySelector<HTMLInputElement>(
+    'input[name="devSource"]',
+  )!;
+  expect(source).not.toBeNull();
+  typeInto(source, "ben");
+  await flush(3);
+  await click(buttonWithText(document.body, "Check"));
+  await flush(5);
+  expect(handlers.onCheckDev).toHaveBeenCalledWith({
+    access: "public",
+    items: [{ id: "user:ben", kind: "user" }],
+  });
+
+  await click(buttonWithText(document.body, "Add"));
+  await flush(5);
+  expect(handlers.onSubmitDev).toHaveBeenCalledWith({
+    access: "public",
+    items: [{ id: "user:ben", kind: "user" }],
+    name: "DEV Community",
+    periodicIndexingEnabled: false,
+  });
+  expect(handlers.onSubmitCredential).not.toHaveBeenCalled();
+  expect(handlers.onSubmitGhost).not.toHaveBeenCalled();
+  expect(handlers.onSubmitBookstack).not.toHaveBeenCalled();
+  expect(handlers.onConnectConnector).not.toHaveBeenCalled();
+  expect(document.querySelector('input[name="devSource"]')).toBeNull();
+});
+
+test("the Ghost, BookStack and Zotero cards still open their own dialogs, not the DEV one", async () => {
+  const { props } = baseProps({
+    availableConnectorTypes: ["dev", "bookstack", "ghost", "zotero"],
+  });
+  await mountWithIntl(createElement(ManageConnectorsDialog, props));
+  const cardFor = (name: string) =>
+    Array.from(document.querySelectorAll("article")).find(
+      (node) => node.querySelector("h4")?.textContent?.trim() === name,
+    )!;
+  await click(buttonWithText(cardFor("Zotero"), "Connect"));
+  expect(
+    document.querySelector('input[name="zoteroLibraryId"]'),
+  ).not.toBeNull();
+  expect(document.querySelector('input[name="devSource"]')).toBeNull();
+  expect(document.querySelector('input[name="devUsername"]')).toBeNull();
 });

@@ -46,6 +46,10 @@ export type ConnectorCatalogItem = {
    * `wordpress_login`, and the login type is hidden here while the public card
    * creates either one. */
   hiddenInPicker?: boolean;
+  /** Other backend types whose registration also reveals this card. DEV
+   * Community ships one card and two backend types (`dev` and `dev_account`),
+   * and the card shows once either is registered. */
+  alsoAvailableWith?: readonly string[];
   /** Add-only connector: there is no account to authorize, and each entry is
    * its own connector, so the card never reads as connected and its action
    * adds another one. `feed_url` asks for a feed URL; `credential` asks for an
@@ -53,8 +57,9 @@ export type ConnectorCatalogItem = {
    * member to the provider's own browser login and the backend collects the
    * credential (Nextcloud); `api_key` asks for a library ID and a read-only API
    * key (Zotero), a Ghost site address and Content API key (Ghost) or a
-   * BookStack site address and API token id and secret (BookStack), told apart
-   * by catalog id; `forum_url` asks for a public forum's address and the
+   * BookStack site address and API token id and secret (BookStack), or the
+   * users and organizations to read, or an optional DEV API key (DEV
+   * Community), told apart by catalog id; `forum_url` asks for a public forum's address and the
    * categories and topics are chosen after it exists (Discourse); `site_url`
    * asks for a WordPress site address and an access choice (a public site or an
    * Application Password login), which decides which connector type is
@@ -207,6 +212,31 @@ export type BookstackCheckInput = {
 export type BookstackCheckResult = ConnectorReadinessState & { ready: boolean };
 
 export type BookstackAddInput = BookstackCheckInput & {
+  name: string;
+  periodicIndexingEnabled: boolean;
+};
+
+/** A readiness check or create for DEV Community, built by its add dialog. The
+ * public choice creates `dev` with no credential and the first user or
+ * organization to read (the public type cannot be saved with an empty
+ * selection); the account choice creates `dev_account` with the member's API
+ * key and an empty selection (it means all their published articles). The key
+ * lives only in the dialog's local state and the request body; it is never
+ * persisted on the client. */
+export type DevCheckInput =
+  | {
+      access: "public";
+      items: Array<{ id: string; kind: "user" | "org" }>;
+    }
+  | {
+      access: "account";
+      credential: ConnectorCredentialInputValues;
+    };
+
+/** Outcome of the pre-create DEV check: the readiness verdict. */
+export type DevCheckResult = ConnectorReadinessState & { ready: boolean };
+
+export type DevAddInput = DevCheckInput & {
   name: string;
   periodicIndexingEnabled: boolean;
 };

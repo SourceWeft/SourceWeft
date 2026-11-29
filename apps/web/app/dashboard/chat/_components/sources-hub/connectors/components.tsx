@@ -254,6 +254,8 @@ function compactConnectorExecutionMeta(
  */
 const CONNECTOR_SCOPED_READINESS_TYPES: ReadonlySet<string> = new Set([
   "bookstack",
+  "dev",
+  "dev_account",
   "discourse",
   "ghost",
   "wordpress",
@@ -262,9 +264,12 @@ const CONNECTOR_SCOPED_READINESS_TYPES: ReadonlySet<string> = new Set([
 
 /** The message namespace a connector type reads its scoped readiness copy from.
  * The two WordPress connectors share one `connectors.wordpress.readiness.*`
- * block, so `wordpress_login` resolves to `wordpress`. */
+ * block, so `wordpress_login` resolves to `wordpress`; the two DEV connectors
+ * share `connectors.dev.readiness.*` the same way. */
 function readinessCopyScope(connectorType: string): string {
-  return connectorType === "wordpress_login" ? "wordpress" : connectorType;
+  if (connectorType === "wordpress_login") return "wordpress";
+  if (connectorType === "dev_account") return "dev";
+  return connectorType;
 }
 
 function connectorScopedSummaryKey(
