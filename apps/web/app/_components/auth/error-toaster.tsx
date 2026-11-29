@@ -2,7 +2,6 @@ import {
   authMutationKeys,
   authQueryKeys,
   getAuthErrorCode,
-  getAuthErrorMessage,
   getAuthErrorPresentation,
   isPasswordCompromisedError
 } from "@better-auth-ui/core"
@@ -13,8 +12,11 @@ import {
   matchQuery,
   useQueryClient
 } from "@tanstack/react-query"
+import { useTranslations } from "next-intl"
 import { useEffect } from "react"
 import { toast } from "sonner"
+
+import { resolveAuthErrorMessage } from "../../../lib/auth/auth-error-copy"
 
 /**
  * A passkey ceremony the person dismissed themselves is not a failure worth a
@@ -43,6 +45,9 @@ function isCancelledPasskey(error: unknown) {
 export function ErrorToaster() {
   const { localization } = useAuth()
   const queryClient = useQueryClient()
+  const suspendedMessage = useTranslations("authPages.error.code")(
+    "ACCOUNT_SUSPENDED"
+  )
 
   useEffect(() => {
     const queryCache = queryClient.getQueryCache()
@@ -55,7 +60,11 @@ export function ErrorToaster() {
       if (getAuthErrorPresentation(query.meta) !== "toast") return
 
       if (getAuthErrorCode(error) === "EMAIL_NOT_VERIFIED") return
-      const message = getAuthErrorMessage(error, localization)
+      const message = resolveAuthErrorMessage(
+        error,
+        localization,
+        suspendedMessage
+      )
       if (message) {
         console.error("[Better Auth UI]", error)
         toast.error(message)
@@ -95,9 +104,10 @@ export function ErrorToaster() {
       ) {
         return
       }
-      const message = getAuthErrorMessage(
+      const message = resolveAuthErrorMessage(
         error,
         localization,
+        suspendedMessage,
         mutation.options.mutationKey
       )
       if (message) {
@@ -110,7 +120,7 @@ export function ErrorToaster() {
       queryCache.config.onError = previousQueryOnError
       mutationCache.config.onError = previousMutationOnError
     }
-  }, [queryClient, localization])
+  }, [queryClient, localization, suspendedMessage])
 
   return null
 }
