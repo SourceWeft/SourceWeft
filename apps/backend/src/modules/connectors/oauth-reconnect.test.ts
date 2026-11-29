@@ -23,6 +23,9 @@ vi.mock("../../shared/team-secrets", () => ({
     value.startsWith("enc(") ? value.slice(4, -1) : value,
   ),
 }));
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: async () => false,
+}));
 vi.mock("./repository", () => ({
   consumeOAuthStateRecord: mocks.consume,
   createOAuthAccountRecord: mocks.createAccount,

@@ -143,6 +143,8 @@ export async function processSourceGuideJob(
   deps: {
     billing: ContentBillingPort;
     payerPorts?: GuidePayerPorts;
+    /** Whether the payer is suspended (Issue #783); defaults to the store. */
+    isSuspended?: (userId: string) => Promise<boolean>;
   },
 ) {
   const scope = {
@@ -180,6 +182,18 @@ export async function processSourceGuideJob(
     deps.payerPorts ?? defaultPayerPorts,
   );
   if (!payer) {
+    await write("pending", { errorCode: "NO_PAYER" });
+    return { status: "pending" as const, reason: "no-payer" };
+  }
+
+  // A suspended payer is no one to charge (Issue #783): the guide waits exactly
+  // as it does when there is no payer, so the model is never called and the
+  // resume sweep retries it harmlessly until the payer is restored.
+  const isSuspended =
+    deps.isSuspended ??
+    (async (userId: string) =>
+      (await import("../user-suspension/store")).isUserSuspended(userId));
+  if (await isSuspended(payer.userId)) {
     await write("pending", { errorCode: "NO_PAYER" });
     return { status: "pending" as const, reason: "no-payer" };
   }

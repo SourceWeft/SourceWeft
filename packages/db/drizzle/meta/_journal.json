@@ -617,6 +617,13 @@
       "when": 1795881091267,
       "tag": "0087_skill_listing_queue_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795917136833,
+      "tag": "0088_platform_admin_suspensions",
+      "breakpoints": true
     }
   ]
 }

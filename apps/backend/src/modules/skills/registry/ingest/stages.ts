@@ -54,6 +54,8 @@ export type IngestDeps = {
   /** GitHub's ancestry answer between two commits; defaults to the real API. */
   compareCommits?: typeof compareCommits;
   reconcileReferences?: (owner: string) => Promise<unknown>;
+  /** Whether the submitter is suspended (Issue #783); defaults to the store. */
+  isUserSuspended?: (userId: string) => Promise<boolean>;
 };
 
 export const defaultIngestDeps: IngestDeps = {
@@ -61,6 +63,8 @@ export const defaultIngestDeps: IngestDeps = {
     (await import("../install-references")).reconcileSkillInstallReferences(
       owner,
     ),
+  isUserSuspended: async (userId) =>
+    (await import("../../../user-suspension/store")).isUserSuspended(userId),
   resolveSource: resolvePinnedGitHubSource,
   downloadArchive: downloadRepoZip,
   readSubtree: readRegistrySkillsFromSubtree,

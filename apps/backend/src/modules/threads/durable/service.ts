@@ -19,6 +19,7 @@ import type {
 import type { StreamThreadEventInput } from "../turn/types";
 import {
   createChatThreadRun,
+  discardFailedChatThreadRun,
   findActiveChatThreadRun,
   findLatestChatThreadRunSummary,
   findChatThreadRunById,
@@ -45,6 +46,10 @@ import type {
   DurableRunRequestSnapshot,
 } from "./types";
 import { logger } from "../../../shared/logger";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  isUserSuspended,
+} from "../../user-suspension/store";
 import { logChatRunStarted } from "./run-activity-log";
 import {
   ACTIVE_RUN_CONSTRAINT,
@@ -232,6 +237,55 @@ async function finishRunWithDependencies(
   return finished;
 }
 
+/** The English fallback a suspended user's chat work is refused with (Issue
+ * #783); clients localize by {@link ACCOUNT_SUSPENDED_CODE}. */
+const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
+
+/**
+ * Refuses a new run for a suspended user before any run row is created (Issue
+ * #783). `getOrCreateRun` calls this only after its idempotent hit, so a
+ * replay of a run made before suspension still returns that run; only a
+ * brand-new run is refused. The suspension record already blocks the HTTP
+ * entry points; this closes the host/worker paths that reach `getOrCreateRun`
+ * without passing one.
+ */
+async function assertRunStartNotSuspended(
+  userId: string,
+  isSuspended: (userId: string) => Promise<boolean> = isUserSuspended,
+): Promise<void> {
+  if (await isSuspended(userId)) {
+    throw new ContentError(
+      403,
+      ACCOUNT_SUSPENDED_CODE,
+      ACCOUNT_SUSPENDED_MESSAGE,
+    );
+  }
+}
+
+/**
+ * Fails a queued run before it runs a model when its owner is suspended (Issue
+ * #783): no model is called, the run reaches a terminal `failed` state (not
+ * retried — the job runs with `attempts: 1`), task/ticket state is left for a
+ * fresh run after restore. Returns the terminal run, or null when the user is
+ * not suspended (the run proceeds) or the run was already terminalized by a
+ * concurrent delivery (the caller falls through to its normal handling).
+ */
+async function failQueuedRunIfSuspended(
+  run: ChatThreadRunRecord,
+  dependencies: {
+    isSuspended?: (userId: string) => Promise<boolean>;
+    failRun?: typeof failRunBeforeMessages;
+  } = {},
+): Promise<ChatThreadRunRecord | null> {
+  const isSuspended = dependencies.isSuspended ?? isUserSuspended;
+  if (!(await isSuspended(run.userId))) return null;
+  const failRun = dependencies.failRun ?? failRunBeforeMessages;
+  return failRun(run, {
+    code: ACCOUNT_SUSPENDED_CODE,
+    message: ACCOUNT_SUSPENDED_MESSAGE,
+  });
+}
+
 export class DurableChatRunService {
   async findLatestMessageLessFailure(input: {
     workspaceId: string;
@@ -329,8 +383,34 @@ export class DurableChatRunService {
       ) {
         throw new ContentError(404, "CHAT_RUN_NOT_FOUND", "Chat run not found");
       }
-      return { run: existing, created: false };
+      // A run that failed only because its user was suspended is not a real
+      // prior result (Issue #783): once the user is restored, this same
+      // idempotency key must start a genuinely fresh run instead of
+      // resurrecting the terminal refusal. Resurrecting it loops the workspace
+      // assistant — the Router re-pins the dead run and re-settles it every
+      // tick, starving other batches, because the released batch keeps its key
+      // (releasing never bumps `eval_attempts`, which would push the events
+      // toward `unavailable`). Drop it and fall through to create a new one;
+      // the gate below still refuses while the user is suspended, so a
+      // still-suspended retry creates nothing.
+      if (
+        existing.status === "failed" &&
+        existing.errorCode === ACCOUNT_SUSPENDED_CODE
+      ) {
+        await discardFailedChatThreadRun({
+          runId: existing.id,
+          teamId: workspace.organizationId,
+          workspaceId: workspace.id,
+        });
+      } else {
+        return { run: existing, created: false };
+      }
     }
+
+    // A suspended user starts no new run (Issue #783). After the idempotent
+    // hit above, so a replay of a run started before suspension still returns
+    // it; nothing is created here.
+    await assertRunStartNotSuspended(input.userId);
 
     // Only the host starts turns in a conversation it owns; refused here,
     // before a run row exists, and again by the turn preparer.
@@ -448,36 +528,75 @@ export class DurableChatRunService {
     idempotencyKey: string;
   }) {
     const run = await resolveOwnedRun(input);
-    if (!isTerminalRunStatus(run.status)) {
-      // Persist the cancellation fence before waking the worker. Deliverable
-      // publication locks this same row, so Stop and publish now have a single
-      // database ordering instead of a signal-before-state race.
-      const updated = await requestChatThreadRunCancel({
+    // On a lost race (the row is no longer stoppable when the cancel locks it)
+    // re-resolve through the same owner-gated lookup.
+    return this.cancelResolvedRun(run, () => resolveOwnedRun(input));
+  }
+
+  /**
+   * Stop a run by its id with no authorization, for account-level revocation
+   * (Issue #783). A suspended user may already have been removed from the run's
+   * workspace while a run is still live, so the owner-gated `stopRun` would
+   * 404 and leave the run executing. This shares `stopRun`'s exact teardown
+   * (cancellation fence, worker wake, finalization); it is internal and must
+   * never back an HTTP route. Null when no such run exists.
+   */
+  async stopRunForRevocation(
+    runId: string,
+  ): Promise<ChatThreadRunRecord | null> {
+    const run = await findChatThreadRunById({ runId });
+    if (!run) {
+      return null;
+    }
+    return this.cancelResolvedRun(run, async () => {
+      const latest = await findChatThreadRunById({
         runId: run.id,
         teamId: run.teamId,
         workspaceId: run.workspaceId,
       });
-      if (!updated) {
-        return resolveOwnedRun(input);
-      }
-      if (isTerminalRunStatus(updated.status)) {
-        return updated;
-      }
-      await chatRunStreamManager.appendStop(run.streamKey);
-      // Wake the worker running the turn now, rather than at its next status
-      // poll: this is what lets an in-flight turn abort promptly instead of
-      // running to completion after Stop.
-      await chatRunStreamManager.publishCancel(run.id);
-      if (run.status === "waiting_for_approval") {
-        await cancelProposedConfirmationActions(run, {
-          code: CLIENT_CANCELLED_CODE,
-          message: CLIENT_CANCELLED_MESSAGE,
-        });
-        return forceCancelStoppedRun(updated);
-      }
-      return forceCancelStoppedRun(updated);
+      return latest ?? run;
+    });
+  }
+
+  /**
+   * The shared stop teardown, operating on a run already resolved (and, for
+   * `stopRun`, already authorized). `rereadOnLostRace` returns the run's
+   * current row when the cancel transaction finds it no longer stoppable, so
+   * each caller re-reads it the way it first found it.
+   */
+  private async cancelResolvedRun(
+    run: ChatThreadRunRecord,
+    rereadOnLostRace: () => Promise<ChatThreadRunRecord>,
+  ): Promise<ChatThreadRunRecord> {
+    if (isTerminalRunStatus(run.status)) {
+      return run;
     }
-    return run;
+    // Persist the cancellation fence before waking the worker. Deliverable
+    // publication locks this same row, so Stop and publish now have a single
+    // database ordering instead of a signal-before-state race.
+    const updated = await requestChatThreadRunCancel({
+      runId: run.id,
+      teamId: run.teamId,
+      workspaceId: run.workspaceId,
+    });
+    if (!updated) {
+      return rereadOnLostRace();
+    }
+    if (isTerminalRunStatus(updated.status)) {
+      return updated;
+    }
+    await chatRunStreamManager.appendStop(run.streamKey);
+    // Wake the worker running the turn now, rather than at its next status
+    // poll: this is what lets an in-flight turn abort promptly instead of
+    // running to completion after Stop.
+    await chatRunStreamManager.publishCancel(run.id);
+    if (run.status === "waiting_for_approval") {
+      await cancelProposedConfirmationActions(run, {
+        code: CLIENT_CANCELLED_CODE,
+        message: CLIENT_CANCELLED_MESSAGE,
+      });
+    }
+    return forceCancelStoppedRun(updated);
   }
 
   /**
@@ -732,6 +851,24 @@ export class DurableChatRunService {
       return resolveRedeliveredActiveRun(run);
     }
 
+    // A user suspended while this run sat queued never reaches a model: it
+    // fails here, terminal and un-retried, and resumes only as a fresh run
+    // after restore (Issue #783).
+    const suspendedFailure = await failQueuedRunIfSuspended(run);
+    if (suspendedFailure) {
+      return {
+        status: toTerminalJobStatus(suspendedFailure.status),
+        runId: suspendedFailure.id,
+        assistantMessageId: suspendedFailure.assistantMessageId,
+        ...(suspendedFailure.errorCode
+          ? { errorCode: suspendedFailure.errorCode }
+          : {}),
+        ...(suspendedFailure.errorMessage
+          ? { errorMessage: suspendedFailure.errorMessage }
+          : {}),
+      };
+    }
+
     const running = await markChatThreadRunRunning({
       runId: run.id,
       teamId: run.teamId,
@@ -870,6 +1007,8 @@ export class DurableChatRunService {
 export const durableChatRunService = new DurableChatRunService();
 
 export const testExports = {
+  assertRunStartNotSuspended,
+  failQueuedRunIfSuspended,
   buildAssistantMessageSnapshotMetadata,
   finishRunWithDependencies,
   shouldReleaseSandboxLeaseForFinishedRun,

@@ -33,6 +33,9 @@ vi.mock("../../shared/team-secrets", () => ({
     value.startsWith("enc(") ? value.slice(4, -1) : value,
   ),
 }));
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: async () => false,
+}));
 vi.mock("./repository", () => ({
   consumeOAuthStateRecord: mocks.consume,
   createOAuthAccountRecord: mocks.createAccount,
@@ -490,6 +493,56 @@ describe("an adapter without the brokered hooks (e.g. Notion)", () => {
       }),
     ).rejects.toMatchObject({ code: "CONNECTOR_OAUTH_CALLBACK_INVALID" });
     expect(mocks.exchangeOAuthCode).not.toHaveBeenCalled();
+  });
+});
+
+describe("a suspended member completing a connector callback (Issue #783)", () => {
+  const suspendedService = new ConnectorOAuthService(
+    registry as never,
+    async () => true,
+  );
+
+  it("fails finishGlobalCallback without exchanging the code or storing a credential", async () => {
+    mocks.consume.mockResolvedValue({
+      workspaceId: "workspace",
+      teamId: "team",
+      userId: "suspended-user",
+      connectorType: "notion",
+      redirectAfter: null,
+      attemptRef: null,
+    });
+
+    await expect(
+      suspendedService.finishGlobalCallback({
+        connectorType: "notion",
+        state: "state",
+        code: "code123",
+      }),
+    ).rejects.toMatchObject({ code: "CONNECTOR_FORBIDDEN", statusCode: 403 });
+    expect(mocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(mocks.createAccount).not.toHaveBeenCalled();
+  });
+
+  it("fails the workspace-scoped finish the same way", async () => {
+    mocks.consume.mockResolvedValue({
+      workspaceId: "workspace",
+      teamId: "team",
+      userId: "suspended-user",
+      connectorType: "notion",
+      redirectAfter: null,
+      attemptRef: null,
+    });
+
+    await expect(
+      suspendedService.finish({
+        workspaceId: "workspace",
+        connectorType: "notion",
+        code: "code123",
+        state: "state",
+      }),
+    ).rejects.toMatchObject({ code: "CONNECTOR_FORBIDDEN", statusCode: 403 });
+    expect(mocks.exchangeOAuthCode).not.toHaveBeenCalled();
+    expect(mocks.createAccount).not.toHaveBeenCalled();
   });
 });
 

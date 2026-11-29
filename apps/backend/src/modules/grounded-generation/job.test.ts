@@ -12,6 +12,12 @@ const mocks = vi.hoisted(() => ({
   linkArtifactVersionParent: vi.fn(),
   recordArtifactInputSources: vi.fn(),
   notify: vi.fn(),
+  isUserSuspended: vi.fn(),
+}));
+
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: mocks.isUserSuspended,
+  ACCOUNT_SUSPENDED_CODE: "ACCOUNT_SUSPENDED",
 }));
 
 vi.mock("../artifacts/repository", () => ({
@@ -90,6 +96,43 @@ test("a version that was superseded is skipped", async () => {
   assert.deepEqual(result, { status: "skipped", reason: "superseded" });
   expect(generate).not.toHaveBeenCalled();
   expect(mocks.completeArtifact).not.toHaveBeenCalled();
+});
+
+test("study/table generation does nothing for a suspended user", async () => {
+  mocks.findArtifactRecord.mockResolvedValue(artifact());
+  mocks.isUserSuspended.mockResolvedValue(true);
+  const generate = vi.fn();
+  const result = await runArtifactGenerationJob({
+    job: { ...job, isFinalAttempt: false },
+    namespace: "table",
+    generate,
+  });
+  assert.deepEqual(result, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+  // No model work: the artifact is failed before `generate` and it never runs.
+  expect(generate).not.toHaveBeenCalled();
+  expect(mocks.markArtifactRunning).not.toHaveBeenCalled();
+  expect(mocks.failArtifact).toHaveBeenCalledTimes(1);
+  expect(mocks.failArtifact.mock.calls[0]![0].error).toMatchObject({
+    code: "ACCOUNT_SUSPENDED",
+  });
+});
+
+test("a suspended user's regeneration leaves the ready version intact", async () => {
+  mocks.findArtifactRecord.mockResolvedValue(
+    artifact({ status: "ready", currentVersionNo: 1 }),
+  );
+  mocks.isUserSuspended.mockResolvedValue(true);
+  const generate = vi.fn();
+  const result = await runArtifactGenerationJob({
+    job: { ...job, versionNo: 2, isFinalAttempt: false },
+    namespace: "table",
+    generate,
+  });
+  assert.deepEqual(result, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+  expect(generate).not.toHaveBeenCalled();
+  // The published version is untouched; the failure is recorded beside it.
+  expect(mocks.failArtifact).not.toHaveBeenCalled();
+  expect(mocks.writeArtifactPayloadKey).toHaveBeenCalledTimes(1);
 });
 
 test("a failure a retry cannot fix is recorded on the first attempt", async () => {

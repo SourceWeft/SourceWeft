@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, BadgeCheck, ShieldCheck } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Ban, ShieldCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { AdminUserDetailResponse } from "@sourceweft/contracts";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
@@ -25,11 +25,13 @@ import {
   AdminList,
   AdminLoading,
 } from "../../_components/admin-ui";
+import { RevokeAgain } from "./revoke-again";
+import { SuspendDialog } from "./suspend-dialog";
 
 /** The sign-in providers with a display name; any other shows its own id. */
 const SIGN_IN_PROVIDERS = ["credential", "google", "github", "apple"] as const;
 
-/** One registered user's record, read only. */
+/** One registered user's record, with suspending and restoring it. */
 export function UserDetailAdmin({ userId }: { userId: string }) {
   // Keyed so another user starts from nothing: no record, error, or pending
   // answer of the previous one carries over.
@@ -90,16 +92,24 @@ function UserRecord({ userId }: { userId: string }) {
       ) : detail === null ? (
         <AdminLoading>{t("detail.loading")}</AdminLoading>
       ) : (
-        <UserSections detail={detail} />
+        <UserSections detail={detail} onChange={setDetail} />
       )}
     </div>
   );
 }
 
-function UserSections({ detail }: { detail: AdminUserDetailResponse }) {
+function UserSections({
+  detail,
+  onChange,
+}: {
+  detail: AdminUserDetailResponse;
+  onChange: (detail: AdminUserDetailResponse) => void;
+}) {
   const t = useTranslations("dashboardAdminUsers");
   const locale = useLocale();
-  const { user, signInMethods, lastSeenAt, teams, billing } = detail;
+  const { user, signInMethods, lastSeenAt, teams, billing, suspension } =
+    detail;
+  const [revoking, setRevoking] = React.useState(false);
 
   const formatDate = (value: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -157,6 +167,25 @@ function UserSections({ detail }: { detail: AdminUserDetailResponse }) {
   return (
     <>
       <AdminHeader
+        actions={
+          // An admin cannot be suspended, but one suspended before joining the
+          // admin list can still be restored (Issue #783). `!= null` so an older
+          // response without the field does not read as suspended.
+          user.isAdmin && suspension == null ? null : (
+            <SuspendDialog
+              disabled={revoking}
+              onDone={onChange}
+              paid={
+                billing?.accounts.some(
+                  (account) => account.planFamily !== "individual_free",
+                ) ?? false
+              }
+              suspended={suspension != null}
+              userId={user.id}
+              userLabel={user.email}
+            />
+          )
+        }
         title={
           // The title can be a long email with nowhere to break.
           <span className="break-words">
@@ -164,6 +193,39 @@ function UserSections({ detail }: { detail: AdminUserDetailResponse }) {
           </span>
         }
       />
+
+      {suspension ? (
+        <section
+          aria-label={t("suspension.heading")}
+          className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <h2 className="flex items-center gap-2 font-semibold text-destructive">
+            <Ban aria-hidden className="size-4 shrink-0" />
+            {t("suspension.heading")}
+          </h2>
+          <dl className="grid gap-1 sm:grid-cols-[12rem_1fr]">
+            <dt className="text-muted-foreground">{t("suspension.reason")}</dt>
+            <dd className="min-w-0 whitespace-pre-wrap wrap-anywhere">
+              {suspension.reason}
+            </dd>
+            <dt className="text-muted-foreground">{t("suspension.by")}</dt>
+            <dd className="min-w-0 break-all font-mono text-xs">
+              {suspension.suspendedBy}
+            </dd>
+            <dt className="text-muted-foreground">{t("suspension.at")}</dt>
+            <dd className="min-w-0">{formatDate(suspension.createdAt)}</dd>
+          </dl>
+          {user.isAdmin ? null : (
+            <RevokeAgain
+              onDone={onChange}
+              onPendingChange={setRevoking}
+              pending={revoking}
+              reason={suspension.reason}
+              userId={user.id}
+            />
+          )}
+        </section>
+      ) : null}
 
       <Section title={t("detail.profile")}>
         <AdminList>

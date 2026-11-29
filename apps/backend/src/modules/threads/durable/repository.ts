@@ -394,6 +394,31 @@ export async function findChatThreadRunByIdempotencyKey(input: {
   return row ? mapRun(row) : null;
 }
 
+/**
+ * Deletes a terminal `failed` run by its id within its tenant (Issue #783).
+ * `getOrCreateRun` uses this to drop a run that failed only because its user
+ * was suspended, so the same idempotency key starts a genuinely fresh run
+ * after restore instead of resurrecting the terminal refusal. Guarded to a
+ * `failed` row so a live run is never removed by a stale id; a row that has
+ * moved on is simply not matched.
+ */
+export async function discardFailedChatThreadRun(input: {
+  runId: string;
+  teamId: string;
+  workspaceId: string;
+}): Promise<void> {
+  await db
+    .delete(chatThreadRuns)
+    .where(
+      and(
+        eq(chatThreadRuns.id, input.runId),
+        eq(chatThreadRuns.teamId, input.teamId),
+        eq(chatThreadRuns.workspaceId, input.workspaceId),
+        eq(chatThreadRuns.status, "failed"),
+      ),
+    );
+}
+
 export async function findActiveChatThreadRun(input: {
   teamId: string;
   workspaceId: string;

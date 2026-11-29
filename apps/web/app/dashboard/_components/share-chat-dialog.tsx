@@ -133,8 +133,13 @@ export function ShareChatDialog({
       setShare(result.share);
     } catch (error) {
       if (chatIdRef.current !== requestChatId) return;
-      if ((error as { status?: number }).status === 403) {
+      const status = (error as { status?: number }).status;
+      if (status === 403) {
         setForbidden(true);
+      } else if (status === 409) {
+        // The live link was made by a since-suspended account (Issue #783):
+        // re-sharing is refused; the member stops sharing and shares again.
+        toast.error(t("chats.shareDialog.creatorSuspended"));
       } else {
         toast.error(t("chats.shareDialog.updateError"));
       }

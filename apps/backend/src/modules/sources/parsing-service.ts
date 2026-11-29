@@ -57,6 +57,10 @@ import {
 import { computeContentHash } from "./content-hash";
 import { createBilledVideoModelPort } from "./youtube/model-port";
 import { createYouTubeSourceParser } from "./youtube/providers";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  isUserSuspended,
+} from "../user-suspension/store";
 
 /** The transcript's page count is unknown until it exists; at least one is required. */
 const YOUTUBE_MIN_ADMITTED_PAGES = 1;
@@ -67,6 +71,15 @@ const YOUTUBE_MIN_ADMITTED_PAGES = 1;
  */
 function isUrlBackedSource(source: SourceRecord) {
   return source.sourceType === "web_url" || source.sourceType === "youtube";
+}
+
+/** The failure a suspended owner's parse/poll records (Issue #783). */
+function suspendedParseError() {
+  return new ContentError(
+    403,
+    ACCOUNT_SUSPENDED_CODE,
+    "The source owner's account is suspended",
+  );
 }
 
 function mergeStatusMetadata(
@@ -194,6 +207,10 @@ export class SourceParsingService {
   constructor(
     private readonly sourceIndexingService: SourceIndexingService,
     private readonly billing: ContentBillingPort,
+    /** Whether the parse owner is suspended (Issue #783); defaults to the store. */
+    private readonly isSuspended: (
+      userId: string,
+    ) => Promise<boolean> = isUserSuspended,
   ) {}
 
   async tryQueueSourceReparse(input: {
@@ -319,6 +336,14 @@ export class SourceParsingService {
     }
 
     if (!(await this.isCurrentRevision(input))) {
+      return;
+    }
+
+    if (await this.isSuspended(input.userId)) {
+      // A suspended owner's parse does no provider work (Issue #783): the source
+      // is marked failed and the job returns. It does not throw, so BullMQ does
+      // not retry; a restored user reparses from the UI.
+      await this.failSource(input, source, suspendedParseError());
       return;
     }
 
@@ -608,6 +633,14 @@ export class SourceParsingService {
     }
 
     if (!(await this.isCurrentRevision(input))) {
+      return;
+    }
+
+    if (await this.isSuspended(input.userId)) {
+      // As in the parse job: a suspended owner's poll marks the source failed
+      // and returns, so no further provider poll is enqueued and nothing
+      // retries (Issue #783).
+      await this.failSource(input, source, suspendedParseError());
       return;
     }
 

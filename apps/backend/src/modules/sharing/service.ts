@@ -15,12 +15,17 @@ import {
   findLiveShareByToken,
   incrementShareViewCount,
   revokeShareLink,
+  ShareCreatorSuspendedError,
   updateShareLink,
   type ShareLinkRow,
 } from "./store";
 
 export type ShareMutationResult<T> =
-  { ok: true; value: T } | { ok: false; reason: "not_found" | "forbidden" };
+  | { ok: true; value: T }
+  | {
+      ok: false;
+      reason: "not_found" | "forbidden" | "creator_suspended";
+    };
 
 /**
  * Absolute, copy-pasteable link a viewer opens. The token is the entire access
@@ -134,17 +139,25 @@ export class SharingService {
       return resolved;
     }
 
-    const row = await createShareLink({
-      teamId: resolved.teamId,
-      workspaceId: input.workspaceId,
-      targetType: "artifact",
-      targetId: input.artifactId,
-      accessLevel: "viewer",
-      isPublic: true,
-      noindex: input.noindex ?? false,
-      expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-      createdBy: input.userId,
-    });
+    let row: ShareLinkRow;
+    try {
+      row = await createShareLink({
+        teamId: resolved.teamId,
+        workspaceId: input.workspaceId,
+        targetType: "artifact",
+        targetId: input.artifactId,
+        accessLevel: "viewer",
+        isPublic: true,
+        noindex: input.noindex ?? false,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+        createdBy: input.userId,
+      });
+    } catch (error) {
+      if (error instanceof ShareCreatorSuspendedError) {
+        return { ok: false, reason: "creator_suspended" };
+      }
+      throw error;
+    }
 
     await teamAuditService.record({
       teamId: resolved.teamId,

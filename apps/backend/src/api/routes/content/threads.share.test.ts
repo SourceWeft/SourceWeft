@@ -17,6 +17,11 @@ vi.mock("../../middleware/auth-session", () => ({
   requireSession: mocks.session,
   getSessionUserId: (session: { user: { id: string } }) => session.user.id,
 }));
+// ./threads reaches the suspension store through the auth-session middleware;
+// stub it so this unit test never opens a database connection (Issue #783).
+vi.mock("../../../modules/user-suspension/store", () => ({
+  isUserSuspended: async () => false,
+}));
 vi.mock("../../../modules/threads/share/service", () => ({
   threadShareService: {
     getThreadShare: mocks.getThreadShare,
@@ -169,6 +174,22 @@ test("forbidden maps to 403 with the chat sharing message", async () => {
   expect(body.code).toBe("SHARE_FORBIDDEN");
   expect(body.message).toBe(
     "Only the chat's creator or a workspace admin can share it.",
+  );
+});
+
+test("creator_suspended maps POST to 409 SHARE_CREATOR_SUSPENDED (#783)", async () => {
+  mocks.shareThread.mockResolvedValue({
+    ok: false,
+    reason: "creator_suspended",
+  });
+
+  const response = await shareRequest("POST", {});
+
+  expect(response.status).toBe(409);
+  const body = await response.json();
+  expect(body.code).toBe("SHARE_CREATOR_SUSPENDED");
+  expect(body.message).toBe(
+    "This link was created by a suspended account. Remove it and share again.",
   );
 });
 

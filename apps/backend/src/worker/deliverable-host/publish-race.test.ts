@@ -41,6 +41,10 @@ function buildProcessor(input: {
   artifactTitle?: string;
   /** A thumbnail a stage declares through api.setPreviewImage. */
   previewImage?: { storageKey: string; metadata: Record<string, unknown> };
+  /** Whether the owner is suspended; defaults to not. */
+  isSuspended?: (userId: string) => Promise<boolean>;
+  /** Flipped by the single fake stage so a test can prove it never ran. */
+  stageRan?: { value: boolean };
   calls: { markReady: MarkReadyCall[]; markFailed: number };
 }) {
   const definition = {
@@ -75,6 +79,7 @@ function buildProcessor(input: {
         }) => void;
       };
     }) => {
+      if (input.stageRan) input.stageRan.value = true;
       if (input.previewImage) {
         api.setPreviewImage(input.previewImage);
       }
@@ -116,7 +121,12 @@ function buildProcessor(input: {
     },
   })) as never;
 
-  return createDeliverableProcessor(definition, resolveRuntime);
+  // Default to not-suspended so the existing tests never reach the store.
+  return createDeliverableProcessor(
+    definition,
+    resolveRuntime,
+    input.isSuspended ?? (async () => false),
+  );
 }
 
 const JOB = {
@@ -213,6 +223,24 @@ test("the second of two concurrent edits is superseded rather than colliding", a
   // The loser must not damage the winner's artifact, and must not die on the
   // artifact_versions unique index — the failure mode the version lock removes.
   assert.equal(calls.markFailed, 0);
+});
+
+test("the deliverable render does nothing for a suspended user", async () => {
+  const calls = { markReady: [] as MarkReadyCall[], markFailed: 0 };
+  const stageRan = { value: false };
+  const processor = buildProcessor({
+    markReadyResult: { artifactId: "artifact-1", versionId: "version-1" },
+    isSuspended: async () => true,
+    stageRan,
+    calls,
+  });
+
+  // The queue runs one attempt, so the job throws rather than returning.
+  await assert.rejects(processor(JOB), /ACCOUNT_SUSPENDED/);
+  // The artifact is failed, no stage ran, and nothing was published.
+  assert.equal(calls.markFailed, 1);
+  assert.equal(stageRan.value, false);
+  assert.equal(calls.markReady.length, 0);
 });
 
 test("the completion carries the pipeline's artifact type and finished payload", async () => {

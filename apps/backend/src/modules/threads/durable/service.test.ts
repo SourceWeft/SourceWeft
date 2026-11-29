@@ -43,6 +43,66 @@ function createRun(
   };
 }
 
+test("a suspended user cannot start a run", async () => {
+  await assert.rejects(
+    testExports.assertRunStartNotSuspended("user-1", async () => true),
+    (error: unknown) => {
+      assert.equal(error instanceof Error, true);
+      assert.equal((error as { statusCode?: number }).statusCode, 403);
+      assert.equal((error as { code?: string }).code, "ACCOUNT_SUSPENDED");
+      return true;
+    },
+  );
+});
+
+test("an unsuspended user starts a run without being refused", async () => {
+  const checked: string[] = [];
+  await testExports.assertRunStartNotSuspended("user-1", async (userId) => {
+    checked.push(userId);
+    return false;
+  });
+  // Returned (did not throw) and asked about the run's own user.
+  assert.deepEqual(checked, ["user-1"]);
+});
+
+test("a queued run of a suspended user fails without running a model", async () => {
+  const run = createRun({ status: "queued" });
+  const failCalls: Array<{ code: string; message: string }> = [];
+  const failed = await testExports.failQueuedRunIfSuspended(run, {
+    isSuspended: async () => true,
+    failRun: async (target, error) => {
+      failCalls.push(error);
+      return { ...target, status: "failed", errorCode: error.code, errorMessage: error.message };
+    },
+  });
+
+  // The run was terminalized failed with the suspension code; no model ran
+  // (the only effect was `failRun`, which the real one calls before any turn).
+  assert.equal(failed?.status, "failed");
+  assert.equal(failed?.errorCode, "ACCOUNT_SUSPENDED");
+  assert.deepEqual(
+    failCalls.map((error) => error.code),
+    ["ACCOUNT_SUSPENDED"],
+  );
+});
+
+test("a queued run of an unsuspended user is left to proceed", async () => {
+  let failRan = false;
+  const result = await testExports.failQueuedRunIfSuspended(
+    createRun({ status: "queued" }),
+    {
+      isSuspended: async () => false,
+      failRun: async (target) => {
+        failRan = true;
+        return target;
+      },
+    },
+  );
+
+  assert.equal(result, null);
+  assert.equal(failRan, false);
+});
+
 test("terminal run error preserves failed code and message", () => {
   const error = toTerminalRunError(
     createRun({

@@ -1150,7 +1150,8 @@
         "allowSearchEnginesOff": "關閉時，只有拿到連結的人能看到。",
         "views": "{count} 次瀏覽",
         "updateError": "無法更新分享設定。",
-        "forbidden": "只有對話的建立者或工作區管理員可以分享。"
+        "forbidden": "只有對話的建立者或工作區管理員可以分享。",
+        "creatorSuspended": "該連結由已停用的帳號建立。請先停止分享，然後重新分享。"
       }
     },
     "account": {
@@ -2697,6 +2698,7 @@
       "deleted": "製品已刪除。",
       "deleteFailed": "無法刪除該製品。",
       "shareChangeFailed": "無法更改分享設定。",
+      "shareCreatorSuspended": "該連結由已停用的帳號建立。請先關閉分享，然後重新分享。",
       "searchVisibilityFailed": "無法更新搜尋可見性。",
       "copyLinkFailed": "無法複製連結。",
       "noCitationContent": "此網頁暫無可用的引用內容。",
@@ -4767,6 +4769,7 @@
     "loadMore": "載入更多",
     "verified": "電子郵件已驗證",
     "admin": "管理員",
+    "suspended": "已停用",
     "columns": {
       "email": "電子郵件",
       "name": "姓名 / 使用者名稱",
@@ -4826,6 +4829,41 @@
       "feature": "功能",
       "change": "變動",
       "balanceAfter": "變動後餘額"
+    },
+    "suspension": {
+      "heading": "帳號已停用",
+      "reason": "原因",
+      "by": "操作者（使用者 ID）",
+      "at": "停用時間",
+      "cancel": "取消",
+      "afterRestore": "恢復帳號後，使用者需要重新登入，瀏覽器擴充功能也需要重新授權。",
+      "paidNotice": "付費訂閱不會自動取消。",
+      "suspend": {
+        "open": "停用",
+        "title": "停用該帳號？",
+        "description": "{email} 將被登出，恢復前無法使用該帳號。",
+        "reasonLabel": "原因（必填）",
+        "confirm": "停用帳號",
+        "pending": "正在停用…",
+        "failed": "無法停用該帳號，請重試。",
+        "mayBeRecorded": "停用記錄可能已經儲存，但存取權限尚未全部撤銷。如果頁面顯示該帳號已停用，請使用「重新撤銷存取權限」。"
+      },
+      "restore": {
+        "open": "恢復",
+        "title": "恢復該帳號？",
+        "description": "{email} 將可以重新使用該帳號。",
+        "reasonLabel": "原因（選填）",
+        "confirm": "恢復帳號",
+        "pending": "正在恢復…",
+        "failed": "無法恢復該帳號，請重試。"
+      },
+      "revoke": {
+        "hint": "如果停用時發生過錯誤，部分登入工作階段、權杖、連接或任務可能仍然有效。",
+        "open": "重新撤銷存取權限",
+        "pending": "正在撤銷…",
+        "done": "存取權限已撤銷。",
+        "failed": "無法撤銷存取權限，請重試。"
+      }
     }
   },
   "dashboardAdmin": {
@@ -6631,7 +6669,8 @@
         "SSO_DOMAIN_NOT_VERIFIED": "該網域尚未完成驗證，請聯絡管理員完成設定。",
         "SSO_PROVIDER_NOT_FOUND": "該電子郵件未設定企業單一登入。",
         "SSO_SAML_ALGORITHM_NOT_ALLOWED": "身分提供者回傳的 SAML 回應使用了不支援的簽名設定。請聯絡管理員改用 SHA-256 簽名，並傳送未加密的斷言。",
-        "SSO_ORGANIZATION_REQUIRED": "此團隊暫時無法使用單一登入，請聯絡管理員。"
+        "SSO_ORGANIZATION_REQUIRED": "此團隊暫時無法使用單一登入，請聯絡管理員。",
+        "ACCOUNT_SUSPENDED": "此帳號已被停用。"
       }
     },
     "guestInvite": {

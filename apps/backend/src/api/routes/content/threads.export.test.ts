@@ -14,6 +14,11 @@ vi.mock("../../middleware/auth-session", () => ({
   requireSession: mocks.session,
   getSessionUserId: (session: { user: { id: string } }) => session.user.id,
 }));
+// ./threads reaches the suspension store through the auth-session middleware;
+// stub it so this unit test never opens a database connection (Issue #783).
+vi.mock("../../../modules/user-suspension/store", () => ({
+  isUserSuspended: async () => false,
+}));
 vi.mock("../../../modules/threads/export/service", () => ({
   exportThread: mocks.exportThread,
 }));

@@ -98,6 +98,7 @@ function analyzed(name: string, flags: string[] = []) {
 function deps(overrides: Partial<IngestDeps> = {}): IngestDeps {
   return {
     reconcileReferences: vi.fn(async () => ({ created: 0 })),
+    isUserSuspended: vi.fn(async () => false),
     resolveSource: vi.fn(async () => source),
     downloadArchive: vi.fn(async () => Buffer.alloc(0)),
     installSkill: vi.fn(async () => ({ skills: [{ status: "installed" }] })),
@@ -210,6 +211,31 @@ test("stages run in their declared order and each transition is persisted before
     (state.row!.results as Array<{ slug: string }>)[0]?.slug,
     "gh-acme-skills-writer",
   );
+});
+
+test("skill ingest does nothing for a suspended user", async () => {
+  skillsRead(["writer"]);
+  const injected = deps({ isUserSuspended: vi.fn(async () => true) });
+  await assert.rejects(run({ deps: injected }), /suspended/i);
+  // No source work ran: the submitter is suspended before the first stage.
+  assert.equal(vi.mocked(injected.resolveSource).mock.calls.length, 0);
+  assert.equal(mocks.readArchive.mock.calls.length, 0);
+  assert.equal(vi.mocked(injected.installSkill).mock.calls.length, 0);
+  // The row is failed deterministically, not left running or re-queued.
+  assert.equal(state.row!.status, "failed");
+  assert.equal(
+    (state.row!.error as { code?: string } | null)?.code,
+    "REGISTRY_SUBMISSION_ACCOUNT_SUSPENDED",
+  );
+});
+
+test("a system submission with no submitter is never suspension-checked", async () => {
+  skillsRead(["writer"]);
+  const isUserSuspended = vi.fn(async () => true);
+  state.row!.submittedBy = "";
+  const outcome = await run({ deps: deps({ isUserSuspended }) });
+  assert.equal(outcome.status, "succeeded");
+  assert.equal(isUserSuspended.mock.calls.length, 0);
 });
 
 test("the GitHub helpers receive the job's abort signal", async () => {

@@ -103,6 +103,16 @@ export type ResolveConnectorBillingActor = (input: {
  */
 export const resolveConnectorBillingActor: ResolveConnectorBillingActor =
   async (input) => {
+    // A suspended owner is no one to bill, whatever the billing mode (Issue
+    // #783): the run blocks on CONNECTOR_BILLING_OWNER_UNAVAILABLE rather than
+    // charging or even attributing to them, and a quota resume stays paused.
+    // Both recover on the next run once the owner is restored. Checked before
+    // the no-commercial-billing return so a suspended owner never becomes the
+    // attribution actor either.
+    if (input.ownerUserId) {
+      const { isUserSuspended } = await import("../user-suspension/store");
+      if (await isUserSuspended(input.ownerUserId)) return null;
+    }
     if (!getBillingDeploymentCapabilities().billing.available) {
       return input.ownerUserId ?? input.triggerUserId;
     }
@@ -980,11 +990,35 @@ export class ConnectorSyncOrchestrator {
         const allowsDeletion = adapter
           .getManifest()
           .sync.resources.some((resource) => resource.supportsDeleteDetection);
+        // The billing owner is resolved once, above. Re-resolve per page that
+        // they are still billable — not suspended mid-run, still a member
+        // (#783): a sync already in flight when its owner is suspended must stop
+        // pulling provider data and spending quota/embedding. Thrown as a block
+        // (not a failure), on the same code the start path uses, before the next
+        // page is fetched — so no later item is listed and no `reconcileMissing`
+        // page runs, the committed cursor stays at the last fully processed page,
+        // and nothing unseen is archived. The blocked path resumes it after
+        // restore.
+        const assertBillingOwnerActive = async () => {
+          const stillBillable = await this.resolveBillingActor({
+            teamId: input.teamId,
+            ownerUserId: connector.createdBy,
+            triggerUserId: input.userId,
+          });
+          if (!stillBillable) {
+            throw new ConnectorSyncBlocked(
+              "CONNECTOR_BILLING_OWNER_UNAVAILABLE",
+              null,
+              null,
+            );
+          }
+        };
         const guardedPages = async function* () {
           const iterator = pages[Symbol.asyncIterator]();
           try {
             while (true) {
               await checkAccess();
+              await assertBillingOwnerActive();
               const next = await iterator.next();
               if (next.done) return;
               yield next.value;

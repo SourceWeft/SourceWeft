@@ -1118,6 +1118,383 @@ test("a steward who lost access pauses the assistant; nothing new starts and run
   assert.equal(f.started.length, 0);
 });
 
+// ── Suspension (Issue #783) ─────────────────────────────────────────────
+
+test("a suspended steward's assistant waits without pausing", async () => {
+  const s = await setup();
+  const now = new Date();
+  const ticket = await queuedTicket(s, { payer: s.a, at: minutesAgo(now, 5) });
+  f.state.suspended.add(s.steward);
+
+  await tick(now, f.ports);
+
+  // Not paused (suspension is reversible, and `steward_left` is not its
+  // cause): the assistant stays active and untouched, nothing is audited, and
+  // no work starts while the steward is suspended.
+  const assistant = await assistantRow(s);
+  assert.equal(assistant.status, "active");
+  assert.equal(assistant.statusReason, null);
+  assert.equal(assistant.version, s.assistant.version);
+  assert.equal(f.started.length, 0);
+  assert.deepEqual(
+    f.audits.filter((entry) => entry.action === "assistant.paused"),
+    [],
+  );
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "queued");
+
+  // Restored: the next tick runs the ticket it was holding.
+  f.reset();
+  f.state.suspended.delete(s.steward);
+  await tick(new Date(now.getTime() + 60_000), f.ports);
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "working");
+});
+
+test("a suspended payer's ticket and router batch wait while others proceed", async () => {
+  const s = await setup();
+  const now = new Date();
+  const ofA = await queuedTicket(s, { payer: s.a, at: minutesAgo(now, 10) });
+  const ofB = await queuedTicket(s, { payer: s.b, at: minutesAgo(now, 5) });
+  const fromA = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "From A", idempotencyKey: "a-1" },
+  );
+  const fromB = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.b },
+    { text: "From B", idempotencyKey: "b-1" },
+  );
+  f.state.suspended.add(s.a);
+
+  await tick(now, f.ports);
+
+  // A's ticket is untouched: still queued, not blocked, no run, no slot taken.
+  const rowA = (await f.ticketRow(ofA.id))!;
+  assert.equal(rowA.stage, "queued");
+  assert.equal(rowA.outcome, null);
+  assert.equal(rowA.currentRunId, null);
+  // B's ticket starts as usual.
+  assert.equal((await f.ticketRow(ofB.id))!.stage, "working");
+  assert.deepEqual(
+    startsOf("assistant_ticket", s.workspaceId).map((input) => input.userId),
+    [s.b],
+  );
+
+  // A's Router batch waits with no attempt counted and its key untouched; B's
+  // batch is the one that starts.
+  const triggerA = (await f.triggerRow(fromA.item.id))!;
+  assert.equal(triggerA.status, "pending_eval");
+  assert.equal(triggerA.evalAttempts, 0);
+  assert.equal(triggerA.routerBatchKey, null);
+  const routerStarts = startsOf("assistant_router", s.workspaceId);
+  assert.equal(routerStarts.length, 1);
+  assert.equal(routerStarts[0]!.userId, s.b);
+  assert.equal((await f.triggerRow(fromB.item.id))!.status, "in_eval");
+
+  // Suspension is silent: no "blocked" notification to the suspended payer.
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_ticket_blocked"),
+    [],
+  );
+
+  // Restored: A's ticket starts on a later tick (the Router is busy with B's
+  // run until it settles, so only the ticket is asserted here).
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(now.getTime() + 60_000), f.ports);
+  assert.deepEqual(
+    startsOf("assistant_ticket", s.workspaceId).map(
+      (input) => input.hostContext?.ticketId,
+    ),
+    [ofA.id],
+  );
+});
+
+test("router recovery does not spend an attempt on a suspended payer", async () => {
+  const s = await setup();
+  // An orphaned batch: claimed into `in_eval` but its Router run was never
+  // recorded, so the tick's recovery path starts it directly — bypassing the
+  // payer-by-payer selection.
+  const trigger = await f.insertTrigger({
+    teamId: s.teamId,
+    workspaceId: s.workspaceId,
+    assistantId: s.assistant.id,
+    payerUserId: s.a,
+    text: "Orphaned",
+  });
+  const batchKey = batchKeyOf([trigger.id]);
+  await f.schema.db
+    .update(f.schema.assistantTriggers)
+    .set({ status: "in_eval", routerBatchKey: batchKey })
+    .where(eq(f.schema.assistantTriggers.id, trigger.id));
+  f.state.suspended.add(s.a);
+
+  await tick(new Date(), f.ports);
+
+  // Nothing started, no attempt counted, and the batch is left exactly as it
+  // was for a later tick to recover.
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+  const after = (await f.triggerRow(trigger.id))!;
+  assert.equal(after.status, "in_eval");
+  assert.equal(after.evalAttempts, 0);
+  assert.equal(after.routerBatchKey, batchKey);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+
+  // Restored: the same batch is recovered and started under its own key.
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  const starts = startsOf("assistant_router", s.workspaceId);
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0]!.idempotencyKey, batchKey);
+  assert.ok((await assistantRow(s)).currentRouterRunId);
+});
+
+test("a worker run refused for suspension returns the ticket to queued, counting no failure", async () => {
+  const s = await setup();
+  const { ticket, runId } = await workingTicket(s);
+  // Started while active, then the payer is suspended: the run layer fails the
+  // run with ACCOUNT_SUSPENDED.
+  await f.setRunStatus(runId, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+  f.state.suspended.add(s.a);
+
+  await tick(new Date(), f.ports);
+
+  // The ticket goes back to queued (not blocked, no failure counted) and holds
+  // no run or slot; the dispatch gate then skips it while still suspended.
+  const row = (await f.ticketRow(ticket.id))!;
+  assert.equal(row.stage, "queued");
+  assert.equal(row.currentRunId, null);
+  assert.equal(row.outcome, null);
+  assert.equal(row.consecutiveFailures, 0);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_ticket_blocked"),
+    [],
+  );
+
+  // Restored: a later tick runs it again.
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "working");
+});
+
+test("a Router run refused for suspension releases its batch to pending_eval, counting no attempt", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  await tick(new Date(), f.ports);
+  const runId = (await assistantRow(s)).currentRouterRunId!;
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  // The payer is suspended; the run layer fails the recorded Router run.
+  await f.setRunStatus(runId, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+
+  // `f.reset()` clears the suspended set, so suspend after it, not before.
+  f.reset();
+  f.state.suspended.add(s.a);
+  await tick(new Date(), f.ports);
+
+  // The batch is given back to pending_eval with no attempt counted and the
+  // steward is not told; the current-run bookkeeping is cleared.
+  const trigger = (await f.triggerRow(message.item.id))!;
+  assert.equal(trigger.status, "pending_eval");
+  assert.equal(trigger.evalAttempts, 0);
+  assert.equal(trigger.routerBatchKey, null);
+  const assistant = await assistantRow(s);
+  assert.equal(assistant.currentRouterRunId, null);
+  assert.equal(assistant.currentRouterBatchKey, null);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_unavailable"),
+    [],
+  );
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+});
+
+test("after restore a suspension-failed Router batch runs under a fresh non-terminal run and its events are decided, with no loop (#783)", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  await tick(new Date(), f.ports);
+  const r0 = (await assistantRow(s)).currentRouterRunId!;
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  // Suspended; the run layer fails the recorded Router run.
+  await f.setRunStatus(r0, { status: "failed", errorCode: "ACCOUNT_SUSPENDED" });
+  f.reset();
+  f.state.suspended.add(s.a);
+  await tick(new Date(), f.ports);
+  // Settled: events waiting, nothing pinned or started while suspended.
+  assert.equal((await f.triggerRow(message.item.id))!.status, "pending_eval");
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+
+  // Restored: the batch runs under a genuinely fresh, non-terminal run — not
+  // the terminal refusal, which is discarded on key reuse (so the same key
+  // yields a new run rather than resurrecting the dead one every tick).
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  const r1 = (await assistantRow(s)).currentRouterRunId;
+  assert.ok(r1 && r1 !== r0);
+  const [run1] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r1!));
+  assert.equal(run1!.status, "queued");
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  const [dead] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r0));
+  assert.equal(dead, undefined);
+
+  // The fresh run decides the event; a second post-restore tick settles cleanly
+  // — no loop, no attempt counted, no re-pin of a terminal run.
+  await f.schema.db
+    .update(f.schema.assistantTriggers)
+    .set({ status: "decided" })
+    .where(eq(f.schema.assistantTriggers.id, message.item.id));
+  await f.setRunStatus(r1!, { status: "completed" });
+  f.reset();
+  await tick(new Date(), f.ports);
+  const decided = (await f.triggerRow(message.item.id))!;
+  assert.equal(decided.status, "decided");
+  assert.equal(decided.evalAttempts, 0);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+});
+
+test("a worker run cancelled by revocation while its payer is suspended returns the ticket to queued, counting no failure (#783)", async () => {
+  const s = await setup();
+  const { ticket, runId } = await workingTicket(s);
+  // Revocation cancelled the live run when the payer was suspended (a plain
+  // client-cancelled terminal state, not an ACCOUNT_SUSPENDED failure).
+  await f.setRunStatus(runId, {
+    status: "cancelled",
+    errorCode: "CLIENT_CANCELLED",
+  });
+  f.state.suspended.add(s.a);
+
+  await tick(new Date(), f.ports);
+
+  // Treated like the other suspension skips: back to queued, no failure
+  // counted, no block, nobody told.
+  const row = (await f.ticketRow(ticket.id))!;
+  assert.equal(row.stage, "queued");
+  assert.equal(row.currentRunId, null);
+  assert.equal(row.outcome, null);
+  assert.equal(row.consecutiveFailures, 0);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_ticket_blocked"),
+    [],
+  );
+
+  // Restored: a later tick runs it again under a fresh key.
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  assert.equal((await f.ticketRow(ticket.id))!.stage, "working");
+});
+
+test("a Router run cancelled by revocation while suspended releases its batch, discards the dead run, and runs fresh after restore (#783)", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  await tick(new Date(), f.ports);
+  const r0 = (await assistantRow(s)).currentRouterRunId!;
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+  // Revocation cancelled the recorded Router run while the payer was suspended.
+  await f.setRunStatus(r0, {
+    status: "cancelled",
+    errorCode: "CLIENT_CANCELLED",
+  });
+  f.reset();
+  f.state.suspended.add(s.a);
+  await tick(new Date(), f.ports);
+
+  // The batch is back to pending_eval with no attempt counted and nobody told,
+  // the bookkeeping cleared, and the dead cancelled run discarded so its key is
+  // free (a cancelled run is not discarded on key reuse the way a failed one is).
+  const trigger = (await f.triggerRow(message.item.id))!;
+  assert.equal(trigger.status, "pending_eval");
+  assert.equal(trigger.evalAttempts, 0);
+  assert.equal(trigger.routerBatchKey, null);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+  const [deadAtSettle] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r0));
+  assert.equal(deadAtSettle, undefined);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_unavailable"),
+    [],
+  );
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 0);
+
+  // Restored: the batch runs under a genuinely fresh, non-terminal run — no
+  // resurrection of the dead run, no loop.
+  f.reset();
+  f.state.suspended.delete(s.a);
+  await tick(new Date(), f.ports);
+  const r1 = (await assistantRow(s)).currentRouterRunId;
+  assert.ok(r1 && r1 !== r0);
+  const [run1] = await f.schema.db
+    .select()
+    .from(f.schema.chatThreadRuns)
+    .where(eq(f.schema.chatThreadRuns.id, r1!));
+  assert.equal(run1!.status, "queued");
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
+});
+
+test("a ticket start that refuses with suspension counts no failure and leaves the ticket queued", async () => {
+  const s = await setup();
+  const ticket = await queuedTicket(s, { payer: s.a, at: minutesAgo(new Date(), 5) });
+  // The gate passes (payer not yet seen as suspended), then the start refuses.
+  f.state.startErrors = [
+    new ContentError(403, "ACCOUNT_SUSPENDED", "This account has been suspended."),
+  ];
+
+  await tick(new Date(), f.ports);
+
+  const row = (await f.ticketRow(ticket.id))!;
+  assert.equal(row.stage, "queued");
+  assert.equal(row.currentRunId, null);
+  assert.equal(row.outcome, null);
+  assert.equal(row.consecutiveFailures, 0);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_ticket_blocked"),
+    [],
+  );
+});
+
+test("a Router start that refuses with suspension releases the batch and counts no attempt", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  // The gate passes, then the start refuses with ACCOUNT_SUSPENDED.
+  f.state.startErrors = [
+    new ContentError(403, "ACCOUNT_SUSPENDED", "This account has been suspended."),
+  ];
+
+  await tick(new Date(), f.ports);
+
+  // The freshly claimed batch is given back to pending_eval, no attempt
+  // counted, no run recorded, nobody told.
+  const trigger = (await f.triggerRow(message.item.id))!;
+  assert.equal(trigger.status, "pending_eval");
+  assert.equal(trigger.evalAttempts, 0);
+  assert.equal(trigger.routerBatchKey, null);
+  assert.equal((await assistantRow(s)).currentRouterRunId, null);
+  assert.deepEqual(
+    f.notifications.filter((n) => n.kind === "assistant_unavailable"),
+    [],
+  );
+});
+
 // ── Isolation between assistants ────────────────────────────────────────
 
 test("one assistant failing mid-tick does not stop the others", async () => {
@@ -1227,6 +1604,26 @@ test("kickAssistant starts the Router's batch right away, and nothing while the 
   });
   await kick(kickInput(s), f.ports);
   assert.equal(f.started.length, 0);
+});
+
+test("kickAssistant starts no Router turn while the steward is suspended (#783)", async () => {
+  const s = await setup();
+  const message = await f.service.postMessage(
+    { workspaceId: s.workspaceId, userId: s.a },
+    { text: "Hello", idempotencyKey: "m-1" },
+  );
+  // A teammate's message, but the steward is suspended: the kick starts nothing
+  // (the tick gate is the tick's; the kick calls startNextRouterBatch directly).
+  f.state.suspended.add(s.steward);
+  await kick(kickInput(s), f.ports);
+  assert.equal(f.started.length, 0);
+  assert.equal((await f.triggerRow(message.item.id))!.status, "pending_eval");
+
+  // Restored: a kick starts the batch right away.
+  f.state.suspended.delete(s.steward);
+  await kick(kickInput(s), f.ports);
+  assert.equal(startsOf("assistant_router", s.workspaceId).length, 1);
+  assert.equal((await f.triggerRow(message.item.id))!.status, "in_eval");
 });
 
 test("kickAssistant only logs when it cannot start, and leaves an unrecorded batch to the tick", async () => {

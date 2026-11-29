@@ -82,7 +82,11 @@ export type ThreadTitleGenerateJobResult =
   | {
       status: "skipped";
       threadId: string;
-      reason: "missing-thread" | "renamed-thread" | "empty-title";
+      reason:
+        | "missing-thread"
+        | "renamed-thread"
+        | "empty-title"
+        | "account-suspended";
     };
 
 export type ThreadChatRunJobPayload = {

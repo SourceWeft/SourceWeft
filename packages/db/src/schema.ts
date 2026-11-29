@@ -21,3 +21,4 @@ export * from "./schema/study";
 export * from "./schema/personas";
 export * from "./schema/local-execution";
 export * from "./schema/notifications";
+export * from "./schema/platform-admin";

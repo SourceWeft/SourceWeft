@@ -12,6 +12,7 @@ import {
 import { findThreadRecord } from "../../modules/threads";
 import { contentByokService } from "../../modules/byok";
 import { billingRuntime as billingService } from "../../billing-host/bindings";
+import { isUserSuspended } from "../../modules/user-suspension/store";
 import type { LlmExecutionConfig } from "../../modules/content/model-gateway-audit";
 
 async function resolveThreadTitleExecution(
@@ -68,6 +69,17 @@ export async function processThreadTitleGenerateJob(
       status: "skipped",
       threadId: payload.threadId,
       reason: "missing-thread",
+    };
+  }
+
+  // A suspended user's title is not generated (Issue #783): the thread keeps
+  // its current title and the job ends as a skip, so nothing retries. The
+  // title is generated normally once a later message arrives after restore.
+  if (await isUserSuspended(payload.userId)) {
+    return {
+      status: "skipped",
+      threadId: payload.threadId,
+      reason: "account-suspended",
     };
   }
 

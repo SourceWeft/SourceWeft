@@ -16,6 +16,7 @@ export const adminUserSummarySchema = z.object({
   emailVerified: z.boolean(),
   createdAt: z.string(),
   isAdmin: z.boolean(),
+  suspended: z.boolean(),
 });
 export type AdminUserSummary = z.infer<typeof adminUserSummarySchema>;
 
@@ -66,6 +67,26 @@ export const adminUserLedgerEntrySchema = z.object({
 });
 export type AdminUserLedgerEntry = z.infer<typeof adminUserLedgerEntrySchema>;
 
+export const adminUserSuspensionSchema = z.object({
+  reason: z.string(),
+  /** User id of the admin who suspended the account. */
+  suspendedBy: z.string(),
+  createdAt: z.string(),
+});
+export type AdminUserSuspension = z.infer<typeof adminUserSuspensionSchema>;
+
+export const adminSuspendUserBodySchema = z.object({
+  reason: z.string().trim().min(1).max(500),
+});
+export type AdminSuspendUserBody = z.infer<typeof adminSuspendUserBodySchema>;
+
+export const adminUnsuspendUserBodySchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+export type AdminUnsuspendUserBody = z.infer<
+  typeof adminUnsuspendUserBodySchema
+>;
+
 /** GET /v1/admin/users/:userId — one user. */
 export const adminUserDetailResponseSchema = z.object({
   user: adminUserSummarySchema,
@@ -78,6 +99,8 @@ export const adminUserDetailResponseSchema = z.object({
       ledger: z.array(adminUserLedgerEntrySchema),
     })
     .nullable(),
+  /** Null when the account is not suspended. */
+  suspension: adminUserSuspensionSchema.nullable(),
 });
 export type AdminUserDetailResponse = z.infer<
   typeof adminUserDetailResponseSchema

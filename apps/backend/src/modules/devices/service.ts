@@ -71,6 +71,18 @@ export async function claimEnrollment(ticket: string, name: string) {
         "ENROLLMENT_EXPIRED",
         "Enrollment ticket is invalid or expired.",
       );
+    // A suspended owner gets no new device credential: treat the ticket as
+    // invalid and issue nothing (Issue #783). Throwing rolls the enrollment
+    // delete back inside this transaction; a failing lookup throws too, which
+    // refuses rather than admits. Suspension leaves devices' `revoked_at` null,
+    // so this check is what keeps a suspended user from enrolling a computer.
+    const { isUserSuspended } = await import("../user-suspension/store");
+    if (await isUserSuspended(enrollment.userId))
+      throw new ApiError(
+        403,
+        "ENROLLMENT_EXPIRED",
+        "Enrollment ticket is invalid or expired.",
+      );
     const token = randomBytes(32).toString("base64url");
     const id = randomUUID();
     await tx.insert(localDevices).values({

@@ -92,6 +92,12 @@ test("a port number is 連接埠號 in the phrase 用户名、端口号、", () 
   );
 });
 
+test("blocked IPs and sealed things are not read as a suspension", () => {
+  for (const text of ["避免 IP 被封禁", "密封禁止打开"]) {
+    assert.doesNotMatch(toTaiwanTraditional(text), /停權/, text);
+  }
+});
+
 test("underscore, spelling and search use Taiwan wording", () => {
   // OpenCC leaves 下划线 as 下劃線 (Taiwan says 底線) and 拼写 as 拼寫 (拼字),
   // and sometimes leaves 搜索 unconverted next to a following word.

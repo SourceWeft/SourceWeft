@@ -80,8 +80,14 @@ export function ShareArtifactDialog({
         await contentClient.revokeArtifactShare(workspaceId, artifactId);
         onShareChange(null);
       }
-    } catch {
-      toast.error(t("toasts.shareChangeFailed"));
+    } catch (error) {
+      if ((error as { status?: number } | null)?.status === 409) {
+        // The live link was made by a since-suspended account (Issue #783):
+        // sharing is refused until it is turned off and shared again.
+        toast.error(t("toasts.shareCreatorSuspended"));
+      } else {
+        toast.error(t("toasts.shareChangeFailed"));
+      }
     } finally {
       setIsBusy(false);
     }

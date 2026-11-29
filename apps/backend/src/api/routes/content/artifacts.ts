@@ -32,6 +32,13 @@ function unwrapShareResult<T>(result: ShareMutationResult<T>): T {
       "Only the artifact's creator or a workspace admin can share it.",
     );
   }
+  if (result.reason === "creator_suspended") {
+    throw new ApiError(
+      409,
+      "SHARE_CREATOR_SUSPENDED",
+      "This link was created by a suspended account. Remove it and share again.",
+    );
+  }
   throw new ApiError(404, "ARTIFACT_NOT_FOUND", "Artifact not found");
 }
 

@@ -876,6 +876,24 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                 },
               },
               create: {
+                // Every sign-in method — password, email code, social/SSO,
+                // passkey, one-tap — mints its session through
+                // `internalAdapter.createSession`, which fires this hook before
+                // the row is written (better-auth@1.7.7 `createWithHooks`), so
+                // it is the one place a suspended account is refused for all of
+                // them (Issue #783). The gate defers while a better-auth
+                // transaction is active — the SSO sign-in holds the provider row
+                // lock across session creation, and a pooled suspension lookup
+                // here would check out a second connection and deadlock the pool
+                // under concurrency; the SSO path refuses instead in
+                // `provisionSsoUser`, after that transaction commits. A failing
+                // lookup throws, which refuses the sign-in — it never admits.
+                before: async (session) => {
+                  const { assertSessionCreationAllowed } = await import(
+                    "./session-suspension-gate"
+                  );
+                  await assertSessionCreationAllowed(session.userId);
+                },
                 after: async (session, context) => {
                   logAuthSessionCreated(session, context);
                   const { onboardingService } = await import("../onboarding");

@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
     | undefined,
   lastVerifier: undefined as string | undefined,
   membership: true,
+  suspended: false,
   beginAccepts: true,
   stored: {
     client: undefined as OAuthClientInformationFull | undefined,
@@ -59,6 +60,9 @@ vi.mock("./permissions", () => ({
     if (!state.membership) throw new Error("not a member");
     return { workspace: { id: "workspace", organizationId: "team" } };
   },
+}));
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: async () => state.suspended,
 }));
 vi.mock("./repository", () => ({
   findWorkspaceMcpInstall: async () => ({
@@ -145,6 +149,7 @@ afterEach(async () => {
   state.lastVerifier = undefined;
   state.registerDelayMs = 0;
   state.membership = true;
+  state.suspended = false;
   state.beginAccepts = true;
 });
 
@@ -276,6 +281,29 @@ test.each([true, false])(
     );
   },
 );
+
+test("the MCP OAuth callback does nothing for a suspended member", async () => {
+  await fixture();
+  const input = { workspaceId: "workspace", installId: "install", userId: "user" };
+  await startMcpOAuthAuthorization(input);
+  const nonce = state.pending!.state;
+  state.suspended = true;
+  // Ignore the start's own discovery/register traffic; only the callback's
+  // network activity (a token exchange) matters here.
+  state.calls = [];
+  const result = await completeMcpOAuthCallback({
+    state: nonce,
+    code: "fixture-code",
+  });
+  assert.deepEqual(result, {
+    outcome: "failed",
+    returnTo: null,
+    reason: "failed",
+  });
+  // The code was never exchanged, so no credential was stored.
+  assert.equal(state.stored.tokens, undefined);
+  assert.deepEqual(state.calls, []);
+});
 
 test("each attempt gets a fresh state and a later one supersedes the earlier", async () => {
   await fixture();

@@ -134,6 +134,7 @@ function runJob(
 ) {
   return processResearchJob(input, {
     notify: async () => ({ id: "n", merged: false, emailed: false }),
+    isSuspended: async () => false,
     ...deps,
   });
 }
@@ -199,6 +200,35 @@ test("a lost initiator fails ACCESS_LOST without entering the loop", async () =>
   assert.equal(store.get().status, "failed");
   assert.equal(store.get().errorCode, "ACCESS_LOST");
   assert.equal(loop.inputs.length, 0);
+});
+
+test("the research job does nothing for a suspended user", async () => {
+  const store = makeRepo(baseRow());
+  const loop = makeLoop(async () => {
+    throw new Error("the loop must not run");
+  });
+  const notify = vi.fn(async () => ({ id: "n", merged: false, emailed: false }));
+  const resolvePayer = vi.fn(async () => payer);
+  await processResearchJob(
+    { ...payload, isFinalAttempt: false },
+    {
+      billing,
+      web,
+      repo: store.repo,
+      resolvePayer,
+      runLoop: loop.fn,
+      notify,
+      isSuspended: async () => true,
+    },
+  );
+  assert.equal(store.get().status, "failed");
+  assert.equal(store.get().errorCode, "ACCESS_LOST");
+  assert.equal(store.calls.finishFailed, 1);
+  // No work and no notice: the loop is never entered, the payer is never
+  // resolved, and a suspended account is not told its run failed.
+  assert.equal(loop.inputs.length, 0);
+  assert.equal(resolvePayer.mock.calls.length, 0);
+  assert.equal(notify.mock.calls.length, 0);
 });
 
 test("a transient failure before the final attempt rethrows for retry", async () => {

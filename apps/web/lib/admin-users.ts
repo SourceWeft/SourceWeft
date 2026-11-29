@@ -7,8 +7,9 @@ import { HttpClient } from "@sourceweft/sdk";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
- * The admin's registered-users screen: a page of accounts to look up, and one
- * account's full record. Both routes answer 403 to anyone who is not an admin.
+ * The admin's registered-users screen: a page of accounts to look up, one
+ * account's full record, and suspending or restoring it. Every route answers 403
+ * to anyone who is not an admin.
  */
 const http = new HttpClient({ baseUrl: apiBaseUrl, credentials: "include" });
 
@@ -28,5 +29,21 @@ export function listAdminUsers(input: { query?: string; cursor?: string }) {
 export function getAdminUser(userId: string) {
   return http.get<AdminUserDetailResponse>(
     `${BASE}/${encodeURIComponent(userId)}`,
+  );
+}
+
+const suspensionPath = (userId: string) =>
+  `${BASE}/${encodeURIComponent(userId)}/suspension`;
+
+/** Suspend an account; answers with its record afterwards. */
+export function suspendAdminUser(userId: string, reason: string) {
+  return http.post<AdminUserDetailResponse>(suspensionPath(userId), { reason });
+}
+
+/** Restore a suspended account; answers with its record afterwards. */
+export function unsuspendAdminUser(userId: string, reason?: string) {
+  return http.delete<AdminUserDetailResponse>(
+    suspensionPath(userId),
+    reason ? { reason } : undefined,
   );
 }

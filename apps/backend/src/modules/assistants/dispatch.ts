@@ -30,6 +30,7 @@ import { db } from "@sourceweft/db";
 import type { TicketBlockedReason } from "@sourceweft/contracts/assistants";
 import { deterministicId } from "../agent-tasks/runs";
 import { isContentError } from "../content/errors";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import { RUN_CREDIT_CAP_EXCEEDED } from "../threads/agent/middleware/run-credit-cap";
 import type { BillingAdmissionError } from "../../shared/model-gateway/billing/admission";
 import { logger } from "../../shared/logger";
@@ -38,6 +39,7 @@ import { assistantPorts, type AssistantPorts } from "./ports";
 import {
   chatRunExistsForKey,
   countWorkingTicketRows,
+  discardCancelledRouterRun,
   findAssistantRowById,
   findChatRunRow,
   findScopedTicketRow,
@@ -71,7 +73,10 @@ import {
   type PendingTrigger,
   type RouterBatch,
 } from "./router/batch";
-import { reconcileRouterRun } from "./router/reconcile";
+import {
+  reconcileRouterRun,
+  releaseRouterRunForSuspension,
+} from "./router/reconcile";
 import {
   fetchRouterBatchContext,
   renderBatch,
@@ -202,6 +207,32 @@ async function settleRouterRun(
     workspaceId: assistant.workspaceId,
   });
   if (run && !TERMINAL_RUN_STATUSES.has(run.status)) return;
+  // A run the run layer refused (a queued run failed with ACCOUNT_SUSPENDED) or
+  // revocation cancelled because its payer was suspended (#783) is not a Router
+  // failure. Give the batch back to `pending_eval` (no evaluation attempt
+  // counted, nobody told) and clear the current-run bookkeeping, so a later tick
+  // selects it again — passing over the suspended payer until restore.
+  const failedForSuspension =
+    run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE;
+  const cancelledForSuspension =
+    run?.status === "cancelled" && (await ports.isSuspended(run.userId));
+  if (failedForSuspension || cancelledForSuspension) {
+    await releaseRouterRunForSuspension(assistant, {
+      id: assistant.currentRouterRunId,
+    });
+    if (cancelledForSuspension) {
+      // A failed ACCOUNT_SUSPENDED run is discarded on key reuse, so the released
+      // batch starts fresh; a cancelled run is not, so drop it here or the batch
+      // (which keeps its key) would resurrect the dead run and loop after
+      // restore.
+      await discardCancelledRouterRun({
+        runId: assistant.currentRouterRunId,
+        teamId: assistant.teamId,
+        workspaceId: assistant.workspaceId,
+      });
+    }
+    return;
+  }
   if (!run) {
     logger.warn("Assistant Router run is missing; reconciling it as ended", {
       assistantId: assistant.id,
@@ -327,9 +358,19 @@ async function settleWorkerRun(
     });
   }
 
+  // A run the run layer refused (failed with ACCOUNT_SUSPENDED) or revocation
+  // cancelled because its payer was suspended (#783): not a worker failure. A
+  // cancelled run needs no discard here — the ticket's next retry is keyed by
+  // its (now bumped) `updated_at`, so it never reuses the dead run's key.
+  const suspensionRefusal =
+    (run?.status === "failed" && run.errorCode === ACCOUNT_SUSPENDED_CODE) ||
+    (run?.status === "cancelled" &&
+      (await ports.isSuspended(ticket.payerUserId)));
+
   // Checked before the transaction (it is a call to billing, not a row of
   // ours), and only when the run ended in an ordinary failure.
   const genericFailure =
+    !suspensionRefusal &&
     run?.status !== "completed" &&
     !(
       run?.status === "failed" &&
@@ -382,6 +423,15 @@ async function settleWorkerRun(
         stage: "waiting_person",
         consecutiveFailures: 0,
       });
+      return null;
+    }
+
+    if (suspensionRefusal) {
+      // Clear the run and return the ticket to `queued` so a later tick
+      // dispatches it again (its gate skips while still suspended, starts
+      // after restore). No failure counted, no block, nobody told; the
+      // failure count is left as it was.
+      await updateScopedTicketRow(tx, scope, { ...clear, stage: "queued" });
       return null;
     }
 
@@ -568,6 +618,14 @@ async function dispatchTicket(
   const scope = scopeOf(assistant);
   const ticketScope = { ...scope, ticketId: ticket.id };
 
+  // A suspended payer's ticket waits (Issue #783): nothing is written, nobody
+  // is told, no slot is taken, and other tickets go on. The ticket keeps its
+  // state, so a later tick after restore dispatches it unchanged. The same
+  // "did not start, try again" result a busy worker conversation returns.
+  if (await ports.isSuspended(ticket.payerUserId)) {
+    return "skipped";
+  }
+
   // No credits: blocked and the payer told, without taking a slot — and
   // without holding up anyone else's ticket (Review Focus 3). Told once:
   // a ticket already blocked for this is left as it is.
@@ -696,6 +754,12 @@ async function dispatchTicket(
     });
     runId = started.run.id;
   } catch (error) {
+    if (isContentError(error) && error.code === ACCOUNT_SUSPENDED_CODE) {
+      // Payer suspended between the gate and the start (#783): the same wait
+      // the gate performs. The ticket is untouched (its run was never
+      // recorded), nothing counted, nobody told; a later tick retries.
+      return "skipped";
+    }
     if (isContentError(error) && error.code === CHAT_RUN_ALREADY_ACTIVE) {
       // Something is still running in the worker's conversation; try again
       // next tick, nothing counted.
@@ -864,6 +928,14 @@ async function startRouterTurn(
 ): Promise<RouterStartOutcome> {
   const scope = scopeOf(assistant);
   const payerUserId = rows[0]!.payerUserId!;
+  // A suspended payer's batch is not started (Issue #783). This also guards
+  // the recovery path, which reaches here for an orphaned `in_eval` batch
+  // without passing the payer-by-payer selection in `startNextRouterBatch`.
+  // Return before starting, leaving the events exactly as they are (not
+  // released, not expired) and counting no evaluation attempt, so a later
+  // tick after restore starts the same batch. Reported as "busy" — the same
+  // "could not start now, try later" the callers already ignore.
+  if (await ports.isSuspended(payerUserId)) return "busy";
   const ordered = [...rows].sort(
     (a, b) =>
       a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
@@ -902,6 +974,20 @@ async function startRouterTurn(
     });
     runId = started.run.id;
   } catch (error) {
+    if (isContentError(error) && error.code === ACCOUNT_SUSPENDED_CODE) {
+      // Payer suspended between the gate and the start (#783): not a failure
+      // and no evaluation attempt. A freshly claimed batch is given back to
+      // `pending_eval`; a recovered orphan is left `in_eval` for the next
+      // tick (as a 409 would). Either way it resumes after restore.
+      if (!options.recovering) {
+        await releaseInEvalTriggerRows(db, {
+          ...scope,
+          routerBatchKey: batchKey,
+          ids: rows.map((row) => row.id),
+        });
+      }
+      return "busy";
+    }
     if (isContentError(error) && error.code === CHAT_RUN_ALREADY_ACTIVE) {
       const release =
         !options.recovering &&
@@ -1065,6 +1151,13 @@ async function startNextRouterBatch(
   ) {
     return;
   }
+
+  // A suspended steward's assistant starts no new Router turn (Issue #783). The
+  // tick gate returns before it ever reaches here; this closes the kick path,
+  // which calls this directly without that gate, so a teammate's message under
+  // a suspended steward starts nothing. It resumes after the steward's restore.
+  if (await ports.isSuspended(assistant.stewardUserId)) return;
+
   const scope = scopeOf(assistant);
 
   const inEval = await listAllInEvalTriggerRows(scope);
@@ -1107,6 +1200,15 @@ async function startNextRouterBatch(
   for (;;) {
     const batch = selectNextBatch(rows, excluded);
     if (!batch) return;
+    // A suspended payer's batch waits (Issue #783): passed over silently (no
+    // notification, unlike the no-credits case), its events left
+    // `pending_eval` with no attempt counted, and the next payer's batch is
+    // tried in the same pass so other payers proceed. Restore lets a later
+    // tick select it again.
+    if (await ports.isSuspended(batch.payerUserId)) {
+      excluded.add(batch.payerUserId);
+      continue;
+    }
     const hasCredits = await ports.hasCredits({
       teamId: assistant.teamId,
       userId: batch.payerUserId,
@@ -1149,6 +1251,12 @@ async function tickAssistant(
     workspaceId: row.workspaceId,
   });
   if (!assistant || assistant.status !== "active") return;
+
+  // A suspended steward's assistant simply waits (Issue #783): it is not
+  // paused (suspension is reversible and `steward_left` is not its cause), so
+  // the next tick after restore picks it up where it left off. Checked before
+  // the steward-access gate so a suspended steward is never read as "left".
+  if (await ports.isSuspended(assistant.stewardUserId)) return;
 
   const stewardAccess = await ports.workspaceAccess({
     workspaceId: assistant.workspaceId,

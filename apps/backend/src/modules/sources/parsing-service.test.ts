@@ -22,11 +22,22 @@ const fixtures = vi.hoisted(() => ({
   youtubeParse: vi.fn(),
   getExecutionState: vi.fn(),
   rejectRevisionWrite: false,
+  suspended: false,
+  statusUpdates: [] as Array<Record<string, unknown>>,
+}));
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: async () => fixtures.suspended,
+  ACCOUNT_SUSPENDED_CODE: "ACCOUNT_SUSPENDED",
 }));
 vi.mock("./repository", () => ({
   findSourceRecord: async () => fixtures.source,
   findLatestSourceRevisionRecord: async () => ({ id: "revision" }),
-  updateSourceStatusForLatestRevision: async () => fixtures.source,
+  updateSourceStatusForLatestRevision: async (
+    input: Record<string, unknown>,
+  ) => {
+    fixtures.statusUpdates.push(input);
+    return fixtures.source;
+  },
   updateSourceRecordForLatestRevision: async (
     input: Record<string, unknown>,
   ) => {
@@ -91,6 +102,8 @@ beforeEach(() => {
     sizeBytes: 5,
   };
   fixtures.rejectRevisionWrite = false;
+  fixtures.suspended = false;
+  fixtures.statusUpdates.length = 0;
   fixtures.resume
     .mockReset()
     .mockResolvedValue({ kind: "completed", document: fixtures.parsed });
@@ -141,6 +154,40 @@ test("uploaded original byte size survives parsing and repairs an old parsed-tex
     5,
   );
   assert.equal(fixtures.parse.mock.calls[0]![0].fileSize, 6);
+});
+
+test("source-parse does nothing for a suspended user", async () => {
+  fixtures.source.mimeType = "application/pdf";
+  fixtures.suspended = true;
+  // Returns (does not throw), so BullMQ does not retry.
+  await service().processSourceParseJob(job);
+  // No parser ran, and the source was marked failed with the suspension code.
+  assert.equal(fixtures.parse.mock.calls.length, 0);
+  assert.equal(fixtures.start.mock.calls.length, 0);
+  const failed = fixtures.statusUpdates.find((row) => row.status === "failed");
+  assert.ok(failed, "the source should be marked failed");
+  assert.equal((failed!.error as { code?: string }).code, "ACCOUNT_SUSPENDED");
+});
+
+test("source-parse-poll does nothing for a suspended user and enqueues no more polls", async () => {
+  fixtures.source.mimeType = "application/pdf";
+  fixtures.suspended = true;
+  await service().processSourceParsePollJob({
+    ...job,
+    backendId: "pdf2markdown",
+    taskId: "task",
+    fileName: "test.pdf",
+    mimeType: "application/pdf",
+    fileSize: 6,
+    parsingConfig: {},
+    attempt: 1,
+  } as never);
+  // The provider is never resumed and no follow-up poll is enqueued.
+  assert.equal(fixtures.resume.mock.calls.length, 0);
+  assert.equal(fixtures.enqueue.mock.calls.length, 0);
+  const failed = fixtures.statusUpdates.find((row) => row.status === "failed");
+  assert.ok(failed, "the source should be marked failed");
+  assert.equal((failed!.error as { code?: string }).code, "ACCOUNT_SUSPENDED");
 });
 
 test("resumed document parsing preserves original storage byte size", async () => {

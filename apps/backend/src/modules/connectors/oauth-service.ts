@@ -12,6 +12,7 @@ import { parseCredentialAccessToken } from "./credential-token";
 import { requireOAuthMethods } from "./oauth-methods";
 import { isRetryableOAuthRefreshError } from "./oauth-refresh-error";
 import { requireConnectorWorkspace } from "./permissions";
+import { isUserSuspended } from "../user-suspension/store";
 import {
   consumeOAuthStateRecord,
   createOAuthAccountRecord,
@@ -139,6 +140,10 @@ function assertAuthorizationParamsConfigured(input: {
 export class ConnectorOAuthService {
   constructor(
     private readonly registry: ConnectorRegistry = connectorRegistry,
+    /** Whether the state's owner is suspended (Issue #783); defaults to the store. */
+    private readonly isSuspended: (
+      userId: string,
+    ) => Promise<boolean> = isUserSuspended,
   ) {}
 
   /**
@@ -155,6 +160,23 @@ export class ConnectorOAuthService {
     string,
     Promise<{ accessToken: string; refreshed: boolean }>
   >();
+
+  /**
+   * A suspended member does not complete a connector authorization (Issue
+   * #783): the already-consumed, single-use state is spent and the handshake
+   * ends with the same permission failure a member who lost access gets, before
+   * any code exchange or credential is stored. The connection stays unconnected
+   * until the account is restored and the member starts the flow again.
+   */
+  private async assertStateOwnerNotSuspended(userId: string): Promise<void> {
+    if (await this.isSuspended(userId)) {
+      throw new ConnectorError(
+        403,
+        "CONNECTOR_FORBIDDEN",
+        "You do not have permission to access connectors in this workspace",
+      );
+    }
+  }
 
   async start(input: {
     workspaceId: string;
@@ -286,6 +308,7 @@ export class ConnectorOAuthService {
       );
     }
 
+    await this.assertStateOwnerNotSuspended(stateRow.userId);
     await requireConnectorWorkspace({
       workspaceId: stateRow.workspaceId,
       userId: stateRow.userId,
@@ -340,6 +363,7 @@ export class ConnectorOAuthService {
       );
     }
 
+    await this.assertStateOwnerNotSuspended(stateRow.userId);
     await requireConnectorWorkspace({
       workspaceId: stateRow.workspaceId,
       userId: stateRow.userId,

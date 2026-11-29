@@ -78,6 +78,26 @@ export async function runIngestPipeline(input: {
     onFileCount: input.onFileCount,
     deps: { ...defaultIngestDeps, ...input.deps },
   };
+
+  // A suspended submitter's import does no work (Issue #783). A system
+  // submission carries no `submittedBy`, so it is always let through. The row
+  // is failed with a deterministic code — the same path a non-transient stage
+  // failure takes — so the processor turns the throw into an UnrecoverableError
+  // and BullMQ spends no further attempts on it.
+  const isUserSuspended =
+    ctx.deps.isUserSuspended ?? defaultIngestDeps.isUserSuspended!;
+  if (submission.submittedBy && (await isUserSuspended(submission.submittedBy))) {
+    const suspended = new RegistrySubmissionError(
+      "REGISTRY_SUBMISSION_ACCOUNT_SUSPENDED",
+      "The submitter's account is suspended",
+    );
+    await writeSubmissionProgress(fence, {
+      status: "failed",
+      error: describeIngestError(suspended),
+      finishedAt: new Date(),
+    }).catch(() => false);
+    throw suspended;
+  }
   const stagesState: SkillSubmissionStages = {};
   const persist = async (patch: SubmissionProgressPatch) => {
     if (!(await writeSubmissionProgress(fence, patch))) {
