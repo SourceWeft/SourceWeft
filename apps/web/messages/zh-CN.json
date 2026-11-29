@@ -3883,10 +3883,13 @@
           "title": "重新连接 DEV Community",
           "description": "请为 {name} 输入 DEV 用户名和新的 API 密钥。新密钥将替换已保存的密钥。",
           "usernameLabel": "DEV 用户名",
+          "usernameLockedHint": "用户名无法更改：要使用其他 DEV 账号的密钥，需要为它单独创建连接器。",
+          "usernameNote": "请使用与之前相同的 DEV 用户名。不同的用户名代表不同的 DEV 账号，会被视为另一个连接器。",
           "apiKeyLabel": "API 密钥",
           "save": "重新连接",
           "failed": "无法更新 API 密钥。请重试。"
         },
+        "lastItemBlocked": "DEV 连接器至少需要一个用户、组织或文章。请先添加其他内容，再移除最后一项。",
         "readiness": {
           "config_invalid": "所选内容无效。请输入用户名或组织名称。",
           "unreachable": "无法访问 DEV。请稍等片刻后重试。",
@@ -4244,8 +4247,6 @@
             "choose": "选择文章",
             "empty": "未选择任何内容，因此会索引你已发布的所有文章。选择单篇文章可仅索引这些文章。",
             "kinds": {
-              "user": "用户",
-              "org": "组织",
               "article": "文章"
             },
             "browser": {

@@ -451,11 +451,43 @@ test("a DEV account connector asks for the username and a new API key", async ()
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
-test("a DEV account rotate rejects an invalid username without sending the key", async () => {
+test("the stored DEV username is read-only and is what the rotate sends", async () => {
   const { onRotate } = await mountDialog({
     connectorType: "dev_account",
     initialUsername: "ben",
   });
+  // A disabled, labelled field: the username fixes the DEV account.
+  expect(devUsernameField().disabled).toBe(true);
+  expect(devUsernameField().value).toBe("ben");
+  expect(
+    document.querySelector('label[for="rotate-dev-username"]'),
+  ).not.toBeNull();
+  expect(document.body.textContent).toContain("The username is fixed");
+
+  typeInto(devApiKeyField(), "new-dev-key-1234");
+  await flush(3);
+  await click(button("Reconnect"));
+  await flush(5);
+  expect(onRotate).toHaveBeenCalledWith({
+    username: "ben",
+    secret: "new-dev-key-1234",
+  });
+});
+
+test("a DEV account rotate without a stored username keeps the field editable and warns", async () => {
+  const { onRotate } = await mountDialog({
+    connectorType: "dev_account",
+    initialUsername: null,
+  });
+  expect(devUsernameField().disabled).toBe(false);
+  expect(document.body.textContent).toContain(
+    "Keep the same DEV username as before",
+  );
+  expect(document.body.textContent).toContain(
+    "treated as a different connector",
+  );
+
+  // An invalid username is rejected without sending the key.
   typeInto(devUsernameField(), "ben-dev");
   typeInto(devApiKeyField(), "new-dev-key-1234");
   await flush(3);

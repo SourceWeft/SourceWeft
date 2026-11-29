@@ -274,6 +274,12 @@ function AddDevForm({
             id="add-dev-account"
             onCheckedChange={(value) => {
               setAccount(value);
+              // Turning the account off drops the typed key and any check that
+              // carried it, so a hidden field never keeps a secret in state.
+              if (!value) {
+                setSecret("");
+                setChecked(null);
+              }
               invalidateCheck();
             }}
           />

@@ -1755,6 +1755,7 @@ describe("dev catalog entry", () => {
         "apiKeyHint",
         "scopeNote",
         "nameLabel",
+        "lastItemBlocked",
       ]) {
         expect((copy[key] as string)?.trim(), key).toBeTruthy();
       }
@@ -1784,6 +1785,8 @@ describe("dev catalog entry", () => {
         "description",
         "usernameLabel",
         "apiKeyLabel",
+        "usernameLockedHint",
+        "usernameNote",
         "save",
         "failed",
       ]) {
@@ -1795,7 +1798,12 @@ describe("dev catalog entry", () => {
       expect(detail.availableAddApiKey_dev?.trim()).toBeTruthy();
       for (const type of ["dev", "dev_account"]) {
         const byType = selection.byType[type]!;
-        for (const kind of ["user", "org", "article"]) {
+        // The account connector only ever holds articles.
+        const kinds = type === "dev" ? ["user", "org", "article"] : ["article"];
+        expect(Object.keys(byType.kinds).sort(), type).toEqual(
+          [...kinds].sort(),
+        );
+        for (const kind of kinds) {
           expect(byType.kinds[kind]?.trim(), `${type}.${kind}`).toBeTruthy();
         }
         for (const key of [

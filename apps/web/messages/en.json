@@ -3883,10 +3883,13 @@
           "title": "Reconnect DEV Community",
           "description": "Enter the DEV username and a new API key for {name}. The new key replaces the stored one.",
           "usernameLabel": "DEV username",
+          "usernameLockedHint": "The username is fixed: a key for a different DEV account needs its own connector.",
+          "usernameNote": "Keep the same DEV username as before. A different username is a different DEV account, so it would be treated as a different connector.",
           "apiKeyLabel": "API key",
           "save": "Reconnect",
           "failed": "Could not update the API key. Try again."
         },
+        "lastItemBlocked": "A DEV connector needs at least one user, organization or article. Add another before removing the last one.",
         "readiness": {
           "config_invalid": "The selection is not valid. Enter a username or organization name.",
           "unreachable": "DEV could not be reached. Try again in a moment.",
@@ -4244,8 +4247,6 @@
             "choose": "Choose articles",
             "empty": "Nothing chosen, so all your published articles are indexed. Choose single articles to index only those.",
             "kinds": {
-              "user": "Users",
-              "org": "Organizations",
               "article": "Articles"
             },
             "browser": {

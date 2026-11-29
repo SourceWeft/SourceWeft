@@ -151,6 +151,7 @@ const BOOKSTACK_PRESENTER: SelectionPresenter = {
   },
 };
 
+const DEV_ARTICLE_ID = /^article:[1-9][0-9]{0,9}$/;
 /**
  * DEV Community indexes published articles. A selected article is its own
  * source: its externalId is `dev:article:<id>` — the item id is already the
@@ -161,7 +162,6 @@ const BOOKSTACK_PRESENTER: SelectionPresenter = {
  * same way, so they share one presenter. Keep the `dev:` prefix in sync with
  * packages/builtin-connector-dev.
  */
-const DEV_ARTICLE_ID = /^article:[1-9][0-9]{0,9}$/;
 const DEV_PRESENTER: SelectionPresenter = {
   kindIcons: {
     user: User,

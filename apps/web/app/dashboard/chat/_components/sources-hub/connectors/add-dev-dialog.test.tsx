@@ -437,3 +437,26 @@ test("an empty name falls back to DEV Community", async () => {
     expect.objectContaining({ name: "DEV Community" }),
   );
 });
+
+test("turning the account switch off clears the typed key and the check", async () => {
+  const { onAdd } = await mountDialog();
+  await chooseAccount();
+  typeInto(usernameField(), "ben");
+  typeInto(apiKeyField(), KEY);
+  await flush(3);
+  await check();
+  expect(button("Add").disabled).toBe(false);
+
+  // Off: the credential fields are gone and so is the check.
+  await chooseAccount();
+  expect(apiKeyField()).toBeNull();
+  expect(button("Add").disabled).toBe(true);
+
+  // On again: the key is empty, the earlier check no longer counts, and the
+  // key never reaches a create.
+  await chooseAccount();
+  expect(apiKeyField().value).toBe("");
+  expect(button("Check").disabled).toBe(true);
+  expect(button("Add").disabled).toBe(true);
+  expect(onAdd).not.toHaveBeenCalled();
+});

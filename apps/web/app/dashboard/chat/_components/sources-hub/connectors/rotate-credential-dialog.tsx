@@ -574,10 +574,16 @@ function RotateWordpressLoginForm({
 }
 
 /**
- * The DEV account rotate form: the DEV username and a new API key. The key
- * lives only here and is cleared on submit and on failure; it is never
- * rendered, logged or placed in a URL. The hint says where to create a new key
- * and that it can be revoked at any time.
+ * The DEV account rotate form: a new API key for the stored DEV username. The
+ * account's identity is derived from the username (a different username is a
+ * different DEV account and the backend would silently re-identify the
+ * connector), so when the stored username is known (the create and rotate flows
+ * store it as the credential's display name) it is shown read-only and sent
+ * back unchanged. Only if it is somehow unavailable is the field editable, with
+ * a note that it must stay the same DEV account. The key lives only here and is
+ * cleared on submit and on failure; it is never rendered, logged or placed in a
+ * URL. The hint says where to create a new key and that it can be revoked at
+ * any time.
  */
 function RotateDevAccountForm({
   connectorName,
@@ -597,7 +603,12 @@ function RotateDevAccountForm({
   const [rotateError, setRotateError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const trimmedUsername = username.trim();
+  // The stored username fixes the account: lock it when it is known and valid.
+  const usernameLocked =
+    initialUsername !== null && isAcceptableDevUsername(initialUsername.trim());
+  const trimmedUsername = usernameLocked
+    ? (initialUsername ?? "").trim()
+    : username.trim();
   const canSave = trimmedUsername !== "" && secret.length > 0 && !isSaving;
 
   async function handleRotate() {
@@ -648,6 +659,7 @@ function RotateDevAccountForm({
           </Label>
           <Input
             autoComplete="off"
+            disabled={usernameLocked}
             id="rotate-dev-username"
             maxLength={DEV_USERNAME_MAX_LENGTH + 32}
             name="devUsername"
@@ -657,8 +669,13 @@ function RotateDevAccountForm({
               setRotateError(null);
             }}
             pattern="^[A-Za-z0-9_]{1,30}$"
-            value={username}
+            value={usernameLocked ? (initialUsername ?? "").trim() : username}
           />
+          <p className="text-xs text-muted-foreground">
+            {usernameLocked
+              ? t("connectors.dev.rotate.usernameLockedHint")
+              : t("connectors.dev.rotate.usernameNote")}
+          </p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="rotate-dev-api-key">
@@ -851,12 +868,13 @@ function RotateCredentialForm({
  * the stored credential in place, which is the "reconnect" path for a
  * connector whose account went `reauth_required`. WebDAV asks for a username
  * and app password; WordPress (login) asks for a username and a new Application
- * Password; DEV (account) asks for the DEV username and a new API key; Zotero asks for the API key only and sends the library reference
- * derived from its config as the username; Ghost asks for the Content API key
- * only and sends a fixed placeholder username; BookStack asks for a new API
- * token's id and secret. The secret lives only in local state and is cleared
- * on submit, on failure and when the dialog reopens; it is never rendered,
- * logged or placed in a cache, the URL or storage.
+ * Password; DEV (account) asks for a new API key and sends the stored DEV
+ * username unchanged; Zotero asks for the API key only and sends the library
+ * reference derived from its config as the username; Ghost asks for the
+ * Content API key only and sends a fixed placeholder username; BookStack asks
+ * for a new API token's id and secret. The secret lives only in local state
+ * and is cleared on submit, on failure and when the dialog reopens; it is never
+ * rendered, logged or placed in a cache, the URL or storage.
  */
 export function RotateCredentialDialog({
   open,
@@ -870,7 +888,8 @@ export function RotateCredentialDialog({
   open: boolean;
   connectorName: string;
   /** The connector's type; omitted or anything other than `zotero`, `ghost`,
-   * `bookstack`, `dev_account` or `wordpress_login` is the WebDAV username-and-password form. */
+   * `bookstack`, `dev_account` or `wordpress_login` is the WebDAV
+   * username-and-password form. */
   connectorType?: string | null;
   /** The connector's stored config, read for Zotero's library reference. */
   configJson?: Record<string, unknown> | null;
