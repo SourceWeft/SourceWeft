@@ -448,36 +448,75 @@ export class DurableChatRunService {
     idempotencyKey: string;
   }) {
     const run = await resolveOwnedRun(input);
-    if (!isTerminalRunStatus(run.status)) {
-      // Persist the cancellation fence before waking the worker. Deliverable
-      // publication locks this same row, so Stop and publish now have a single
-      // database ordering instead of a signal-before-state race.
-      const updated = await requestChatThreadRunCancel({
+    // On a lost race (the row is no longer stoppable when the cancel locks it)
+    // re-resolve through the same owner-gated lookup.
+    return this.cancelResolvedRun(run, () => resolveOwnedRun(input));
+  }
+
+  /**
+   * Stop a run by its id with no authorization, for account-level revocation
+   * (Issue #783). A suspended user may already have been removed from the run's
+   * workspace while a run is still live, so the owner-gated `stopRun` would
+   * 404 and leave the run executing. This shares `stopRun`'s exact teardown
+   * (cancellation fence, worker wake, finalization); it is internal and must
+   * never back an HTTP route. Null when no such run exists.
+   */
+  async stopRunForRevocation(
+    runId: string,
+  ): Promise<ChatThreadRunRecord | null> {
+    const run = await findChatThreadRunById({ runId });
+    if (!run) {
+      return null;
+    }
+    return this.cancelResolvedRun(run, async () => {
+      const latest = await findChatThreadRunById({
         runId: run.id,
         teamId: run.teamId,
         workspaceId: run.workspaceId,
       });
-      if (!updated) {
-        return resolveOwnedRun(input);
-      }
-      if (isTerminalRunStatus(updated.status)) {
-        return updated;
-      }
-      await chatRunStreamManager.appendStop(run.streamKey);
-      // Wake the worker running the turn now, rather than at its next status
-      // poll: this is what lets an in-flight turn abort promptly instead of
-      // running to completion after Stop.
-      await chatRunStreamManager.publishCancel(run.id);
-      if (run.status === "waiting_for_approval") {
-        await cancelProposedConfirmationActions(run, {
-          code: CLIENT_CANCELLED_CODE,
-          message: CLIENT_CANCELLED_MESSAGE,
-        });
-        return forceCancelStoppedRun(updated);
-      }
-      return forceCancelStoppedRun(updated);
+      return latest ?? run;
+    });
+  }
+
+  /**
+   * The shared stop teardown, operating on a run already resolved (and, for
+   * `stopRun`, already authorized). `rereadOnLostRace` returns the run's
+   * current row when the cancel transaction finds it no longer stoppable, so
+   * each caller re-reads it the way it first found it.
+   */
+  private async cancelResolvedRun(
+    run: ChatThreadRunRecord,
+    rereadOnLostRace: () => Promise<ChatThreadRunRecord>,
+  ): Promise<ChatThreadRunRecord> {
+    if (isTerminalRunStatus(run.status)) {
+      return run;
     }
-    return run;
+    // Persist the cancellation fence before waking the worker. Deliverable
+    // publication locks this same row, so Stop and publish now have a single
+    // database ordering instead of a signal-before-state race.
+    const updated = await requestChatThreadRunCancel({
+      runId: run.id,
+      teamId: run.teamId,
+      workspaceId: run.workspaceId,
+    });
+    if (!updated) {
+      return rereadOnLostRace();
+    }
+    if (isTerminalRunStatus(updated.status)) {
+      return updated;
+    }
+    await chatRunStreamManager.appendStop(run.streamKey);
+    // Wake the worker running the turn now, rather than at its next status
+    // poll: this is what lets an in-flight turn abort promptly instead of
+    // running to completion after Stop.
+    await chatRunStreamManager.publishCancel(run.id);
+    if (run.status === "waiting_for_approval") {
+      await cancelProposedConfirmationActions(run, {
+        code: CLIENT_CANCELLED_CODE,
+        message: CLIENT_CANCELLED_MESSAGE,
+      });
+    }
+    return forceCancelStoppedRun(updated);
   }
 
   /**

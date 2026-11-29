@@ -172,21 +172,16 @@ test("suspending removes sessions, extension tokens, device grants and the live 
   assert.ok(access.rows[0]?.revokedAt instanceof Date);
 });
 
-async function seedActiveRun(userId: string): Promise<{
-  runId: string;
-  teamId: string;
-}> {
+async function seedActiveRun(
+  userId: string,
+  options: { member: boolean },
+): Promise<{ runId: string; teamId: string }> {
   await insertUser(userId);
   const teamId = `org-${randomUUID()}`;
   await schema.database.query(
     `insert into organization (id, name, slug, "createdAt")
      values ($1, $2, $3, now())`,
     [teamId, `Org ${teamId}`, teamId],
-  );
-  await schema.database.query(
-    `insert into member (id, "organizationId", "userId", role, "createdAt")
-     values ($1, $2, $3, 'owner', now())`,
-    [randomUUID(), teamId, userId],
   );
   const workspaceId = randomUUID();
   await schema.db.insert(schema.workspaces).values({
@@ -195,6 +190,16 @@ async function seedActiveRun(userId: string): Promise<{
     name: "WS",
     slug: workspaceId,
   });
+  // An ordinary member is reachable through resolveWorkspace; a non-member is
+  // not, which is exactly the case the owner-gated stop could not reach.
+  if (options.member) {
+    await schema.db.insert(schema.workspaceMemberships).values({
+      workspaceId,
+      userId,
+      role: "editor",
+      source: "guest",
+    });
+  }
   const threadId = randomUUID();
   await schema.db
     .insert(schema.threads)
@@ -223,8 +228,11 @@ const runStatus = async (runId: string): Promise<string | undefined> =>
 test("suspending stops the user's active chat runs and leaves other users' running", async () => {
   const target = `run-target-${randomUUID()}`;
   const bystander = `run-other-${randomUUID()}`;
-  const targetRun = await seedActiveRun(target);
-  const bystanderRun = await seedActiveRun(bystander);
+  // The target is NOT a member of their run's workspace (removed from the team
+  // while the run was queued). The owner-gated stop would 404 on this; stopping
+  // by id must still cancel it. The bystander is an ordinary member.
+  const targetRun = await seedActiveRun(target, { member: false });
+  const bystanderRun = await seedActiveRun(bystander, { member: true });
 
   await service.suspendUser({
     actorUserId: "admin-1",

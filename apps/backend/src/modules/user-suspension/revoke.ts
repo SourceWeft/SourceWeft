@@ -62,29 +62,18 @@ export async function revokeUserAccess(userId: string): Promise<void> {
 
   // 4. Stop the user's own chat runs that are still going. Queued work and
   //    in-flight turns are cancelled; a deliverable already being produced is
-  //    not interrupted beyond the run's normal stop. A failed stop rejects, so
-  //    the whole revocation is retried rather than leaving a run alive.
-  const runs = await database.query<{
-    workspaceId: string;
-    threadId: string;
-    userId: string;
-    idempotencyKey: string;
-  }>(
-    `select
-       workspace_id as "workspaceId",
-       thread_id as "threadId",
-       user_id as "userId",
-       idempotency_key as "idempotencyKey"
+  //    not interrupted beyond the run's normal stop. This stops by run id with
+  //    no membership check: a user removed from a team keeps their queued runs,
+  //    and the owner-gated stop would 404 and never tear them down. A failed
+  //    stop rejects, so the whole revocation is retried rather than leaving a
+  //    run alive.
+  const runs = await database.query<{ id: string }>(
+    `select id
      from chat_thread_runs
      where user_id = $1 and status = any($2::text[])`,
     [userId, [...ACTIVE_RUN_STATUSES]],
   );
   for (const run of runs.rows) {
-    await durableChatRunService.stopRun({
-      workspaceId: run.workspaceId,
-      threadId: run.threadId,
-      userId: run.userId,
-      idempotencyKey: run.idempotencyKey,
-    });
+    await durableChatRunService.stopRunForRevocation(run.id);
   }
 }
