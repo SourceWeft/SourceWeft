@@ -13,6 +13,7 @@ import { ConnectorRegistry, connectorRegistry } from "./registry";
 import { requireConnectorWorkspace } from "./permissions";
 import { ConnectorSyncOrchestrator } from "./sync-orchestrator";
 import { billingRuntime as billingService } from "../../billing-host/bindings";
+import { isUserSuspended } from "../user-suspension/store";
 import { enqueueConnectorSyncJob } from "../content/queue";
 import {
   findSourceRecordByConnectorExternalId,
@@ -77,6 +78,10 @@ export class ConnectorWebhookService {
       billingService,
       registry,
     ),
+    /** Whether a connector's owner is suspended (Issue #783); defaults to the store. */
+    private readonly isSuspended: (
+      userId: string,
+    ) => Promise<boolean> = isUserSuspended,
   ) {}
 
   async receive(input: {
@@ -114,12 +119,25 @@ export class ConnectorWebhookService {
           eventType: parsed.eventType,
         }),
     };
-    const connectors = await this.resolveConnectors({
+    const matchedConnectors = await this.resolveConnectors({
       connectorType: input.connectorType,
       event,
       connectorId: input.query.connectorId || event.connectorId || null,
     });
-    const primaryConnector = connectors[0] ?? null;
+    // A connector whose owner is suspended does no work — no archive, no sync
+    // run (Issue #783). It syncs again on the next webhook (or schedule) once
+    // the owner is restored. When that leaves nothing runnable, the event is
+    // recorded `ignored` just like a webhook that matched no connector.
+    const connectors: SourceConnectorRecord[] = [];
+    let suspendedOwnerSkipped = false;
+    for (const connector of matchedConnectors) {
+      if (connector.createdBy && (await this.isSuspended(connector.createdBy))) {
+        suspendedOwnerSkipped = true;
+        continue;
+      }
+      connectors.push(connector);
+    }
+    const primaryConnector = connectors[0] ?? matchedConnectors[0] ?? null;
 
     const webhookEvent = await insertWebhookEventRecord({
       teamId: primaryConnector?.teamId ?? null,
@@ -151,8 +169,12 @@ export class ConnectorWebhookService {
         const ignored = await updateWebhookEventRecord({
           webhookEventId: webhookEvent.id,
           status: "ignored",
-          errorCode: "CONNECTOR_WEBHOOK_TARGET_NOT_FOUND",
-          errorMessage: "No active connector matched the webhook event",
+          errorCode: suspendedOwnerSkipped
+            ? "CONNECTOR_OWNER_SUSPENDED"
+            : "CONNECTOR_WEBHOOK_TARGET_NOT_FOUND",
+          errorMessage: suspendedOwnerSkipped
+            ? "The connector owner's account is suspended"
+            : "No active connector matched the webhook event",
           processedAt: new Date(),
         });
         return { event: ignored ?? webhookEvent, duplicate: false };

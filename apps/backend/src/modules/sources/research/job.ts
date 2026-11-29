@@ -72,8 +72,14 @@ export type ResearchJobDeps = {
   }) => Promise<GuidePayer | null>;
   /** Overridable for tests; production writes the in-app notification. */
   notify?: typeof notify;
+  /** Whether the initiator is suspended (Issue #783); defaults to the store. */
+  isSuspended?: (userId: string) => Promise<boolean>;
   now?: () => number;
 };
+
+async function defaultIsSuspended(userId: string): Promise<boolean> {
+  return (await import("../../user-suspension/store")).isUserSuspended(userId);
+}
 
 async function defaultResolvePayer(input: {
   workspaceId: string;
@@ -144,6 +150,14 @@ export async function processResearchJob(
   }
   if (!started && run.status !== "running") {
     // Already terminal (ready/failed/cancelled): a repeat execution is a no-op.
+    return;
+  }
+
+  // A suspended initiator's run does no work (Issue #783): it settles exactly
+  // as a lost-access run does, terminal and resumable only by a fresh request
+  // after restore, but silently — a suspended account is not notified.
+  if (await (deps.isSuspended ?? defaultIsSuspended)(userId)) {
+    await repo.finishFailed(runId, "ACCESS_LOST");
     return;
   }
 

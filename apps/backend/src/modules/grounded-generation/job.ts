@@ -2,6 +2,7 @@ import { ArtifactError } from "@sourceweft/contracts/artifact-errors";
 import { isGroundedGenerationError } from "@sourceweft/contracts/grounded-generation";
 import { logger } from "../../shared/logger";
 import { notify } from "../notifications";
+import { isUserSuspended, ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import { completeArtifact, failArtifact } from "../artifacts/publish";
 import {
   findArtifactRecord,
@@ -105,6 +106,24 @@ export async function runArtifactGenerationJob(input: {
   if (!waiting) {
     return { status: "skipped", reason: "superseded" };
   }
+
+  // A suspended owner's generation does no work (Issue #783): the artifact is
+  // recorded failed with the file's existing failure writing before `generate`
+  // is ever called. A first version fails the artifact; a regeneration records
+  // the failure beside the still-ready version, leaving it intact.
+  if (await isUserSuspended(job.userId)) {
+    await recordGenerationFailure({
+      artifact,
+      job,
+      namespace,
+      scope,
+      isFirst,
+      errorCode: ACCOUNT_SUSPENDED_CODE,
+      message: `${label} generation was not run because the account is suspended`,
+    });
+    return { status: "failed", errorCode: ACCOUNT_SUSPENDED_CODE };
+  }
+
   if (isFirst) {
     await markArtifactRunning({
       ...scope,
@@ -165,33 +184,67 @@ export async function runArtifactGenerationJob(input: {
         : {}),
       err: error,
     });
-    if (isFirst) {
-      await failArtifact({
-        artifactId: artifact.id,
-        context: { teamId: artifact.teamId, workspaceId: artifact.workspaceId },
-        error: new ArtifactError({
-          code: errorCode,
-          message,
-          // A smaller selection, more credits or indexed sources fix these;
-          // the model or quality failures are the system's.
-          category:
-            errorCode === "MODEL_UNAVAILABLE" ||
-            errorCode === "GENERATION_QUALITY_TOO_LOW"
-              ? "infrastructure"
-              : "validation",
-        }),
-        expectedStatuses: ["pending", "running"],
-      });
-    } else {
-      await writeArtifactPayloadKey(scope, namespace, "regeneration", {
-        versionNo: job.versionNo,
-        status: "failed",
-        errorCode,
-      });
-    }
-    await notifyGenerationFailed({ artifact, job, errorCode, isFirst });
+    await recordGenerationFailure({
+      artifact,
+      job,
+      namespace,
+      scope,
+      isFirst,
+      errorCode,
+      message,
+    });
     return { status: "failed", errorCode };
   }
+}
+
+/**
+ * Records a generation failure the one way this job does: version 1 fails the
+ * artifact (pending/running → failed); a regeneration records the failure
+ * beside the still-ready version; either way the person who asked is notified.
+ * Shared by the catch below and the suspended-owner pre-check above so both
+ * write the row the same way.
+ */
+async function recordGenerationFailure(input: {
+  artifact: ArtifactRecord;
+  job: {
+    teamId: string;
+    threadId: string;
+    userId: string;
+    artifactType: string;
+    versionNo: number;
+  };
+  namespace: ArtifactPayloadNamespace;
+  scope: { artifactId: string; teamId: string; workspaceId: string };
+  isFirst: boolean;
+  errorCode: string;
+  message: string;
+}) {
+  const { artifact, job, namespace, scope, isFirst, errorCode, message } = input;
+  if (isFirst) {
+    await failArtifact({
+      artifactId: artifact.id,
+      context: { teamId: artifact.teamId, workspaceId: artifact.workspaceId },
+      error: new ArtifactError({
+        code: errorCode,
+        message,
+        // A smaller selection, more credits or indexed sources fix these;
+        // the model or quality failures are the system's.
+        category:
+          errorCode === "MODEL_UNAVAILABLE" ||
+          errorCode === "GENERATION_QUALITY_TOO_LOW"
+            ? "infrastructure"
+            : "validation",
+      }),
+      expectedStatuses: ["pending", "running"],
+    });
+  } else {
+    await writeArtifactPayloadKey(scope, namespace, "regeneration", {
+      versionNo: job.versionNo,
+      status: "failed",
+      errorCode,
+    });
+  }
+  await notifyGenerationFailed({ artifact, job, errorCode, isFirst });
 }
 
 /** Titles longer than this are cut so the payload stays small. */

@@ -20,6 +20,7 @@ import {
   deleteWorkspaceMcpCredential,
   findWorkspaceMcpInstall,
 } from "./repository";
+import { isUserSuspended } from "../user-suspension/store";
 import { assertSafeMcpEndpoint } from "./security";
 import {
   createMcpRequestScope,
@@ -319,6 +320,13 @@ export async function completeMcpOAuthCallback(input: {
   });
   if (input.providerError || !input.code) {
     return failed(input.providerError === "access_denied" ? "denied" : "failed");
+  }
+
+  // A suspended member does not complete a sign-in (Issue #783): the code is
+  // never exchanged and no credential is stored, so the connection stays
+  // unconnected until the account is restored and the flow is retried.
+  if (await isUserSuspended(scope.userId)) {
+    return failed("failed");
   }
 
   let endpointUrl: string;

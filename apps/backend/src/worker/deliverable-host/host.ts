@@ -11,6 +11,7 @@ import {
   appendArtifactOutputToChatRun,
   findChatThreadRunById,
 } from "../../modules/threads/durable/repository";
+import { isUserSuspended } from "../../modules/user-suspension/store";
 import { logger } from "../../shared/logger";
 import {
   createDeliverableStageRunner,
@@ -116,6 +117,7 @@ async function assertArtifactOutputRunCanPublish(
 export function createDeliverableProcessor<TState extends DeliverableStateLike>(
   definition: DeliverablePipelineDefinition<TState>,
   resolveRuntime: DeliverableRuntimeResolver,
+  isSuspended: (userId: string) => Promise<boolean> = isUserSuspended,
 ) {
   const runner = createDeliverableStageRunner({
     stages: definition.stages,
@@ -140,6 +142,29 @@ export function createDeliverableProcessor<TState extends DeliverableStateLike>(
     if (!artifact) {
       throw new Error(
         `Artifact not found for ${definition.id} job ${envelope.jobId}`,
+      );
+    }
+
+    // A suspended owner's deliverable renders nothing (Issue #783): the
+    // artifact is marked failed and the job throws. The deliverables queue runs
+    // one attempt, so the throw ends it without a retry. `markFailed` guards on
+    // pending/running, so an edit run (which leaves its published version
+    // ready) is a no-op here and the live version is untouched.
+    if (await isSuspended(envelope.userId)) {
+      await runtime.artifacts.markFailed({
+        artifactId: envelope.artifactId,
+        teamId: envelope.teamId,
+        workspaceId: envelope.workspaceId,
+        expectedStatuses: ["pending", "running"],
+        errorCode: "ACCOUNT_SUSPENDED",
+        errorMessage: "The account is suspended.",
+        payload: toObjectRecordOrUndefined(artifact.payloadJson),
+      });
+      throw new ContentError(
+        403,
+        "ACCOUNT_SUSPENDED",
+        "ACCOUNT_SUSPENDED: the account is suspended",
+        { recoverable: false },
       );
     }
 

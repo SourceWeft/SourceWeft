@@ -103,6 +103,16 @@ export type ResolveConnectorBillingActor = (input: {
  */
 export const resolveConnectorBillingActor: ResolveConnectorBillingActor =
   async (input) => {
+    // A suspended owner is no one to bill, whatever the billing mode (Issue
+    // #783): the run blocks on CONNECTOR_BILLING_OWNER_UNAVAILABLE rather than
+    // charging or even attributing to them, and a quota resume stays paused.
+    // Both recover on the next run once the owner is restored. Checked before
+    // the no-commercial-billing return so a suspended owner never becomes the
+    // attribution actor either.
+    if (input.ownerUserId) {
+      const { isUserSuspended } = await import("../user-suspension/store");
+      if (await isUserSuspended(input.ownerUserId)) return null;
+    }
     if (!getBillingDeploymentCapabilities().billing.available) {
       return input.ownerUserId ?? input.triggerUserId;
     }
