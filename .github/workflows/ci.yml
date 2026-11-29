@@ -209,9 +209,7 @@ jobs:
       # enterprise/billing's test:database needs its own database and runs in
       # billing-editions.yml.
       - name: Run backend database tests
-        # TEMPORARY (#783): find the database test that never finishes; revert before merge.
-        timeout-minutes: 15
-        run: pnpm exec turbo run test:database --filter=@sourceweft/backend --log-order=stream -- --reporter=verbose
+        run: pnpm exec turbo run test:database --filter=@sourceweft/backend
         env:
           NODE_ENV: test
           DATABASE_URL: postgresql://sourceweft:sourceweft@localhost:5432/sourceweft
