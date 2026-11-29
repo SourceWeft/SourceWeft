@@ -34,6 +34,7 @@ import {
   readTwoFactorMethods,
   type TwoFactorMethod
 } from "@/lib/auth/two-factor-methods"
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { twoFactorPlugin } from "@/lib/auth/two-factor-plugin"
 import {
   RESEND_COOLDOWN_SECONDS,
@@ -90,6 +91,7 @@ export function TwoFactorChallenge({ className }: TwoFactorChallengeProps) {
     () => methods[0] ?? "totp"
   )
   const [otpRequested, setOtpRequested] = useState(false)
+  const { redirect, redirectingBy } = useSignInRedirect()
   const { cooldown, isCoolingDown, startCooldown } = useResendCooldown()
 
   useEffect(() => {
@@ -103,7 +105,7 @@ export function TwoFactorChallenge({ className }: TwoFactorChallengeProps) {
     await queryClient.invalidateQueries({
       queryKey: authQueryKeys.listSessions(session.data?.user.id)
     })
-    navigate({ to: redirectTo })
+    redirect("form", () => navigate({ to: redirectTo }))
   }
 
   const { mutateAsync: sendTwoFactorOtp, isPending: isSendingOtp } =
@@ -132,7 +134,11 @@ export function TwoFactorChallenge({ className }: TwoFactorChallengeProps) {
     useVerifyBackupCode(twoFactorClient, { onSuccess: onVerified })
 
   const isPending =
-    isSendingOtp || isVerifyingTotp || isVerifyingOtp || isVerifyingBackupCode
+    isSendingOtp ||
+    isVerifyingTotp ||
+    isVerifyingOtp ||
+    isVerifyingBackupCode ||
+    redirectingBy !== null
   const needsOtpRequest = method === "otp" && !otpRequested
 
   const form = useAuthForm({

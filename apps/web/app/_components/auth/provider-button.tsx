@@ -1,5 +1,6 @@
 "use client"
 
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { recordAuthIntent } from "@/lib/analytics/auth-intent"
 import {
   type AuthSocialProvider,
@@ -54,6 +55,7 @@ export function ProviderButton({
   } = useAuth()
 
   const callbackURL = `${baseURL}${redirectTo}`
+  const { redirect, redirectingBy, leave } = useSignInRedirect()
   const { fetchOptions, resetFetchOptions } = useFetchOptions()
 
   const { mutate: signInSocial, isPending: signInSocialPending } =
@@ -72,7 +74,8 @@ export function ProviderButton({
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   const handleSignIn = () => {
     recordAuthIntent(providerId, redirectTo)
@@ -83,12 +86,19 @@ export function ProviderButton({
           callbackURL,
           requestSignUp: view === "signUp"
         },
-        { onSuccess: () => navigate({ to: redirectTo }) }
+        {
+          onSuccess: () =>
+            redirect(providerId, () => navigate({ to: redirectTo }))
+        }
       )
       return
     }
 
-    signInSocial({ provider: providerId, callbackURL, fetchOptions })
+    signInSocial(
+      { provider: providerId, callbackURL, fetchOptions },
+      // The client then sends the browser to the provider; stay pending.
+      { onSuccess: () => leave(providerId) }
+    )
   }
 
   return (
@@ -100,7 +110,13 @@ export function ProviderButton({
       className={cn("relative overflow-visible", className)}
       {...props}
     >
-      {signInSocialPending || signInPopupPending ? <Spinner /> : providerIcon}
+      {signInSocialPending ||
+      signInPopupPending ||
+      redirectingBy === providerId ? (
+        <Spinner />
+      ) : (
+        providerIcon
+      )}
 
       {display === "full"
         ? localization.auth.continueWith.replace(

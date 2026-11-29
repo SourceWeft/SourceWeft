@@ -1,5 +1,6 @@
 "use client"
 
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { recordAuthIntent } from "@/lib/analytics/auth-intent"
 import { authMutationKeys, validateEmailAddress } from "@better-auth-ui/core"
 import type { MagicLinkAuthClient } from "@better-auth-ui/core/plugins/magic-link"
@@ -75,7 +76,9 @@ export function MagicLink({
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   const form = useAuthForm({
     defaultValues: { email: getSsoFallbackEmail() },

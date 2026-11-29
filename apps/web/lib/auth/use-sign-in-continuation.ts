@@ -7,6 +7,7 @@ import {
   storeTwoFactorMethods,
   TWO_FACTOR_PLUGIN_ID
 } from "./two-factor-methods"
+import { useSignInRedirect } from "./sign-in-redirect"
 
 /**
  * Resolve what happens after a sign-in request succeeds.
@@ -25,10 +26,14 @@ import {
  * installable without either the two-factor components or a matching release
  * of `@better-auth-ui/core`.
  *
+ * The navigation runs through `useSignInRedirect`, so the forms keep their
+ * spinner until the next page is on screen.
+ *
  * @returns A callback taking the resolved data of a sign-in mutation.
  */
 export function useSignInContinuation() {
   const { basePaths, navigate, plugins, redirectTo } = useAuth()
+  const { redirect } = useSignInRedirect()
 
   const twoFactorPath = plugins.find(
     (plugin) => plugin.id === TWO_FACTOR_PLUGIN_ID
@@ -39,14 +44,16 @@ export function useSignInContinuation() {
       if (twoFactorPath && isTwoFactorRedirect(data)) {
         storeTwoFactorMethods(data.twoFactorMethods)
 
-        navigate({
-          to: `${basePaths.auth}/${twoFactorPath}?redirectTo=${encodeURIComponent(redirectTo)}`
-        })
+        redirect("form", () =>
+          navigate({
+            to: `${basePaths.auth}/${twoFactorPath}?redirectTo=${encodeURIComponent(redirectTo)}`
+          })
+        )
         return
       }
 
-      navigate({ to: redirectTo })
+      redirect("form", () => navigate({ to: redirectTo }))
     },
-    [basePaths.auth, navigate, redirectTo, twoFactorPath]
+    [basePaths.auth, navigate, redirect, redirectTo, twoFactorPath]
   )
 }

@@ -10,6 +10,7 @@ import { useIsMutating } from "@tanstack/react-query"
 import { KeyRound, Lock } from "lucide-react"
 
 import { buttonVariants } from "@sourceweft/ui-web/components/ui/button"
+import { useSignInRedirect } from "@/lib/auth/sign-in-redirect"
 import { emailOtpPlugin } from "@/lib/auth/email-otp-plugin"
 import { cn } from "@sourceweft/ui-web/lib/utils"
 
@@ -41,7 +42,9 @@ export function EmailOtpButton({ view }: EmailOtpButtonProps) {
   const signUpMutating = useIsMutating({
     mutationKey: authMutationKeys.signUp.all
   })
-  const isPending = signInMutating + signUpMutating > 0
+  const { redirectingBy } = useSignInRedirect()
+  const isPending =
+    signInMutating + signUpMutating > 0 || redirectingBy !== null
 
   const isEmailOtpView = view === "emailOtp"
 
