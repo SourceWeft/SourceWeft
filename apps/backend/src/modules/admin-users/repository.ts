@@ -10,6 +10,10 @@ import type {
 import { database } from "@sourceweft/db";
 import { parseSourceweftOrganizationKind } from "../auth/organization-metadata";
 import { isMarketAdmin } from "../market/admin";
+import {
+  findSuspendedUserIds,
+  getUserSuspension,
+} from "../user-suspension/store";
 
 /**
  * Read-only queries behind the admin "registered users" list and detail views
@@ -118,7 +122,7 @@ function blankToNull(value: string | null): string | null {
   return value?.trim() ? value : null;
 }
 
-function toSummary(row: UserRow): AdminUserSummary {
+function toSummary(row: UserRow, suspended: boolean): AdminUserSummary {
   return {
     id: row.id,
     email: row.email,
@@ -127,6 +131,7 @@ function toSummary(row: UserRow): AdminUserSummary {
     emailVerified: row.emailVerified,
     createdAt: row.createdAt.toISOString(),
     isAdmin: isMarketAdmin(row.id),
+    suspended,
   };
 }
 
@@ -188,9 +193,11 @@ export async function listUsersForAdmin(input: {
   const hasMore = result.rows.length > limit;
   const pageRows = hasMore ? result.rows.slice(0, limit) : result.rows;
   const last = pageRows[pageRows.length - 1];
+  // One lookup for the whole page.
+  const suspended = await findSuspendedUserIds(pageRows.map((row) => row.id));
 
   return {
-    items: pageRows.map(toSummary),
+    items: pageRows.map((row) => toSummary(row, suspended.has(row.id))),
     nextCursor:
       hasMore && last ? encodeCursor(last.createdAtText, last.id) : null,
   };
@@ -349,20 +356,29 @@ export async function getUserForAdmin(
     return null;
   }
 
-  const [signInMethods, lastSeenAt, teams, billing] = await Promise.all([
-    loadSignInMethods(userId),
-    loadLastSeenAt(userId),
-    loadTeams(userId),
-    options.includeBilling
-      ? Promise.all([loadBillingAccounts(userId), loadBillingLedger(userId)])
-      : Promise.resolve(null),
-  ]);
+  const [signInMethods, lastSeenAt, teams, billing, suspension] =
+    await Promise.all([
+      loadSignInMethods(userId),
+      loadLastSeenAt(userId),
+      loadTeams(userId),
+      options.includeBilling
+        ? Promise.all([loadBillingAccounts(userId), loadBillingLedger(userId)])
+        : Promise.resolve(null),
+      getUserSuspension(userId),
+    ]);
 
   return {
-    user: toSummary(userRow),
+    user: toSummary(userRow, suspension !== null),
     signInMethods,
     lastSeenAt,
     teams,
     billing: billing ? { accounts: billing[0], ledger: billing[1] } : null,
+    suspension: suspension
+      ? {
+          reason: suspension.reason,
+          suspendedBy: suspension.suspendedBy,
+          createdAt: suspension.createdAt.toISOString(),
+        }
+      : null,
   };
 }

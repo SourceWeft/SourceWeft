@@ -49,6 +49,7 @@ const user = {
   emailVerified: true,
   createdAt: "2026-01-02T03:04:05.000Z",
   isAdmin: false,
+  suspended: false,
 };
 
 const detail = {
@@ -57,6 +58,7 @@ const detail = {
   lastSeenAt: null,
   teams: [],
   billing: null,
+  suspension: null,
 };
 
 beforeEach(() => {

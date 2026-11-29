@@ -30,6 +30,7 @@ function user(over: Partial<AdminUserSummary> = {}): AdminUserSummary {
     emailVerified: true,
     createdAt: "2026-01-02T03:04:05.000Z",
     isAdmin: false,
+    suspended: false,
     ...over,
   };
 }

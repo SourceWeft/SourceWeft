@@ -39,6 +39,7 @@ function detail(
       emailVerified: true,
       createdAt: "2026-01-02T03:04:05.000Z",
       isAdmin: true,
+      suspended: false,
     },
     signInMethods: ["credential", "github"],
     lastSeenAt: "2026-03-04T05:06:07.000Z",
@@ -92,6 +93,7 @@ function detail(
         },
       ],
     },
+    suspension: null,
     ...over,
   };
 }

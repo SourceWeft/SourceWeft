@@ -16,6 +16,7 @@ import { createIsolatedTestDatabase } from "../../test/isolated-database";
 
 let schema: typeof import("@sourceweft/db");
 let repo: typeof import("./repository");
+let suspensions: typeof import("../user-suspension/store");
 let isolated: Awaited<ReturnType<typeof createIsolatedTestDatabase>>;
 const savedDatabaseUrl = process.env.DATABASE_URL;
 
@@ -24,6 +25,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = isolated.url;
   schema = await import("@sourceweft/db");
   repo = await import("./repository");
+  suspensions = await import("../user-suspension/store");
 }, 120_000);
 
 afterAll(async () => {
@@ -332,4 +334,39 @@ test("no account rows is fine; billing off is null; unknown id is null", async (
     await repo.getUserForAdmin("nobody", { includeBilling: true }),
     null,
   );
+});
+
+test("list and detail show who is suspended", async () => {
+  const suspendedId = await insertUser({
+    email: "held-1@example.test",
+    createdAt: "2026-02-01 00:00:02+00",
+  });
+  const otherId = await insertUser({
+    email: "held-2@example.test",
+    createdAt: "2026-02-01 00:00:01+00",
+  });
+  await suspensions.suspensionRecord({
+    actorUserId: "admin-1",
+    targetUserId: suspendedId,
+    reason: "spam",
+  });
+
+  const page = await repo.listUsersForAdmin({ query: "held-" });
+  assert.deepEqual(
+    page.items.map((item) => item.suspended),
+    [true, false],
+  );
+
+  const held = await repo.getUserForAdmin(suspendedId, {
+    includeBilling: false,
+  });
+  assert.equal(held?.user.suspended, true);
+  assert.equal(held?.suspension?.reason, "spam");
+  assert.equal(held?.suspension?.suspendedBy, "admin-1");
+  assert.match(held?.suspension?.createdAt ?? "", ISO_8601);
+  adminUserDetailResponseSchema.parse(held);
+
+  const other = await repo.getUserForAdmin(otherId, { includeBilling: false });
+  assert.equal(other?.user.suspended, false);
+  assert.equal(other?.suspension, null);
 });
