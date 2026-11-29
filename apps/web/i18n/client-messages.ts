@@ -18,8 +18,10 @@ export const CLIENT_NAMESPACES = {
    * Shell shared by every route, plus the small routes that have no provider
    * of their own (artifact, guest-invite, join, organization, settings,
    * privacy, terms). `authLocale` feeds Better Auth's localization through
-   * `useMessages()` in `app/providers.tsx`. `authPages.oneTap` is read by
-   * `GoogleOneTap`, which mounts in the root providers on every route.
+   * `useMessages()` in `app/providers.tsx`. `authPages.error.code` is read by
+   * `ErrorToaster`, which mounts with the auth provider. `authPages.oneTap`
+   * is read by `GoogleOneTap`, which mounts in the root providers on every
+   * route.
    * `table` and `study` are read by the table and study viewers on the
    * public share page. The public shared-chat page (`app/chat/[token]`) has
    * no provider of its own either, but it is a server component (its
@@ -30,6 +32,7 @@ export const CLIENT_NAMESPACES = {
     "artifactShare",
     "authLocale",
     "authPages.additionalField",
+    "authPages.error.code",
     "authPages.guestInvite",
     "authPages.oneTap",
     "authProfile",
