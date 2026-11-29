@@ -157,6 +157,18 @@ export async function createNativeAccess(
         "DEVICE_CREDENTIAL_INVALID",
         "The computer credentials are unavailable.",
       );
+    // A suspended owner's device credential is treated as invalid, so no new
+    // native access is issued (Issue #783). A failing lookup throws, which
+    // refuses — it never admits. Suspension deliberately leaves devices'
+    // `revoked_at` null, so this check is what keeps a suspended user's computer
+    // out, including one re-enrolling after revocation.
+    const { isUserSuspended } = await import("../user-suspension/store");
+    if (await isUserSuspended(device.userId))
+      throw new ApiError(
+        403,
+        "DEVICE_CREDENTIAL_INVALID",
+        "The computer credentials are unavailable.",
+      );
     const [enrollment] = await tx
       .delete(localDeviceEnrollments)
       .where(

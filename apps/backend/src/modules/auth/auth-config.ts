@@ -22,6 +22,7 @@ import { database } from "@sourceweft/db";
 import { logger } from "../../shared/logger";
 import { i18n } from "@better-auth/i18n";
 import {
+  ACCOUNT_SUSPENDED_MESSAGE,
   AUTH_ERROR_LOCALE_DETECTION,
   AUTH_LOCALE_COOKIE,
   authErrorTranslations,
@@ -876,6 +877,29 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                 },
               },
               create: {
+                // Every sign-in method — password, email code, social/SSO,
+                // passkey, one-tap — mints its session through
+                // `internalAdapter.createSession`, which fires this hook before
+                // the row is written (better-auth@1.7.7 `createWithHooks`). It
+                // is therefore the one place a suspended account is refused for
+                // all of them (Issue #783): throwing here aborts the create, so
+                // no `session` row appears and the sign-in returns 403
+                // ACCOUNT_SUSPENDED (the SSO callback turns it into a 302 to the
+                // error page carrying that code). The store is imported
+                // dynamically to match this file's hook pattern and keep it
+                // free of a static dependency on anything but `database`. A
+                // failing suspension lookup throws, which refuses the sign-in —
+                // it never admits.
+                before: async (session) => {
+                  const { isUserSuspended, ACCOUNT_SUSPENDED_CODE } =
+                    await import("../user-suspension/store");
+                  if (await isUserSuspended(session.userId)) {
+                    throw new APIError("FORBIDDEN", {
+                      code: ACCOUNT_SUSPENDED_CODE,
+                      message: ACCOUNT_SUSPENDED_MESSAGE,
+                    });
+                  }
+                },
                 after: async (session, context) => {
                   logAuthSessionCreated(session, context);
                   const { onboardingService } = await import("../onboarding");

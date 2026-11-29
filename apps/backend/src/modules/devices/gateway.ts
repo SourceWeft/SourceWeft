@@ -48,8 +48,20 @@ export function attachLocalDeviceGateway(server: HttpServer) {
           isNull(localDevices.revokedAt),
         ),
       })
-      .then((device) => {
+      .then(async (device) => {
         if (!device) {
+          socket.destroy();
+          return;
+        }
+        // A suspended owner's device may still hold a live credential and try to
+        // (re)connect; drop the socket as if the credential were invalid (Issue
+        // #783). Suspension leaves the device row's `revoked_at` null, so this
+        // check is what keeps a suspended user's computer off the gateway,
+        // including one reconnecting during revocation. A failing lookup throws
+        // and lands in `.catch` below, which also destroys the socket — it never
+        // completes the upgrade.
+        const { isUserSuspended } = await import("../user-suspension/store");
+        if (await isUserSuspended(device.userId)) {
           socket.destroy();
           return;
         }

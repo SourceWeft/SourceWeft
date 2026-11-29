@@ -9,6 +9,12 @@ vi.mock("../../../modules/auth", () => ({
   auth: {},
   getSession: async () => null,
 }));
+// ./threads pulls in the real auth-session middleware here, which imports the
+// suspension store; stub it so this pure-presenter test opens no database
+// connection (Issue #783).
+vi.mock("../../../modules/user-suspension/store", () => ({
+  isUserSuspended: async () => false,
+}));
 
 function runRow(status: string) {
   return {

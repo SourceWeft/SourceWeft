@@ -10,6 +10,11 @@ import {
   getBillingDeploymentCapabilities,
 } from "../billing-host/bindings";
 import { config } from "../shared/config";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  isUserSuspended,
+} from "../modules/user-suspension/store";
+import { ACCOUNT_SUSPENDED_MESSAGE } from "../modules/auth/auth-error-i18n";
 import { logApiError } from "./response/log-api-error";
 import { ApiError, ApiResponse, toApiError } from "./response/api-response";
 import { performanceLoggingMiddleware } from "./middleware/performance-logging";
@@ -58,6 +63,31 @@ export function createApp() {
 
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const authRequest = withBetterAuthClientIp(c);
+
+    // Backstop for a user suspended AFTER signing in: their `session` row (and
+    // any extension/MCP token) stays usable until suspension revokes it, and a
+    // request already carrying the cookie or bearer would otherwise reach the
+    // auth handler. Refuse every authenticated `/api/auth/*` call with 403
+    // ACCOUNT_SUSPENDED — except `/api/auth/sign-out`, which must still clear
+    // the cookie. `session.create.before` already blocks NEW sessions; this
+    // closes the ones already open (Issue #783). A failing suspension lookup
+    // throws, which refuses the request — it never admits.
+    const pathname = new URL(c.req.url).pathname;
+    const carriesCredential =
+      c.req.raw.headers.has("cookie") ||
+      c.req.raw.headers.has("authorization");
+    if (carriesCredential && pathname !== "/api/auth/sign-out") {
+      const existing = await auth.api.getSession({
+        headers: c.req.raw.headers,
+        query: { disableRefresh: true },
+      });
+      if (existing && (await isUserSuspended(existing.user.id))) {
+        return c.json(
+          { code: ACCOUNT_SUSPENDED_CODE, message: ACCOUNT_SUSPENDED_MESSAGE },
+          403,
+        );
+      }
+    }
 
     if (c.req.method === "POST") {
       const scheduledCancelResponse = await handleBillingAuthRequest(

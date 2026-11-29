@@ -11,6 +11,17 @@ export const AUTH_LOCALE_HEADER = "x-sw-locale";
 export const AUTH_LOCALE_COOKIE = "sw_locale";
 
 /**
+ * The English message a suspended account is refused with (Issue #783). It is
+ * the APIError's own `message` (the fallback the `en` locale and the non-handler
+ * refusals — the `/api/auth/*` backstop — show) and the `en` entry of the
+ * `ACCOUNT_SUSPENDED` translation key below, so the two never drift. The code
+ * itself is {@link ACCOUNT_SUSPENDED_CODE} in the suspension store.
+ */
+export const ACCOUNT_SUSPENDED_MESSAGE = "This account has been suspended.";
+const ACCOUNT_SUSPENDED_MESSAGE_ZH_CN = "此账号已被封禁。";
+const ACCOUNT_SUSPENDED_MESSAGE_ZH_TW = "此帳號已遭停權。";
+
+/**
  * Our own enterprise-SSO error messages (design §16 / task 7), keyed by
  * {@link SSO_ERROR_CODES} value so they merge into the plugin's own
  * translation tables below. `en` is {@link SSO_ERROR_MESSAGES_EN} itself —
@@ -123,6 +134,7 @@ const zhTW: TranslationDictionary = {
   VALIDATION_ERROR: "驗證錯誤",
   MISSING_FIELD: "此欄位為必填項",
   PASSWORD_ALREADY_SET: "使用者已設定密碼",
+  ACCOUNT_SUSPENDED: ACCOUNT_SUSPENDED_MESSAGE_ZH_TW,
   ...ssoErrorMessagesZhTW,
 };
 
@@ -135,10 +147,20 @@ const zhTW: TranslationDictionary = {
  * conveyed. The explicit `x-sw-locale` header and `sw_locale` cookie carry the
  * full app locale and are what distinguish "zh-TW" (Traditional).
  */
+// Spread (rather than a literal property) so the `Record<string, string>` index
+// signature that `TranslationDictionary` carries survives into each locale's
+// type — the i18n test indexes these dictionaries by a runtime error code.
+const accountSuspendedZhCN: TranslationDictionary = {
+  ACCOUNT_SUSPENDED: ACCOUNT_SUSPENDED_MESSAGE_ZH_CN,
+};
+const accountSuspendedEn: TranslationDictionary = {
+  ACCOUNT_SUSPENDED: ACCOUNT_SUSPENDED_MESSAGE,
+};
+
 export const authErrorTranslations = {
-  en: { ...locales.en, ...SSO_ERROR_MESSAGES_EN },
-  zh: { ...locales.zh, ...ssoErrorMessagesZhCN },
-  "zh-CN": { ...locales.zh, ...ssoErrorMessagesZhCN },
+  en: { ...locales.en, ...SSO_ERROR_MESSAGES_EN, ...accountSuspendedEn },
+  zh: { ...locales.zh, ...ssoErrorMessagesZhCN, ...accountSuspendedZhCN },
+  "zh-CN": { ...locales.zh, ...ssoErrorMessagesZhCN, ...accountSuspendedZhCN },
   "zh-TW": zhTW,
 };
 

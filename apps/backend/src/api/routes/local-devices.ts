@@ -320,6 +320,14 @@ export function registerLocalDeviceRoutes(app: Hono) {
       ),
     });
     if (!device) throw ApiError.unauthorized();
+    // A suspended owner's device credential is treated as unauthorized, so no
+    // new folder grant is registered (Issue #783). Suspension leaves the device
+    // row's `revoked_at` null; this check is what keeps a suspended user's
+    // computer out. A failing lookup throws, which refuses — it never admits.
+    const { isUserSuspended } = await import(
+      "../../modules/user-suspension/store"
+    );
+    if (await isUserSuspended(device.userId)) throw ApiError.unauthorized();
     const data = z
       .object({
         id: z.string().uuid(),
