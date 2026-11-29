@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import { config } from "../../shared/config";
-import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
+import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/codes";
 
 /**
  * Error codes for enterprise SSO (OIDC + SAML for team organizations). This one

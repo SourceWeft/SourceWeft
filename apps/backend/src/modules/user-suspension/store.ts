@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { database } from "@sourceweft/db";
+import { ACCOUNT_SUSPENDED_CODE } from "./codes";
 
 /**
  * Who is suspended, and the admin event that goes with each change (Issue
  * #783). Auth, API and worker code all read this, so it imports nothing but the
- * database package and node built-ins: auth config can use it without a cycle.
+ * database package, node built-ins and the code constant: no import cycle.
  *
  * Nothing here catches a query error. A lookup that fails throws; it never
  * reads as "not suspended".
  */
 
-export const ACCOUNT_SUSPENDED_CODE = "ACCOUNT_SUSPENDED";
+export { ACCOUNT_SUSPENDED_CODE };
 
 /** Not cached: a suspension applies from the next check. */
 export async function isUserSuspended(userId: string): Promise<boolean> {

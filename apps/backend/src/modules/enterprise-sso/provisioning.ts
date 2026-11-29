@@ -14,7 +14,6 @@ import {
   ssoErrorRedirect,
   type SsoErrorCode,
 } from "./errors";
-import { isUserSuspended } from "../user-suspension/store";
 import { takeSsoSignInCapture } from "./sso-sign-in-capture";
 
 /**
@@ -586,6 +585,7 @@ export async function provisionSsoUser(input: {
   // lookup refuses too (it never reads as "not suspended").
   let suspended = true;
   try {
+    const { isUserSuspended } = await import("../user-suspension/store");
     suspended = await isUserSuspended(input.userId);
   } catch (error) {
     logger.error("sso_suspension_check_failed", {

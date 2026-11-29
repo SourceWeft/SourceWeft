@@ -184,7 +184,7 @@ async function signInViaSso(claims: MockOidcClaims): Promise<SsoSignInResult> {
 
 beforeAll(async () => {
   mock = await startMockOidcServer();
-  harness = await bootSsoTestHarness("auth_entry_suspension", {
+  harness = await bootSsoTestHarness("auth_suspended", {
     mode: "runtime",
     trustedOrigins: [mock.issuer],
   });

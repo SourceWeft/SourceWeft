@@ -43,7 +43,7 @@ async function restore(userId: string) {
 }
 
 beforeAll(async () => {
-  isolated = await createIsolatedTestDatabase("connector_suspended");
+  isolated = await createIsolatedTestDatabase("conn_suspended");
   process.env.DATABASE_URL = isolated.url;
   schema = await import("@sourceweft/db");
   connectorRuntime = await import("./index");
