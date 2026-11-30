@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 import {
   parseLaunchCommand,
@@ -126,4 +127,14 @@ test("launch commands are prepare, migrate and the backend services", () => {
     () => parseLaunchCommand(undefined),
     /Unknown launch command ""/,
   );
+});
+
+// The image's `prepare` step runs `db:migrate`, so anything chained there can
+// stop the API from starting. Extension OAuth provisioning fails on a changed
+// extension id, and the extension no longer signs in through OAuth.
+test("db:migrate does not provision the extension OAuth client", async () => {
+  const { scripts } = JSON.parse(
+    await readFile(new URL("../../package.json", import.meta.url), "utf8"),
+  ) as { scripts: Record<string, string> };
+  assert.doesNotMatch(scripts["db:migrate"]!, /provision-extension/);
 });

@@ -53,7 +53,7 @@ export async function dropDatabase(
 /**
  * Create a database on the existing PostgreSQL service and bring it to the
  * deployment schema: the same extensions and the full migration chain
- * (`migrate:auth`, drizzle, `auth:provision-extension`), three cold
+ * (`migrate:auth`, then drizzle) in cold
  * subprocesses. This never changes process.env or imports the shared DB
  * singleton. CREATE DATABASE permission is required explicitly.
  *
