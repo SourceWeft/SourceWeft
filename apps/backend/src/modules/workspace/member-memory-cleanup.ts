@@ -12,16 +12,16 @@ export async function deleteMemoriesAfterWorkspaceRemoval(input: {
   teamId: string;
   workspaceId: string;
 }): Promise<void> {
-  const access = await resolveWorkspaceAccessRecord({
-    workspaceId: input.workspaceId,
-    userId: input.userId,
-  });
-  if (access && access.role !== null) {
-    return;
-  }
-
-  const { deleteMemberMemories } = await import("../memory");
   try {
+    const access = await resolveWorkspaceAccessRecord({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+    });
+    if (access && access.role !== null) {
+      return;
+    }
+
+    const { deleteMemberMemories } = await import("../memory");
     await deleteMemberMemories(input);
   } catch (error) {
     logger.error("memory_workspace_member_cleanup_failed", {

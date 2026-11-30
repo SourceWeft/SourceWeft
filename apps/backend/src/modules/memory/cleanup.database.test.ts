@@ -159,6 +159,21 @@ test("naming a workspace limits the member deletion to it", async () => {
   );
 });
 
+test("an empty workspace id deletes nothing rather than the whole team", async () => {
+  const actor = freshActor();
+  const mine = await add(actor, "workspace", "ships on Fridays");
+
+  expect(
+    await cleanup.deleteMemberMemories({
+      userId: actor.userId,
+      teamId: actor.teamId,
+      workspaceId: "",
+    }),
+  ).toBe(0);
+
+  expect(await survivors([mine])).toEqual([mine]);
+});
+
 test("deleting the source thread keeps the memory and drops the link", async () => {
   const actor = freshActor();
   const threadId = randomUUID();

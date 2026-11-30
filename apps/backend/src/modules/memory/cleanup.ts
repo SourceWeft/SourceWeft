@@ -51,7 +51,8 @@ export async function deleteMemberMemories(input: {
           eq(userMemories.userId, input.userId),
           eq(userMemories.scope, "workspace"),
           eq(userMemories.teamId, input.teamId),
-          input.workspaceId
+          // Only an omitted id means the whole team: an empty one matches none.
+          input.workspaceId !== undefined
             ? eq(userMemories.workspaceId, input.workspaceId)
             : undefined,
         ),

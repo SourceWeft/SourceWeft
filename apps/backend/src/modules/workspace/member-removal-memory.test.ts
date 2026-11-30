@@ -112,3 +112,24 @@ test.each(paths)(
     ]);
   },
 );
+
+test.each(paths)(
+  "a failed access lookup after removing a %s is logged under the same event",
+  async (_kind, remove) => {
+    const lookup = store.resolveWorkspaceAccessRecord.getMockImplementation()!;
+    store.resolveWorkspaceAccessRecord.mockImplementation(async (query) => {
+      if (removed) throw new Error("lookup down");
+      return lookup(query);
+    });
+
+    await assert.rejects(remove(), /lookup down/);
+
+    assert.deepEqual(logError.mock.calls, [
+      [
+        "memory_workspace_member_cleanup_failed",
+        { workspaceId: "ws-1", userId: "user-1", error: "lookup down" },
+      ],
+    ]);
+    assert.equal(deleteMemberMemories.mock.calls.length, 0);
+  },
+);

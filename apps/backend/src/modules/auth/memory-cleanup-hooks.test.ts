@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { organization } from "better-auth/plugins";
 import { beforeEach, test, vi } from "vitest";
 
 const memory = vi.hoisted(() => ({
@@ -132,32 +135,117 @@ test("a failed team memory cleanup is logged and stops the organization deletion
   ]);
 });
 
-test.each(["afterAddMember", "afterRemoveMember", "afterAcceptInvitation"])(
-  "%s deletes the member's memories in that team",
+test("removing a member deletes their memories in that team", async () => {
+  await organizationHooks.afterRemoveMember!(member);
+
+  assert.deepEqual(memory.deleteMemberMemories.mock.calls, [
+    [{ userId: "user-1", teamId: "team-1" }],
+  ]);
+  assert.deepEqual(order, ["revoke", "deleteMemberMemories"]);
+});
+
+const memberCleanupFailure = [
+  [
+    "memory_member_cleanup_failed",
+    { organizationId: "team-1", userId: "user-1", error: "db down" },
+  ],
+];
+
+test("a failed cleanup after removing a member is logged and rethrown", async () => {
+  memory.deleteMemberMemories.mockRejectedValue(new Error("db down"));
+
+  await assert.rejects(organizationHooks.afterRemoveMember!(member), /db down/);
+
+  assert.deepEqual(logError.mock.calls, memberCleanupFailure);
+});
+
+test.each(["afterAddMember", "afterAcceptInvitation"])(
+  "%s deletes no memories",
   async (hook) => {
     await organizationHooks[hook]!(member);
 
-    assert.deepEqual(memory.deleteMemberMemories.mock.calls, [
-      [{ userId: "user-1", teamId: "team-1" }],
-    ]);
-    assert.deepEqual(order.slice(0, 2), ["revoke", "deleteMemberMemories"]);
+    assert.deepEqual(order, ["revoke", "ensure"]);
   },
 );
 
-test.each(["afterAddMember", "afterRemoveMember", "afterAcceptInvitation"])(
-  "%s logs and rethrows a failed memory cleanup",
-  async (hook) => {
-    memory.deleteMemberMemories.mockRejectedValue(new Error("db down"));
+/**
+ * The real organization endpoints over an in-memory store, running the
+ * SourceWeft `hooks.after`, so the leave cleanup is tested against what
+ * better-auth actually hands that hook.
+ */
+async function leaveFixture() {
+  const server = betterAuth({
+    baseURL: "http://localhost:3000",
+    secret: "memory-cleanup-hooks-test-secret-32",
+    database: memoryAdapter({
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+      organization: [],
+      member: [],
+      invitation: [],
+    }),
+    emailAndPassword: { enabled: true },
+    plugins: [organization()],
+    hooks: auth.options.hooks,
+  });
+  const signUp = async (name: string) => {
+    const { headers, response } = await server.api.signUpEmail({
+      body: { name, email: `${name}@example.com`, password: "password-123" },
+      returnHeaders: true,
+    });
+    return {
+      id: response.user.id,
+      headers: new Headers({ cookie: headers.getSetCookie().join("; ") }),
+    };
+  };
+  const owner = await signUp("owner");
+  const joiner = await signUp("joiner");
+  const team = await server.api.createOrganization({
+    body: { name: "Team", slug: "team" },
+    headers: owner.headers,
+  });
+  await server.api.addMember({
+    body: { organizationId: team!.id, userId: joiner.id, role: "member" },
+  });
+  const leave = (who: { headers: Headers }) =>
+    server.api.leaveOrganization({
+      body: { organizationId: team!.id },
+      headers: who.headers,
+    });
+  return { owner, joiner, teamId: team!.id, leave, signUp };
+}
 
-    await assert.rejects(organizationHooks[hook]!(member), /db down/);
+test("leaving a team deletes the leaver's memories in it", async () => {
+  const { joiner, teamId, leave } = await leaveFixture();
 
-    assert.deepEqual(logError.mock.calls, [
-      [
-        "memory_member_cleanup_failed",
-        { organizationId: "team-1", userId: "user-1", error: "db down" },
-      ],
-    ]);
-    // A rejoin must not be re-granted over memories that are still there.
-    assert.ok(!order.includes("ensure"));
-  },
-);
+  await leave(joiner);
+
+  assert.deepEqual(memory.deleteMemberMemories.mock.calls, [
+    [{ userId: joiner.id, teamId }],
+  ]);
+});
+
+test("a refused leave deletes nothing", async () => {
+  const { owner, leave, signUp } = await leaveFixture();
+  const outsider = await signUp("outsider");
+
+  await assert.rejects(leave(owner), /only owner/i);
+  await assert.rejects(leave(outsider), /member not found/i);
+  await assert.rejects(leave({ headers: new Headers() }));
+
+  assert.equal(memory.deleteMemberMemories.mock.calls.length, 0);
+});
+
+test("a failed cleanup after leaving is logged and rethrown", async () => {
+  const { joiner, teamId, leave } = await leaveFixture();
+  memory.deleteMemberMemories.mockRejectedValue(new Error("db down"));
+
+  await assert.rejects(leave(joiner), /db down/);
+
+  assert.deepEqual(logError.mock.calls.at(-1), [
+    "memory_member_cleanup_failed",
+    { organizationId: teamId, userId: joiner.id, error: "db down" },
+  ]);
+});
