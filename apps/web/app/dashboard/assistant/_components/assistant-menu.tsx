@@ -3,7 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { MoreHorizontal } from "lucide-react";
+import {
+  MoreHorizontal,
+  Pause,
+  Play,
+  ScrollText,
+  UserRoundCog,
+} from "lucide-react";
 import type { WorkspaceMember } from "@sourceweft/contracts";
 import type { Assistant } from "@sourceweft/contracts/assistants";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
@@ -64,7 +70,8 @@ export function AssistantMenu({
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        {/* The default width is the trigger's, too narrow beside an icon button. */}
+        <DropdownMenuContent align="end" className="w-auto min-w-44">
           {canWrite ? (
             <DropdownMenuItem
               disabled={update.isPending}
@@ -79,11 +86,13 @@ export function AssistantMenu({
                 )
               }
             >
+              {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
               {paused ? t("menu.resume") : t("menu.pause")}
             </DropdownMenuItem>
           ) : null}
           {isAdmin ? (
             <DropdownMenuItem onSelect={() => setChoosing(true)}>
+              <UserRoundCog aria-hidden />
               {t("menu.changeSteward")}
             </DropdownMenuItem>
           ) : null}
@@ -91,6 +100,7 @@ export function AssistantMenu({
             <Link
               href={`/dashboard/chat/${encodeURIComponent(assistant.routerThreadId)}`}
             >
+              <ScrollText aria-hidden />
               {t("menu.viewWorkLog")}
             </Link>
           </DropdownMenuItem>
