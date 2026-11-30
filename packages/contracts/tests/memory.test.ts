@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createMemoryRequestSchema,
   MEMORY_LIMITS,
+  setMemoryEnabledRequestSchema,
   updateMemoryRequestSchema,
 } from "../src/memory";
 import {
@@ -72,4 +73,14 @@ test("memory settings default on and can be updated alone", () => {
     updateUserSettingsRequestSchema.safeParse({ memory: {} }).success,
     false,
   );
+});
+
+test("a memory switch body is exactly one boolean", () => {
+  assert.equal(
+    setMemoryEnabledRequestSchema.safeParse({ enabled: false }).success,
+    true,
+  );
+  for (const body of [{}, { enabled: "false" }, { enabled: true, x: 1 }]) {
+    assert.equal(setMemoryEnabledRequestSchema.safeParse(body).success, false);
+  }
 });

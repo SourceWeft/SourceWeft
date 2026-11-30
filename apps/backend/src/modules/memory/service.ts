@@ -46,6 +46,16 @@ export type SaveMemoryInput = {
   fromByok?: boolean;
 };
 
+export type UpdateMemoryInput = {
+  content?: string;
+  scope?: MemoryScope;
+  origin: MemoryOrigin;
+};
+
+/** Why a restore or revert did nothing. */
+export type MemoryChangeResult =
+  { ok: true } | { ok: false; code: "NOT_FOUND" | "LIMIT" };
+
 export type SaveMemoryResult =
   | { ok: true; action: "added" | "updated" | "unchanged"; memory: Memory }
   | { ok: false; code: MemoryWriteError };
@@ -141,11 +151,15 @@ async function editMemory(
   });
   if (!decision.ok) return { ok: false, code: "LIMIT" };
 
-  await recordVersion(tx, {
-    memoryId: existing.id,
-    content: existing.content,
-    replacedByOrigin: input.origin,
-  });
+  // A move that leaves the text alone records no version, so a later revert
+  // still reaches the text that was there before.
+  if (existing.content !== content) {
+    await recordVersion(tx, {
+      memoryId: existing.id,
+      content: existing.content,
+      replacedByOrigin: input.origin,
+    });
+  }
 
   const [row] = await tx
     .update(userMemories)
@@ -192,6 +206,42 @@ export async function saveMemory(
   });
 }
 
+/**
+ * Change a memory's content, scope, or both, keeping whichever is not given.
+ * Only new content is checked for length and credentials.
+ */
+export async function updateMemory(
+  actor: MemoryActor,
+  id: string,
+  patch: UpdateMemoryInput,
+): Promise<SaveMemoryResult> {
+  const given = patch.content?.trim();
+  if (given !== undefined) {
+    if (exceedsMemoryContentMax(given)) return { ok: false, code: "TOO_LONG" };
+    if (containsSensitiveContent(given))
+      return { ok: false, code: "SENSITIVE" };
+  }
+
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, actor.userId);
+    const existing = await findLiveById(tx, actor, id);
+    if (!existing) return { ok: false, code: "NOT_FOUND" };
+    const content = given ?? existing.content;
+    return editMemory(
+      tx,
+      actor,
+      {
+        id,
+        content,
+        scope: patch.scope ?? existing.scope,
+        origin: patch.origin,
+      },
+      content,
+      normalizeMemoryContent(content),
+    );
+  });
+}
+
 /** Both scopes of a person's memories, newest-created last. */
 export async function listMemories(
   actor: MemoryActor,
@@ -233,23 +283,23 @@ export async function forgetMemory(
 export async function restoreMemory(
   actor: MemoryActor,
   id: string,
-): Promise<boolean> {
+): Promise<MemoryChangeResult> {
   return db.transaction(async (tx) => {
     await lockUserForWrite(tx, actor.userId);
     const row = await findDeletedById(tx, actor, id);
-    if (!row) return false;
+    if (!row) return { ok: false, code: "NOT_FOUND" };
     const rows = await liveRowsInScope(tx, actor, row.scope, row.id);
     const decision = evaluateMemoryLimit({
       scope: row.scope,
       existingLengths: lengthsExcluding(rows),
       newLength: memoryContentLength(row.content),
     });
-    if (!decision.ok) return false;
+    if (!decision.ok) return { ok: false, code: "LIMIT" };
     await tx
       .update(userMemories)
       .set({ deletedAt: null, updatedAt: new Date() })
       .where(eq(userMemories.id, row.id));
-    return true;
+    return { ok: true };
   });
 }
 
@@ -260,13 +310,13 @@ export async function restoreMemory(
 export async function revertMemory(
   actor: MemoryActor,
   id: string,
-): Promise<boolean> {
+): Promise<MemoryChangeResult> {
   return db.transaction(async (tx) => {
     await lockUserForWrite(tx, actor.userId);
     const row = await findLiveById(tx, actor, id);
-    if (!row) return false;
+    if (!row) return { ok: false, code: "NOT_FOUND" };
     const version = await latestVersion(tx, row.id);
-    if (!version) return false;
+    if (!version) return { ok: false, code: "NOT_FOUND" };
 
     const rows = await liveRowsInScope(tx, actor, row.scope, row.id);
     const decision = evaluateMemoryLimit({
@@ -274,7 +324,7 @@ export async function revertMemory(
       existingLengths: lengthsExcluding(rows),
       newLength: memoryContentLength(version.content),
     });
-    if (!decision.ok) return false;
+    if (!decision.ok) return { ok: false, code: "LIMIT" };
 
     await recordVersion(tx, {
       memoryId: row.id,
@@ -285,7 +335,7 @@ export async function revertMemory(
       .update(userMemories)
       .set({ content: version.content, updatedAt: new Date() })
       .where(eq(userMemories.id, row.id));
-    return true;
+    return { ok: true };
   });
 }
 

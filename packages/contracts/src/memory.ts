@@ -53,6 +53,22 @@ export const updateMemoryRequestSchema = z
     message: "At least one memory field must be provided",
   });
 
+/** Body of the workspace and chat memory switches. */
+export const setMemoryEnabledRequestSchema = z
+  .object({ enabled: z.boolean() })
+  .strict();
+
+export type SetMemoryEnabledRequest = z.infer<
+  typeof setMemoryEnabledRequestSchema
+>;
+export type MemoryWriteResponse = {
+  action: "added" | "updated" | "unchanged";
+  memory: Memory;
+};
+export type MemoryChangeResponse = { ok: true };
+export type ClearMemoriesResponse = { deleted: number };
+export type MemorySettingsResponse = { enabled: boolean };
+export type ThreadMemoryResponse = { threadId: string; enabled: boolean };
 export type MemoryScope = z.infer<typeof memoryScopeSchema>;
 export type MemoryOrigin = z.infer<typeof memoryOriginSchema>;
 export type Memory = z.infer<typeof memorySchema>;

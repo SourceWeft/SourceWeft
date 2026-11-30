@@ -488,6 +488,37 @@ export async function renameThreadRecord(input: {
   return result.rows.length > 0;
 }
 
+/** Flips a chat's memory switch; matches only a chat the user created. */
+export async function setThreadMemoryEnabledRecord(input: {
+  threadId: string;
+  teamId: string;
+  workspaceId: string;
+  creatorUserId: string;
+  enabled: boolean;
+}) {
+  const result = await database.query<{ id: string }>(
+    `
+      update threads
+      set memory_enabled = $5,
+          updated_at = now()
+      where id = $1
+        and team_id = $2
+        and workspace_id = $3
+        and created_by = $4
+      returning id
+    `,
+    [
+      input.threadId,
+      input.teamId,
+      input.workspaceId,
+      input.creatorUserId,
+      input.enabled,
+    ],
+  );
+
+  return result.rows.length > 0;
+}
+
 /**
  * Pins or unpins a top-level chat for the viewer only.
  *

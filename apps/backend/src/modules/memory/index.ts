@@ -20,9 +20,12 @@ export {
   restoreMemory,
   revertMemory,
   saveMemory,
+  updateMemory,
 } from "./service";
 export type {
+  MemoryChangeResult,
   MemoryWriteError,
   SaveMemoryInput,
   SaveMemoryResult,
+  UpdateMemoryInput,
 } from "./service";

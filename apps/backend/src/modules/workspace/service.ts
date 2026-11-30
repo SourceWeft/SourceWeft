@@ -10,6 +10,7 @@ import {
   findOrganizationMembership,
   findOrganizationOwnerUserId,
   findWorkspaceCreatorUserId,
+  findWorkspaceMemoryEnabled,
   findPersonalOrganizationMembershipByUser,
   findWorkspaceByIdForMember,
   findWorkspaceByIdInOrganization,
@@ -18,6 +19,7 @@ import {
   listWorkspaceMemberRecords,
   listWorkspacesForMember,
   resolveWorkspaceAccessRecord,
+  updateWorkspaceMemoryEnabledRecord,
   updateWorkspaceNameRecord,
   upsertWorkspaceMembershipOverride,
 } from "./store";
@@ -55,8 +57,7 @@ type CreateWorkspaceInput = {
 };
 
 export type WorkspaceMemberMutationResult =
-  | { ok: true }
-  | { ok: false; reason: "not_found" | "forbidden" };
+  { ok: true } | { ok: false; reason: "not_found" | "forbidden" };
 
 type MutationFailure = Extract<WorkspaceMemberMutationResult, { ok: false }>;
 
@@ -206,6 +207,48 @@ export class WorkspaceService {
     }
 
     return workspace;
+  }
+
+  /** Callers must already have resolved the workspace for their user. */
+  async isMemoryEnabled(workspaceId: string) {
+    return findWorkspaceMemoryEnabled(workspaceId);
+  }
+
+  /** The workspace-wide memory switch: a container operation, audited. */
+  async setMemoryEnabled(input: {
+    workspaceId: string;
+    userId: string;
+    enabled: boolean;
+  }) {
+    const access = await this.resolveAccess(input);
+
+    if (!access) {
+      return null;
+    }
+
+    if (!this.canAdministerContainer(access)) {
+      return "forbidden" as const;
+    }
+
+    const updated = await updateWorkspaceMemoryEnabledRecord({
+      workspaceId: input.workspaceId,
+      enabled: input.enabled,
+    });
+
+    if (!updated) {
+      return null;
+    }
+
+    await teamAuditService.record({
+      teamId: access.organizationId,
+      actorUserId: input.userId,
+      action: "workspace.memory_settings_changed",
+      targetType: "workspace",
+      targetId: input.workspaceId,
+      metadata: { enabled: input.enabled },
+    });
+
+    return { enabled: input.enabled };
   }
 
   async resolveWorkspace(input: { workspaceId: string; userId: string }) {

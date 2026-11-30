@@ -22,6 +22,7 @@ import {
   listChildThreadRecords,
   listThreadRecordsByWorkspace,
   setThreadArchivedRecord,
+  setThreadMemoryEnabledRecord,
   renameThreadRecord,
   setThreadPinnedRecord,
   searchThreadRecords,
@@ -910,6 +911,50 @@ class ContentThreadService {
     }
 
     return { threadId: input.threadId, pinned: input.pinned };
+  }
+
+  /**
+   * Turns long-term memory on or off for one chat. Only its creator may, so
+   * somebody who can merely see the chat cannot decide what it remembers.
+   */
+  async setThreadMemoryEnabled(input: {
+    workspaceId: string;
+    threadId: string;
+    userId: string;
+    enabled: boolean;
+  }) {
+    const workspace = await requireContentWorkspace({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+    });
+    const scope = {
+      threadId: input.threadId,
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+    };
+
+    const thread = await findThreadRecord(scope);
+    if (!thread || !canViewThread(input.userId, thread)) {
+      throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
+    }
+    if (thread.createdBy !== input.userId) {
+      throw new ContentError(
+        403,
+        "THREAD_MEMORY_FORBIDDEN",
+        "Only the chat's creator can change its memory setting",
+      );
+    }
+
+    const updated = await setThreadMemoryEnabledRecord({
+      ...scope,
+      creatorUserId: input.userId,
+      enabled: input.enabled,
+    });
+    if (!updated) {
+      throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
+    }
+
+    return { threadId: input.threadId, enabled: input.enabled };
   }
 
   /**

@@ -177,8 +177,9 @@ test("another person and another workspace cannot read, edit or delete a memory"
       }),
     ).toEqual({ ok: false, code: "NOT_FOUND" });
     expect(await service.forgetMemory(outsider, id)).toBe(false);
-    expect(await service.restoreMemory(outsider, id)).toBe(false);
-    expect(await service.revertMemory(outsider, id)).toBe(false);
+    const missing = { ok: false, code: "NOT_FOUND" };
+    expect(await service.restoreMemory(outsider, id)).toEqual(missing);
+    expect(await service.revertMemory(outsider, id)).toEqual(missing);
   }
   // The owner still has it in its own workspace.
   expect((await service.listMemories(owner)).workspace).toHaveLength(1);
@@ -244,7 +245,9 @@ test("an update records a version and revert restores the previous content", asy
   if (!updated.ok) throw new Error("unreachable");
   expect(updated.action).toBe("updated");
 
-  expect(await service.revertMemory(actor, first.memory.id)).toBe(true);
+  expect(await service.revertMemory(actor, first.memory.id)).toEqual({
+    ok: true,
+  });
   const list = await service.listMemories(actor);
   expect(list.user).toHaveLength(1);
   expect(list.user[0]!.content).toBe("status: drafting");
@@ -252,8 +255,8 @@ test("an update records a version and revert restores the previous content", asy
   // There is nothing to revert to for a memory that was never edited.
   const pristineActor = freshActor();
   const pristine = await addUser(pristineActor, "untouched");
-  expect(await service.revertMemory(pristineActor, pristine.memory.id)).toBe(
-    false,
+  expect(await service.revertMemory(pristineActor, pristine.memory.id)).toEqual(
+    { ok: false, code: "NOT_FOUND" },
   );
 });
 
@@ -266,7 +269,9 @@ test("a forgotten memory is hidden, restorable, and absent once cleared", async 
     (await service.listMemories(actor, { includeDeleted: true })).user,
   ).toHaveLength(1);
 
-  expect(await service.restoreMemory(actor, saved.memory.id)).toBe(true);
+  expect(await service.restoreMemory(actor, saved.memory.id)).toEqual({
+    ok: true,
+  });
   expect((await service.listMemories(actor)).user).toHaveLength(1);
 
   expect(await service.clearMemories(actor)).toBe(1);
@@ -318,10 +323,10 @@ test("the BYOK flag rises on a BYOK edit and is never cleared afterwards", async
   expect(await byokFlag(id)).toBe(true);
 
   // Revert, forget, and restore all keep it.
-  expect(await service.revertMemory(actor, id)).toBe(true);
+  expect(await service.revertMemory(actor, id)).toEqual({ ok: true });
   expect(await byokFlag(id)).toBe(true);
   expect(await service.forgetMemory(actor, id)).toBe(true);
-  expect(await service.restoreMemory(actor, id)).toBe(true);
+  expect(await service.restoreMemory(actor, id)).toEqual({ ok: true });
   expect(await byokFlag(id)).toBe(true);
 });
 
@@ -367,4 +372,37 @@ test("a workspace memory is keyed to its workspace and counted separately", asyn
   // Same normalized text, different scope: not a duplicate.
   expect(list.workspace).toHaveLength(1);
   expect(list.workspace[0]!.scope).toBe("workspace");
+});
+
+test("restoring into a scope that has since filled is refused for the limit", async () => {
+  const actor = freshActor();
+  const first = await addUser(actor, "the one forgotten");
+  expect(await service.forgetMemory(actor, first.memory.id)).toBe(true);
+  for (let i = 0; i < 20; i++) await addUser(actor, `filler ${i}`);
+  expect(await service.restoreMemory(actor, first.memory.id)).toEqual({
+    ok: false,
+    code: "LIMIT",
+  });
+});
+
+test("a scope-only update keeps the content and the earlier version", async () => {
+  const actor = freshActor();
+  const added = await addUser(actor, "first wording");
+  const id = added.memory.id;
+  await service.updateMemory(actor, id, {
+    content: "second wording",
+    origin: "manual",
+  });
+  const moved = await service.updateMemory(actor, id, {
+    scope: "workspace",
+    origin: "manual",
+  });
+  if (!moved.ok) throw new Error(`expected move, got ${moved.code}`);
+  expect(moved.action).toBe("updated");
+  expect(moved.memory.content).toBe("second wording");
+  expect(moved.memory.scope).toBe("workspace");
+
+  expect(await service.revertMemory(actor, id)).toEqual({ ok: true });
+  const list = await service.listMemories(actor);
+  expect(list.workspace[0]!.content).toBe("first wording");
 });
