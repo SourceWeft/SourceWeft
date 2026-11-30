@@ -1,3 +1,4 @@
+import type { ChatMessageWebPagePart } from "@sourceweft/sdk";
 import {
   hasAgentToolCapability,
   isArtifactProgressOutputType,
@@ -133,6 +134,24 @@ export function getMessageImageParts(version: MessageVersion) {
       typeof part.id === "string" &&
       typeof part.url === "string" &&
       typeof part.fileName === "string",
+  );
+}
+
+export function getMessageWebPageParts(version: MessageVersion) {
+  const parts = version.contentJson?.parts;
+  if (!Array.isArray(parts)) {
+    return [] as ChatMessageWebPagePart[];
+  }
+
+  return parts.filter(
+    (part): part is ChatMessageWebPagePart =>
+      typeof part === "object" &&
+      part !== null &&
+      part.type === "web_page" &&
+      typeof part.id === "string" &&
+      typeof part.url === "string" &&
+      typeof part.title === "string" &&
+      typeof part.text === "string",
   );
 }
 

@@ -329,10 +329,7 @@ const storedWebPage = {
 
 test("a message of web pages only is not empty", () => {
   const reject = testExports.shouldRejectEmptyThreadMessage;
-  assert.equal(
-    reject({ messageContent: "", webPages: [webPageInput] }),
-    false,
-  );
+  assert.equal(reject({ messageContent: "", webPages: [webPageInput] }), false);
   assert.equal(
     reject({
       messageContent: "",

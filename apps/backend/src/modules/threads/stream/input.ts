@@ -38,9 +38,7 @@ function shouldUseSubmittedEditImages(input: {
   return input.imagesProvided === true;
 }
 
-function shouldUseSubmittedEditWebPages(input: {
-  webPagesProvided?: boolean;
-}) {
+function shouldUseSubmittedEditWebPages(input: { webPagesProvided?: boolean }) {
   return input.webPagesProvided === true;
 }
 

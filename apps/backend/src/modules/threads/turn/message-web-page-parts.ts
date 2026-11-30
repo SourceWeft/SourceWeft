@@ -123,8 +123,6 @@ export function webPageLinksFromContentJson(
 ): Array<{ title: string; url: string }> {
   return extractWebPagePartsFromContentJson(value).flatMap((part) => {
     const url = redactUrlQuery(part.url);
-    return url
-      ? [{ title: part.title.trim() || new URL(url).host, url }]
-      : [];
+    return url ? [{ title: part.title.trim() || new URL(url).host, url }] : [];
   });
 }

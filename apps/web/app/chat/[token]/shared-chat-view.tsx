@@ -193,6 +193,33 @@ function SharedChatMessageImages({
   );
 }
 
+/** Attached web pages: the snapshot holds a title and an address only. */
+function SharedChatWebPages({
+  webPages,
+}: {
+  webPages: NonNullable<SharedMessage["webPages"]>;
+}) {
+  if (webPages.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="flex flex-col gap-1 text-sm">
+      {webPages.map((page, index) => (
+        <li key={index}>
+          <a
+            className="text-muted-foreground underline underline-offset-2"
+            href={page.url}
+            rel="noopener noreferrer nofollow"
+            target="_blank"
+          >
+            {page.title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function SharedChatMessage({
   allowedImageUrls,
   assistantLabel,
@@ -224,6 +251,7 @@ function SharedChatMessage({
         content={message.content}
         images={message.images}
       />
+      <SharedChatWebPages webPages={message.webPages ?? []} />
       <SharedChatArtifactCards
         artifacts={message.artifacts}
         kindLabel={kindLabel}

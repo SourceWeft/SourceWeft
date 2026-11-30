@@ -146,9 +146,7 @@ export function renderChatMarkdown(input: {
     for (const page of message.webPages) {
       // A parenthesis in the path would end the link early.
       const url = page.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
-      blocks.push(
-        `[${labels.webPage}: ${escapeLinkText(page.title)}](${url})`,
-      );
+      blocks.push(`[${labels.webPage}: ${escapeLinkText(page.title)}](${url})`);
     }
     for (const link of message.artifactLinks) {
       const kind = link.kind ? labels.artifactKinds[link.kind] : labels.file;

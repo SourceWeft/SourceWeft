@@ -374,3 +374,18 @@ test("the unavailable view shows its message", async () => {
   // renderToStaticMarkup escapes the apostrophe as a numeric entity.
   assert.ok(html.includes("This share isn&#x27;t available"));
 });
+
+test("an attached web page shows as a title linking to its address", async () => {
+  const html = await render(
+    chat({
+      messages: [
+        message({
+          content: "",
+          webPages: [{ title: "A page", url: "https://example.com/doc" }],
+        }),
+      ],
+    }),
+  );
+  assert.ok(html.includes('href="https://example.com/doc"'));
+  assert.ok(anchorContains(html, "A page"));
+});
