@@ -25,39 +25,110 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 
 /**
  * The credential words. `key` is only recognized as part of `api key`, never on
- * its own, so ordinary keys (`cache_key=…`) are not swept up. The ASCII words
- * get an identifier/word boundary; the CJK words do not (there is no `\b`
- * between two non-word CJK characters).
+ * its own, so ordinary keys (`cache_key=…`) are not swept up.
  */
 const CREDENTIAL_KEYWORD_ASCII =
-  "(?:client[_-]?secret|api[\\s_-]?keys?|(?:access|refresh|api)[_-]?tokens?|password|passwd|secret|credential|tokens?)";
-const CREDENTIAL_KEYWORD_CJK = "(?:密码|密钥|口令)";
-const CREDENTIAL_KEYWORD = `(?:${CREDENTIAL_KEYWORD_ASCII}|${CREDENTIAL_KEYWORD_CJK})`;
+  "(?:client[_-]?secret|api[\\s_-]?key|(?:access|refresh|api)[_-]?token|password|passwd|pwd|secret|credential|token)";
+const OPERATOR = "(?::=|==|[=:：])";
+// Opening/closing wraps (quotes, backticks, markdown stars) around a key.
+const WRAP = "[\"'`*]*";
+// After the operator a value may start with quotes/spaces; then its first token.
+const VALUE_LEAD = "[\\s\"'`]*";
+const VALUE_TOKEN = "[^\\s\"'`]+";
 
 /**
  * A credential keyword assigned a value with an operator — `=`, `:`, `：`, `:=`,
  * or `==`. The keyword may be wrapped in quotes/backticks/asterisks and embedded
- * in an env-style or JSON identifier, so this fires on `password=hunter22`,
- * `"password": "hunter22"`, `{"api_key":"abc123def456"}`, `DB_PASSWORD=…`, and
- * `OPENAI_API_KEY=…`. The value is six or more non-space characters (a leading
- * quote is skipped).
+ * in an env-style or JSON identifier (`DB_PASSWORD=…`, `OPENAI_API_KEY=…`,
+ * `{"api_key":"…"}`). The prefix is open, but after the keyword only an explicit
+ * plural `s` and a separator-led tail may follow before the operator, so
+ * `Secretary:`/`Tokenizer=` are not keys. Group 1 is the whole key, group 2 the
+ * keyword, group 3 the value's first token.
  */
-const CREDENTIAL_OPERATOR_ASSIGNMENT = new RegExp(
-  `["'\`*]*[A-Za-z0-9_.-]*${CREDENTIAL_KEYWORD}[A-Za-z0-9_.-]*["'\`*]*\\s*(?::=|==|[=:：])[\\s"'\`]*\\S{6,}`,
-  "i",
+const ASCII_OPERATOR_ASSIGNMENT = new RegExp(
+  `${WRAP}([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYWORD_ASCII})s?(?:[_.-][A-Za-z0-9_.-]*)?)${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
+  "giu",
 );
+const CJK_OPERATOR_ASSIGNMENT = new RegExp(
+  `(密码|密钥|口令)${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
+  "gu",
+);
+
+// Key names whose purpose is management/workflow, not a stored secret.
+const NON_SECRET_KEY_SUFFIX = /(?:[_-]manager|_flow|_policy|_reminder)$/i;
 
 /**
  * A credential keyword joined to its value by the prose words `is` / `是` / `为`.
- * To avoid dropping ordinary sentences, the value must contain a digit or a
- * symbol (any non-letter, non-space character): "my password is hunter22" and
- * "密码是hunter22" fire, but "my password is stored in a manager", "the token is
- * expired today", and "密码是很重要的东西需要保管好" do not.
+ * The value must be an ASCII run that carries a digit or one of `!@#$%^&*+=~`;
+ * sentence punctuation and hyphens do not count, so "my password is hunter22"
+ * and "密码是hunter22" fire, but "my password is stored.", "my password is
+ * self-hosted", and "密码是很重要的东西。" do not.
  */
-const CREDENTIAL_PROSE_ASSIGNMENT = new RegExp(
-  `(?:\\b${CREDENTIAL_KEYWORD_ASCII}|${CREDENTIAL_KEYWORD_CJK})(?:\\s+is\\s+|\\s*[是为]\\s*)(?=\\S*[^\\p{L}\\s])\\S{6,}`,
+const PROSE_ASSIGNMENT = new RegExp(
+  `(?:${CREDENTIAL_KEYWORD_ASCII}s?|密码|密钥|口令)(?:\\s+is\\s+|\\s*[是为]\\s*)(?=[!-~]*[\\d!@#$%^&*+=~])[!-~]+`,
   "iu",
 );
+
+/** The value's first token, stripped of wrapping punctuation for classifying. */
+function valueCore(raw: string): string {
+  return raw.replace(/^[^\p{L}\p{N}]+/u, "").replace(/[^\p{L}\p{N}]+$/u, "");
+}
+
+/**
+ * Whether an operator assignment's value is secret-shaped: the key is not a
+ * management/workflow name, the value is at least six characters, and it is
+ * neither a bare count (digits-only for a token) nor an ordinary word
+ * (letters-only unless the keyword is a password synonym).
+ */
+function isSecretOperatorValue(input: {
+  key: string;
+  keyword: string;
+  value: string;
+}): boolean {
+  if (NON_SECRET_KEY_SUFFIX.test(input.key)) return false;
+  const core = valueCore(input.value);
+  if ([...core].length < 6) return false;
+  const normalized = input.keyword.toLowerCase().replace(/[\s_-]/g, "");
+  const isToken = normalized.includes("token");
+  const allowsWordValue =
+    normalized === "password" ||
+    normalized === "passwd" ||
+    normalized === "pwd" ||
+    input.keyword === "密码" ||
+    input.keyword === "口令";
+  if (isToken && /^\d+$/.test(core)) return false;
+  if (!allowsWordValue && /^\p{L}+$/u.test(core)) return false;
+  return true;
+}
+
+function containsOperatorCredential(text: string): boolean {
+  ASCII_OPERATOR_ASSIGNMENT.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = ASCII_OPERATOR_ASSIGNMENT.exec(text)) !== null) {
+    if (
+      isSecretOperatorValue({
+        key: match[1]!,
+        keyword: match[2]!,
+        value: match[3]!,
+      })
+    ) {
+      return true;
+    }
+  }
+  CJK_OPERATOR_ASSIGNMENT.lastIndex = 0;
+  while ((match = CJK_OPERATOR_ASSIGNMENT.exec(text)) !== null) {
+    if (
+      isSecretOperatorValue({
+        key: match[1]!,
+        keyword: match[1]!,
+        value: match[2]!,
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Luhn checksum, so only plausible payment card numbers are rejected. */
 function passesLuhn(digits: string): boolean {
@@ -152,8 +223,8 @@ function containsChinaResidentId(text: string): boolean {
 /** True when the text holds a credential or sensitive identifier. */
 export function containsSensitiveContent(text: string): boolean {
   if (SECRET_PATTERNS.some((pattern) => pattern.test(text))) return true;
-  if (CREDENTIAL_OPERATOR_ASSIGNMENT.test(text)) return true;
-  if (CREDENTIAL_PROSE_ASSIGNMENT.test(text)) return true;
+  if (containsOperatorCredential(text)) return true;
+  if (PROSE_ASSIGNMENT.test(text)) return true;
   if (containsCardNumber(text)) return true;
   return containsChinaResidentId(text);
 }

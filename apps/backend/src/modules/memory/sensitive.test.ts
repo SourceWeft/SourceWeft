@@ -79,6 +79,63 @@ test("the prose forms is/是/为 require a digit or symbol in the value", () => 
   }
 });
 
+test("a keyword glued to a longer word is not a credential key", () => {
+  const hits: Array<[string, string]> = [
+    // The prefix stays open: an env name glued to the keyword still fires.
+    ["glued env prefix", "PGPASSWORD=hunter22"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+
+  const misses: Array<[string, string]> = [
+    ["secretary", "Secretary: Margaret"],
+    ["secretariat", "Our secretariat: Geneva office"],
+    ["tokenizer colon", "Tokenizer: tiktoken"],
+    ["tokenizer equals", "tokenizer=cl100k_base"],
+    ["tokenization", "Uses tokenization: byte-level"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
+test("an operator value must look like a secret, not a plain word or number", () => {
+  const misses: Array<[string, string]> = [
+    ["token digits are a count", "max_tokens=128000"],
+    ["tokens word value", "Tokens: counted per request"],
+    ["design tokens", "design tokens: Tailwind theme"],
+    ["credentials word value", "Credentials: Bachelor of Science"],
+    ["password manager key", "password-manager: Bitwarden"],
+    ["password reset flow key", "password_reset_flow: emails a link"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
+test("prose values need a digit or symbol, not sentence punctuation", () => {
+  const hits: Array<[string, string]> = [
+    ["english with digits", "my password is hunter22"],
+    ["chinese with digits", "密码是hunter22"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+
+  const misses: Array<[string, string]> = [
+    ["period only", "my password is stored."],
+    ["token expired period", "The token is expired."],
+    ["comma clause", "My password is stored, not memorised"],
+    ["chinese period", "密码是很重要的东西。"],
+    ["chinese comma clause", "密码是很重要的东西，需要保管好。"],
+    ["hyphenated word", "my password is self-hosted"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
 test("ordinary text and look-alike numbers are left alone", () => {
   const misses: Array<[string, string]> = [
     ["plain sentence", "I prefer tea over coffee in the morning."],
