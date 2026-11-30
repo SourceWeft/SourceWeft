@@ -1,5 +1,9 @@
 export type { MemoryEligibility, MemoryIneligibleReason } from "./decision";
 export { evaluateMemoryEligibility } from "./eligibility";
+export {
+  createMemoryAgentTools,
+  type MemoryAgentToolContext,
+} from "./agent-tools";
 export { containsSensitiveContent } from "./sensitive";
 export { loadRuntimeMemories, type RuntimeMemory } from "./runtime-block";
 export { normalizeMemoryContent } from "./normalize";

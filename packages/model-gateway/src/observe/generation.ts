@@ -1,5 +1,5 @@
 import { normalizeGatewayError } from "../errors";
-import { redactPrivatePromptBlocks } from "./redact";
+import { redactMemoryToolResult, redactPrivatePromptBlocks } from "./redact";
 import type {
   ChatCompleteInput,
   AsrTranscribeInput,
@@ -195,8 +195,9 @@ function textSummary(value: unknown) {
       })
       .filter(Boolean)
       .join("\n");
-    // Before the cut below, which could otherwise remove the closing tag.
-    const text = redactPrivatePromptBlocks(joined);
+    // Before the cut below, which could otherwise remove the closing tag or
+    // leave part of a memory tool result in the preview.
+    const text = redactMemoryToolResult(redactPrivatePromptBlocks(joined));
     return {
       length: text.length,
       preview: text.slice(0, OBSERVE_TEXT_PREVIEW_CHARS),
@@ -207,7 +208,7 @@ function textSummary(value: unknown) {
   if (typeof value !== "string") {
     return undefined;
   }
-  const text = redactPrivatePromptBlocks(value);
+  const text = redactMemoryToolResult(redactPrivatePromptBlocks(value));
   return {
     length: text.length,
     preview: text.slice(0, OBSERVE_TEXT_PREVIEW_CHARS),

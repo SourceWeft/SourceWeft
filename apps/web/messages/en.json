@@ -2339,6 +2339,22 @@
       "askedFallback": "Asked a question",
       "errorFallback": "Unable to get your answer."
     },
+    "memory": {
+      "action": {
+        "added": "Remembered this",
+        "updated": "Updated a memory",
+        "unchanged": "Already remembered",
+        "forgotten": "Forgot a memory"
+      },
+      "scope": {
+        "user": "Personal memory",
+        "workspace": "Workspace memory"
+      },
+      "notSaved": "Memory not saved",
+      "undo": "Undo",
+      "undone": "Undone",
+      "undoFailed": "Could not undo that. Try again."
+    },
     "toolCard": {
       "status": {
         "running": "Running",

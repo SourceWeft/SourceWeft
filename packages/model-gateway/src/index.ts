@@ -51,7 +51,10 @@ export {
 export { hasConfiguredCredentialHeaders } from "./auth-headers";
 
 export { createLangChainChatModel } from "./bridge/utils";
-export { redactPrivatePromptBlocks } from "./observe/redact";
+export {
+  redactMemoryToolResult,
+  redactPrivatePromptBlocks,
+} from "./observe/redact";
 export {
   REASONING_CHARS_LIMIT,
   STREAM_IDLE_TIMEOUT_MS,

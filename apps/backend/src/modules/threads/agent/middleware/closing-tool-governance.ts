@@ -127,11 +127,16 @@ export function readAgentPartialTasksForRefresh(
 
 // These are the actual host/SDK capability expansion entries. Existing mounted
 // skill files and authorized connector actions remain available. This does not
-// attempt to classify the intent of arbitrary shell commands.
+// attempt to classify the intent of arbitrary shell commands. The memory tools
+// are here too: writing a long-term memory is not part of closing out a
+// delivery, and a memory the user cannot see being asked about should not be
+// written while the run is racing to finish.
 export const CLOSING_BLOCKED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "task",
   "install_skill",
   "enable_skill",
+  "memory_save",
+  "memory_forget",
 ]);
 
 export function agentModelToolName(tool: unknown): string | null {

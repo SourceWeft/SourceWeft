@@ -1,0 +1,188 @@
+import { tool } from "langchain";
+import type { StructuredToolInterface } from "@langchain/core/tools";
+import { z } from "zod";
+import {
+  MEMORY_FORGET_TOOL_NAME,
+  MEMORY_SAVE_TOOL_NAME,
+} from "@sourceweft/contracts/agent-tools";
+import {
+  MEMORY_TOOL_RESULT_TYPE,
+  type MemoryScope,
+  type MemoryToolResult,
+} from "@sourceweft/contracts/memory";
+import { logger } from "../../shared/logger";
+import { forgetMemory, listMemories, saveMemory } from "./service";
+import type { MemoryActor } from "./repository";
+
+/**
+ * Everything a memory tool call needs that the model must never choose: who the
+ * memory belongs to, which chat and message produced it, and whether this turn
+ * runs on the user's own key. It is closed over when the tools are built, so the
+ * tool schema carries nothing but the memory itself.
+ */
+export type MemoryAgentToolContext = MemoryActor & {
+  threadId: string;
+  sourceMessageId: string;
+  fromByok: boolean;
+};
+
+const MEMORY_SAVE_DESCRIPTION =
+  "Save a long-term memory about THIS user so later chats remember it. " +
+  "Record only durable facts or preferences the user stated about themselves " +
+  "or how they want you to work. Do NOT record: secrets, API keys, passwords, " +
+  "government IDs, financial account numbers, health or other sensitive " +
+  "personal data; skill procedures; persona or system instructions; anything " +
+  "the user did not actually say. scope 'user' is only for how the user wants " +
+  "you to answer or behave in every chat (answer preferences); put everything " +
+  "else — and anything you are unsure about — in 'workspace'. To change an " +
+  "existing memory pass its id (shown in your memory context); omit id to add a " +
+  "new one. A memory shown as locked was written by the user by hand — edit it " +
+  "only when the user explicitly asks you to in this turn. Content is capped at " +
+  "500 characters. 记录本人说过的持久事实或偏好；不记密钥、证件号、财务账号、" +
+  "健康等敏感信息、skill 流程或 persona 设定；'user' 仅用于跨会话的回答偏好，" +
+  "拿不准就用 'workspace'；locked 条目仅在用户本轮明确要求时才改。";
+
+const MEMORY_FORGET_DESCRIPTION =
+  "Forget (soft-delete) one of THIS user's long-term memories, named by its id " +
+  "(shown in your memory context). Use it only when the user asks to forget, " +
+  "drop, or stop remembering something. The change can be undone from the chat. " +
+  "仅当用户要求忘记某条记忆时使用，按记忆上下文中的 id 指定。";
+
+const saveSchema = z
+  .object({
+    content: z
+      .string()
+      .describe("The memory to store, in the user's own terms."),
+    scope: z
+      .enum(["user", "workspace"])
+      .describe(
+        "'user' for cross-chat answer preferences; 'workspace' otherwise.",
+      ),
+    id: z
+      .string()
+      .optional()
+      .describe("Id of an existing memory to update; omit to add a new one."),
+  })
+  .strict();
+
+const forgetSchema = z
+  .object({
+    id: z.string().describe("Id of the memory to forget."),
+  })
+  .strict();
+
+/** Human-readable guidance the model gets back for each refusal code. */
+function messageForCode(code: string): string {
+  switch (code) {
+    case "LIMIT":
+      return "This memory scope is full; forget something first or do not store this.";
+    case "TOO_LONG":
+      return "The memory is longer than 500 characters; shorten it.";
+    case "SENSITIVE":
+      return "That looks like sensitive data (a secret, ID or account); it was not stored.";
+    case "LOCKED":
+      return "That memory is locked by the user and was not changed.";
+    case "NOT_FOUND":
+      return "No memory of yours has that id.";
+    default:
+      return "The memory could not be saved; do not retry automatically.";
+  }
+}
+
+function failure(code: string): MemoryToolResult {
+  return {
+    type: MEMORY_TOOL_RESULT_TYPE,
+    ok: false,
+    code,
+    message: messageForCode(code),
+  };
+}
+
+function success(
+  action: "added" | "updated" | "unchanged" | "forgotten",
+  memory: { id: string; scope: MemoryScope; content: string },
+): MemoryToolResult {
+  return {
+    type: MEMORY_TOOL_RESULT_TYPE,
+    ok: true,
+    action,
+    memory: { id: memory.id, scope: memory.scope, content: memory.content },
+  };
+}
+
+/**
+ * The root agent's `memory_save` and `memory_forget` tools for one turn. The
+ * bodies never throw into the agent: an unexpected failure comes back as an
+ * ordinary `{ ok: false }` result, because a thrown tool error takes the turn —
+ * and the process — down under the LangChain stream.
+ */
+export function createMemoryAgentTools(
+  context: MemoryAgentToolContext,
+): StructuredToolInterface[] {
+  const actor: MemoryActor = {
+    userId: context.userId,
+    teamId: context.teamId,
+    workspaceId: context.workspaceId,
+  };
+
+  const save = tool(
+    async (args: z.infer<typeof saveSchema>): Promise<MemoryToolResult> => {
+      try {
+        const result = await saveMemory(actor, {
+          content: args.content,
+          scope: args.scope,
+          id: args.id,
+          origin: "tool",
+          sourceThreadId: context.threadId,
+          sourceMessageId: context.sourceMessageId,
+          fromByok: context.fromByok,
+        });
+        return result.ok
+          ? success(result.action, result.memory)
+          : failure(result.code);
+      } catch (error) {
+        logger.error("memory_save tool failed", {
+          threadId: context.threadId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return failure("ERROR");
+      }
+    },
+    {
+      name: MEMORY_SAVE_TOOL_NAME,
+      description: MEMORY_SAVE_DESCRIPTION,
+      schema: saveSchema,
+    },
+  );
+
+  const forget = tool(
+    async (args: z.infer<typeof forgetSchema>): Promise<MemoryToolResult> => {
+      try {
+        // Read first so the result (and the chat card) can show which memory
+        // went, and so a replay that finds it already gone fails cleanly rather
+        // than reporting a second success.
+        const { user, workspace } = await listMemories(actor);
+        const existing = [...user, ...workspace].find(
+          (memory) => memory.id === args.id,
+        );
+        if (!existing) return failure("NOT_FOUND");
+        const removed = await forgetMemory(actor, args.id);
+        if (!removed) return failure("NOT_FOUND");
+        return success("forgotten", existing);
+      } catch (error) {
+        logger.error("memory_forget tool failed", {
+          threadId: context.threadId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return failure("ERROR");
+      }
+    },
+    {
+      name: MEMORY_FORGET_TOOL_NAME,
+      description: MEMORY_FORGET_DESCRIPTION,
+      schema: forgetSchema,
+    },
+  );
+
+  return [save, forget];
+}

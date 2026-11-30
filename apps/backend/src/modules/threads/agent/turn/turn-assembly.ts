@@ -25,7 +25,11 @@ import type {
 import { buildConnectorActionApprovalScope } from "../../../connectors/agent-tool-idempotency";
 import type { SandboxActionExecutionCursor } from "./hitl-handler";
 import { mcpService } from "../../../mcp";
-import { loadRuntimeMemories } from "../../../memory";
+import {
+  createMemoryAgentTools,
+  evaluateMemoryEligibility,
+  loadRuntimeMemories,
+} from "../../../memory";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -91,6 +95,7 @@ import {
   filterInheritableAgentTools,
   getToolPermission,
   isToolDenied,
+  resolveSourceUserMessageId,
   shouldBindAgentTool,
 } from "./tool-utils";
 import {
@@ -140,6 +145,39 @@ function originTurnProviderFor(
 /** Whether this turn's tools are the origin provider's only (a Router). */
 function turnToolsReplacedByOrigin(prepared: PreparedThreadTurn) {
   return originTurnProviderFor(prepared)?.replaceTools === true;
+}
+
+/**
+ * The root agent's `memory_save` / `memory_forget` tools, or none. Long-term
+ * memory is private to the person and only applies to their own private,
+ * attended, top-level chat, so the same eligibility that gates the memory
+ * prompt block gates the tools: an ineligible turn (unattended, shared,
+ * host-owned, memory off, …) is offered neither. The caller skips this for a
+ * replace-tools turn; eligibility declines every host-owned origin anyway. The
+ * identity is closed over here, never taken from the model's arguments.
+ */
+async function buildMemoryAgentToolsForTurn(input: {
+  prepared: PreparedThreadTurn;
+  llm?: LlmExecutionConfig;
+}): Promise<StructuredToolInterface[]> {
+  const { prepared, llm } = input;
+  const eligibility = await evaluateMemoryEligibility({
+    userId: prepared.userId,
+    workspaceId: prepared.workspace.id,
+    threadId: prepared.thread.id,
+    unattended: prepared.unattended === true,
+  });
+  if (!eligibility.ok) return [];
+  return createMemoryAgentTools({
+    userId: prepared.userId,
+    teamId: prepared.workspace.organizationId,
+    workspaceId: prepared.workspace.id,
+    threadId: prepared.thread.id,
+    sourceMessageId: resolveSourceUserMessageId(prepared),
+    // The memory records whether it was written while the turn ran on the
+    // user's own key, so BYOK provenance is never lost or downgraded.
+    fromByok: llm?.executionMode === "BYOK",
+  });
 }
 
 function originTurnContextFor(prepared: PreparedThreadTurn): OriginTurnContext {
@@ -1180,6 +1218,15 @@ export async function buildThreadAgentAssembly(
           }),
         ]
       : [];
+  // The root-only long-term memory tools, bound only on a memory-eligible
+  // attended turn. An unattended, replace-tools, or host-owned turn is never
+  // eligible, so the eligibility read is skipped for it.
+  const memoryTools =
+    prepared.unattended ||
+    turnToolsReplacedByOrigin(prepared) ||
+    isHostOwnedThreadOrigin(prepared.thread.origin)
+      ? []
+      : await buildMemoryAgentToolsForTurn({ prepared, llm });
   // A persona-owned thread binds only the persona's allowlisted tools. The
   // permissions already deny registry tools it may not use; this pass also drops
   // connector, MCP, and sandbox tools, which are bound under their own names.
@@ -1190,6 +1237,7 @@ export async function buildThreadAgentAssembly(
       ...filterAllowedTools(prepared, fileTools),
       ...filterAllowedTools(prepared, capabilityTools),
       ...filterAllowedTools(prepared, skillTools),
+      ...filterAllowedTools(prepared, memoryTools),
       ...connectorActionTools,
       ...mcpTools,
       ...(sandboxRuntime?.tools ?? []),

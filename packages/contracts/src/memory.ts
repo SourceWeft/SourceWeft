@@ -58,6 +58,41 @@ export const setMemoryEnabledRequestSchema = z
   .object({ enabled: z.boolean() })
   .strict();
 
+/**
+ * Marks a chat memory tool's result. Two jobs ride on this one literal: the
+ * chat card recognizes a memory result it should render with undo, and every
+ * observability writer treats a payload carrying it as private memory and
+ * redacts it (an admin reading a trace must never see a member's memory text,
+ * though the owner's own transcript keeps it). Keep it in sync with the copy in
+ * `packages/model-gateway/src/observe/redact.ts`, which cannot import contracts.
+ */
+export const MEMORY_TOOL_RESULT_TYPE = "memory_tool_result" as const;
+
+/** What a memory tool did, as named in its result and the chat card. */
+export type MemoryToolAction = "added" | "updated" | "unchanged" | "forgotten";
+
+/** The subset of a memory the chat card needs to show and undo a change. */
+export type MemoryToolResultMemory = {
+  id: string;
+  scope: MemoryScope;
+  content: string;
+};
+
+/** The JSON a `memory_save` / `memory_forget` call returns to the model. */
+export type MemoryToolResult =
+  | {
+      type: typeof MEMORY_TOOL_RESULT_TYPE;
+      ok: true;
+      action: MemoryToolAction;
+      memory: MemoryToolResultMemory;
+    }
+  | {
+      type: typeof MEMORY_TOOL_RESULT_TYPE;
+      ok: false;
+      code: string;
+      message: string;
+    };
+
 export type SetMemoryEnabledRequest = z.infer<
   typeof setMemoryEnabledRequestSchema
 >;

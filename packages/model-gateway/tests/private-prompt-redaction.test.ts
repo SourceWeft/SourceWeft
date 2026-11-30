@@ -48,6 +48,42 @@ for (const [name, content] of Object.entries(shapes)) {
   });
 }
 
+test("an observed chat call carries no memory from a memory tool result", () => {
+  // The memory tool echoes the saved memory so the owner's chat card can show
+  // it; replayed as a tool message it must not reach an admin-readable trace.
+  const result = JSON.stringify({
+    type: "memory_tool_result",
+    ok: true,
+    action: "added",
+    memory: { id: "m", scope: "user", content: `${SENTINEL} ${"m".repeat(600)}` },
+  });
+  const { start } = createGenerationObservation({
+    operation: "chat.stream",
+    payload: {
+      model: "test",
+      messages: [
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            { id: "c1", name: "memory_save", args: { content: SENTINEL } },
+          ],
+        },
+        { role: "tool", toolCallId: "c1", content: result },
+      ],
+    } as never,
+    target: {
+      provider: "p",
+      providerModel: "m",
+      routeDecision: { mode: "GLOBAL", strategy: "single" },
+    } as never,
+  });
+  const observed = JSON.stringify(start);
+
+  assert.equal(observed.includes(SENTINEL), false);
+  assert.ok(observed.includes("redacted"));
+});
+
 // Payloads are untrusted and redacted whole: a long backslash run must not
 // block the event loop. Quadratic backtracking takes many seconds here.
 test("redaction stays fast on a long run of backslashes", () => {

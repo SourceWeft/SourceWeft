@@ -2339,6 +2339,22 @@
       "askedFallback": "已提出一個問題",
       "errorFallback": "無法取得你的回答。"
     },
+    "memory": {
+      "action": {
+        "added": "已記住",
+        "updated": "已更新一條記憶",
+        "unchanged": "已經記住了",
+        "forgotten": "已忘記一條記憶"
+      },
+      "scope": {
+        "user": "個人記憶",
+        "workspace": "工作區記憶"
+      },
+      "notSaved": "未儲存記憶",
+      "undo": "撤銷",
+      "undone": "已撤銷",
+      "undoFailed": "無法撤銷，請重試。"
+    },
     "toolCard": {
       "status": {
         "running": "執行中",
