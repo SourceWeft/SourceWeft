@@ -12,6 +12,7 @@ const auth = vi.hoisted(() => ({
 }));
 const sdk = vi.hoisted(() => ({
   getChatBootstrap: vi.fn(),
+  getThread: vi.fn(),
   listThreads: vi.fn(),
   renameThread: vi.fn(),
   pinThread: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("../../../lib/auth-client", () => ({
 }));
 vi.mock("../../../lib/sdk", () => ({
   contentClient: {
+    getThread: sdk.getThread,
     listThreads: sdk.listThreads,
     renameThread: sdk.renameThread,
     pinThread: sdk.pinThread,
@@ -147,6 +149,7 @@ beforeEach(() => {
         enabled,
       }),
     );
+  sdk.getThread.mockReset();
 });
 afterEach(unmountAll);
 
@@ -220,18 +223,45 @@ test("a failed rename keeps the old title", async () => {
   );
 });
 
-// I1: one shared action records the value in the shared overrides map (so the
-// sidebar menu, the sidebar search results and the chat header read the same
-// value) and writes it to the server.
-test("toggling memory records it in the shared overrides and on the server", async () => {
+// I1: one shared action. The in-flight override shows the value on every surface
+// while the write runs; on success the confirmed value is written into the lists
+// and the override is dropped, so it never masks a later server value.
+test("a successful toggle writes the value into the lists and clears the override", async () => {
   await loadDashboard();
 
   await run(() => state.setThreadMemoryEnabled("middle", false));
   expect(sdk.setThreadMemory).toHaveBeenCalledWith("ws-1", "middle", false);
-  expect(state.memoryOverrides.middle).toBe(false);
+  expect(state.memoryOverrides.middle).toBeUndefined();
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(false);
 });
 
-test("a failed memory toggle rolls back to the default previous value", async () => {
+test("a later refresh with the opposite server value wins over a toggle", async () => {
+  await loadDashboard();
+
+  // Turn memory off; the write confirms and clears the override.
+  await run(() => state.setThreadMemoryEnabled("middle", false));
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(false);
+
+  // The server now reports it back ON (changed elsewhere); a refresh must show
+  // ON, with no stale override masking it.
+  sdk.getThread.mockResolvedValueOnce({
+    thread: {
+      ...thread("middle", "2026-11-02T00:00:00.000Z"),
+      memoryEnabled: true,
+    },
+  });
+  await run(() => state.refreshChatThread("middle"));
+  expect(state.memoryOverrides.middle).toBeUndefined();
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(true);
+});
+
+test("a failed write leaves no override and does not pin a value", async () => {
   sdk.setThreadMemory.mockRejectedValueOnce(new Error("offline"));
   await loadDashboard();
 
@@ -242,24 +272,11 @@ test("a failed memory toggle rolls back to the default previous value", async ()
     }),
   );
   expect(failure).toBeInstanceOf(Error);
-  // "middle" had no prior value, so the previous is the default (on).
-  expect(state.memoryOverrides.middle).toBe(true);
-});
-
-test("a failed toggle rolls back to the real previous, not merely the inverse", async () => {
-  await loadDashboard();
-
-  // Turn memory off first; this becomes the real previous value.
-  await run(() => state.setThreadMemoryEnabled("middle", false));
-  expect(state.memoryOverrides.middle).toBe(false);
-
-  // Re-apply the same value and fail: a naive rollback to !enabled would wrongly
-  // flip it to true, so the restore must use the captured previous (false).
-  sdk.setThreadMemory.mockRejectedValueOnce(new Error("offline"));
-  await run(() =>
-    state.setThreadMemoryEnabled("middle", false).catch(() => {}),
-  );
-  expect(state.memoryOverrides.middle).toBe(false);
+  expect(state.memoryOverrides.middle).toBeUndefined();
+  // The list value is untouched: nothing is pinned, so a server value shows.
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBeUndefined();
 });
 
 test("a second memory toggle while one is in flight is ignored and reports false", async () => {
@@ -282,10 +299,16 @@ test("a second memory toggle while one is in flight is ignored and reports false
   // and reports false so its caller does not claim success.
   expect(sdk.setThreadMemory).toHaveBeenCalledTimes(1);
   expect(secondResult).toBe(false);
+  // While in flight the override carries the optimistic value.
+  expect(state.memoryOverrides.middle).toBe(false);
 
   await act(async () => {
     resolveFirst({ threadId: "middle", enabled: false });
     await first;
   });
-  expect(state.memoryOverrides.middle).toBe(false);
+  // On settle the override is gone and the value is written into the lists.
+  expect(state.memoryOverrides.middle).toBeUndefined();
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(false);
 });

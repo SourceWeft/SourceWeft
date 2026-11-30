@@ -170,9 +170,11 @@ export type DashboardChatState = {
    */
   setThreadMemoryEnabled: (id: string, enabled: boolean) => Promise<boolean>;
   /**
-   * The per-chat memory value the viewer has toggled this session, by thread id.
-   * Every surface displays `memoryOverrides[id] ?? item.memoryEnabled ?? true`,
-   * so a toggle on any surface (search rows included) shows everywhere at once.
+   * The in-flight memory value for a thread whose toggle is still being written,
+   * by thread id. Every surface displays
+   * `memoryOverrides[id] ?? item.memoryEnabled ?? true`, so a toggle shows on all
+   * surfaces at once; the entry is removed as soon as the write settles, so it
+   * never masks a value changed later on the server or another device.
    */
   memoryOverrides: Record<string, boolean>;
   clearPrivateChats: () => Promise<void>;
@@ -947,17 +949,20 @@ export function DashboardChatStateProvider({
     [activeChatId],
   );
 
-  // The per-chat memory toggle writes here, and every surface (the sidebar
-  // menu, the sidebar search results and the chat header) reads its displayed
-  // value through this one overrides map. That keeps them in sync even for a
-  // search row built from a stale snapshot or a chat in no loaded list, which a
-  // per-list update would miss.
+  // While a memory write is in flight its target value is held here, so every
+  // surface (the sidebar menu, the sidebar search results and the chat header)
+  // shows it at once — including a search row built from a stale snapshot or a
+  // chat in no loaded list. The override is dropped the moment the write
+  // settles: on success once the confirmed value has been written into the
+  // shared lists (and the sidebar patches its own search results), on failure
+  // outright. So it never masks a value changed later on the server or another
+  // device; a reload, refresh or new search answer simply wins.
   const [memoryOverrides, setMemoryOverrides] = useState<
     Record<string, boolean>
   >({});
   const memoryOverridesRef = useRef(memoryOverrides);
   // One write in flight per thread, shared across surfaces, so overlapping
-  // toggles cannot race or roll back out of order.
+  // toggles cannot race.
   const memoryWriteInFlight = useRef<Set<string>>(new Set());
   const setThreadMemoryEnabled = useCallback(
     async (id: string, enabled: boolean): Promise<boolean> => {
@@ -967,31 +972,36 @@ export function DashboardChatStateProvider({
       if (memoryWriteInFlight.current.has(id)) return false;
       memoryWriteInFlight.current.add(id);
 
-      // The real previous value to roll back to: the current override, else the
-      // loaded list's value, else the caller's implied previous. This restores
-      // exactly what was shown, including for a chat in no loaded list.
-      const listed = findChatItem([...privateChats, ...sharedChats], id);
-      const previous =
-        memoryOverridesRef.current[id] ?? listed?.memoryEnabled ?? !enabled;
-
-      const set = (value: boolean) => {
-        const next = { ...memoryOverridesRef.current, [id]: value };
+      const setOverride = (value: boolean | undefined) => {
+        const next = { ...memoryOverridesRef.current };
+        if (value === undefined) delete next[id];
+        else next[id] = value;
         memoryOverridesRef.current = next;
         setMemoryOverrides(next);
       };
 
-      set(enabled);
+      setOverride(enabled);
       try {
         await contentClient.setThreadMemory(workspaceId, id, enabled);
+        // Confirmed: write the value into the shared lists, then drop the
+        // override so a later server value is never masked.
+        const updateItem = (item: ChatItem) =>
+          item.id === id ? { ...item, memoryEnabled: enabled } : item;
+        setPrivateChats((value) => mapChatItems(value, updateItem));
+        setSharedChats((value) => mapChatItems(value, updateItem));
+        setArchivedChats((value) => mapChatItems(value, updateItem));
+        setOverride(undefined);
         return true;
       } catch (error) {
-        set(previous);
+        // Drop the override; the list / snapshot value, untouched in flight, is
+        // restored, and nothing is pinned.
+        setOverride(undefined);
         throw error;
       } finally {
         memoryWriteInFlight.current.delete(id);
       }
     },
-    [workspaceId, privateChats, sharedChats],
+    [workspaceId],
   );
 
   const refreshChatThread = useCallback(

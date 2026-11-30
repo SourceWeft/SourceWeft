@@ -1347,7 +1347,18 @@ function ChatList({
                     onPrefetch={onPrefetch}
                     currentUserId={currentUserId}
                     workspaceId={workspaceId}
-                    onToggleMemory={onToggleMemory}
+                    // On success, patch the search snapshot so the row keeps the
+                    // new value once chat-state drops its in-flight override.
+                    onToggleMemory={
+                      onToggleMemory
+                        ? async (id, enabled) => {
+                            const wrote = await onToggleMemory(id, enabled);
+                            if (wrote)
+                              searchState.updateResultMemory(id, enabled);
+                            return wrote;
+                          }
+                        : undefined
+                    }
                     memoryOverrides={memoryOverrides}
                   />
                 ))}
