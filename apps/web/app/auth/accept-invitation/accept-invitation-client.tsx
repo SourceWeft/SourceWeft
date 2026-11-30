@@ -17,6 +17,7 @@ import {
 import { Logo } from "@sourceweft/ui-web/logo";
 import { trackTeamInvitationAccepted } from "../../../lib/analytics-events";
 import { authClient } from "../../../lib/auth-client";
+import { safeRedirectPath } from "../../../lib/safe-redirect-path";
 
 type InvitationRecord = {
   email?: string | null;
@@ -92,14 +93,6 @@ function getErrorMessage(error: unknown, fallbackMessage: string) {
   return fallbackMessage;
 }
 
-function getSafeRedirectTo(value: string | null) {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) {
-    return "/dashboard";
-  }
-
-  return value;
-}
-
 function isExpired(expiresAt: InvitationRecord["expiresAt"]) {
   if (!expiresAt) {
     return false;
@@ -139,7 +132,7 @@ export function AcceptInvitationClient() {
   const tAuthUi = useTranslations("authUi");
   const searchParams = useSearchParams();
   const invitationId = searchParams.get("invitationId");
-  const redirectTo = getSafeRedirectTo(searchParams.get("redirectTo"));
+  const redirectTo = safeRedirectPath(searchParams.get("redirectTo"));
   const authState = useAuthenticate(authClient, {
     enabled: Boolean(invitationId),
   });
