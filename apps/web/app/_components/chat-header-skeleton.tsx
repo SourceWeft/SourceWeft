@@ -22,7 +22,12 @@ export function ChatHeaderSkeleton() {
         )}
       >
         {layout?.railWidth ? null : (
-          <div className="size-8 shrink-0 rounded-md bg-muted/60" />
+          <div
+            className={cn(
+              "size-8 shrink-0 rounded-md bg-muted/60",
+              layout && !layout.ready && "md:hidden",
+            )}
+          />
         )}
         <div className="min-w-0 flex-1">
           <div className="h-4 w-32 max-w-full rounded-full bg-muted/60" />

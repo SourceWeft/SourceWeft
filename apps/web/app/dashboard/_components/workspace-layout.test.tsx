@@ -2,7 +2,12 @@
 import assert from "node:assert/strict";
 import { act, createElement, useState } from "react";
 import { afterEach, beforeEach, test, vi } from "vitest";
-import { resolveWorkspaceLayout } from "./workspace-layout";
+import {
+  CONVERSATION_PREFERENCE_SCRIPT,
+  resolveWorkspaceLayout,
+  UNMEASURED_CONVERSATIONS_CLASS,
+  UNMEASURED_RAIL_CLASS,
+} from "./workspace-layout";
 
 vi.mock("@sourceweft/ui-web/components/ui/sidebar", () => ({
   useSidebar() {
@@ -247,4 +252,27 @@ test("a PC window too narrow to dock slides the list out and closes it on naviga
   await resize(390);
   assert.equal(state().conversationOverlayOpen, false);
   assert.equal(state().conversationsOpen, false);
+});
+
+test("the CSS stand-ins switch at the widths the measured layout does", () => {
+  const breakpoint = (classes: string) =>
+    Number(/min-\[(\d+)px\]/.exec(classes)![1]);
+  const rail = breakpoint(UNMEASURED_RAIL_CLASS);
+  assert.equal(resolveWorkspaceLayout(rail - 1).railWidth, 0);
+  assert.equal(resolveWorkspaceLayout(rail).railWidth, 56);
+  const list = breakpoint(UNMEASURED_CONVERSATIONS_CLASS);
+  assert.equal(resolveWorkspaceLayout(list - 1).conversationsDocked, false);
+  assert.equal(resolveWorkspaceLayout(list).conversationsDocked, true);
+});
+
+test("the pre-paint script marks only a saved collapse", () => {
+  const run = () => new Function(CONVERSATION_PREFERENCE_SCRIPT)();
+  const marked = () =>
+    document.documentElement.hasAttribute("data-conversations-collapsed");
+  run();
+  assert.equal(marked(), false);
+  localStorage.setItem("sourceweft:conversations-expanded", "false");
+  run();
+  assert.equal(marked(), true);
+  document.documentElement.removeAttribute("data-conversations-collapsed");
 });
