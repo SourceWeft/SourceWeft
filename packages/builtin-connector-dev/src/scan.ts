@@ -43,6 +43,14 @@ export type ScanDevInput = {
    */
   client: DevClient;
   flavor: "public" | "account";
+  /**
+   * The account flavor's own username (the one `users/me` was checked
+   * against). The account's published articles are listed through the public
+   * list for it, not `articles/me/published`: that route's items carry no
+   * `edited_at`, so an edit of a never-edited article would never change the
+   * scan hash. Required for the account flavor, ignored by the public one.
+   */
+  username?: string;
   /** The connector's selection (kind-qualified ids). */
   items: SelectionItem[];
   now?: () => number;
@@ -105,6 +113,10 @@ export async function scanDev(input: ScanDevInput): Promise<DevScanPage> {
   if (flavor === "account" && (scope.users.length || scope.orgs.length)) {
     // The account is the scope; only its own articles may be selected.
     throw new DevError("CONFIG_INVALID");
+  }
+  if (flavor === "account" && scope.articleIds.length === 0) {
+    // Listing all of the account's articles needs its username.
+    if (input.username === undefined) throw new DevError("CONFIG_INVALID");
   }
   const deadline = now() + limits.SCAN_TIMEOUT_MS;
 
@@ -203,8 +215,16 @@ export async function scanDev(input: ScanDevInput): Promise<DevScanPage> {
         }
       }
     } else if (scope.articleIds.length === 0) {
+      // The public list is read for the name the key itself answers to, and
+      // only when that is the stored account: a renamed or reassigned
+      // username must never list someone else's articles. A rejected key
+      // surfaces here too (the public list would not notice it).
+      const me = await call(() => client.getMe());
+      if (me.username.toLowerCase() !== input.username?.toLowerCase()) {
+        throw new DevError("BAD_CREDENTIALS");
+      }
       for (const row of await readList((p) =>
-        client.listOwnArticles("published", p),
+        client.listUserArticles(me.username, p),
       )) {
         admit(row);
       }

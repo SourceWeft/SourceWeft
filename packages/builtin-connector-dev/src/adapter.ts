@@ -225,10 +225,11 @@ export function createDevAdapter(input: DevAdapterInput): ConnectorAdapter {
   ): AsyncGenerator<ConnectorDiscoveryPage> {
     let page: ConnectorDiscoveryPage;
     try {
-      page = await useClient(source, async ({ client, resolved }) => {
+      page = await useClient(source, async ({ client, resolved, username }) => {
         const { warnings, ...rest } = await scanDev({
           client,
           flavor: input.flavor,
+          ...(username === undefined ? {} : { username }),
           items: resolved.selection,
           now,
           limits,
