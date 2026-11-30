@@ -1,0 +1,294 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, isNull } from "drizzle-orm";
+import type {
+  Memory,
+  MemoryOrigin,
+  MemoryScope,
+} from "@sourceweft/contracts/memory";
+import {
+  evaluateMemoryLimit,
+  exceedsMemoryContentMax,
+  memoryContentLength,
+} from "./limits";
+import { normalizeMemoryContent } from "./normalize";
+import { containsSensitiveContent } from "./sensitive";
+import {
+  accessibleWhere,
+  db,
+  findDeletedById,
+  findLiveById,
+  latestVersion,
+  listRowsInScope,
+  liveRowsInScope,
+  lockUserForWrite,
+  type MemoryActor,
+  type MemoryRow,
+  type MemoryTx,
+  recordVersion,
+  toMemory,
+  userMemories,
+} from "./repository";
+
+export type { MemoryActor } from "./repository";
+
+export type MemoryWriteError =
+  | "LIMIT"
+  | "SENSITIVE"
+  | "NOT_FOUND"
+  | "TOO_LONG"
+  | "LOCKED";
+
+export type SaveMemoryInput = {
+  content: string;
+  scope: MemoryScope;
+  id?: string;
+  origin: MemoryOrigin;
+  sourceThreadId?: string;
+  sourceMessageId?: string;
+  fromByok?: boolean;
+};
+
+export type SaveMemoryResult =
+  | { ok: true; action: "added" | "updated" | "unchanged"; memory: Memory }
+  | { ok: false; code: MemoryWriteError };
+
+/** Characters of the live rows in a scope, with one row excluded. */
+function lengthsExcluding(rows: MemoryRow[]): number[] {
+  return rows.map((row) => memoryContentLength(row.content));
+}
+
+/** Add a brand-new memory. Repeating stored content is a no-op. */
+async function addMemory(
+  tx: MemoryTx,
+  actor: MemoryActor,
+  input: SaveMemoryInput,
+  content: string,
+  normalized: string,
+): Promise<SaveMemoryResult> {
+  const scope = input.scope;
+  const rows = await liveRowsInScope(tx, actor, scope, null);
+
+  // A save that repeats what is already stored — including a retried or
+  // replayed tool call — returns the existing memory rather than a duplicate.
+  const duplicate = rows.find(
+    (row) => normalizeMemoryContent(row.content) === normalized,
+  );
+  if (duplicate) {
+    return { ok: true, action: "unchanged", memory: toMemory(duplicate) };
+  }
+
+  const decision = evaluateMemoryLimit({
+    scope,
+    existingLengths: lengthsExcluding(rows),
+    newLength: memoryContentLength(content),
+  });
+  if (!decision.ok) return { ok: false, code: "LIMIT" };
+
+  const [row] = await tx
+    .insert(userMemories)
+    .values({
+      id: randomUUID(),
+      userId: actor.userId,
+      scope,
+      teamId: scope === "workspace" ? actor.teamId : null,
+      workspaceId: scope === "workspace" ? actor.workspaceId : null,
+      content,
+      origin: input.origin,
+      // A hand-written memory is locked so automatic extraction cannot rewrite
+      // it; tool and auto memories stay editable.
+      locked: input.origin === "manual",
+      fromByok: input.fromByok ?? false,
+      sourceThreadId: input.sourceThreadId ?? null,
+      sourceMessageId: input.sourceMessageId ?? null,
+    })
+    .returning();
+  return { ok: true, action: "added", memory: toMemory(row!) };
+}
+
+/** Edit an existing memory addressed by id. */
+async function editMemory(
+  tx: MemoryTx,
+  actor: MemoryActor,
+  input: SaveMemoryInput,
+  content: string,
+  normalized: string,
+): Promise<SaveMemoryResult> {
+  const existing = await findLiveById(tx, actor, input.id!);
+  // Unknown, another person's, another workspace's, or already-deleted id.
+  if (!existing) return { ok: false, code: "NOT_FOUND" };
+
+  // Only automatic extraction is kept out of a locked memory; a person or a
+  // tool may still edit it, and it stays locked.
+  if (existing.locked && input.origin === "auto") {
+    return { ok: false, code: "LOCKED" };
+  }
+
+  const scope = input.scope;
+  const sameScope = scope === existing.scope;
+  const sameContent = normalizeMemoryContent(existing.content) === normalized;
+  if (sameScope && sameContent) {
+    return { ok: true, action: "unchanged", memory: toMemory(existing) };
+  }
+
+  // Changing scope is checked against the limits of the scope it moves into.
+  const rows = await liveRowsInScope(tx, actor, scope, existing.id);
+  const decision = evaluateMemoryLimit({
+    scope,
+    existingLengths: lengthsExcluding(rows),
+    newLength: memoryContentLength(content),
+  });
+  if (!decision.ok) return { ok: false, code: "LIMIT" };
+
+  await recordVersion(tx, {
+    memoryId: existing.id,
+    content: existing.content,
+    replacedByOrigin: input.origin,
+  });
+
+  const [row] = await tx
+    .update(userMemories)
+    .set({
+      content,
+      scope,
+      teamId: scope === "workspace" ? actor.teamId : null,
+      workspaceId: scope === "workspace" ? actor.workspaceId : null,
+      // A hand edit adopts the memory and locks it; a tool or auto edit leaves
+      // the memory's origin and lock as they were.
+      origin: input.origin === "manual" ? "manual" : existing.origin,
+      locked: existing.locked || input.origin === "manual",
+      updatedAt: new Date(),
+    })
+    .where(eq(userMemories.id, existing.id))
+    .returning();
+  return { ok: true, action: "updated", memory: toMemory(row!) };
+}
+
+/**
+ * Store a memory for a person. Rejects content that is too long or holds a
+ * credential before any write, then, under the per-user lock, either updates
+ * the memory named by `id` or adds a new one, enforcing the scope's item and
+ * character limits. An `id` that does not resolve to one of the caller's own
+ * live memories is `NOT_FOUND`.
+ */
+export async function saveMemory(
+  actor: MemoryActor,
+  input: SaveMemoryInput,
+): Promise<SaveMemoryResult> {
+  const content = input.content.trim();
+  if (exceedsMemoryContentMax(content)) return { ok: false, code: "TOO_LONG" };
+  if (containsSensitiveContent(content)) return { ok: false, code: "SENSITIVE" };
+  const normalized = normalizeMemoryContent(content);
+
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, actor.userId);
+    return input.id
+      ? editMemory(tx, actor, input, content, normalized)
+      : addMemory(tx, actor, input, content, normalized);
+  });
+}
+
+/** Both scopes of a person's memories, newest-created last. */
+export async function listMemories(
+  actor: MemoryActor,
+  opts?: { includeDeleted?: boolean },
+): Promise<{ user: Memory[]; workspace: Memory[] }> {
+  const includeDeleted = opts?.includeDeleted ?? false;
+  const [user, workspace] = await Promise.all([
+    listRowsInScope(db, actor, "user", includeDeleted),
+    listRowsInScope(db, actor, "workspace", includeDeleted),
+  ]);
+  return { user: user.map(toMemory), workspace: workspace.map(toMemory) };
+}
+
+/** Soft-delete a memory. Returns false when it is not the caller's to delete. */
+export async function forgetMemory(
+  actor: MemoryActor,
+  id: string,
+): Promise<boolean> {
+  const now = new Date();
+  const result = await db
+    .update(userMemories)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(userMemories.id, id),
+        accessibleWhere(actor),
+        isNull(userMemories.deletedAt),
+      ),
+    )
+    .returning({ id: userMemories.id });
+  return result.length > 0;
+}
+
+/**
+ * Bring a soft-deleted memory back. Subject to the scope's limits, as if it
+ * were being added again, so a restore can fail when the scope has since
+ * filled.
+ */
+export async function restoreMemory(
+  actor: MemoryActor,
+  id: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, actor.userId);
+    const row = await findDeletedById(tx, actor, id);
+    if (!row) return false;
+    const rows = await liveRowsInScope(tx, actor, row.scope, row.id);
+    const decision = evaluateMemoryLimit({
+      scope: row.scope,
+      existingLengths: lengthsExcluding(rows),
+      newLength: memoryContentLength(row.content),
+    });
+    if (!decision.ok) return false;
+    await tx
+      .update(userMemories)
+      .set({ deletedAt: null, updatedAt: new Date() })
+      .where(eq(userMemories.id, row.id));
+    return true;
+  });
+}
+
+/**
+ * Restore a memory's most recent earlier content. The content being replaced
+ * is itself recorded as a version first, so a revert can be reverted.
+ */
+export async function revertMemory(
+  actor: MemoryActor,
+  id: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, actor.userId);
+    const row = await findLiveById(tx, actor, id);
+    if (!row) return false;
+    const version = await latestVersion(tx, row.id);
+    if (!version) return false;
+
+    const rows = await liveRowsInScope(tx, actor, row.scope, row.id);
+    const decision = evaluateMemoryLimit({
+      scope: row.scope,
+      existingLengths: lengthsExcluding(rows),
+      newLength: memoryContentLength(version.content),
+    });
+    if (!decision.ok) return false;
+
+    await recordVersion(tx, {
+      memoryId: row.id,
+      content: row.content,
+      replacedByOrigin: row.origin,
+    });
+    await tx
+      .update(userMemories)
+      .set({ content: version.content, updatedAt: new Date() })
+      .where(eq(userMemories.id, row.id));
+    return true;
+  });
+}
+
+/** Permanently remove both scopes of a person's memories. Returns the count. */
+export async function clearMemories(actor: MemoryActor): Promise<number> {
+  const result = await db
+    .delete(userMemories)
+    .where(accessibleWhere(actor))
+    .returning({ id: userMemories.id });
+  return result.length;
+}
