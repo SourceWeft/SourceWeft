@@ -327,3 +327,30 @@ test("an internal artifact link is reduced to its text, while code and external 
     content,
   );
 });
+
+const webPageContent = {
+  version: 1,
+  parts: [
+    {
+      type: "web_page",
+      id: "p1",
+      url: "https://example.com/doc?token=SECRET#frag",
+      title: "A [page]",
+      text: "PAGE-SENTINEL",
+      kind: "page",
+      truncated: false,
+    },
+  ],
+};
+
+test("a web page attachment keeps its title and redacted address only", () => {
+  const result = snapshot([
+    message("u", { content: "", contentJson: webPageContent }),
+  ]);
+  assert.deepEqual(result.messages[0]?.webPages, [
+    { title: "A [page]", url: "https://example.com/doc" },
+  ]);
+  const stored = JSON.stringify(result);
+  assert.ok(!stored.includes("PAGE-SENTINEL"));
+  assert.ok(!stored.includes("SECRET"));
+});

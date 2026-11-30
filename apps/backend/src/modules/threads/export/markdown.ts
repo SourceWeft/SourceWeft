@@ -18,6 +18,7 @@ export type RenderableMessage = {
   stopped: boolean;
   citations: ExportCitation[];
   attachments: ExportImage[];
+  webPages: Array<{ title: string; url: string }>;
   generatedImages: Array<ExportImage & { artifactId: string }>;
   artifactLinks: Array<{
     kind: ArtifactType | null;
@@ -141,6 +142,13 @@ export function renderChatMarkdown(input: {
     }
     for (const image of [...message.attachments, ...placed.remaining]) {
       blocks.push(imageMarkdown(image, labels));
+    }
+    for (const page of message.webPages) {
+      // A parenthesis in the path would end the link early.
+      const url = page.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+      blocks.push(
+        `[${labels.webPage}: ${escapeLinkText(page.title)}](${url})`,
+      );
     }
     for (const link of message.artifactLinks) {
       const kind = link.kind ? labels.artifactKinds[link.kind] : labels.file;

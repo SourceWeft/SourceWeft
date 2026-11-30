@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type {
-  ChatInputWebPage,
-  ChatMessageWebPagePart,
+import {
+  redactUrlQuery,
+  type ChatInputWebPage,
+  type ChatMessageWebPagePart,
 } from "@sourceweft/contracts";
 import type { AgentMultimodalContentPart } from "./types";
 
@@ -114,4 +115,16 @@ export function titleSeedForPrepared(prepared: {
     prepared.messageContent,
     extractWebPagePartsFromContentJson(prepared.userMessage.contentJson),
   );
+}
+
+/** What a share or an export may show of a page: its title and bare address. */
+export function webPageLinksFromContentJson(
+  value: unknown,
+): Array<{ title: string; url: string }> {
+  return extractWebPagePartsFromContentJson(value).flatMap((part) => {
+    const url = redactUrlQuery(part.url);
+    return url
+      ? [{ title: part.title.trim() || new URL(url).host, url }]
+      : [];
+  });
 }
