@@ -1,6 +1,8 @@
 import type { MeteredModelCallTrace } from "../../../shared/model-gateway/index";
 import type { UsageInfo } from "@sourceweft/model-gateway";
 import type {
+  ChatInputWebPage,
+  ChatMessageWebPagePart,
   AgentRunStop,
   AgentRunProgress,
   ToolApprovalResume,
@@ -57,7 +59,9 @@ export type ChatMessageImagePart = {
 
 export type MessageContentJson = {
   version: 1;
-  parts: Array<ChatMessageTextPart | ChatMessageImagePart>;
+  parts: Array<
+    ChatMessageTextPart | ChatMessageImagePart | ChatMessageWebPagePart
+  >;
 };
 
 /**
@@ -160,6 +164,8 @@ export type StreamThreadEventInput = LegacyThreadProfileAliasInput & {
   content: string;
   images?: ChatInputImage[];
   existingImageParts?: ChatMessageImagePart[];
+  webPages?: ChatInputWebPage[];
+  existingWebPageParts?: ChatMessageWebPagePart[];
   mentionedSourceIds?: string[];
   sourceIds?: string[];
   sourceSelectionRevision?: number;

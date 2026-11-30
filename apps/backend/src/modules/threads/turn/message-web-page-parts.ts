@@ -105,3 +105,13 @@ export function titleSeedForTurn(
   }
   return page.title.trim() || new URL(page.url).host;
 }
+
+export function titleSeedForPrepared(prepared: {
+  messageContent: string;
+  userMessage: { contentJson: unknown };
+}): string {
+  return titleSeedForTurn(
+    prepared.messageContent,
+    extractWebPagePartsFromContentJson(prepared.userMessage.contentJson),
+  );
+}
