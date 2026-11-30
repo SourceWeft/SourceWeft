@@ -1,10 +1,14 @@
 import {
+  AIMessage,
+  type BaseMessage,
   HumanMessage,
   RemoveMessage,
+  ToolMessage,
   type MessageContent,
 } from "@langchain/core/messages";
 import { REMOVE_ALL_MESSAGES } from "@langchain/langgraph";
 import { createMiddleware } from "langchain";
+import { isMemoryToolName } from "../../memory-tool-redaction";
 
 function imageBlockToHistoryText(
   block: Record<string, unknown>,
@@ -78,6 +82,204 @@ export function sanitizeMessagesForHistory(messages: unknown) {
   });
 
   return { messages: sanitized, changed };
+}
+
+// ---------------------------------------------------------------------------
+// Memory history scrubbing
+//
+// Long-term memory applies only to the creator's own private, attended,
+// top-level chat. When a turn is not memory-eligible — a shared or workspace
+// thread, another member, memory switched off, an unattended run, a sub-agent —
+// the model must not read the creator's memory from history that was written
+// while the thread was private. Before the messages reach the model (and before
+// the summarizer reads them, so a new summary cannot copy memory into a shared
+// thread), a `memory_save` / `memory_forget` tool call's arguments and its
+// result message are replaced by a neutral placeholder. The tool-call identity
+// and pairing are kept so the provider still sees a valid call/result pair.
+//
+// This happens only in the model request; the checkpoint is never rewritten, so
+// a later eligible turn by the creator still has the real memory.
+// ---------------------------------------------------------------------------
+
+const NEUTRAL_MEMORY_RESULT = JSON.stringify({
+  type: "memory_tool_result",
+  redacted: true,
+});
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Normalized LangChain `tool_calls`: blank a memory call's args. */
+function scrubNormalizedToolCalls(value: unknown): {
+  value: unknown;
+  changed: boolean;
+} {
+  if (!Array.isArray(value)) return { value, changed: false };
+  let changed = false;
+  const next = value.map((call) => {
+    const record = asRecord(call);
+    if (!record || !isMemoryToolName(record.name)) return call;
+    changed = true;
+    return { ...record, args: {} };
+  });
+  return { value: changed ? next : value, changed };
+}
+
+/** OpenAI-style `additional_kwargs.tool_calls`: blank the JSON arguments. */
+function scrubRawToolCalls(value: unknown): {
+  value: unknown;
+  changed: boolean;
+} {
+  if (!Array.isArray(value)) return { value, changed: false };
+  let changed = false;
+  const next = value.map((call) => {
+    const record = asRecord(call);
+    const fn = asRecord(record?.function);
+    if (!record || !fn || !isMemoryToolName(fn.name)) return call;
+    changed = true;
+    return { ...record, function: { ...fn, arguments: "{}" } };
+  });
+  return { value: changed ? next : value, changed };
+}
+
+/** Anthropic-style content `tool_use` blocks: blank the input. */
+function scrubContentToolUse(content: unknown): {
+  content: unknown;
+  changed: boolean;
+} {
+  if (!Array.isArray(content)) return { content, changed: false };
+  let changed = false;
+  const next = content.map((block) => {
+    const record = asRecord(block);
+    if (!record || record.type !== "tool_use" || !isMemoryToolName(record.name))
+      return block;
+    changed = true;
+    return { ...record, input: {} };
+  });
+  return { content: changed ? next : content, changed };
+}
+
+/** Whether a tool message's own content is a memory tool result. */
+function isMemoryResultContent(content: unknown): boolean {
+  // A memory result is small; a string far larger than one cannot be one, and
+  // the pairing id / tool name already catch the normal case.
+  if (
+    typeof content !== "string" ||
+    content.length > 4096 ||
+    !content.includes("memory_tool_result")
+  ) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(content) as unknown;
+    return asRecord(parsed)?.type === "memory_tool_result";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Replace the memory a non-eligible turn must not read with a neutral marker,
+ * in every representation a provider might serialize: the normalized tool calls,
+ * the raw OpenAI tool calls, the Anthropic content blocks, and the tool result
+ * message (content and artifact). Messages are mapped one to one, so counts,
+ * order, types and ids — and therefore pairing and the summarizer's index math —
+ * are preserved.
+ */
+export function scrubMemoryToolHistory(messages: unknown): {
+  messages: BaseMessage[];
+  changed: boolean;
+} {
+  if (!Array.isArray(messages)) return { messages: [], changed: false };
+
+  // Tool-call ids that belong to a memory tool, so a result message with no
+  // `name` of its own is still recognized by its pairing id.
+  const memoryCallIds = new Set<string>();
+  for (const message of messages) {
+    if (!AIMessage.isInstance(message)) continue;
+    for (const call of Array.isArray(message.tool_calls)
+      ? message.tool_calls
+      : []) {
+      if (isMemoryToolName(call.name) && typeof call.id === "string") {
+        memoryCallIds.add(call.id);
+      }
+    }
+  }
+
+  let changed = false;
+  const sanitized = messages.map((message) => {
+    if (AIMessage.isInstance(message)) {
+      const normalized = scrubNormalizedToolCalls(message.tool_calls);
+      const kwargs = asRecord(message.additional_kwargs) ?? {};
+      const raw = scrubRawToolCalls(kwargs.tool_calls);
+      const content = scrubContentToolUse(message.content);
+      if (!normalized.changed && !raw.changed && !content.changed) {
+        return message;
+      }
+      changed = true;
+      return new AIMessage({
+        id: message.id,
+        content: (content.changed
+          ? content.content
+          : message.content) as MessageContent,
+        tool_calls: normalized.value as AIMessage["tool_calls"],
+        invalid_tool_calls: message.invalid_tool_calls,
+        additional_kwargs: (raw.changed
+          ? { ...kwargs, tool_calls: raw.value }
+          : message.additional_kwargs) as typeof message.additional_kwargs,
+        response_metadata: message.response_metadata,
+        usage_metadata: message.usage_metadata,
+        name: message.name,
+      });
+    }
+
+    if (ToolMessage.isInstance(message)) {
+      const isMemory =
+        isMemoryToolName(message.name) ||
+        (typeof message.tool_call_id === "string" &&
+          memoryCallIds.has(message.tool_call_id)) ||
+        isMemoryResultContent(message.content);
+      if (!isMemory) return message;
+      changed = true;
+      return new ToolMessage({
+        id: message.id,
+        content: NEUTRAL_MEMORY_RESULT,
+        tool_call_id: message.tool_call_id,
+        name: message.name,
+        additional_kwargs: message.additional_kwargs,
+        response_metadata: message.response_metadata,
+        status: message.status,
+      });
+    }
+
+    return message;
+  });
+
+  return { messages: sanitized as BaseMessage[], changed };
+}
+
+/**
+ * The model-request choke point for memory privacy. On a non-eligible turn it
+ * scrubs the history before the model — and the summarizer, which reads the
+ * same `request.messages` — sees it. On an eligible turn it does nothing. It
+ * never writes the checkpoint, so a later eligible turn still has the memory.
+ */
+export function createSourceWeftMemoryHistoryScrubMiddleware(input: {
+  memoryEligible: boolean;
+}) {
+  return createMiddleware({
+    name: "SourceWeftMemoryHistoryScrub",
+    wrapModelCall: async (request, handler) => {
+      if (input.memoryEligible) return handler(request);
+      const scrubbed = scrubMemoryToolHistory(request.messages);
+      return scrubbed.changed
+        ? handler({ ...request, messages: scrubbed.messages })
+        : handler(request);
+    },
+  });
 }
 
 export function createSourceWeftImageHistorySanitizerMiddleware() {

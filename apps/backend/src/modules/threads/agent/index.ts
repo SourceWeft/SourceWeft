@@ -76,6 +76,12 @@ export interface CreateThreadAgentParams {
   interruptOn?: Record<string, boolean | InterruptOnConfig>;
   /** Nobody is present: no `askUser` tool. See `unattended-policy.ts`. */
   unattended?: boolean;
+  /**
+   * Whether long-term memory applies to this turn. When false (the default),
+   * memory tool calls in history are scrubbed from the model and summarizer
+   * input so a non-creator or a shared thread never reads the creator's memory.
+   */
+  memoryEligible?: boolean;
   /** False binds no `write_todos` tool (a Router). Default true. */
   todoList?: boolean;
   /** False leaves the chat base prompt out; see `buildRuntimeSystemPrompt`. */
@@ -129,6 +135,7 @@ export async function createThreadAgent(
     commandExecutionPolicy: params.commandExecutionPolicy,
     interruptOn: params.interruptOn,
     askUser: !params.unattended,
+    memoryEligible: params.memoryEligible,
     todoList: params.todoList,
     extraMiddleware: params.extraMiddleware,
     filesystemMounts,

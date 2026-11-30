@@ -1432,6 +1432,10 @@ export async function buildThreadAgentAssembly(
       fileImages.middleware(),
     ],
     unattended: restricted,
+    // Reuse the eligibility already decided when binding the memory tools
+    // (non-empty only on an eligible turn); an ineligible turn scrubs memory
+    // from its model and summarizer input.
+    memoryEligible: memoryTools.length > 0,
     // A replace-tools turn's provider prompt is its whole instruction set:
     // no to-do list and no chat base prompt (evidence, citations, files).
     ...(replaceTools ? { todoList: false, chatBasePrompt: false } : {}),
