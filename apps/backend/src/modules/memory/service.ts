@@ -11,6 +11,7 @@ import {
   memoryContentLength,
 } from "./limits";
 import { normalizeMemoryContent } from "./normalize";
+import { nextFromByok } from "./byok";
 import { containsSensitiveContent } from "./sensitive";
 import {
   accessibleWhere,
@@ -24,6 +25,7 @@ import {
   type MemoryActor,
   type MemoryRow,
   type MemoryTx,
+  raiseByokFlag,
   recordVersion,
   toMemory,
   userMemories,
@@ -74,7 +76,10 @@ async function addMemory(
     (row) => normalizeMemoryContent(row.content) === normalized,
   );
   if (duplicate) {
-    return { ok: true, action: "unchanged", memory: toMemory(duplicate) };
+    // A repeated save still tightens BYOK provenance even though the content
+    // is unchanged, so BYOK content can never be downgraded by a replay.
+    const row = await raiseByokFlag(tx, duplicate, input.fromByok);
+    return { ok: true, action: "unchanged", memory: toMemory(row) };
   }
 
   const decision = evaluateMemoryLimit({
@@ -127,7 +132,8 @@ async function editMemory(
   const sameScope = scope === existing.scope;
   const sameContent = normalizeMemoryContent(existing.content) === normalized;
   if (sameScope && sameContent) {
-    return { ok: true, action: "unchanged", memory: toMemory(existing) };
+    const row = await raiseByokFlag(tx, existing, input.fromByok);
+    return { ok: true, action: "unchanged", memory: toMemory(row) };
   }
 
   // Changing scope is checked against the limits of the scope it moves into.
@@ -156,6 +162,8 @@ async function editMemory(
       // the memory's origin and lock as they were.
       origin: input.origin === "manual" ? "manual" : existing.origin,
       locked: existing.locked || input.origin === "manual",
+      // BYOK provenance only ever rises; an edit can raise it but never clear it.
+      fromByok: nextFromByok(existing.fromByok, input.fromByok),
       updatedAt: new Date(),
     })
     .where(eq(userMemories.id, existing.id))

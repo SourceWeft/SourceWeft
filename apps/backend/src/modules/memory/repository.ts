@@ -178,6 +178,25 @@ export async function latestVersion(
   return row;
 }
 
+/**
+ * Raise a memory's BYOK flag when a write carries BYOK provenance and the row
+ * does not yet have it. Content is untouched, so a repeated (`unchanged`) save
+ * still tightens provenance. Returns the current row either way.
+ */
+export async function raiseByokFlag(
+  tx: MemoryTx,
+  row: MemoryRow,
+  incoming: boolean | undefined,
+): Promise<MemoryRow> {
+  if (!incoming || row.fromByok) return row;
+  const [updated] = await tx
+    .update(userMemories)
+    .set({ fromByok: true })
+    .where(eq(userMemories.id, row.id))
+    .returning();
+  return updated ?? row;
+}
+
 /** Record the content a memory is being replaced away from. */
 export async function recordVersion(
   tx: MemoryTx,

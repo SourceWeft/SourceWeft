@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIsolatedTestDatabase } from "../../test/isolated-database";
 import type { MemoryActor } from "./service";
@@ -38,6 +39,16 @@ function freshActor(): MemoryActor {
     teamId: randomUUID(),
     workspaceId: randomUUID(),
   };
+}
+
+/** Read the stored BYOK flag directly: the contract's Memory does not expose it. */
+async function byokFlag(id: string): Promise<boolean> {
+  const [row] = await schema.db
+    .select({ fromByok: schema.userMemories.fromByok })
+    .from(schema.userMemories)
+    .where(eq(schema.userMemories.id, id))
+    .limit(1);
+  return row!.fromByok;
 }
 
 async function addUser(actor: MemoryActor, content: string) {
@@ -234,6 +245,81 @@ test("a forgotten memory is hidden, restorable, and absent once cleared", async 
 
   expect(await service.clearMemories(actor)).toBe(1);
   expect((await service.listMemories(actor, { includeDeleted: true })).user).toHaveLength(0);
+});
+
+test("the BYOK flag rises on a BYOK edit and is never cleared afterwards", async () => {
+  const actor = freshActor();
+  const added = await service.saveMemory(actor, {
+    content: "non-byok fact",
+    scope: "user",
+    origin: "tool",
+    fromByok: false,
+  });
+  if (!added.ok) throw new Error("expected add");
+  const id = added.memory.id;
+  expect(await byokFlag(id)).toBe(false);
+
+  // A BYOK edit of a non-BYOK memory raises the flag.
+  const raised = await service.saveMemory(actor, {
+    content: "byok fact",
+    scope: "user",
+    id,
+    origin: "tool",
+    fromByok: true,
+  });
+  expect(raised.ok).toBe(true);
+  expect(await byokFlag(id)).toBe(true);
+
+  // A later non-BYOK edit cannot clear it.
+  await service.saveMemory(actor, {
+    content: "edited again",
+    scope: "user",
+    id,
+    origin: "tool",
+    fromByok: false,
+  });
+  expect(await byokFlag(id)).toBe(true);
+
+  // Moving scope keeps it.
+  await service.saveMemory(actor, {
+    content: "moved to workspace",
+    scope: "workspace",
+    id,
+    origin: "tool",
+  });
+  expect(await byokFlag(id)).toBe(true);
+
+  // Revert, forget, and restore all keep it.
+  expect(await service.revertMemory(actor, id)).toBe(true);
+  expect(await byokFlag(id)).toBe(true);
+  expect(await service.forgetMemory(actor, id)).toBe(true);
+  expect(await service.restoreMemory(actor, id)).toBe(true);
+  expect(await byokFlag(id)).toBe(true);
+});
+
+test("a duplicate save with BYOK provenance raises the flag without adding a row", async () => {
+  const actor = freshActor();
+  const added = await service.saveMemory(actor, {
+    content: "shared note",
+    scope: "user",
+    origin: "tool",
+    fromByok: false,
+  });
+  if (!added.ok) throw new Error("expected add");
+  expect(await byokFlag(added.memory.id)).toBe(false);
+
+  const again = await service.saveMemory(actor, {
+    content: "  shared   NOTE. ",
+    scope: "user",
+    origin: "tool",
+    fromByok: true,
+  });
+  expect(again.ok).toBe(true);
+  if (!again.ok) throw new Error("unreachable");
+  expect(again.action).toBe("unchanged");
+  expect(again.memory.id).toBe(added.memory.id);
+  expect(await byokFlag(added.memory.id)).toBe(true);
+  expect((await service.listMemories(actor)).user).toHaveLength(1);
 });
 
 test("a workspace memory is keyed to its workspace and counted separately", async () => {
