@@ -1,14 +1,15 @@
 import type {
+  ListRecentSkillMarketEventsResponse,
   ListSkillMarketAdminSkillsResponse,
   ListSkillMarketEventsResponse,
   ReinferSkillCategoriesResponse,
   RestoreSkillRepoToMarketResponse,
   SkillMarketAdminMeResponse,
-  SkillMarketAdminStandingFilter,
   SkillMarketStanding,
 } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
 
+import { SKILL_FLAG_FILTERS, type AdminSkillsView } from "./admin-skills-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
@@ -30,60 +31,37 @@ export function getSkillMarketAdminMe() {
   return http.get<SkillMarketAdminMeResponse>(`${ADMIN_BASE}/me`);
 }
 
-export type SkillMarketAdminSkillsFilters = {
-  q?: string;
-  standing?: SkillMarketAdminStandingFilter;
-  featured?: boolean;
-  verified?: boolean;
-  claimed?: boolean;
-  flagged?: boolean;
-  reported?: boolean;
-};
-
-/** The query string the all-skills route reads; unset filters are left out. */
-export function skillMarketAdminSkillsQuery(
-  filters: SkillMarketAdminSkillsFilters,
-  page: { cursor?: string | null; limit?: number } = {},
-): string {
-  const query = new URLSearchParams();
-  const q = filters.q?.trim();
-  if (q) query.set("q", q.slice(0, 200));
-  if (filters.standing) query.set("standing", filters.standing);
-  for (const key of [
-    "featured",
-    "verified",
-    "claimed",
-    "flagged",
-    "reported",
-  ] as const) {
-    const value = filters[key];
-    if (value !== undefined) query.set(key, String(value));
+/** One page of the community skills matching the view's search and filters. */
+export function listSkillMarketAdminSkills(view: AdminSkillsView) {
+  const search = new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+    sort: view.sort,
+    order: view.order,
+  });
+  const query = view.query.trim();
+  if (query) search.set("q", query);
+  if (view.standing) search.set("standing", view.standing);
+  for (const key of SKILL_FLAG_FILTERS) {
+    const value = view[key];
+    if (value) search.set(key, value);
   }
-  if (page.cursor) query.set("cursor", page.cursor);
-  if (page.limit) query.set("limit", String(page.limit));
-  const search = query.toString();
-  return search ? `?${search}` : "";
-}
-
-export function listSkillMarketAdminSkills(
-  filters: SkillMarketAdminSkillsFilters,
-  page: { cursor?: string | null; limit?: number } = {},
-) {
   return http.get<ListSkillMarketAdminSkillsResponse>(
-    `${ADMIN_BASE}/skills${skillMarketAdminSkillsQuery(filters, page)}`,
+    `${ADMIN_BASE}/skills?${search}`,
   );
 }
 
-/** Every market event, newest first, a page at a time. */
-export function listSkillMarketEvents(
-  page: { cursor?: string | null; limit?: number } = {},
-) {
-  const query = new URLSearchParams();
-  if (page.cursor) query.set("cursor", page.cursor);
-  if (page.limit) query.set("limit", String(page.limit));
-  const search = query.toString();
-  return http.get<ListSkillMarketEventsResponse>(
-    `${ADMIN_BASE}/events${search ? `?${search}` : ""}`,
+/** One page of every market event, newest first. */
+export function listSkillMarketEvents(page: {
+  page: number;
+  pageSize: number;
+}) {
+  const search = new URLSearchParams({
+    page: String(page.page),
+    pageSize: String(page.pageSize),
+  });
+  return http.get<ListRecentSkillMarketEventsResponse>(
+    `${ADMIN_BASE}/events?${search}`,
   );
 }
 

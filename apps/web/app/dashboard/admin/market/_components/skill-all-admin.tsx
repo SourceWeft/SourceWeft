@@ -2,75 +2,52 @@
 
 import * as React from "react";
 import Link from "next/link";
-import {
-  ChevronDown,
-  ChevronRight,
-  Loader2,
-  RefreshCw,
-  Search,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type {
+  AdminPageSize,
+  ListRecentSkillMarketEventsResponse,
+  ListSkillMarketAdminSkillsResponse,
   SkillMarketAdminSkill,
-  SkillMarketAdminStandingFilter,
-  SkillMarketEvent,
+  SkillMarketAdminSkillSort,
 } from "@sourceweft/contracts";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
-import { Input } from "@sourceweft/ui-web/components/ui/input";
+import { cn } from "@sourceweft/ui-web/lib/utils";
 
-import { AdminHeader } from "../../_components/admin-ui";
+import {
+  changeSkillsView,
+  parseSkillsView,
+  skillsViewSearch,
+} from "../../../../../lib/admin-skills-query";
 import {
   errorMessage,
   listSkillMarketAdminSkills,
   listSkillMarketEvents,
   reinferAllSkillCategories,
-  type SkillMarketAdminSkillsFilters,
 } from "../../../../../lib/skill-market-audit";
+import {
+  AdminDataTable,
+  type AdminColumn,
+} from "../../_components/admin-data-table";
+import { AdminPagination } from "../../_components/admin-pagination";
+import {
+  AdminError,
+  AdminHeader,
+  AdminLoading,
+} from "../../_components/admin-ui";
+import { useAdminListView } from "../../_components/use-admin-list-view";
+import { SkillAllToolbar } from "./skill-all-toolbar";
 import {
   formatEventTime,
   SkillMarketEventList,
 } from "./skill-market-event-list";
 
-const PAGE_SIZE = 50;
-const EVENTS_PAGE_SIZE = 25;
-
-const FLAG_KEYS = [
-  "featured",
-  "verified",
-  "claimed",
-  "flagged",
-  "reported",
-] as const;
-type FlagKey = (typeof FLAG_KEYS)[number];
-type Tri = "any" | "yes" | "no";
-
-const STANDINGS: Array<SkillMarketAdminStandingFilter | "any"> = [
-  "any",
-  "public",
-  "restricted",
-  "held",
-  "owner_held",
-];
-
-const selectClass =
-  "h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground";
-
-/** The filters as the form holds them, turned into what the API reads. */
-export function toSkillFilters(form: {
-  q: string;
-  standing: SkillMarketAdminStandingFilter | "any";
-  flags: Record<FlagKey, Tri>;
-}): SkillMarketAdminSkillsFilters {
-  const filters: SkillMarketAdminSkillsFilters = {};
-  if (form.q.trim()) filters.q = form.q.trim();
-  if (form.standing !== "any") filters.standing = form.standing;
-  for (const key of FLAG_KEYS) {
-    const value = form.flags[key];
-    if (value !== "any") filters[key] = value === "yes";
-  }
-  return filters;
-}
+const skillsViewCodec = {
+  parse: parseSkillsView,
+  toSearch: skillsViewSearch,
+  change: changeSkillsView,
+};
 
 function StandingBadge({ skill }: { skill: SkillMarketAdminSkill }) {
   const t = useTranslations("dashboardSkillsMarketAdmin");
@@ -87,118 +64,91 @@ function StandingBadge({ skill }: { skill: SkillMarketAdminSkill }) {
   );
 }
 
-function SkillRow({ skill }: { skill: SkillMarketAdminSkill }) {
+function SkillMarks({ skill }: { skill: SkillMarketAdminSkill }) {
   const t = useTranslations("dashboardSkillsMarketAdmin");
-  const locale = useLocale();
   const marks = [
     skill.featured ? t("all.flags.featured") : null,
     skill.verified ? t("all.flags.verified") : null,
     skill.claimed ? t("all.flags.claimed") : null,
   ].filter((mark): mark is string => mark !== null);
   return (
-    <tr
-      className="border-t border-border align-top"
-      data-testid="admin-skill-row"
-    >
-      <td className="px-3 py-2">
-        <Link
-          className="font-medium text-foreground underline-offset-2 hover:underline"
-          href={`/dashboard/skills/${encodeURIComponent(skill.slug)}`}
-        >
-          {skill.displayName}
-        </Link>
-        <div className="text-muted-foreground">
-          <code>{skill.slug}</code>
-          {skill.repo ? <span className="ml-2">{skill.repo}</span> : null}
-        </div>
-      </td>
-      <td className="px-3 py-2">
-        <StandingBadge skill={skill} />
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex flex-wrap gap-1">
-          {marks.map((mark) => (
-            <Badge
-              className="h-5 px-1.5 text-[10px]"
-              key={mark}
-              variant="secondary"
-            >
-              {mark}
-            </Badge>
-          ))}
-          {skill.flagCount > 0 ? (
-            <Badge className="h-5 px-1.5 text-[10px]" variant="outline">
-              {t("all.flagCount", { count: skill.flagCount })}
-            </Badge>
-          ) : null}
-          {skill.openReportCount > 0 ? (
-            <Badge className="h-5 px-1.5 text-[10px]" variant="destructive">
-              {t("all.reportCount", { count: skill.openReportCount })}
-            </Badge>
-          ) : null}
-        </div>
-      </td>
-      <td className="px-3 py-2 text-right tabular-nums">
-        {skill.installCount}
-      </td>
-      <td className="px-3 py-2 text-right tabular-nums">
-        {skill.ratingAvg === null
-          ? t("all.noRating")
-          : t("all.rating", {
-              avg: skill.ratingAvg.toFixed(1),
-              count: skill.ratingCount,
-            })}
-      </td>
-      <td className="px-3 py-2 text-muted-foreground">
-        {formatEventTime(skill.updatedAt, locale)}
-      </td>
-    </tr>
+    <span className="flex flex-wrap gap-1">
+      {marks.map((mark) => (
+        <Badge key={mark} variant="secondary">
+          {mark}
+        </Badge>
+      ))}
+      {skill.flagCount > 0 ? (
+        <Badge variant="outline">
+          {t("all.flagCount", { count: skill.flagCount })}
+        </Badge>
+      ) : null}
+      {skill.openReportCount > 0 ? (
+        <Badge variant="destructive">
+          {t("all.reportCount", { count: skill.openReportCount })}
+        </Badge>
+      ) : null}
+    </span>
   );
 }
 
-/** The collapsible feed of every market event, a page at a time. */
+/**
+ * The collapsible feed of every market event, a page at a time. Its page is not
+ * kept in the address, which belongs to the skill list.
+ */
 function RecentMarketEvents() {
   const t = useTranslations("dashboardSkillsMarketAdmin");
   const [open, setOpen] = React.useState(false);
-  const [events, setEvents] = React.useState<SkillMarketEvent[]>([]);
-  const [cursor, setCursor] = React.useState<string | null>(null);
-  const [loaded, setLoaded] = React.useState(false);
-  const [loading, setLoading] = React.useState(false);
+  const [paging, setPaging] = React.useState<{
+    page: number;
+    pageSize: AdminPageSize;
+  }>({ page: 1, pageSize: 20 });
+  const [data, setData] =
+    React.useState<ListRecentSkillMarketEventsResponse | null>(null);
+  const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  // The latest load; an older one that answers after it is dropped.
+  const request = React.useRef(0);
 
-  const load = React.useCallback(
-    async (from: string | null) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const page = await listSkillMarketEvents({
-          cursor: from,
-          limit: EVENTS_PAGE_SIZE,
-        });
-        setEvents((current) =>
-          from ? [...current, ...page.items] : page.items,
-        );
-        setCursor(page.nextCursor);
-        setLoaded(true);
-      } catch (caught) {
-        setError(errorMessage(caught, t("events.failed")));
-      } finally {
-        setLoading(false);
+  const load = React.useCallback(async () => {
+    const id = ++request.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await listSkillMarketEvents(paging);
+      if (id !== request.current) return;
+      const lastPage = Math.ceil(response.total / response.pageSize);
+      // Past the end: stay busy and move to the last page.
+      if (
+        response.items.length === 0 &&
+        lastPage > 0 &&
+        paging.page > lastPage
+      ) {
+        setPaging({ ...paging, page: lastPage });
+        return;
       }
-    },
-    [t],
-  );
+      setData(response);
+    } catch (caught) {
+      if (id !== request.current) return;
+      setError(errorMessage(caught, t("events.failed")));
+    }
+    setBusy(false);
+  }, [paging, t]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    void load();
+    return () => {
+      request.current += 1;
+    };
+  }, [open, load]);
 
   return (
     <section className="rounded-xl border border-border p-4">
       <button
         aria-expanded={open}
         className="flex w-full items-center gap-2 text-left text-sm font-semibold text-foreground"
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next && !loaded) void load(null);
-        }}
+        onClick={() => setOpen(!open)}
         type="button"
       >
         {open ? (
@@ -209,101 +159,176 @@ function RecentMarketEvents() {
         {t("events.feedTitle")}
       </button>
       {open ? (
-        <div className="mt-3 space-y-2">
-          {error ? <p className="text-xs text-destructive">{error}</p> : null}
-          {loaded && events.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("events.empty")}</p>
-          ) : (
-            <SkillMarketEventList events={events} showSkill />
-          )}
-          {cursor ? (
-            <Button
-              disabled={loading}
-              onClick={() => void load(cursor)}
-              size="sm"
-              type="button"
-              variant="outline"
+        <div className="mt-3 space-y-3">
+          {error ? (
+            <AdminError
+              action={
+                <Button onClick={() => void load()} size="sm" variant="outline">
+                  {t("all.retry")}
+                </Button>
+              }
             >
-              {loading ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t("events.loadMore")}
-            </Button>
-          ) : null}
+              {error}
+            </AdminError>
+          ) : data === null ? (
+            <AdminLoading className="py-2">{t("all.loading")}</AdminLoading>
+          ) : (
+            <>
+              {data.total === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("events.empty")}
+                </p>
+              ) : (
+                <div aria-busy={busy} className={cn(busy && "opacity-60")}>
+                  <SkillMarketEventList events={data.items} showSkill />
+                </div>
+              )}
+              <AdminPagination
+                busy={busy}
+                onPage={(page) => setPaging({ ...paging, page })}
+                onPageSize={(pageSize) => setPaging({ page: 1, pageSize })}
+                page={paging.page}
+                pageSize={paging.pageSize}
+                total={data.total}
+                visibleRowCount={data.items.length}
+              />
+            </>
+          )}
         </div>
       ) : null}
     </section>
   );
 }
 
-/** Every community skill, filterable, with recent market events (§17.1). */
+/**
+ * Every community skill, a page at a time, with recent market events (§17.1).
+ * What the list shows (page, sort, search, filters) lives in the address.
+ */
 export function SkillAllAdmin() {
   const t = useTranslations("dashboardSkillsMarketAdmin");
-  const [q, setQ] = React.useState("");
-  const [standing, setStanding] = React.useState<
-    SkillMarketAdminStandingFilter | "any"
-  >("any");
-  const [flags, setFlags] = React.useState<Record<FlagKey, Tri>>({
-    featured: "any",
-    verified: "any",
-    claimed: "any",
-    flagged: "any",
-    reported: "any",
-  });
-  // What the list shows: the filters as last applied (search on submit, the
-  // selects at once).
-  const [applied, setApplied] = React.useState<SkillMarketAdminSkillsFilters>(
-    {},
-  );
-  const [items, setItems] = React.useState<SkillMarketAdminSkill[]>([]);
-  const [cursor, setCursor] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const locale = useLocale();
+  // `view` is what the address shows and what is loaded; `requested` is what the
+  // controls show and change.
+  const { view, requested, revision, pending, go, apply } =
+    useAdminListView(skillsViewCodec);
+
+  const [data, setData] =
+    React.useState<ListSkillMarketAdminSkillsResponse | null>(null);
+  const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  // The latest load; an older one that answers after it is dropped.
+  const request = React.useRef(0);
   const [reinferring, setReinferring] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const request = React.useRef(0);
 
-  const load = React.useCallback(
-    async (filters: SkillMarketAdminSkillsFilters, from: string | null) => {
-      const id = ++request.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const page = await listSkillMarketAdminSkills(filters, {
-          cursor: from,
-          limit: PAGE_SIZE,
-        });
-        // A newer filter change answered first: drop this page.
-        if (id !== request.current) return;
-        setItems((current) =>
-          from ? [...current, ...page.items] : page.items,
-        );
-        setCursor(page.nextCursor);
-      } catch (caught) {
-        if (id === request.current)
-          setError(errorMessage(caught, t("all.failed")));
-      } finally {
-        if (id === request.current) setLoading(false);
+  const load = React.useCallback(async () => {
+    const id = ++request.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await listSkillMarketAdminSkills(view);
+      if (id !== request.current) return;
+      const lastPage = Math.ceil(response.total / response.pageSize);
+      // Past the end (an old link, or fewer skills now): stay busy and move to
+      // the last page rather than show an empty one.
+      if (response.items.length === 0 && lastPage > 0 && view.page > lastPage) {
+        // A change already on its way wins; its own load follows.
+        if (!pending.current) go({ ...view, page: lastPage });
+        return;
       }
-    },
-    [t],
-  );
+      setData(response);
+    } catch (caught) {
+      if (id !== request.current) return;
+      setError(errorMessage(caught, t("all.failed")));
+    }
+    setBusy(false);
+  }, [view, pending, go, t]);
 
   React.useEffect(() => {
-    void load(applied, null);
-  }, [applied, load]);
+    void load();
+    // After leaving the page, a late answer must not move the address.
+    return () => {
+      request.current += 1;
+    };
+  }, [load]);
 
-  function apply(next: {
-    q?: string;
-    standing?: SkillMarketAdminStandingFilter | "any";
-    flags?: Record<FlagKey, Tri>;
-  }) {
-    setApplied(
-      toSkillFilters({
-        q: next.q ?? q,
-        standing: next.standing ?? standing,
-        flags: next.flags ?? flags,
-      }),
-    );
-  }
+  const columns = React.useMemo<AdminColumn<SkillMarketAdminSkill>[]>(
+    () => [
+      {
+        // The header sorts by name, which is what leads each cell.
+        id: "name",
+        header: t("all.columns.skill"),
+        sortable: true,
+        // Takes the room that is left, but never less than 12rem plus padding:
+        // on a phone the table scrolls. The floor has to be on the cell, as
+        // `max-w-0` ignores what is inside it.
+        className: "w-1/2 max-w-0 min-w-56 px-4",
+        cell: (skill) => (
+          <div data-testid="admin-skill-row">
+            <Link
+              className="block truncate font-medium hover:underline"
+              href={`/dashboard/skills/${encodeURIComponent(skill.slug)}`}
+            >
+              {skill.displayName}
+            </Link>
+            <span className="block truncate text-xs text-muted-foreground">
+              <code>{skill.slug}</code>
+              {skill.repo ? <span className="ml-2">{skill.repo}</span> : null}
+            </span>
+          </div>
+        ),
+      },
+      {
+        id: "standing",
+        header: t("all.columns.standing"),
+        cell: (skill) => <StandingBadge skill={skill} />,
+      },
+      {
+        id: "marks",
+        header: t("all.columns.marks"),
+        cell: (skill) => <SkillMarks skill={skill} />,
+      },
+      {
+        id: "installs",
+        header: t("all.columns.installs"),
+        sortable: true,
+        className: "text-right tabular-nums",
+        cell: (skill) => skill.installCount,
+      },
+      {
+        id: "rating",
+        header: t("all.columns.rating"),
+        sortable: true,
+        className: "text-right tabular-nums",
+        cell: (skill) =>
+          skill.ratingAvg === null
+            ? t("all.noRating")
+            : t("all.rating", {
+                avg: skill.ratingAvg.toFixed(1),
+                count: skill.ratingCount,
+              }),
+      },
+      {
+        id: "updatedAt",
+        header: t("all.columns.updated"),
+        sortable: true,
+        className: "px-4",
+        cell: (skill) => (
+          <span className="whitespace-nowrap text-xs text-muted-foreground">
+            {formatEventTime(skill.updatedAt, locale)}
+          </span>
+        ),
+      },
+    ],
+    [locale, t],
+  );
+
+  const sortBy = (id: string) => {
+    const sort = id as SkillMarketAdminSkillSort;
+    const first = sort === "name" ? "asc" : "desc";
+    const flipped = requested.order === "asc" ? "desc" : "asc";
+    apply({ sort, order: sort === requested.sort ? flipped : first });
+  };
 
   async function reinferAll() {
     if (!window.confirm(t("all.reinferConfirm"))) return;
@@ -325,7 +350,7 @@ export function SkillAllAdmin() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <AdminHeader
         actions={
           <Button
@@ -346,127 +371,54 @@ export function SkillAllAdmin() {
         description={t("all.description")}
         title={t("all.title")}
       />
-      <section className="rounded-xl border border-border">
+
+      <div className="space-y-4">
         {notice ? (
-          <p className="border-b border-border px-4 py-2 text-xs" role="status">
+          <p className="rounded-lg border px-4 py-2 text-sm" role="status">
             {notice}
           </p>
         ) : null}
 
-        <form
-          className="flex flex-wrap items-center gap-2 border-b border-border p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply({});
-          }}
-        >
-          <Input
-            aria-label={t("all.searchLabel")}
-            className="h-8 w-60 text-xs"
-            onChange={(event) => setQ(event.target.value)}
-            placeholder={t("all.searchPlaceholder")}
-            value={q}
-          />
-          <Button size="sm" type="submit" variant="outline">
-            <Search className="size-3.5" />
-            {t("all.search")}
-          </Button>
-          <select
-            aria-label={t("all.standingLabel")}
-            className={selectClass}
-            onChange={(event) => {
-              const next = event.target.value as
-                SkillMarketAdminStandingFilter | "any";
-              setStanding(next);
-              apply({ standing: next });
-            }}
-            value={standing}
-          >
-            {STANDINGS.map((value) => (
-              <option key={value} value={value}>
-                {t(`all.standing.${value}`)}
-              </option>
-            ))}
-          </select>
-          {FLAG_KEYS.map((key) => (
-            <label
-              className="flex items-center gap-1 text-xs text-muted-foreground"
-              key={key}
-            >
-              {t(`all.flags.${key}`)}
-              <select
-                aria-label={t(`all.flags.${key}`)}
-                className={selectClass}
-                onChange={(event) => {
-                  const next = { ...flags, [key]: event.target.value as Tri };
-                  setFlags(next);
-                  apply({ flags: next });
-                }}
-                value={flags[key]}
-              >
-                <option value="any">{t("all.tri.any")}</option>
-                <option value="yes">{t("all.tri.yes")}</option>
-                <option value="no">{t("all.tri.no")}</option>
-              </select>
-            </label>
-          ))}
-        </form>
+        <SkillAllToolbar
+          onChange={apply}
+          revision={revision}
+          view={requested}
+        />
 
-        {error ? <p className="p-4 text-xs text-destructive">{error}</p> : null}
-        {!loading && !error && items.length === 0 ? (
-          <p className="p-4 text-xs text-muted-foreground">{t("all.empty")}</p>
+        {data === null && !error ? (
+          <p className="sr-only" role="status">
+            {t("all.loading")}
+          </p>
         ) : null}
-        {items.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="text-left text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 font-medium">
-                    {t("all.columns.skill")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("all.columns.standing")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("all.columns.marks")}
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    {t("all.columns.installs")}
-                  </th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    {t("all.columns.rating")}
-                  </th>
-                  <th className="px-3 py-2 font-medium">
-                    {t("all.columns.updated")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((skill) => (
-                  <SkillRow key={skill.id} skill={skill} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
-        <div className="flex items-center gap-2 p-4">
-          {loading ? (
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" />
-              {t("all.loading")}
-            </span>
-          ) : cursor ? (
-            <Button
-              onClick={() => void load(applied, cursor)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {t("all.loadMore")}
-            </Button>
-          ) : null}
-        </div>
-      </section>
+
+        {error ? (
+          <AdminError
+            action={
+              <Button onClick={() => void load()} size="sm" variant="outline">
+                {t("all.retry")}
+              </Button>
+            }
+          >
+            {error}
+          </AdminError>
+        ) : (
+          <AdminDataTable
+            busy={busy}
+            columns={columns}
+            empty={t("all.empty")}
+            getRowId={(skill) => skill.id}
+            onPage={(page) => apply({ page })}
+            onPageSize={(pageSize) => apply({ pageSize })}
+            onSort={sortBy}
+            order={requested.order}
+            page={requested.page}
+            pageSize={requested.pageSize}
+            rows={data?.items ?? null}
+            sort={requested.sort}
+            total={data?.total ?? 0}
+          />
+        )}
+      </div>
 
       <RecentMarketEvents />
     </div>
