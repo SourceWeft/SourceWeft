@@ -11,6 +11,7 @@ import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 
 import { SW_LOCALE_COOKIE, SW_LOCALE_HEADER } from "./lib/i18n/constants";
 import { isLocalizedPath } from "./lib/i18n/routes";
+import { isSafeRedirectPath } from "./lib/safe-redirect-path";
 
 /**
  * Next 16 renamed Middleware to Proxy; this file must be named `proxy.ts`. It
@@ -61,8 +62,24 @@ function allowExtensionFraming(response: NextResponse) {
   return response;
 }
 
+/**
+ * The sign-in views from `@better-auth-ui` follow the `redirectTo` query value
+ * as it is, so a value that is not a path on this origin is removed from the
+ * address before any page can read it.
+ */
+function dropUnsafeRedirectTo(request: NextRequest) {
+  // The library trims the value before using it.
+  const value = request.nextUrl.searchParams.get("redirectTo")?.trim();
+  if (!value || isSafeRedirectPath(value)) return null;
+  const url = request.nextUrl.clone();
+  url.searchParams.delete("redirectTo");
+  return NextResponse.redirect(url, 307);
+}
+
 export function proxy(request: NextRequest) {
-  return allowExtensionFraming(routeLocale(request));
+  return allowExtensionFraming(
+    dropUnsafeRedirectTo(request) ?? routeLocale(request),
+  );
 }
 
 function routeLocale(request: NextRequest) {
