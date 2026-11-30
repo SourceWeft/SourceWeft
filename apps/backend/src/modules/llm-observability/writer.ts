@@ -1,4 +1,5 @@
 import { eq, and } from "drizzle-orm";
+import { redactPrivatePromptBlocks } from "../../shared/model-gateway/private-prompt-blocks";
 import {
   db,
   llmAuditAccessLogs,
@@ -109,6 +110,11 @@ function policyText(value: string | null | undefined, mode?: AuditPayloadMode) {
   }
   const record = applyPayloadPolicyToRecord(value, mode);
   return record ? JSON.stringify(record) : null;
+}
+
+/** For error messages, which can quote the request that failed. */
+function safeText(value: string | null | undefined) {
+  return value == null ? null : redactPrivatePromptBlocks(value);
 }
 
 function metadataRecord(value: unknown) {
@@ -312,7 +318,7 @@ export async function endTrace(input: EndTraceInput) {
           latencyMs: input.latencyMs,
         }),
         errorCode: input.errorCode ?? null,
-        errorMessage: input.errorMessage ?? null,
+        errorMessage: safeText(input.errorMessage),
         outputJson: policyRecord(input.output, input.payloadMode),
         metadataJson: mergeMetadata(existingMetadata, input.metadata),
       })
@@ -379,7 +385,7 @@ export async function endSpan(input: EndSpanInput) {
         outputJson: policyRecord(input.output, input.payloadMode),
         metadataJson: mergeMetadata(existingMetadata, input.metadata),
         errorCode: input.errorCode ?? null,
-        errorMessage: input.errorMessage ?? null,
+        errorMessage: safeText(input.errorMessage),
       })
       .where(
         and(
@@ -638,7 +644,7 @@ export async function recordGenerationError(input: RecordGenerationErrorInput) {
             }
           : {}),
         errorCode: input.errorCode ?? serialized.code ?? null,
-        errorMessage: input.errorMessage ?? serialized.message,
+        errorMessage: safeText(input.errorMessage ?? serialized.message),
         providerResponseJson: policyRecord(
           input.providerResponse,
           input.payloadMode,
@@ -738,7 +744,7 @@ export async function recordCompletedGeneration(input: {
       routeStrategy: input.routeStrategy ?? null,
       status: input.success ? "ok" : "error",
       errorCode: input.errorCode ?? null,
-      errorMessage: input.errorMessage ?? null,
+      errorMessage: safeText(input.errorMessage),
       inputTokens: input.inputTokens ?? null,
       outputTokens: input.outputTokens ?? null,
       totalTokens: input.totalTokens ?? null,
@@ -809,7 +815,7 @@ export async function recordCompletedSpan(input: {
         input.endedAt.getTime() - input.startedAt.getTime(),
       ),
       errorCode: input.errorCode ?? null,
-      errorMessage: input.errorMessage ?? null,
+      errorMessage: safeText(input.errorMessage),
       metadataJson: metadataRecord(input.metadata),
       createdAt: new Date(),
     });

@@ -1,4 +1,5 @@
 import { normalizeGatewayError } from "../errors";
+import { redactPrivatePromptBlocks } from "./redact";
 import type {
   ChatCompleteInput,
   AsrTranscribeInput,
@@ -178,7 +179,7 @@ function textSummary(value: unknown) {
     return undefined;
   }
   if (Array.isArray(value)) {
-    const text = value
+    const joined = value
       .map((item) => {
         if (!item || typeof item !== "object" || Array.isArray(item)) {
           return "";
@@ -194,6 +195,8 @@ function textSummary(value: unknown) {
       })
       .filter(Boolean)
       .join("\n");
+    // Before the cut below, which could otherwise remove the closing tag.
+    const text = redactPrivatePromptBlocks(joined);
     return {
       length: text.length,
       preview: text.slice(0, OBSERVE_TEXT_PREVIEW_CHARS),
@@ -204,10 +207,11 @@ function textSummary(value: unknown) {
   if (typeof value !== "string") {
     return undefined;
   }
+  const text = redactPrivatePromptBlocks(value);
   return {
-    length: value.length,
-    preview: value.slice(0, OBSERVE_TEXT_PREVIEW_CHARS),
-    truncated: value.length > OBSERVE_TEXT_PREVIEW_CHARS,
+    length: text.length,
+    preview: text.slice(0, OBSERVE_TEXT_PREVIEW_CHARS),
+    truncated: text.length > OBSERVE_TEXT_PREVIEW_CHARS,
   };
 }
 

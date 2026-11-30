@@ -1,3 +1,4 @@
+import { redactPrivatePromptBlocks } from "../../shared/model-gateway/private-prompt-blocks";
 import { toJsonSafe } from "./serializers";
 
 const SENSITIVE_KEYS = new Set([
@@ -37,6 +38,11 @@ function redactInternal(value: unknown, parentKey?: string): unknown {
   }
 
   const safe = toJsonSafe(value);
+  // Every payload and metadata record passes here before it is serialized,
+  // hashed or cut to a preview.
+  if (typeof safe === "string") {
+    return redactPrivatePromptBlocks(safe);
+  }
   if (!safe || typeof safe !== "object") {
     return safe;
   }
