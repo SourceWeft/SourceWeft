@@ -9,6 +9,11 @@ export {
 } from "./limits";
 export type { MemoryActor } from "./repository";
 export {
+  deleteMemberMemories,
+  deleteTeamMemories,
+  deleteUserMemories,
+} from "./cleanup";
+export {
   clearMemories,
   forgetMemory,
   listMemories,

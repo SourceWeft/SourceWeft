@@ -1,0 +1,191 @@
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createIsolatedTestDatabase } from "../../test/isolated-database";
+import type { MemoryActor } from "./service";
+
+let isolated:
+  Awaited<ReturnType<typeof createIsolatedTestDatabase>> | undefined;
+let schema: typeof import("@sourceweft/db");
+let service: typeof import("./service");
+let cleanup: typeof import("./cleanup");
+const originalUrl = process.env.DATABASE_URL;
+
+beforeAll(async () => {
+  isolated = await createIsolatedTestDatabase("memory_cleanup");
+  process.env.DATABASE_URL = isolated.url;
+  schema = await import("@sourceweft/db");
+  service = await import("./service");
+  cleanup = await import("./cleanup");
+}, 120_000);
+
+afterAll(async () => {
+  if (schema) await schema.closeDatabase();
+  await isolated?.close();
+  if (originalUrl === undefined) delete process.env.DATABASE_URL;
+  else process.env.DATABASE_URL = originalUrl;
+});
+
+function freshActor(): MemoryActor {
+  return {
+    userId: randomUUID(),
+    teamId: randomUUID(),
+    workspaceId: randomUUID(),
+  };
+}
+
+async function add(
+  actor: MemoryActor,
+  scope: "user" | "workspace",
+  content: string,
+  threadId?: string,
+) {
+  const result = await service.saveMemory(actor, {
+    content,
+    scope,
+    origin: "tool",
+    sourceThreadId: threadId,
+  });
+  if (!result.ok) throw new Error(`expected add, got ${result.code}`);
+  return result.memory.id;
+}
+
+/** Replace a memory's content once, so it has one stored version. */
+async function revise(actor: MemoryActor, id: string, content: string) {
+  const result = await service.saveMemory(actor, {
+    id,
+    content,
+    scope: "user",
+    origin: "tool",
+  });
+  if (!result.ok) throw new Error(`expected update, got ${result.code}`);
+}
+
+async function survivors(ids: string[]) {
+  const rows = await schema.db
+    .select({ id: schema.userMemories.id })
+    .from(schema.userMemories)
+    .where(inArray(schema.userMemories.id, ids));
+  return rows.map((row) => row.id).sort();
+}
+
+async function versionCount(memoryId: string) {
+  const rows = await schema.db
+    .select({ id: schema.userMemoryVersions.id })
+    .from(schema.userMemoryVersions)
+    .where(eq(schema.userMemoryVersions.memoryId, memoryId));
+  return rows.length;
+}
+
+test("deleting a user's memories removes both scopes everywhere and their versions", async () => {
+  const actor = freshActor();
+  const elsewhere = { ...freshActor(), userId: actor.userId };
+  const colleague = { ...actor, userId: randomUUID() };
+
+  const userScope = await add(actor, "user", "prefers short answers");
+  await revise(actor, userScope, "prefers long answers");
+  const here = await add(actor, "workspace", "project uses metric units");
+  const there = await add(elsewhere, "workspace", "project uses imperial");
+  const theirs = await add(colleague, "user", "writes in French");
+  expect(await versionCount(userScope)).toBe(1);
+
+  expect(await cleanup.deleteUserMemories(actor.userId)).toBe(3);
+
+  expect(await survivors([userScope, here, there, theirs])).toEqual([theirs]);
+  expect(await versionCount(userScope)).toBe(0);
+});
+
+test("deleting a team's memories removes every member's workspace rows only", async () => {
+  const actor = freshActor();
+  const colleague = { ...actor, userId: randomUUID() };
+  const sibling = { ...actor, workspaceId: randomUUID() };
+  const otherTeam = { ...freshActor(), userId: actor.userId };
+
+  const mine = await add(actor, "workspace", "ships on Fridays");
+  const theirs = await add(colleague, "workspace", "reviews on Mondays");
+  const siblingRow = await add(sibling, "workspace", "uses tabs");
+  const userScope = await add(actor, "user", "prefers short answers");
+  const outside = await add(otherTeam, "workspace", "uses spaces");
+
+  expect(await cleanup.deleteTeamMemories(actor.teamId)).toBe(3);
+
+  expect(
+    await survivors([mine, theirs, siblingRow, userScope, outside]),
+  ).toEqual([userScope, outside].sort());
+});
+
+test("deleting a member's memories removes their workspace rows in that team", async () => {
+  const actor = freshActor();
+  const sibling = { ...actor, workspaceId: randomUUID() };
+  const colleague = { ...actor, userId: randomUUID() };
+  const otherTeam = { ...freshActor(), userId: actor.userId };
+
+  const mine = await add(actor, "workspace", "ships on Fridays");
+  const siblingRow = await add(sibling, "workspace", "uses tabs");
+  const userScope = await add(actor, "user", "prefers short answers");
+  const theirs = await add(colleague, "workspace", "reviews on Mondays");
+  const outside = await add(otherTeam, "workspace", "uses spaces");
+
+  expect(
+    await cleanup.deleteMemberMemories({
+      userId: actor.userId,
+      teamId: actor.teamId,
+    }),
+  ).toBe(2);
+
+  expect(
+    await survivors([mine, siblingRow, userScope, theirs, outside]),
+  ).toEqual([userScope, theirs, outside].sort());
+});
+
+test("naming a workspace limits the member deletion to it", async () => {
+  const actor = freshActor();
+  const sibling = { ...actor, workspaceId: randomUUID() };
+
+  const mine = await add(actor, "workspace", "ships on Fridays");
+  const siblingRow = await add(sibling, "workspace", "uses tabs");
+  const userScope = await add(actor, "user", "prefers short answers");
+
+  expect(
+    await cleanup.deleteMemberMemories({
+      userId: actor.userId,
+      teamId: actor.teamId,
+      workspaceId: actor.workspaceId,
+    }),
+  ).toBe(1);
+
+  expect(await survivors([mine, siblingRow, userScope])).toEqual(
+    [siblingRow, userScope].sort(),
+  );
+});
+
+test("deleting the source thread keeps the memory and drops the link", async () => {
+  const actor = freshActor();
+  const threadId = randomUUID();
+  await schema.db.insert(schema.workspaces).values({
+    id: actor.workspaceId,
+    organizationId: actor.teamId,
+    name: "Memory cleanup test",
+    slug: `memory-cleanup-${actor.workspaceId}`,
+  });
+  await schema.db.insert(schema.threads).values({
+    id: threadId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+    title: "Memory cleanup test",
+  });
+  const id = await add(actor, "workspace", "ships on Fridays", threadId);
+
+  const sourceOf = async () => {
+    const [row] = await schema.db
+      .select({ sourceThreadId: schema.userMemories.sourceThreadId })
+      .from(schema.userMemories)
+      .where(eq(schema.userMemories.id, id));
+    return row;
+  };
+  expect(await sourceOf()).toEqual({ sourceThreadId: threadId });
+
+  await schema.db.delete(schema.threads).where(eq(schema.threads.id, threadId));
+
+  expect(await sourceOf()).toEqual({ sourceThreadId: null });
+});

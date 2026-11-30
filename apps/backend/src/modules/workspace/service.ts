@@ -21,6 +21,7 @@ import {
   updateWorkspaceNameRecord,
   upsertWorkspaceMembershipOverride,
 } from "./store";
+import { deleteMemoriesAfterWorkspaceRemoval } from "./member-memory-cleanup";
 import { isPersonalOrganizationMetadata } from "../auth/organization-metadata";
 import { teamAuditService } from "../team-audit";
 import {
@@ -507,6 +508,12 @@ export class WorkspaceService {
       targetType: "workspace_member",
       targetId: input.userId,
       metadata: { workspaceId: input.workspaceId, role: target.role },
+    });
+
+    await deleteMemoriesAfterWorkspaceRemoval({
+      userId: input.userId,
+      teamId: access.organizationId,
+      workspaceId: input.workspaceId,
     });
 
     return { ok: true };

@@ -107,6 +107,31 @@ async function assertUserHardDeleteAllowed(userId: string) {
   });
 }
 
+/**
+ * Forgets what was remembered about a person in a team's workspaces. Runs when
+ * they are removed and again when they join, because `/organization/leave`
+ * deletes the member row without firing any hook.
+ */
+async function deleteTeamMemberMemories(input: {
+  organizationId: string;
+  userId: string;
+}) {
+  const { deleteMemberMemories } = await import("../memory");
+  try {
+    await deleteMemberMemories({
+      userId: input.userId,
+      teamId: input.organizationId,
+    });
+  } catch (error) {
+    logger.error("memory_member_cleanup_failed", {
+      organizationId: input.organizationId,
+      userId: input.userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}
+
 type SourceweftAuthMode = "runtime" | "migration";
 
 type SourceweftAuthOptions = {
@@ -275,6 +300,18 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   await deleteUserNotifications(user.id);
                 } catch (error) {
                   logger.error("notification_user_cleanup_failed", {
+                    userId: user.id,
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  });
+                  throw error;
+                }
+                // Same reason: memories name their owner as plain text.
+                const { deleteUserMemories } = await import("../memory");
+                try {
+                  await deleteUserMemories(user.id);
+                } catch (error) {
+                  logger.error("memory_user_cleanup_failed", {
                     userId: user.id,
                     error:
                       error instanceof Error ? error.message : String(error),
@@ -571,6 +608,19 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                     organizationId: organization.id,
                     actorUserId: user?.id ?? null,
                   });
+                  // Last, so a step above that aborts the delete leaves the
+                  // members' memories in place.
+                  const { deleteTeamMemories } = await import("../memory");
+                  try {
+                    await deleteTeamMemories(organization.id);
+                  } catch (error) {
+                    logger.error("memory_team_cleanup_failed", {
+                      organizationId: organization.id,
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    });
+                    throw error;
+                  }
                 },
                 async afterCreateOrganization({ organization, user }) {
                   const { onboardingService } = await import("../onboarding");
@@ -592,6 +642,10 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   // now. (Admin-initiated removal already clears these in
                   // afterRemoveMember; this covers the self-leave path.)
                   await workspaceService.revokeOrganizationWorkspaceAccess({
+                    organizationId: organization.id,
+                    userId: user.id,
+                  });
+                  await deleteTeamMemberMemories({
                     organizationId: organization.id,
                     userId: user.id,
                   });
@@ -629,6 +683,10 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                     organizationId: organization.id,
                     userId: user.id,
                   });
+                  await deleteTeamMemberMemories({
+                    organizationId: organization.id,
+                    userId: user.id,
+                  });
 
                   logger.info(
                     "Team member removed; paid seat count unchanged",
@@ -649,6 +707,10 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   // workspace overrides for this org. Clear them before the
                   // (re)grant so rejoining never inherits pre-existing access.
                   await workspaceService.revokeOrganizationWorkspaceAccess({
+                    organizationId: organization.id,
+                    userId: user.id,
+                  });
+                  await deleteTeamMemberMemories({
                     organizationId: organization.id,
                     userId: user.id,
                   });
