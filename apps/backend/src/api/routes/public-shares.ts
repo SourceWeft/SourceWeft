@@ -70,7 +70,7 @@ const SANDBOX_CSP = [
   // SAMEORIGIN` (API-origin only) wrongly blocked our own `<iframe>`. Express
   // the real allow-list with `frame-ancestors` (self = direct visits, plus the
   // web origin) and drop the legacy header.
-  `frame-ancestors 'self' ${config.auth.webBaseUrl}`,
+  `frame-ancestors 'self' ${config.auth.artifactFrameOrigins.join(" ")}`,
 ].join("; ");
 
 /**
@@ -392,7 +392,10 @@ export function registerPublicShareRoutes(app: Hono) {
     c.header(
       "Content-Security-Policy",
       file.executionPolicy
-        ? artifactExecutionCsp(file.executionPolicy, [config.auth.webBaseUrl])
+        ? artifactExecutionCsp(
+            file.executionPolicy,
+            config.auth.artifactFrameOrigins,
+          )
         : SANDBOX_CSP,
     );
     c.header("X-Content-Type-Options", "nosniff");
@@ -470,7 +473,7 @@ export function registerPublicShareRoutes(app: Hono) {
 
     c.header(
       "Content-Security-Policy",
-      inertArtifactCsp([config.auth.webBaseUrl]),
+      inertArtifactCsp(config.auth.artifactFrameOrigins),
     );
     c.header("Content-Type", asset.contentType);
     c.header(

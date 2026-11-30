@@ -80,6 +80,7 @@ export const CLIENT_NAMESPACES = {
     "authPages.consent",
     "authPages.desktopComplete",
     "authPages.desktopLogin",
+    "authPages.extensionLogin",
     "authPages.mobileLogin",
     "authUi",
     "dashboardObservability",

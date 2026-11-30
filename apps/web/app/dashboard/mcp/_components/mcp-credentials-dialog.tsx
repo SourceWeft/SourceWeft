@@ -1,5 +1,6 @@
 "use client";
 
+import { leaveForExternalPage } from "@/lib/extension-host";
 import * as React from "react";
 import { KeyRound, Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
@@ -76,7 +77,7 @@ function isWebUrl(url: string) {
 }
 
 function navigateTo(url: string) {
-  window.location.assign(url);
+  leaveForExternalPage(url);
 }
 
 /**

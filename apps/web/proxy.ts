@@ -7,6 +7,7 @@ import {
 } from "@sourceweft/i18n/resolve";
 import { DEFAULT_LOCALE, type Locale } from "@sourceweft/i18n/locales";
 import { NextResponse, type NextRequest } from "next/server";
+import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 
 import { SW_LOCALE_COOKIE, SW_LOCALE_HEADER } from "./lib/i18n/constants";
 import { isLocalizedPath } from "./lib/i18n/routes";
@@ -45,7 +46,26 @@ function withLocaleHeader(request: NextRequest, locale: Locale) {
   return NextResponse.next({ request: { headers } });
 }
 
+/**
+ * `next.config.ts` limits framing to the app itself. Its headers are fixed at
+ * build time, so the configured browser extension is allowed here, per request.
+ */
+function allowExtensionFraming(response: NextResponse) {
+  const origin = chromeExtensionOrigin(process.env.AUTH_EXTENSION_ID);
+  if (origin) {
+    response.headers.set(
+      "Content-Security-Policy",
+      `frame-ancestors 'self' ${origin}`,
+    );
+  }
+  return response;
+}
+
 export function proxy(request: NextRequest) {
+  return allowExtensionFraming(routeLocale(request));
+}
+
+function routeLocale(request: NextRequest) {
   const reentryLocale = request.headers.get(SW_LOCALE_HEADER);
   if (reentryLocale) {
     return NextResponse.next();

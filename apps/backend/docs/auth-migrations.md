@@ -37,7 +37,6 @@ Run auth migrations before Drizzle migrations:
 ```sh
 pnpm --filter @sourceweft/backend migrate:auth
 pnpm --filter @sourceweft/db db:migrate
-pnpm --filter @sourceweft/backend auth:provision-extension
 ```
 
 The normal combined command runs these steps in that order:
@@ -46,7 +45,15 @@ The normal combined command runs these steps in that order:
 pnpm --filter @sourceweft/backend db:migrate
 ```
 
-Extension client provisioning is enabled only when `AUTH_EXTENSION_ID` or a
+`db:migrate`, and therefore the image's startup step, does not provision the
+extension OAuth client: the side panel extension uses the web session. A client
+that integrates through the extension OAuth contract must provision it by hand:
+
+```sh
+pnpm --filter @sourceweft/backend auth:provision-extension
+```
+
+That command acts only when `AUTH_EXTENSION_ID` or a
 valid Chromium extension `AUTH_EXTENSION_REDIRECT_URI` resolves a 32-character
 extension ID. Disabled deployments log the decision and do not create an OAuth
 client. Enabled deployments create or strictly verify one public PKCE client
@@ -115,10 +122,9 @@ migrations second:
 ```sh
 pnpm --filter @sourceweft/backend migrate:auth
 pnpm --filter @sourceweft/db db:migrate
-pnpm --filter @sourceweft/backend auth:provision-extension
 ```
 
-The backend `db:migrate` script already chains all three steps, so it is the
+The backend `db:migrate` script already chains both steps, so it is the
 normal single command once the database is reachable.
 
 Postgres must have the `pgvector` extension available to the application

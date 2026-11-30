@@ -1,0 +1,20 @@
+{
+  "extensionDescription": {
+    "message": "Open SourceWeft beside the page"
+  },
+  "actionTitle": {
+    "message": "Open SourceWeft"
+  },
+  "loading": {
+    "message": "Loading SourceWeft…"
+  },
+  "offline": {
+    "message": "You are offline."
+  },
+  "failed": {
+    "message": "SourceWeft could not be loaded."
+  },
+  "retry": {
+    "message": "Try again"
+  }
+}

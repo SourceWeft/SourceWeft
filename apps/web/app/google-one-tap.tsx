@@ -15,6 +15,8 @@ import { Spinner } from "@sourceweft/ui-web/components/ui/spinner";
 import { recordAuthIntent } from "../lib/analytics/auth-intent";
 import { authClient } from "../lib/auth-client";
 import { apiBaseUrl } from "../lib/api-base-url";
+import { isExtensionFrame } from "../lib/extension-host";
+import { safeRedirectPath } from "../lib/safe-redirect-path";
 import { resolveGoogleOneTapConfig } from "../lib/google-one-tap-config";
 
 const ONE_TAP_PATHS = new Set(["/", "/auth/sign-in"]);
@@ -89,19 +91,6 @@ function shouldIgnoreOneTapError(error: unknown) {
   );
 }
 
-function resolveCallbackURL(redirectTo: string | null) {
-  if (
-    redirectTo &&
-    redirectTo.startsWith("/") &&
-    !redirectTo.startsWith("//") &&
-    !redirectTo.includes("\\")
-  ) {
-    return redirectTo;
-  }
-
-  return "/dashboard";
-}
-
 /**
  * Covers the page from the moment Google hands back a credential until the
  * signed-in destination is on screen. Without it the prompt closes and nothing
@@ -161,7 +150,7 @@ export function GoogleOneTap() {
   const { data, isPending, refetch } = authClient.useSession();
   const isSignedIn = hasActiveSession(data as SessionData | undefined);
   const callbackURL = useMemo(
-    () => resolveCallbackURL(searchParams.get("redirectTo")),
+    () => safeRedirectPath(searchParams.get("redirectTo")),
     [searchParams],
   );
 
@@ -213,6 +202,11 @@ export function GoogleOneTap() {
     }
 
     if (isPending || isSignedIn) {
+      return;
+    }
+
+    // Google's prompt cannot run in the side panel's frame.
+    if (isExtensionFrame()) {
       return;
     }
 

@@ -1,14 +1,5 @@
 import { defineConfig } from "wxt";
-
-function apiHostPermission() {
-  const base = process.env.VITE_API_BASE_URL || "http://localhost:3001";
-  try {
-    const url = new URL(base);
-    return `${url.protocol}//${url.host}/*`;
-  } catch {
-    return "http://localhost:3001/*";
-  }
-}
+import { targets } from "./lib/targets";
 
 export default defineConfig({
   browser: "chrome",
@@ -19,11 +10,12 @@ export default defineConfig({
   },
   targetBrowsers: ["chrome", "edge"],
   manifestVersion: 3,
-  manifest: {
+  manifest: () => ({
     name: "SourceWeft",
-    description: "SourceWeft browser extension",
-    permissions: ["storage", "activeTab", "scripting", "identity"],
-    host_permissions: [apiHostPermission()],
+    description: "__MSG_extensionDescription__",
+    default_locale: "en",
+    minimum_chrome_version: "116",
+    host_permissions: targets(process.env).hostPermissions,
     icons: {
       16: "icon-16.png",
       32: "icon-32.png",
@@ -31,6 +23,7 @@ export default defineConfig({
       128: "icon-128.png",
     },
     action: {
+      default_title: "__MSG_actionTitle__",
       default_icon: {
         16: "icon-16.png",
         32: "icon-32.png",
@@ -38,5 +31,5 @@ export default defineConfig({
         128: "icon-128.png",
       },
     },
-  },
+  }),
 });

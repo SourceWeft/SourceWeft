@@ -7,7 +7,9 @@ import {
   detectNativeHostKind,
   type NativeHostKind,
 } from "../../../lib/native-bridge";
+import { isExtensionFrame } from "../../../lib/extension-host";
 import { DesktopLoginView } from "./desktop-login-view";
+import { ExtensionLoginView } from "./extension-login-view";
 import { MobileLoginView } from "./mobile-login-view";
 
 function mobileLoginViewSupportsPath(path: string) {
@@ -62,6 +64,10 @@ export function AuthViewClient({ path }: { path: string }) {
 
   if (nativeHostKind === "mobile" && mobileLoginViewSupportsPath(path)) {
     return <MobileLoginView path={path} />;
+  }
+
+  if (isExtensionFrame() && (path === "sign-in" || path === "sign-up")) {
+    return <ExtensionLoginView path={path} />;
   }
 
   return (

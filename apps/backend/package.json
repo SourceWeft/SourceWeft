@@ -21,7 +21,7 @@
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "test:database": "vitest run --config vitest.database.config.ts",
     "db:generate": "pnpm --filter @sourceweft/db db:generate",
-    "db:migrate": "pnpm run migrate:auth && pnpm --filter @sourceweft/db db:migrate && pnpm run auth:provision-extension",
+    "db:migrate": "pnpm run migrate:auth && pnpm --filter @sourceweft/db db:migrate",
     "migrate:auth": "auth migrate --yes --config src/modules/auth/auth.migration.ts",
     "auth:generate": "auth generate --config src/modules/auth/auth.migration.ts",
     "auth:provision-extension": "tsx src/scripts/provision-extension-oauth-client.ts",

@@ -53,6 +53,7 @@
     "./capability-host-services": "./src/capability-host-services.ts",
     "./artifact-version-files": "./src/artifact-version-files.ts",
     "./artifact-execution": "./src/artifact-execution.ts",
+    "./extension-origin": "./src/extension-origin.ts",
     "./html-artifact": "./src/html-artifact.ts",
     "./artifact-records": "./src/artifact-records.ts",
     "./artifact-storage-text": "./src/artifact-storage-text.ts",

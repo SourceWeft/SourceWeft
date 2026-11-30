@@ -363,3 +363,31 @@ test("artifact file proxy forwards the runtime request only for the rendered fil
   assert.doesNotMatch(upstream[1]!, /runtime/);
   assert.doesNotMatch(upstream[2]!, /runtime/);
 });
+
+test("artifact file proxy lets only the configured extension frame a preview", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response("<html></html>", {
+          headers: { "content-type": "text/html" },
+        }),
+    ),
+  );
+  const id = "abcdefghijklmnopabcdefghijklmnop";
+  vi.stubEnv("AUTH_EXTENSION_ID", id);
+  try {
+    const { GET } = await import("./route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost:3000/api/artifact-file?workspaceId=workspace-1&artifactId=artifact-1",
+      ),
+    );
+    assert.match(
+      response.headers.get("content-security-policy") ?? "",
+      new RegExp(`frame-ancestors 'self' chrome-extension://${id}(;|$)`),
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

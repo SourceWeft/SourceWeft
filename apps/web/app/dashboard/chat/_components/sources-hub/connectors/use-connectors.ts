@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth-client";
+import { leaveForExternalPage } from "@/lib/extension-host";
 import { trackConnectorConnected } from "@/lib/analytics-events";
 import { formatDisplayDate } from "@/lib/i18n/format";
 
@@ -795,7 +796,7 @@ export function useConnectors(input: {
       setConnectorWaiting(item.id, true);
       openManageConnectors("all");
       toast.info(t("toasts.connectors.redirecting", { name: item.name }));
-      window.location.assign(startUrl.toString());
+      leaveForExternalPage(startUrl.toString());
     },
     [openManageConnectors, workspaceId, t],
   );

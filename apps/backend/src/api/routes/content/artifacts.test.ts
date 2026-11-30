@@ -3,7 +3,12 @@ import { beforeEach, test, vi } from "vitest";
 import { createWorkspaceRouteTestApp } from "../../../test/hono";
 
 vi.mock("../../../shared/config", () => ({
-  config: { auth: { webBaseUrl: "https://web.example" } },
+  config: {
+    auth: {
+      webBaseUrl: "https://web.example",
+      artifactFrameOrigins: ["https://web.example"],
+    },
+  },
 }));
 
 const mocks = vi.hoisted(() => ({

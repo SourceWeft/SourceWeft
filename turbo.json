@@ -77,6 +77,7 @@
   },
   "globalPassThroughEnv": [
     "PUBLIC_*",
+    "AUTH_EXTENSION_ID",
     "INTERNAL_API_BASE_URL",
     "SELFHOST_*",
     "LANDING_VERSION",

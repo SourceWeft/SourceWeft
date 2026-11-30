@@ -11,7 +11,13 @@ export function artifactExecutionCsp(
 ): string {
   if (policy !== "sandboxed-html")
     throw new Error("Unknown artifact execution policy");
-  const origins = frameOrigins.map((value) => new URL(value).origin);
+  // `URL.origin` is the string "null" for an extension URL.
+  const origins = frameOrigins.map((value) => {
+    const url = new URL(value);
+    return url.protocol === "chrome-extension:"
+      ? `${url.protocol}//${url.host}`
+      : url.origin;
+  });
   return [
     `sandbox ${HTML_IFRAME_SANDBOX}`,
     "default-src 'none'",

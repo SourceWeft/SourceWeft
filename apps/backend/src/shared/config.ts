@@ -1,6 +1,7 @@
 import "dotenv/config";
 
 import { createPrivateKey, type KeyObject } from "node:crypto";
+import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 import { parseBooleanEnv as parseBoolean, parseStrictBooleanEnv } from "./env";
 import { resolveIndexNowSettings } from "./indexnow-settings";
 import { parseAllowedInternalOrigins } from "./security/endpoint-policy";
@@ -378,6 +379,16 @@ function resolveExtensionId() {
   }
 
   return null;
+}
+
+/**
+ * Origins allowed to frame the artifact bytes this API serves: the web app, and
+ * the browser extension when one is configured, because `frame-ancestors`
+ * checks every ancestor and the extension's side panel frames the web app.
+ */
+function resolveArtifactFrameOrigins() {
+  const extensionOrigin = chromeExtensionOrigin(resolveExtensionId());
+  return [resolveWebBaseUrl(), ...(extensionOrigin ? [extensionOrigin] : [])];
 }
 
 function resolveExtensionOrigins() {
@@ -891,6 +902,7 @@ export const config = {
     secret: requireEnv("BETTER_AUTH_SECRET"),
     baseUrl: resolveApiBaseUrl(),
     webBaseUrl: resolveWebBaseUrl(),
+    artifactFrameOrigins: resolveArtifactFrameOrigins(),
     errorUrl: resolveAuthErrorUrl(),
     trustedOrigins: resolveTrustedOrigins(),
     googleSignInWebClientId:
