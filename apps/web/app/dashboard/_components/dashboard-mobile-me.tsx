@@ -10,6 +10,7 @@ import { isSettingsTabAvailable } from "../../../lib/billing-edition/visibility"
 import {
   Activity,
   ArrowLeft,
+  Brain,
   CalendarClock,
   ChevronRight,
   ConciergeBell,
@@ -28,6 +29,7 @@ import {
   AboutPanel,
   AccountPanel,
   BillingPanel,
+  MemoryPanel,
   TeamPanel,
   TrustRulesPanel,
   UsagePanel,
@@ -63,7 +65,10 @@ const panelGroups: Array<
     { key: "usage", icon: LayoutGrid, tint: "bg-emerald-500" },
     { key: "billing", icon: CreditCard, tint: "bg-amber-500" },
   ],
-  [{ key: "approvals", icon: ShieldCheck, tint: "bg-teal-500" }],
+  [
+    { key: "approvals", icon: ShieldCheck, tint: "bg-teal-500" },
+    { key: "memory", icon: Brain, tint: "bg-fuchsia-500" },
+  ],
 ];
 
 function MeGroup({ children }: { children: React.ReactNode }) {
@@ -332,6 +337,7 @@ export function DashboardMobileMe() {
             {activePanel === "usage" ? <UsagePanel /> : null}
             {activePanel === "billing" ? <BillingPanel /> : null}
             {activePanel === "approvals" ? <TrustRulesPanel /> : null}
+            {activePanel === "memory" ? <MemoryPanel /> : null}
             {activePanel === "about" ? <AboutPanel /> : null}
           </div>
         )}

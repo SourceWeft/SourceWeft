@@ -136,7 +136,14 @@ async function editMemory(
 
   const scope = input.scope;
   const sameScope = scope === existing.scope;
-  const sameContent = normalizeMemoryContent(existing.content) === normalized;
+  // A hand edit is saved whenever the raw text changes, even when only case,
+  // punctuation or spacing differs: the person is fixing exactly that, so
+  // "likes tea" → "Likes tea." must stick rather than report "unchanged". Tool
+  // and auto saves keep deduping on the normalized form, as adds do.
+  const sameContent =
+    input.origin === "manual"
+      ? existing.content === content
+      : normalizeMemoryContent(existing.content) === normalized;
   if (sameScope && sameContent) {
     const row = await raiseByokFlag(tx, existing, input.fromByok);
     return { ok: true, action: "unchanged", memory: toMemory(row) };

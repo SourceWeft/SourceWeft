@@ -1104,6 +1104,11 @@
       "nowPrivate": "对话已设为私密",
       "nowVisible": "对话现在对工作区可见",
       "visibilityError": "无法更改此对话的可见性。",
+      "memoryOn": "在本对话使用记忆",
+      "memoryOff": "本对话不使用记忆",
+      "memoryOnToast": "本对话现在会使用记忆。",
+      "memoryOffToast": "本对话不再使用记忆。",
+      "memoryError": "无法更改此对话的记忆设置。",
       "anyoneWithLink": "任何拥有链接的人",
       "visibleToWorkspace": "对工作区可见",
       "sourceCount": "{count} 个来源",
@@ -1196,6 +1201,9 @@
         "approvals": {
           "label": "批准"
         },
+        "memory": {
+          "label": "记忆"
+        },
         "about": {
           "label": "关于"
         }
@@ -1247,6 +1255,7 @@
       "usage": "用量",
       "billing": "账单",
       "approvals": "审批",
+      "memory": "记忆",
       "localComputer": "这台电脑",
       "about": "关于",
       "userFallback": "SourceWeft 用户",
@@ -1475,6 +1484,55 @@
       "unknownPrompt": "未知确认请求",
       "networkRule": "网络 · {host}",
       "networkRuleDetail": "本地命令可通过任意端口访问此主机"
+    },
+    "memory": {
+      "title": "记忆",
+      "description": "助手在各对话中记住的关于你的信息。这些记录会影响它的回答；你可以在此编辑或删除其中任意一条。",
+      "sharingNote": "分享对话时，分享内容可能包含受记忆影响的回答。",
+      "enabledLabel": "使用记忆",
+      "enabledHint": "关闭后，助手既不读取也不写入你的记忆。",
+      "autoLabel": "自动添加记忆",
+      "autoHint": "让助手自行记下对话中有用的信息。",
+      "loading": "正在加载记忆……",
+      "loadError": "无法加载你的记忆。",
+      "saveError": "无法保存该更改。",
+      "addError": "无法添加该记忆。",
+      "deleteError": "无法删除该记忆。",
+      "restoreError": "无法恢复该记忆。",
+      "clearError": "无法清空你的记忆。",
+      "noWorkspace": "打开一个工作区以查看和管理你的记忆。",
+      "workspaceDisabled": "管理员已为此工作区关闭记忆，因此这里不会使用工作区记忆。",
+      "deletedToast": "记忆已删除。",
+      "undo": "撤销",
+      "clearedToast": "记忆已清空。",
+      "add": "添加记忆",
+      "save": "保存",
+      "cancel": "取消",
+      "edit": "编辑记忆",
+      "delete": "删除记忆",
+      "editLabel": "记忆内容",
+      "newLabel": "新记忆",
+      "newPlaceholder": "希望助手记住的内容……",
+      "scopeLabel": "记忆范围",
+      "scopeEmpty": "这里还没有任何内容。",
+      "full": "记忆已满",
+      "fromChat": "来自对话",
+      "clear": "清空全部",
+      "clearConfirmTitle": "清空全部记忆？",
+      "clearConfirmBody": "这将永久删除随你跨工作区的记忆以及本工作区的记忆，且无法撤销。",
+      "workspaceAdminLabel": "本工作区的记忆",
+      "workspaceAdminHint": "关闭后，这里不会使用任何成员的工作区记忆。",
+      "origin": {
+        "manual": "由你添加",
+        "tool": "来自对话",
+        "auto": "自动添加"
+      },
+      "scope": {
+        "user": "全局",
+        "userHint": "随你在每个工作区生效。",
+        "workspace": "本工作区",
+        "workspaceHint": "仅在本工作区使用。"
+      }
     },
     "about": {
       "title": "关于",
@@ -1959,7 +2017,8 @@
       "retryFirstMessage": "重试第一条消息",
       "imagesSaved": "已保存 {count} 张附加图片",
       "queuePaused": "电脑不可用期间，排队的消息已暂停。",
-      "resumeQueued": "恢复排队消息"
+      "resumeQueued": "恢复排队消息",
+      "memoryError": "无法更改此对话的记忆设置。"
     },
     "hub": {
       "srTitle": "Hub"
@@ -2128,7 +2187,10 @@
       "showSources": "显示来源",
       "openHub": "打开来源面板",
       "backToThread": "返回{title}",
-      "subagents": "子智能体"
+      "subagents": "子智能体",
+      "moreActions": "更多操作",
+      "memoryOn": "在本对话使用记忆",
+      "memoryOff": "本对话不使用记忆"
     },
     "modelSelector": {
       "type": {

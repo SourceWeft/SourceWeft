@@ -665,6 +665,35 @@ export function useThreadPageController({
     sessionPending: isChatSessionPending,
   });
 
+  // The per-chat memory switch, offered in the header only on the creator's own
+  // non-host-owned chats. Kept as local state so the label flips at once; the
+  // server is the source of truth and a list refresh reconciles it.
+  const canToggleThreadMemory =
+    Boolean(workspaceId) &&
+    Boolean(currentUserId) &&
+    !isHostOwnedChat(chatItem) &&
+    listedChatItem?.createdBy === currentUserId;
+  const [threadMemoryEnabled, setThreadMemoryEnabled] = useState(
+    listedChatItem?.memoryEnabled ?? true,
+  );
+  useEffect(() => {
+    setThreadMemoryEnabled(listedChatItem?.memoryEnabled ?? true);
+  }, [listedChatItem?.memoryEnabled]);
+  const toggleThreadMemory = useCallback(async () => {
+    if (!workspaceId) return;
+    const next = !threadMemoryEnabled;
+    setThreadMemoryEnabled(next);
+    try {
+      await contentClient.setThreadMemory(workspaceId, threadId, next);
+    } catch {
+      setThreadMemoryEnabled(!next);
+      toast.error(t("thread.memoryError"));
+    }
+  }, [threadMemoryEnabled, workspaceId, threadId, t]);
+  const threadMemory = canToggleThreadMemory
+    ? { enabled: threadMemoryEnabled, onToggle: toggleThreadMemory }
+    : null;
+
   // Presence + typing state, fed by the room SSE below (opens no stream itself).
   const { presentViewers, typingViewers, onPresence, onTyping, notifyTyping } =
     useThreadPresence({ workspaceId, threadId, currentUserId });
@@ -1530,6 +1559,7 @@ export function useThreadPageController({
     isScheduledRun,
     hostOwnedOrigin,
     parentThread,
+    threadMemory,
     openParentThread,
     openThreadInNewWindow,
     embedMode,

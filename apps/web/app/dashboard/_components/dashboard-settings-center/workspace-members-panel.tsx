@@ -39,6 +39,7 @@ import type { WorkspaceMember, WorkspaceRole } from "@sourceweft/contracts";
 import { authClient } from "../../../../lib/auth-client";
 import { workspaceClient } from "../../../../lib/sdk";
 import { useDashboardChatState } from "../dashboard-chat-state";
+import { WorkspaceMemoryAdminSwitch } from "./memory-panel";
 import { WorkspaceGuestsSection } from "./workspace-guests-section";
 
 type RoleKey = "admin" | "editor" | "viewer";
@@ -466,6 +467,10 @@ export function WorkspaceMembersPanel() {
         canManage={canManage}
         workspaceId={managedWorkspaceId}
       />
+
+      {canManage ? (
+        <WorkspaceMemoryAdminSwitch workspaceId={managedWorkspaceId} />
+      ) : null}
 
       <Dialog
         open={Boolean(removeTarget)}

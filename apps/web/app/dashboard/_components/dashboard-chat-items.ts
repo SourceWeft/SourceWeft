@@ -14,6 +14,8 @@ export type ChatThreadLike = {
   parentThreadId?: string | null;
   personaId?: string | null;
   origin?: ChatItem["origin"] | null;
+  createdBy?: string | null;
+  memoryEnabled?: boolean | null;
   children?: ChatThreadLike[] | null;
 };
 
@@ -44,6 +46,12 @@ export function mapThreadToChatItem(item: ChatThreadLike): ChatItem {
     parentThreadId: item.parentThreadId ?? null,
     personaId: item.personaId ?? null,
     ...(item.origin ? { origin: item.origin } : {}),
+    // Only carried when the response has them, so spreading a refreshed record
+    // over a list item never clobbers a known value with a default.
+    ...(item.createdBy !== undefined ? { createdBy: item.createdBy } : {}),
+    ...(typeof item.memoryEnabled === "boolean"
+      ? { memoryEnabled: item.memoryEnabled }
+      : {}),
     // The sidebar nests one level, so a child's own children are dropped. The
     // key is only set when the response carried children: a single-thread
     // response has none, and spreading it over a list item must keep the

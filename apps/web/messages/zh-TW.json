@@ -1104,6 +1104,11 @@
       "nowPrivate": "對話已設為私密",
       "nowVisible": "對話現在對工作區可見",
       "visibilityError": "無法更改此對話的可見性。",
+      "memoryOn": "在本對話使用記憶",
+      "memoryOff": "本對話不使用記憶",
+      "memoryOnToast": "本對話現在會使用記憶。",
+      "memoryOffToast": "本對話不再使用記憶。",
+      "memoryError": "無法更改此對話的記憶設定。",
       "anyoneWithLink": "任何擁有連結的人",
       "visibleToWorkspace": "對工作區可見",
       "sourceCount": "{count} 個來源",
@@ -1196,6 +1201,9 @@
         "approvals": {
           "label": "核准"
         },
+        "memory": {
+          "label": "記憶"
+        },
         "about": {
           "label": "關於"
         }
@@ -1247,6 +1255,7 @@
       "usage": "用量",
       "billing": "帳單",
       "approvals": "核准",
+      "memory": "記憶",
       "localComputer": "這臺電腦",
       "about": "關於",
       "userFallback": "SourceWeft 使用者",
@@ -1475,6 +1484,55 @@
       "unknownPrompt": "未知確認請求",
       "networkRule": "網路 · {host}",
       "networkRuleDetail": "本機命令可透過任意連接埠存取此主機"
+    },
+    "memory": {
+      "title": "記憶",
+      "description": "助理在各對話中記住的關於你的資訊。這些記錄會影響它的回答；你可以在此編輯或刪除其中任意一條。",
+      "sharingNote": "分享對話時，分享內容可能包含受記憶影響的回答。",
+      "enabledLabel": "使用記憶",
+      "enabledHint": "關閉後，助理既不讀取也不寫入你的記憶。",
+      "autoLabel": "自動新增記憶",
+      "autoHint": "讓助理自行記下對話中有用的資訊。",
+      "loading": "正在載入記憶……",
+      "loadError": "無法載入你的記憶。",
+      "saveError": "無法儲存該更改。",
+      "addError": "無法新增該記憶。",
+      "deleteError": "無法刪除該記憶。",
+      "restoreError": "無法恢復該記憶。",
+      "clearError": "無法清空你的記憶。",
+      "noWorkspace": "開啟一個工作區以檢視和管理你的記憶。",
+      "workspaceDisabled": "管理員已為此工作區關閉記憶，因此這裡不會使用工作區記憶。",
+      "deletedToast": "記憶已刪除。",
+      "undo": "撤銷",
+      "clearedToast": "記憶已清空。",
+      "add": "新增記憶",
+      "save": "儲存",
+      "cancel": "取消",
+      "edit": "編輯記憶",
+      "delete": "刪除記憶",
+      "editLabel": "記憶內容",
+      "newLabel": "新記憶",
+      "newPlaceholder": "希望助理記住的內容……",
+      "scopeLabel": "記憶範圍",
+      "scopeEmpty": "這裡還沒有任何內容。",
+      "full": "記憶已滿",
+      "fromChat": "來自對話",
+      "clear": "清空全部",
+      "clearConfirmTitle": "清空全部記憶？",
+      "clearConfirmBody": "這將永久刪除隨你跨工作區的記憶以及本工作區的記憶，且無法撤銷。",
+      "workspaceAdminLabel": "本工作區的記憶",
+      "workspaceAdminHint": "關閉後，這裡不會使用任何成員的工作區記憶。",
+      "origin": {
+        "manual": "由你新增",
+        "tool": "來自對話",
+        "auto": "自動新增"
+      },
+      "scope": {
+        "user": "全域",
+        "userHint": "隨你在每個工作區生效。",
+        "workspace": "本工作區",
+        "workspaceHint": "僅在本工作區使用。"
+      }
     },
     "about": {
       "title": "關於",
@@ -1959,7 +2017,8 @@
       "retryFirstMessage": "重試第一條訊息",
       "imagesSaved": "已儲存 {count} 張附加圖片",
       "queuePaused": "電腦不可用期間，排隊的訊息已暫停。",
-      "resumeQueued": "恢復排隊訊息"
+      "resumeQueued": "恢復排隊訊息",
+      "memoryError": "無法更改此對話的記憶設定。"
     },
     "hub": {
       "srTitle": "Hub"
@@ -2128,7 +2187,10 @@
       "showSources": "顯示來源",
       "openHub": "開啟來源面板",
       "backToThread": "返回{title}",
-      "subagents": "子代理程式"
+      "subagents": "子代理程式",
+      "moreActions": "更多操作",
+      "memoryOn": "在本對話使用記憶",
+      "memoryOff": "本對話不使用記憶"
     },
     "modelSelector": {
       "type": {

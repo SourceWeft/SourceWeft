@@ -87,6 +87,29 @@ test("changing only the content keeps the scope and records the old text", async
   assert.equal(repo.recordVersion.mock.calls[0]![1].content, row.content);
 });
 
+test("a manual edit that only fixes case or punctuation is saved", async () => {
+  // "prefers metric units" → "Prefers metric units." normalizes to the same
+  // string, but a hand edit means exactly that change, so it must stick.
+  const result = await updateMemory(actor, "m_1", {
+    content: "Prefers metric units.",
+    origin: "manual",
+  });
+  assert.ok(result.ok);
+  assert.equal(result.action, "updated");
+  assert.equal(result.memory.content, "Prefers metric units.");
+  assert.equal(repo.recordVersion.mock.calls[0]![1].content, row.content);
+});
+
+test("a tool edit that only changes case still dedups to unchanged", async () => {
+  const result = await updateMemory(actor, "m_1", {
+    content: "Prefers metric units.",
+    origin: "auto",
+  });
+  assert.ok(result.ok);
+  assert.equal(result.action, "unchanged");
+  assert.equal(repo.written.mock.calls.length, 0);
+});
+
 test("a move into a full scope is refused", async () => {
   repo.liveRowsInScope.mockResolvedValue(
     Array.from({ length: 50 }, () => ({ content: "x" })),
