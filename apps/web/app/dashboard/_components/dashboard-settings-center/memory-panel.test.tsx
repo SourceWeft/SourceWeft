@@ -51,7 +51,13 @@ vi.mock("sonner", () => ({
 
 import { toast } from "sonner";
 import { MemoryPanelContent } from "./memory-panel";
-import { flush, mountWithIntl, typeInto, unmountAll, withIntl } from "@/test/react";
+import {
+  flush,
+  mountWithIntl,
+  typeInto,
+  unmountAll,
+  withIntl,
+} from "@/test/react";
 
 function mem(input: Partial<Memory> = {}): Memory {
   return {
@@ -132,7 +138,9 @@ test("lists both scopes", async () => {
   list.mockResolvedValue(
     response({
       user: [mem()],
-      workspace: [mem({ id: "m2", scope: "workspace", content: "prefers metric" })],
+      workspace: [
+        mem({ id: "m2", scope: "workspace", content: "prefers metric" }),
+      ],
     }),
   );
   const element = await render();
@@ -325,9 +333,7 @@ test("deleting a memory removes it and Undo restores it", async () => {
     .mocked(toast.success)
     .mock.calls.find(
       (call) =>
-        typeof call[1] === "object" &&
-        call[1] !== null &&
-        "action" in call[1],
+        typeof call[1] === "object" && call[1] !== null && "action" in call[1],
     );
   assert.ok(undoCall);
   const options = undoCall[1] as unknown as {
@@ -338,6 +344,65 @@ test("deleting a memory removes it and Undo restores it", async () => {
   });
   await flush();
   assert.deepEqual(restore.mock.calls[0], ["ws1", "m1"]);
+});
+
+// N3: a fast Undo triggers its own reload; the delete's slower reload resolving
+// afterwards must not overwrite the restored list.
+test("a fast Undo is not overwritten by the delete's slower reload", async () => {
+  const pending: Array<(value: MemoryListResponse) => void> = [];
+  list.mockImplementation(
+    () => new Promise((resolve) => pending.push(resolve)),
+  );
+  remove.mockResolvedValue({ ok: true });
+  restore.mockResolvedValue({ ok: true });
+
+  const { container } = await mountWithIntl(
+    createElement(MemoryPanelContent, { workspaceId: "ws1" }),
+  );
+  // Resolve the initial load with one memory.
+  await act(async () => {
+    pending[0]!(response({ user: [mem()] }));
+  });
+  await flush();
+  assert.equal(rows(container).length, 1);
+
+  // Delete it: remove resolves, the Undo toast shows, the delete's reload starts.
+  const deleteButton = container.querySelector<HTMLButtonElement>(
+    '[data-testid="memory-row"] button[aria-label="Delete memory"]',
+  );
+  assert.ok(deleteButton);
+  await act(async () => {
+    deleteButton.click();
+  });
+  await flush();
+
+  // Fire Undo: restore resolves, the restore's (newer) reload starts.
+  const undoCall = vi
+    .mocked(toast.success)
+    .mock.calls.find(
+      (call) =>
+        typeof call[1] === "object" && call[1] !== null && "action" in call[1],
+    );
+  assert.ok(undoCall);
+  const options = undoCall[1] as unknown as {
+    action: { onClick: () => void };
+  };
+  await act(async () => {
+    options.action.onClick();
+  });
+  await flush();
+
+  // Resolve out of order: the restore's reload (restored list) lands first, then
+  // the delete's older reload (empty) — which must be ignored.
+  await act(async () => {
+    pending[2]!(response({ user: [mem()] }));
+  });
+  await act(async () => {
+    pending[1]!(response({ user: [] }));
+  });
+  await flush();
+
+  assert.equal(rows(container).length, 1);
 });
 
 test("no workspace means no request and an empty state", async () => {

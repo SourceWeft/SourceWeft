@@ -92,11 +92,7 @@ function MemoryRow({
 }: {
   entry: Memory;
   busy: boolean;
-  onEdit: (
-    id: string,
-    content: string,
-    scope: MemoryScope,
-  ) => Promise<boolean>;
+  onEdit: (id: string, content: string, scope: MemoryScope) => Promise<boolean>;
   onDelete: (entry: Memory) => Promise<void>;
   t: Translate;
 }) {
@@ -240,11 +236,7 @@ function ScopeSection({
   disabled: boolean;
   busy: boolean;
   onAdd: (content: string, scope: MemoryScope) => Promise<boolean>;
-  onEdit: (
-    id: string,
-    content: string,
-    scope: MemoryScope,
-  ) => Promise<boolean>;
+  onEdit: (id: string, content: string, scope: MemoryScope) => Promise<boolean>;
   onDelete: (entry: Memory) => Promise<void>;
   t: Translate;
 }) {
@@ -390,11 +382,22 @@ export function MemoryPanelContent({
     activeWorkspaceRef.current = workspaceId;
   }, [workspaceId]);
 
+  // Orders every list load (initial, reload after a mutation, reload after an
+  // Undo): only the newest wins. A fast Undo triggers its own reload, so an
+  // older pre-Undo reload resolving late must not overwrite the restored list.
+  const reloadSeqRef = React.useRef(0);
+
   const reload = React.useCallback(async () => {
     if (!workspaceId) return;
     const forWorkspace = workspaceId;
+    const seq = ++reloadSeqRef.current;
     const response = await memoryClient.list(forWorkspace);
-    if (activeWorkspaceRef.current === forWorkspace) setData(response);
+    if (
+      activeWorkspaceRef.current === forWorkspace &&
+      seq === reloadSeqRef.current
+    ) {
+      setData(response);
+    }
   }, [workspaceId]);
 
   // A reload that fails after a successful mutation must not report the
@@ -418,20 +421,22 @@ export function MemoryPanelContent({
       return;
     }
     const forWorkspace = workspaceId;
+    const seq = ++reloadSeqRef.current;
     setLoading(true);
+    const current = () =>
+      !cancelled &&
+      activeWorkspaceRef.current === forWorkspace &&
+      seq === reloadSeqRef.current;
     memoryClient
       .list(forWorkspace)
       .then((response) => {
-        if (!cancelled && activeWorkspaceRef.current === forWorkspace) {
-          setData(response);
-        }
+        if (current()) setData(response);
       })
       .catch((cause: unknown) => {
-        if (!cancelled && activeWorkspaceRef.current === forWorkspace) {
-          setError(
-            cause instanceof Error ? cause.message : t("memory.loadError"),
-          );
-        }
+        // Localized, never the raw server message, so a zh user never sees
+        // English.
+        if (current())
+          setError(memoryErrorMessage(cause, t, "memory.loadError"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -580,7 +585,9 @@ export function MemoryPanelContent({
             </span>
           </span>
           <Switch
-            checked={settingsLoaded && (settings?.settings.memory.autoExtract ?? false)}
+            checked={
+              settingsLoaded && (settings?.settings.memory.autoExtract ?? false)
+            }
             data-testid="memory-auto-switch"
             disabled={!settingsLoaded || !enabled}
             onCheckedChange={(checked) =>
@@ -772,19 +779,27 @@ export function WorkspaceMemoryAdminSwitch({
  * of carrying another workspace's entries, in-flight writes or Undo toast.
  */
 export function MemoryPanel() {
-  const { data: orgs } = authClient.useListOrganizations();
-  const { data: activeOrg } = authClient.useActiveOrganization();
+  const { data: orgs, isPending: orgsPending } =
+    authClient.useListOrganizations();
+  const { data: activeOrg, isPending: activeOrgPending } =
+    authClient.useActiveOrganization();
+  const orgsLoading = Boolean(orgsPending) || Boolean(activeOrgPending);
   const teamId = resolveBillingTeamId({
     activeOrg: activeOrg as BillingOrg | null | undefined,
     orgs: (orgs ?? []) as BillingOrg[],
   });
   const [workspaceId, setWorkspaceId] = React.useState<string | null>(null);
-  const [status, setStatus] = React.useState<WorkspaceStatus>(
-    teamId ? "resolving" : "none",
-  );
+  // Start resolving, not "none": a null teamId while organizations are still
+  // loading must not read as "no workspace".
+  const [status, setStatus] = React.useState<WorkspaceStatus>("resolving");
 
   React.useEffect(() => {
     let cancelled = false;
+    // Wait for organizations to settle before deciding there is no workspace.
+    if (orgsLoading) {
+      setStatus("resolving");
+      return;
+    }
     if (!teamId) {
       setWorkspaceId(null);
       setStatus("none");
@@ -808,7 +823,7 @@ export function MemoryPanel() {
     return () => {
       cancelled = true;
     };
-  }, [teamId]);
+  }, [teamId, orgsLoading]);
 
   return (
     <MemoryPanelContent

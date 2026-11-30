@@ -95,7 +95,10 @@ import { contentClient } from "../../../lib/sdk";
 import { authClient } from "../../../lib/auth-client";
 import { isSharedChat, type ChatItem } from "./dashboard-chat-types";
 import { isHostOwnedChat } from "./host-owned-chat";
-import { canToggleThreadMemory } from "./thread-memory";
+import {
+  canToggleThreadMemory,
+  resolveThreadMemoryEnabled,
+} from "./thread-memory";
 import { DashboardPersonaManager } from "./dashboard-persona-manager";
 import { ShareChatDialog } from "./share-chat-dialog";
 import { DeleteChatDialog } from "./delete-chat-dialog";
@@ -495,6 +498,7 @@ function ChatListRow({
   currentUserId,
   workspaceId,
   onToggleMemory,
+  memoryOverrides,
 }: {
   active: boolean;
   canArchive?: boolean;
@@ -504,7 +508,9 @@ function ChatListRow({
   /** The workspace the chat lives in; needed to write the per-chat memory flag. */
   workspaceId?: string | null;
   /** The shared memory toggle action (optimistic, one write in flight per chat). */
-  onToggleMemory?: (id: string, enabled: boolean) => Promise<void>;
+  onToggleMemory?: (id: string, enabled: boolean) => Promise<boolean>;
+  /** Per-chat memory values toggled this session; keeps this row in sync. */
+  memoryOverrides?: Record<string, boolean>;
   /** Set on a pinned chat: the menu offers Unpin instead of Pin. */
   pinned?: boolean;
   /**
@@ -557,10 +563,11 @@ function ChatListRow({
   const hostOwned = isHostOwnedChat(item);
 
   // The per-chat memory switch, offered only on the creator's own ordinary,
-  // private chats. The label reads the shared `memoryEnabled` and the toggle
-  // goes through one shared action, so the sidebar and the chat header never
-  // disagree. `canToggleThreadMemory` keeps the two surfaces' gating identical.
-  const memoryEnabled = item.memoryEnabled ?? true;
+  // private chats. The label resolves through the shared overrides map and the
+  // toggle goes through one shared action, so the sidebar menu, the search
+  // results and the chat header never disagree. `canToggleThreadMemory` keeps
+  // the surfaces' gating identical.
+  const memoryEnabled = resolveThreadMemoryEnabled(item, memoryOverrides ?? {});
   const canToggleMemory =
     !nested &&
     Boolean(workspaceId) &&
@@ -573,10 +580,13 @@ function ChatListRow({
     const next = !memoryEnabled;
     setMemoryPending(true);
     try {
-      await onToggleMemory(item.id, next);
-      toast.success(
-        next ? t("chats.memoryOnToast") : t("chats.memoryOffToast"),
-      );
+      const wrote = await onToggleMemory(item.id, next);
+      // A call the in-flight guard skipped reports false: do not claim success.
+      if (wrote) {
+        toast.success(
+          next ? t("chats.memoryOnToast") : t("chats.memoryOffToast"),
+        );
+      }
     } catch {
       toast.error(t("chats.memoryError"));
     } finally {
@@ -847,9 +857,7 @@ function ChatListRow({
               >
                 <Brain className="size-4" />
                 <span>
-                  {memoryEnabled
-                    ? t("chats.memoryOff")
-                    : t("chats.memoryOn")}
+                  {memoryEnabled ? t("chats.memoryOff") : t("chats.memoryOn")}
                 </span>
               </DropdownMenuItem>
             ) : null}
@@ -948,6 +956,7 @@ function ChatList({
   currentUserId,
   workspaceId,
   onToggleMemory,
+  memoryOverrides,
 }: {
   /** The viewer's pinned chats, newest pin first. */
   pinnedIds?: readonly string[];
@@ -958,7 +967,9 @@ function ChatList({
   /** The active workspace, forwarded to write a chat's memory flag. */
   workspaceId?: string | null;
   /** The shared memory toggle action, forwarded to each row. */
-  onToggleMemory?: (id: string, enabled: boolean) => Promise<void>;
+  onToggleMemory?: (id: string, enabled: boolean) => Promise<boolean>;
+  /** Per-chat memory values toggled this session, so rows stay in sync. */
+  memoryOverrides?: Record<string, boolean>;
   onRename?: (id: string, title: string) => Promise<void>;
   onTogglePin?: (id: string, pinned: boolean) => Promise<void>;
   onExport?: (id: string) => Promise<void>;
@@ -1096,6 +1107,7 @@ function ChatList({
         currentUserId={currentUserId}
         workspaceId={workspaceId}
         onToggleMemory={onToggleMemory}
+        memoryOverrides={memoryOverrides}
       />
       {/* One visible level: a chat's sub-agent conversations follow it. */}
       {item.children?.map((child) => (
@@ -1336,6 +1348,7 @@ function ChatList({
                     currentUserId={currentUserId}
                     workspaceId={workspaceId}
                     onToggleMemory={onToggleMemory}
+                    memoryOverrides={memoryOverrides}
                   />
                 ))}
               </SidebarMenu>
@@ -1436,6 +1449,7 @@ export function DashboardSidebarChatPanel({
   onDeleteChat,
   onSetChatVisibility,
   onToggleChatMemory,
+  memoryOverrides,
   onLoadMoreChats,
   onOpenMembers,
   onOpenChat,
@@ -1487,7 +1501,9 @@ export function DashboardSidebarChatPanel({
     id: string,
     visibility: "private" | "workspace",
   ) => Promise<void>;
-  onToggleChatMemory?: (id: string, enabled: boolean) => Promise<void>;
+  onToggleChatMemory?: (id: string, enabled: boolean) => Promise<boolean>;
+  /** Per-chat memory values toggled this session, by thread id. */
+  memoryOverrides?: Record<string, boolean>;
   onLoadMoreChats: () => void;
   onOpenMembers?: () => void;
   onOpenChat: (id: string, title: string) => void;
@@ -1668,6 +1684,7 @@ export function DashboardSidebarChatPanel({
         currentUserId={currentUserId}
         workspaceId={workspaceId}
         onToggleMemory={onToggleChatMemory}
+        memoryOverrides={memoryOverrides}
       />
 
       <PersonaPickerDialog

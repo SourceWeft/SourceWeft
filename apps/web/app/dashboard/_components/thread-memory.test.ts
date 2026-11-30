@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ChatItem } from "./dashboard-chat-types";
-import { canToggleThreadMemory } from "./thread-memory";
+import {
+  canToggleThreadMemory,
+  resolveThreadMemoryEnabled,
+} from "./thread-memory";
 
 const ME = "user-1";
 
@@ -57,5 +60,27 @@ test("not offered on the assistant's host-owned threads", () => {
   assert.equal(
     canToggleThreadMemory(item({ origin: "assistant_ticket" }), ME),
     false,
+  );
+});
+
+// N1: a search-result row is built from a stale snapshot; the override must win
+// so its label flips (and memory can be turned back on) after a toggle there.
+test("resolveThreadMemoryEnabled: an override flips a search-snapshot row", () => {
+  const snapshot = { id: "t1", memoryEnabled: true };
+  assert.equal(resolveThreadMemoryEnabled(snapshot, {}), true);
+  assert.equal(resolveThreadMemoryEnabled(snapshot, { t1: false }), false);
+  assert.equal(resolveThreadMemoryEnabled(snapshot, { t1: true }), true);
+});
+
+test("resolveThreadMemoryEnabled: defaults to on and reads the loaded value", () => {
+  assert.equal(resolveThreadMemoryEnabled({ id: "a" }, {}), true);
+  assert.equal(
+    resolveThreadMemoryEnabled({ id: "a", memoryEnabled: false }, {}),
+    false,
+  );
+  // The override wins over the loaded value.
+  assert.equal(
+    resolveThreadMemoryEnabled({ id: "a", memoryEnabled: false }, { a: true }),
+    true,
   );
 });

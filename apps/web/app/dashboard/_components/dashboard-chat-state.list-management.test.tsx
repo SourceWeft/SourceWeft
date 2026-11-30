@@ -79,7 +79,7 @@ async function loadDashboard() {
   await flush(4);
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<unknown>) {
   await act(async () => {
     await action();
   });
@@ -220,19 +220,18 @@ test("a failed rename keeps the old title", async () => {
   );
 });
 
-// I1: one shared action writes memoryEnabled into the shared lists (so the
-// sidebar and the chat header read the same value) and to the server.
-test("toggling memory writes it to the shared state and the server", async () => {
+// I1: one shared action records the value in the shared overrides map (so the
+// sidebar menu, the sidebar search results and the chat header read the same
+// value) and writes it to the server.
+test("toggling memory records it in the shared overrides and on the server", async () => {
   await loadDashboard();
 
   await run(() => state.setThreadMemoryEnabled("middle", false));
   expect(sdk.setThreadMemory).toHaveBeenCalledWith("ws-1", "middle", false);
-  expect(
-    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
-  ).toBe(false);
+  expect(state.memoryOverrides.middle).toBe(false);
 });
 
-test("a failed memory toggle rolls the shared state back", async () => {
+test("a failed memory toggle rolls back to the default previous value", async () => {
   sdk.setThreadMemory.mockRejectedValueOnce(new Error("offline"));
   await loadDashboard();
 
@@ -243,12 +242,27 @@ test("a failed memory toggle rolls the shared state back", async () => {
     }),
   );
   expect(failure).toBeInstanceOf(Error);
-  expect(
-    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
-  ).toBe(true);
+  // "middle" had no prior value, so the previous is the default (on).
+  expect(state.memoryOverrides.middle).toBe(true);
 });
 
-test("a second memory toggle while one is in flight is ignored", async () => {
+test("a failed toggle rolls back to the real previous, not merely the inverse", async () => {
+  await loadDashboard();
+
+  // Turn memory off first; this becomes the real previous value.
+  await run(() => state.setThreadMemoryEnabled("middle", false));
+  expect(state.memoryOverrides.middle).toBe(false);
+
+  // Re-apply the same value and fail: a naive rollback to !enabled would wrongly
+  // flip it to true, so the restore must use the captured previous (false).
+  sdk.setThreadMemory.mockRejectedValueOnce(new Error("offline"));
+  await run(() =>
+    state.setThreadMemoryEnabled("middle", false).catch(() => {}),
+  );
+  expect(state.memoryOverrides.middle).toBe(false);
+});
+
+test("a second memory toggle while one is in flight is ignored and reports false", async () => {
   let resolveFirst: (value: unknown) => void = () => {};
   sdk.setThreadMemory.mockImplementationOnce(
     () =>
@@ -258,21 +272,20 @@ test("a second memory toggle while one is in flight is ignored", async () => {
   );
   await loadDashboard();
 
-  let first: Promise<void> | undefined;
-  let second: Promise<void> | undefined;
+  let first: Promise<boolean> | undefined;
+  let secondResult: boolean | undefined;
   await act(async () => {
     first = state.setThreadMemoryEnabled("middle", false);
-    second = state.setThreadMemoryEnabled("middle", true);
+    secondResult = await state.setThreadMemoryEnabled("middle", true);
   });
-  // The guard holds one write per thread: the second call never reaches the API.
+  // The guard holds one write per thread: the second call never reaches the API
+  // and reports false so its caller does not claim success.
   expect(sdk.setThreadMemory).toHaveBeenCalledTimes(1);
+  expect(secondResult).toBe(false);
 
   await act(async () => {
     resolveFirst({ threadId: "middle", enabled: false });
     await first;
-    await second;
   });
-  expect(
-    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
-  ).toBe(false);
+  expect(state.memoryOverrides.middle).toBe(false);
 });

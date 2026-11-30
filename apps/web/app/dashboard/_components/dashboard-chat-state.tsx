@@ -162,11 +162,19 @@ export type DashboardChatState = {
   ) => Promise<void>;
   /**
    * Turns a chat's long-term memory on or off. The single shared action behind
-   * the sidebar menu and the chat header: it holds one write in flight per
-   * thread and writes `memoryEnabled` into the shared lists, so both surfaces
-   * read the same value and a toggle can never race or roll back out of order.
+   * the sidebar menu, the sidebar search results and the chat header: it holds
+   * one write in flight per thread and records the value in `memoryOverrides`,
+   * so every surface reads the same value and a toggle can never race or roll
+   * back out of order. Resolves `true` when it wrote, `false` when the in-flight
+   * guard skipped it, and rejects (after rolling back) on a server error.
    */
-  setThreadMemoryEnabled: (id: string, enabled: boolean) => Promise<void>;
+  setThreadMemoryEnabled: (id: string, enabled: boolean) => Promise<boolean>;
+  /**
+   * The per-chat memory value the viewer has toggled this session, by thread id.
+   * Every surface displays `memoryOverrides[id] ?? item.memoryEnabled ?? true`,
+   * so a toggle on any surface (search rows included) shows everywhere at once.
+   */
+  memoryOverrides: Record<string, boolean>;
   clearPrivateChats: () => Promise<void>;
   clearArchivedChats: () => Promise<void>;
 };
@@ -939,37 +947,51 @@ export function DashboardChatStateProvider({
     [activeChatId],
   );
 
-  // One memory write in flight per thread. The sidebar menu and the chat header
-  // share this guard, so overlapping toggles cannot race or roll back out of
-  // order.
+  // The per-chat memory toggle writes here, and every surface (the sidebar
+  // menu, the sidebar search results and the chat header) reads its displayed
+  // value through this one overrides map. That keeps them in sync even for a
+  // search row built from a stale snapshot or a chat in no loaded list, which a
+  // per-list update would miss.
+  const [memoryOverrides, setMemoryOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const memoryOverridesRef = useRef(memoryOverrides);
+  // One write in flight per thread, shared across surfaces, so overlapping
+  // toggles cannot race or roll back out of order.
   const memoryWriteInFlight = useRef<Set<string>>(new Set());
   const setThreadMemoryEnabled = useCallback(
-    async (id: string, enabled: boolean) => {
-      if (!workspaceId) return;
-      if (memoryWriteInFlight.current.has(id)) return;
+    async (id: string, enabled: boolean): Promise<boolean> => {
+      if (!workspaceId) return false;
+      // A call the guard skips reports false, so its caller does not toast
+      // success for work it did not do.
+      if (memoryWriteInFlight.current.has(id)) return false;
       memoryWriteInFlight.current.add(id);
 
-      const apply = (value: boolean) => {
-        const updateItem = (item: ChatItem) =>
-          item.id === id ? { ...item, memoryEnabled: value } : item;
-        setPrivateChats((value_) => mapChatItems(value_, updateItem));
-        setSharedChats((value_) => mapChatItems(value_, updateItem));
-        setArchivedChats((value_) => mapChatItems(value_, updateItem));
+      // The real previous value to roll back to: the current override, else the
+      // loaded list's value, else the caller's implied previous. This restores
+      // exactly what was shown, including for a chat in no loaded list.
+      const listed = findChatItem([...privateChats, ...sharedChats], id);
+      const previous =
+        memoryOverridesRef.current[id] ?? listed?.memoryEnabled ?? !enabled;
+
+      const set = (value: boolean) => {
+        const next = { ...memoryOverridesRef.current, [id]: value };
+        memoryOverridesRef.current = next;
+        setMemoryOverrides(next);
       };
 
-      apply(enabled);
+      set(enabled);
       try {
         await contentClient.setThreadMemory(workspaceId, id, enabled);
+        return true;
       } catch (error) {
-        // Only one write runs at a time, so the prior value is always `!enabled`
-        // and the rollback cannot clobber a newer intent.
-        apply(!enabled);
+        set(previous);
         throw error;
       } finally {
         memoryWriteInFlight.current.delete(id);
       }
     },
-    [workspaceId],
+    [workspaceId, privateChats, sharedChats],
   );
 
   const refreshChatThread = useCallback(
@@ -1551,6 +1573,7 @@ export function DashboardChatStateProvider({
       deleteChat,
       setChatVisibility,
       setThreadMemoryEnabled,
+      memoryOverrides,
       clearPrivateChats,
       clearArchivedChats,
     }),
@@ -1602,6 +1625,7 @@ export function DashboardChatStateProvider({
       deleteChat,
       setChatVisibility,
       setThreadMemoryEnabled,
+      memoryOverrides,
       clearPrivateChats,
       clearArchivedChats,
       startNewChat,

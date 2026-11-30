@@ -94,7 +94,10 @@ import { mergeSourceIds, shouldResetThreadLocalState } from "./thread-utils";
 import { resolveChatUiState } from "../../_components/chat-ui-state";
 import { findChatItem } from "../../../_components/dashboard-chat-items";
 import { isHostOwnedChat } from "../../../_components/host-owned-chat";
-import { canToggleThreadMemory } from "../../../_components/thread-memory";
+import {
+  canToggleThreadMemory,
+  resolveThreadMemoryEnabled,
+} from "../../../_components/thread-memory";
 import { useUnlistedHostOwnedThread } from "./host-owned-thread";
 import {
   isEmbedMode,
@@ -136,6 +139,7 @@ export function useThreadPageController({
     updateChatTitle,
     updateChatSourceCount,
     setThreadMemoryEnabled,
+    memoryOverrides,
     rememberChatPreferences,
     workspaceId,
     workspaceName,
@@ -668,28 +672,24 @@ export function useThreadPageController({
   });
 
   // The per-chat memory toggle in the header shares both its state and its
-  // write with the sidebar menu: the label reads the shared list's
-  // `memoryEnabled`, and the toggle goes through the one shared action (one
-  // write in flight per thread), so the two surfaces can never disagree.
+  // write with the sidebar menu: the label resolves through the same overrides
+  // map, and the toggle goes through the one shared action (one write in flight
+  // per thread), so the two surfaces can never disagree.
   const threadMemoryEligible =
     Boolean(listedChatItem) &&
     canToggleThreadMemory(listedChatItem!, currentUserId);
+  const threadMemoryEnabled = listedChatItem
+    ? resolveThreadMemoryEnabled(listedChatItem, memoryOverrides)
+    : true;
   const toggleThreadMemory = useCallback(async () => {
-    if (!listedChatItem) return;
     try {
-      await setThreadMemoryEnabled(
-        threadId,
-        !(listedChatItem.memoryEnabled ?? true),
-      );
+      await setThreadMemoryEnabled(threadId, !threadMemoryEnabled);
     } catch {
       toast.error(t("thread.memoryError"));
     }
-  }, [listedChatItem, setThreadMemoryEnabled, threadId, t]);
+  }, [setThreadMemoryEnabled, threadId, threadMemoryEnabled, t]);
   const threadMemory = threadMemoryEligible
-    ? {
-        enabled: listedChatItem?.memoryEnabled ?? true,
-        onToggle: toggleThreadMemory,
-      }
+    ? { enabled: threadMemoryEnabled, onToggle: toggleThreadMemory }
     : null;
 
   // Presence + typing state, fed by the room SSE below (opens no stream itself).

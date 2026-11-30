@@ -74,7 +74,10 @@ type Props = Omit<
    * The per-chat memory switch, present only on the creator's own, non
    * host-owned chats. When set, the header offers a toggle labeled by state.
    */
-  threadMemory?: { enabled: boolean; onToggle: () => void | Promise<void> } | null;
+  threadMemory?: {
+    enabled: boolean;
+    onToggle: () => void | Promise<void>;
+  } | null;
 };
 
 /** New and existing conversations use the same header and execution status. */

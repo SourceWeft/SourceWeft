@@ -3,6 +3,19 @@ import { isSharedChat } from "./dashboard-chat-types";
 import { isHostOwnedChat } from "./host-owned-chat";
 
 /**
+ * A chat's displayed memory state: the value the viewer toggled this session
+ * (by thread id) wins over the loaded item's value, which wins over the default
+ * (on). Every surface resolves the same way — including a search row built from
+ * a stale snapshot — so a toggle on one shows on all of them.
+ */
+export function resolveThreadMemoryEnabled(
+  item: Pick<ChatItem, "id" | "memoryEnabled">,
+  overrides: Record<string, boolean>,
+): boolean {
+  return overrides[item.id] ?? item.memoryEnabled ?? true;
+}
+
+/**
  * Whether the per-chat memory toggle applies to a chat for `currentUserId`.
  *
  * Memory only shapes the creator's own ordinary, private chats, so the toggle
