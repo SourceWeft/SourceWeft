@@ -162,6 +162,10 @@ export const publicSharedChatSchema = z.object({
         }),
       ),
       images: z.array(z.object({ name: z.string(), url: z.string() })),
+      /** Attached web pages: title and address only, never their text. */
+      webPages: z
+        .array(z.object({ title: z.string(), url: z.string() }))
+        .optional(),
       artifacts: z.array(
         z.object({
           kind: z.string(),
