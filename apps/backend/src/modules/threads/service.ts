@@ -170,6 +170,7 @@ export type StartThreadTurnInput = {
   chatPreferences?: Partial<ThreadChatPreferences>;
   content: string;
   images?: StreamThreadEventInput["images"];
+  webPages?: StreamThreadEventInput["webPages"];
   mentionedSourceIds?: string[];
   sourceIds?: string[];
   sourceSelectionRevision?: number;
@@ -1334,6 +1335,7 @@ class ContentThreadService {
       userId: input.userId,
       content: input.content,
       images: input.images,
+      webPages: input.webPages,
       mentionedSourceIds: input.mentionedSourceIds,
       sourceIds: input.sourceIds,
       sourceSelectionRevision: input.sourceSelectionRevision,

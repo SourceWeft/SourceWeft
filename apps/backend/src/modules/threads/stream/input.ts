@@ -23,6 +23,7 @@ import type {
   AgentCheckpointMetadata,
   AgentCheckpointRef,
 } from "../turn/types";
+import { extractWebPagePartsFromContentJson } from "../turn/message-web-page-parts";
 import type {
   EditThreadInput,
   RefreshThreadInput,
@@ -35,6 +36,12 @@ function shouldUseSubmittedEditImages(input: {
   imagesProvided?: boolean;
 }) {
   return input.imagesProvided === true;
+}
+
+function shouldUseSubmittedEditWebPages(input: {
+  webPagesProvided?: boolean;
+}) {
+  return input.webPagesProvided === true;
 }
 
 function getMessageMetadataRecord(message: {
@@ -514,6 +521,9 @@ export async function resolveRefreshThreadStreamInput(
     existingImageParts: extractImagePartsFromContentJson(
       latestUserMessage.contentJson,
     ),
+    existingWebPageParts: extractWebPagePartsFromContentJson(
+      latestUserMessage.contentJson,
+    ),
     mentionedSourceIds,
     sourceIds,
     tools: tools ? { ...tools, skillIds } : { skillIds },
@@ -613,6 +623,9 @@ export async function resolveResumeThreadStreamInput(
     existingImageParts: extractImagePartsFromContentJson(
       latestUserMessage.contentJson,
     ),
+    existingWebPageParts: extractWebPagePartsFromContentJson(
+      latestUserMessage.contentJson,
+    ),
     mentionedSourceIds,
     sourceIds,
     tools: tools ? { ...tools, skillIds } : { skillIds },
@@ -684,6 +697,12 @@ export async function resolveEditThreadStreamInput(
     ...(shouldUseSubmittedEditImages(input) ? { images: input.images } : {}),
     existingImageParts: !shouldUseSubmittedEditImages(input)
       ? extractImagePartsFromContentJson(latestUserMessage.contentJson)
+      : undefined,
+    ...(shouldUseSubmittedEditWebPages(input)
+      ? { webPages: input.webPages }
+      : {}),
+    existingWebPageParts: !shouldUseSubmittedEditWebPages(input)
+      ? extractWebPagePartsFromContentJson(latestUserMessage.contentJson)
       : undefined,
     mentionedSourceIds,
     sourceIds,
