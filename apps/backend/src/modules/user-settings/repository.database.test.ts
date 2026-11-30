@@ -72,3 +72,56 @@ test("concurrent updates preserve unrelated stored keys, including a legacy prev
     unrelated: { value: "retained" },
   });
 });
+
+test("a memory-only first write stores no appearance key", async () => {
+  const userId = await createUser();
+  expect(
+    await repository.patchAppearance(userId, { memory: { enabled: false } }),
+  ).toEqual({ memory: { enabled: false } });
+  expect(await repository.findByUserId(userId)).toEqual({
+    memory: { enabled: false },
+  });
+});
+
+test("writing memory keeps appearance, and writing appearance keeps memory", async () => {
+  const userId = await createUser();
+  await repository.patchAppearance(userId, {
+    appearance: { theme: "dark", language: "zh-CN" },
+  });
+  expect(await repository.findByUserId(userId)).toEqual({
+    appearance: { theme: "dark", language: "zh-CN" },
+  });
+  await repository.patchAppearance(userId, { memory: { enabled: false } });
+  expect(await repository.findByUserId(userId)).toEqual({
+    appearance: { theme: "dark", language: "zh-CN" },
+    memory: { enabled: false },
+  });
+  await repository.patchAppearance(userId, { memory: { autoExtract: false } });
+  await repository.patchAppearance(userId, { appearance: { theme: "light" } });
+  expect(await repository.findByUserId(userId)).toEqual({
+    appearance: { theme: "light", language: "zh-CN" },
+    memory: { enabled: false, autoExtract: false },
+  });
+  await repository.patchAppearance(userId, {
+    appearance: { language: "en" },
+    memory: { enabled: true },
+  });
+  expect(await repository.findByUserId(userId)).toEqual({
+    appearance: { theme: "light", language: "en" },
+    memory: { enabled: true, autoExtract: false },
+  });
+});
+
+test("concurrent first writes of different sections keep both", async () => {
+  for (let iteration = 0; iteration < 10; iteration++) {
+    const userId = await createUser();
+    await Promise.all([
+      repository.patchAppearance(userId, { appearance: { theme: "dark" } }),
+      repository.patchAppearance(userId, { memory: { enabled: false } }),
+    ]);
+    expect(await repository.findByUserId(userId)).toEqual({
+      appearance: { theme: "dark" },
+      memory: { enabled: false },
+    });
+  }
+});
