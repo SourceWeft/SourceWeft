@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createGenerationObservation } from "../src/observe/generation";
+import { redactPrivatePromptBlocks } from "../src/observe/redact";
 
 const SENTINEL = "SENTINEL-private-memory-7f3a";
 
@@ -46,3 +47,23 @@ for (const [name, content] of Object.entries(shapes)) {
     assert.ok(observed.includes("[REDACTED]"));
   });
 }
+
+// Payloads are untrusted and redacted whole: a long backslash run must not
+// block the event loop. Quadratic backtracking takes many seconds here.
+test("redaction stays fast on a long run of backslashes", () => {
+  const run = "\\".repeat(200_000);
+  const inputs = [
+    run,
+    `${run} user_memory`,
+    `user_memory ${run}`,
+    `<user_memory>${run}`,
+    `<user_memory>\n${run}`,
+    `<user_memory>\n${run}</user_memory>`,
+  ];
+
+  for (const input of inputs) {
+    const startedAt = performance.now();
+    redactPrivatePromptBlocks(input);
+    assert.ok(performance.now() - startedAt < 1000, input.slice(0, 20));
+  }
+});

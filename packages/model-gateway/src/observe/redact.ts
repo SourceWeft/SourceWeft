@@ -6,18 +6,24 @@
  *
  * The opening tag counts only when a line break or the end of a cut-off string
  * follows, so prose that merely names the tag is left alone. Both tags may
- * arrive inside JSON text (`\n`, `<`, `<\/`). Content inside the block is
- * escaped, so the first closing tag is the block's own; without one the text
- * was cut off, and everything after the opening tag goes.
+ * arrive inside JSON text (`\n`, unicode-escaped angle brackets, `<\/`).
+ * Content inside the block is escaped, so the first closing tag is the block's
+ * own; without one the text was cut off, and everything after the opening tag
+ * goes.
+ *
+ * This runs over whole, untrusted payloads, so every backslash quantifier is
+ * bounded (an unbounded one backtracks quadratically over a long run). Eight
+ * covers JSON nested four deep.
  */
-const LT = String.raw`(?:<|\\+u003[cC])`;
-const GT = String.raw`(?:>|\\+u003[eE])`;
+const LT = String.raw`(?:<|\\{1,8}u003[cC])`;
+const GT = String.raw`(?:>|\\{1,8}u003[eE])`;
 const PRIVATE_BLOCK = new RegExp(
-  String.raw`${LT}user_memory${GT}(?=\r|\n|\\+[rn]|$)[\s\S]*?(?:(${LT}\\*/user_memory${GT})|$)`,
+  String.raw`${LT}user_memory${GT}(?=\r|\n|\\{1,8}[rn]|$)[\s\S]*?(?:(${LT}\\{0,8}/user_memory${GT})|$)`,
   "g",
 );
 
 export function redactPrivatePromptBlocks(text: string): string {
+  if (!text.includes("user_memory")) return text;
   return text.replace(
     PRIVATE_BLOCK,
     (_block, closingTag: string | undefined) =>
