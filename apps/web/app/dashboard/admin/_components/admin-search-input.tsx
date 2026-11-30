@@ -15,12 +15,13 @@ export function AdminSearchInput({
   placeholder,
   onChange,
 }: {
-  /** The search last asked for. The box also takes it when it becomes "". */
+  /** The search last asked for. */
   value: string;
   /**
-   * Change it to make the box take `value` again, dropping what was typed: the
-   * view came from elsewhere (back, a link), or was reset while a search was
-   * still waiting to be sent.
+   * The box takes `value` again, dropping what was typed, only when this
+   * changes. It must change when the view came from elsewhere (back, a link)
+   * and on every reset, including one while a search is not yet sent: a new
+   * `value` alone does not move the box.
    */
   revision: number;
   label: string;
@@ -28,13 +29,12 @@ export function AdminSearchInput({
   onChange: (query: string) => void;
 }) {
   const [draft, setDraft] = React.useState(value);
-  // Our own writes must not overwrite newer typing, so the box takes `value`
-  // only when told to, or when the search was cleared under it.
-  const [seen, setSeen] = React.useState({ value, revision });
-  if (value !== seen.value || revision !== seen.revision) {
-    setSeen({ value, revision });
-    const cleared = value !== seen.value && value === "" && draft.trim() !== "";
-    if (cleared || revision !== seen.revision) setDraft(value);
+  // Our own writes must not overwrite newer typing, so `value` alone is not
+  // enough to take it.
+  const [seenRevision, setSeenRevision] = React.useState(revision);
+  if (revision !== seenRevision) {
+    setSeenRevision(revision);
+    setDraft(value);
   }
 
   React.useEffect(() => {

@@ -4953,7 +4953,7 @@
     },
     "filterAll": "全部",
     "pagination": {
-      "range": "{from}–{to}，共 {total} 位使用者",
+      "range": "{from}–{to}，共 {total} 筆",
       "rowsPerPage": "每頁顯示",
       "pageOf": "第 {page} / {pages} 頁",
       "firstPage": "第一頁",
