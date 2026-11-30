@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -12,11 +13,13 @@ import {
 import { usePathname } from "next/navigation";
 import { useSidebar } from "@sourceweft/ui-web/components/ui/sidebar";
 import { useElementSize } from "../../../lib/use-element-size";
-import { resolveWorkspaceLayout } from "./workspace-layout";
+import {
+  CONVERSATION_PREFERENCE_KEY,
+  resolveWorkspaceLayout,
+} from "./workspace-layout";
 import { useDesktopTitlebar } from "../../../lib/desktop-titlebar";
 import { findSwipeBack, useLeftEdgeSwipe } from "../../../lib/left-edge-swipe";
 
-const PREFERENCE_KEY = "sourceweft:conversations-expanded";
 type Layout = ReturnType<typeof resolveWorkspaceLayout> & {
   ready: boolean;
   desktopTitlebar: boolean;
@@ -51,10 +54,11 @@ export function DashboardWorkspaceLayout({
   );
   const hasRail = layout.railWidth > 0;
 
-  useEffect(() => {
+  // Before paint, like the size: a saved collapse must not dock the list first.
+  useLayoutEffect(() => {
     try {
       setConversationPreference(
-        localStorage.getItem(PREFERENCE_KEY) !== "false",
+        localStorage.getItem(CONVERSATION_PREFERENCE_KEY) !== "false",
       );
     } catch {
       /* Storage can be unavailable in a private WebView. */
@@ -99,7 +103,7 @@ export function DashboardWorkspaceLayout({
     const next = !conversationPreference;
     setConversationPreference(next);
     try {
-      localStorage.setItem(PREFERENCE_KEY, String(next));
+      localStorage.setItem(CONVERSATION_PREFERENCE_KEY, String(next));
     } catch {
       /* Keep the in-memory preference. */
     }

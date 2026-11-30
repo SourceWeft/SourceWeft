@@ -16,6 +16,7 @@ export function DashboardPageNavigation() {
   const t = useTranslations("dashboardNav");
   const pathname = usePathname();
   const {
+    ready,
     desktopTitlebar,
     railWidth,
     titlebarInset,
@@ -40,6 +41,8 @@ export function DashboardPageNavigation() {
           ? "h-14 select-none"
           : "h-12 border-b border-border/70 sm:h-14",
         titlebarInset ? "pl-7" : "pl-3 sm:pl-4",
+        // Unmeasured, PC widths must not paint the phone strip.
+        !ready && "md:hidden",
       )}
     >
       {hasRail ? null : (

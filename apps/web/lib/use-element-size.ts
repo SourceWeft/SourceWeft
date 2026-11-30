@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
-/** Observe the available container, rather than inferring it from screen width. */
+/**
+ * Observe the available container, rather than inferring it from screen width.
+ * The first measurement runs before paint, so a client-side mount never shows
+ * the zero-size layout.
+ */
 export function useElementSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
     const update = () => {
