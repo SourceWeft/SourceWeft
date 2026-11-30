@@ -35,18 +35,23 @@ const WRAP = "[\"'`*]*";
 // After the operator a value may start with quotes/spaces; then its first token.
 const VALUE_LEAD = "[\\s\"'`]*";
 const VALUE_TOKEN = "[^\\s\"'`]+";
+// What may follow the keyword before the operator: a separator-led tail
+// (`_key`, `-token`) or a camelCase tail (`Key`, `AccessKey`, `Value`). The
+// regex is case-insensitive, so the camelCase branch is permissive here and the
+// capital-start requirement is enforced case-sensitively in `hasValidKeyTail`.
+const KEYWORD_TAIL = "(?:[_.-][A-Za-z0-9_.-]*|[A-Za-z][A-Za-z0-9]*)?";
 
 /**
  * A credential keyword assigned a value with an operator — `=`, `:`, `：`, `:=`,
  * or `==`. The keyword may be wrapped in quotes/backticks/asterisks and embedded
  * in an env-style or JSON identifier (`DB_PASSWORD=…`, `OPENAI_API_KEY=…`,
  * `{"api_key":"…"}`). The prefix is open, but after the keyword only an explicit
- * plural `s` and a separator-led tail may follow before the operator, so
- * `Secretary:`/`Tokenizer=` are not keys. Group 1 is the whole key, group 2 the
- * keyword, group 3 the value's first token.
+ * plural `s`, a separator-led tail, or a camelCase tail may follow before the
+ * operator, so `Secretary:`/`Tokenizer=` are not keys. Group 1 is the whole key,
+ * group 2 the keyword, group 3 the tail, group 4 the value's first token.
  */
 const ASCII_OPERATOR_ASSIGNMENT = new RegExp(
-  `${WRAP}([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYWORD_ASCII})s?(?:[_.-][A-Za-z0-9_.-]*)?)${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
+  `${WRAP}([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYWORD_ASCII})s?(${KEYWORD_TAIL}))${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
   "giu",
 );
 const CJK_OPERATOR_ASSIGNMENT = new RegExp(
@@ -58,14 +63,30 @@ const CJK_OPERATOR_ASSIGNMENT = new RegExp(
 const NON_SECRET_KEY_SUFFIX = /(?:[_-]manager|_flow|_policy|_reminder)$/i;
 
 /**
+ * Whether the characters between the keyword and the operator form a real key
+ * boundary. An empty or separator-led tail (`_key`, `-token`) always qualifies;
+ * an alphabetic (camelCase) tail qualifies only when it starts with an uppercase
+ * ASCII letter, checked case-sensitively here because the regex itself is
+ * case-insensitive. So `secretAccessKey=` is a key while `Secretary:` and
+ * `tokenizer=` (lowercase tails) are not.
+ */
+function hasValidKeyTail(tail: string): boolean {
+  if (tail.length === 0) return true;
+  const first = tail[0]!;
+  if (first === "_" || first === "-" || first === ".") return true;
+  return first >= "A" && first <= "Z";
+}
+
+/**
  * A credential keyword joined to its value by the prose words `is` / `是` / `为`.
- * The value must be an ASCII run that carries a digit or one of `!@#$%^&*+=~`;
- * sentence punctuation and hyphens do not count, so "my password is hunter22"
- * and "密码是hunter22" fire, but "my password is stored.", "my password is
- * self-hosted", and "密码是很重要的东西。" do not.
+ * The value must be a six-or-more character ASCII run that carries a digit or
+ * one of `!@#$%^&*+=~`; sentence punctuation and hyphens do not count, so "my
+ * password is hunter22" and "密码是hunter22" fire, but "my password is stored.",
+ * "my password is self-hosted", "The secret is 3 eggs", "密码是6位数字", and
+ * "密码是很重要的东西。" do not (the first clause's leading token is too short).
  */
 const PROSE_ASSIGNMENT = new RegExp(
-  `(?:${CREDENTIAL_KEYWORD_ASCII}s?|密码|密钥|口令)(?:\\s+is\\s+|\\s*[是为]\\s*)(?=[!-~]*[\\d!@#$%^&*+=~])[!-~]+`,
+  `(?:${CREDENTIAL_KEYWORD_ASCII}s?|密码|密钥|口令)(?:\\s+is\\s+|\\s*[是为]\\s*)(?=[!-~]*[\\d!@#$%^&*+=~])[!-~]{6,}`,
   "iu",
 );
 
@@ -105,11 +126,12 @@ function containsOperatorCredential(text: string): boolean {
   ASCII_OPERATOR_ASSIGNMENT.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = ASCII_OPERATOR_ASSIGNMENT.exec(text)) !== null) {
+    if (!hasValidKeyTail(match[3]!)) continue;
     if (
       isSecretOperatorValue({
         key: match[1]!,
         keyword: match[2]!,
-        value: match[3]!,
+        value: match[4]!,
       })
     ) {
       return true;

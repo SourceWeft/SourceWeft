@@ -79,6 +79,50 @@ test("the prose forms is/是/为 require a digit or symbol in the value", () => 
   }
 });
 
+test("the prose forms require a six-character value, not a short count", () => {
+  const misses: Array<[string, string]> = [
+    ["eggs count", "The secret is 3 eggs in the batter"],
+    ["percent", "The secret is 80% preparation"],
+    ["number one", "Our secret is #1 customer service"],
+    ["characters long", "My password is 16 characters long"],
+    ["weeks old", "The token is 2 weeks old"],
+    ["chinese digit count", "密码是6位数字"],
+    ["chinese bit length", "密钥为2048位"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+
+  const hits: Array<[string, string]> = [
+    ["english six-plus", "my password is hunter22"],
+    ["chinese six-plus", "密码是hunter22"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+});
+
+test("camelCase credential key tails fire; ordinary camelCase words do not", () => {
+  const hits: Array<[string, string]> = [
+    ["secret access key", 'secretAccessKey: "wJalrXUtnFEMIK7MDENGbPxRfiCY"'],
+    ["secret key", "secretKey=abc123def456"],
+    ["client secret key", "clientSecretKey: abc123def456"],
+    ["refresh token value", "refreshTokenValue=abc123def456"],
+    ["password confirm", "passwordConfirm=hunter22"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+
+  const misses: Array<[string, string]> = [
+    ["secretary", "Secretary: Margaret"],
+    ["tokenizer lowercase tail", "tokenizer=cl100k_base"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
 test("a keyword glued to a longer word is not a credential key", () => {
   const hits: Array<[string, string]> = [
     // The prefix stays open: an env name glued to the keyword still fires.
