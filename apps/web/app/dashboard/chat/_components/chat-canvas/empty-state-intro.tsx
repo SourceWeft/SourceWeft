@@ -1,0 +1,49 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+
+/**
+ * The empty chat's heading and description. The loading skeleton renders it
+ * too, so the text paints with the first frame and the loaded page repeats it
+ * unchanged.
+ */
+export function EmptyStateIntro() {
+  const t = useTranslations("dashboardChatCanvas");
+  return (
+    <div className="space-y-3">
+      <h1 className="chat-empty-title max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        {t("emptyState.title")}
+      </h1>
+      <p className="chat-empty-description max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
+        {t("emptyState.description")}
+      </p>
+    </div>
+  );
+}
+
+/** The starter suggestions, in the order they are offered. */
+export const STARTER_SUGGESTION_KEYS = [
+  "emptyState.suggestions.summarize",
+  "emptyState.suggestions.compareClaims",
+  "emptyState.suggestions.whatChanged",
+  "emptyState.suggestions.strongestEvidence",
+] as const;
+
+/**
+ * Whether the new-chat canvas is still on its way. The draft context can be
+ * ready before the workspace is, and the reverse.
+ */
+export function isNewChatCanvasPending({
+  workspaceId,
+  hasWorkspaceHydrated,
+  visitedContextCount,
+  hasContextError,
+}: {
+  workspaceId: string | null | undefined;
+  hasWorkspaceHydrated: boolean;
+  visitedContextCount: number;
+  hasContextError: boolean;
+}) {
+  if (hasContextError) return false;
+  return workspaceId ? visitedContextCount === 0 : !hasWorkspaceHydrated;
+}

@@ -1,11 +1,11 @@
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import {
-  Card,
-  CardHeader,
-  CardContent,
-  CardFooter,
-} from "@sourceweft/ui-web/components/ui/card";
+import { Loader2 } from "lucide-react";
 import { cn } from "@sourceweft/ui-web/lib/utils";
+import {
+  EmptyStateIntro,
+  STARTER_SUGGESTION_KEYS,
+} from "../dashboard/chat/_components/chat-canvas/empty-state-intro";
 import { ChatHeaderSkeleton } from "./chat-header-skeleton";
 import { CatalogRouteSkeleton } from "./catalog-loading-skeleton";
 import {
@@ -14,7 +14,10 @@ import {
   TraceSkeletonBlock,
   TraceSkeletonLine,
 } from "../dashboard/observability/trace-loading-skeleton";
-import { ScheduledTasksRouteSkeleton } from "../dashboard/scheduled/_components/scheduled-tasks-skeleton";
+import {
+  ScheduledTaskDetailSkeleton,
+  ScheduledTasksRouteSkeleton,
+} from "../dashboard/scheduled/_components/scheduled-tasks-skeleton";
 import { AssistantRouteSkeleton } from "../dashboard/assistant/_components/assistant-skeleton";
 
 type SkeletonProps = {
@@ -58,8 +61,11 @@ function DashboardFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function isChatRoute(pathname?: string | null) {
-  return Boolean(pathname?.startsWith("/dashboard/chat"));
+export function isChatRoute(pathname?: string | null) {
+  return Boolean(
+    pathname &&
+    (pathname === "/dashboard/chat" || pathname.startsWith("/dashboard/chat/")),
+  );
 }
 
 function isChatIndexRoute(pathname?: string | null) {
@@ -87,7 +93,7 @@ export function DashboardSkeletonContentForPath({
   pathname?: string | null;
 }) {
   if (!pathname) {
-    return <DashboardDeferredContent />;
+    return <DashboardGenericLoading />;
   }
   if (isChatIndexRoute(pathname)) {
     return <ChatSkeletonContent variant="new" />;
@@ -98,8 +104,11 @@ export function DashboardSkeletonContentForPath({
   if (pathname?.startsWith("/dashboard/observability")) {
     return <ObservabilitySkeletonContent />;
   }
-  if (pathname === "/dashboard/skills/claim")
-    return <DashboardDeferredContent />;
+  if (
+    pathname === "/dashboard/skills/claim" ||
+    pathname === "/dashboard/mcp/claim"
+  )
+    return <DashboardGenericLoading />;
   if (pathname === "/dashboard/hub-window")
     return <SourcesHubPanelSkeleton variant="drawer" />;
   if (pathname === "/dashboard/preview-window")
@@ -116,6 +125,8 @@ export function DashboardSkeletonContentForPath({
     return <SkillDetailSkeletonContent kind="mcp" />;
   if (pathname.replace(/\/+$/, "") === "/dashboard/scheduled")
     return <ScheduledTasksRouteSkeleton />;
+  if (pathname.startsWith("/dashboard/scheduled/"))
+    return <ScheduledTaskDetailSkeleton />;
   if (pathname.replace(/\/+$/, "") === "/dashboard/assistant")
     return <AssistantRouteSkeleton />;
   if (pathname.startsWith("/dashboard/billing")) {
@@ -127,7 +138,7 @@ export function DashboardSkeletonContentForPath({
   }
   if (pathname.replace(/\/+$/, "") === "/dashboard")
     return <DashboardHomeSkeletonContent />;
-  return <DashboardDeferredContent />;
+  return <DashboardGenericLoading />;
 }
 
 export function DashboardSidebarSkeleton({
@@ -211,8 +222,24 @@ export function DashboardSidebarSkeleton({
   );
 }
 
-function DashboardDeferredContent() {
-  return <main className="h-full min-h-0 overflow-hidden bg-card" />;
+/**
+ * The default while a page loads. A page gets its own skeleton only when one
+ * matches its layout; nothing else may borrow another page's.
+ */
+export function DashboardGenericLoading() {
+  const t = useTranslations("dashboardNav");
+  return (
+    <main
+      aria-label={t("pageLoading")}
+      className="flex h-full min-h-0 flex-1 items-center justify-center overflow-hidden bg-background"
+      role="status"
+    >
+      <Loader2
+        aria-hidden="true"
+        className="size-5 animate-spin text-muted-foreground"
+      />
+    </main>
+  );
 }
 
 export function DashboardContentRouteSkeleton({
@@ -480,7 +507,7 @@ function ChatComposerSkeleton() {
     <div className="shrink-0 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">
         <div className="relative flex h-auto w-full min-w-0 flex-col items-center rounded-lg border border-input outline-none">
-          <div className="min-h-14 w-full px-3 py-2">
+          <div className="min-h-[66px] w-full px-3 py-2">
             <ChatSoftLine className="h-3.5 w-3/5 max-w-md" />
           </div>
           <div className="flex w-full items-center justify-between gap-1 px-2.5 pb-2">
@@ -496,24 +523,33 @@ function ChatComposerSkeleton() {
   );
 }
 
+// Sized by the real labels, hidden, so they wrap as the buttons will.
+function ChatSuggestionSkeletons() {
+  const t = useTranslations("dashboardChatCanvas");
+  return (
+    <div aria-hidden className="flex w-full flex-wrap items-start gap-2 pt-2">
+      {STARTER_SUGGESTION_KEYS.map((key) => (
+        <span
+          key={key}
+          className="max-w-full select-none rounded-full border border-transparent bg-muted/60 px-4 py-2 text-sm font-medium text-transparent"
+        >
+          {t(key)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function ChatCanvasNewSkeletonContent() {
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-      <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-6 sm:px-6">
-        <div className="mx-auto w-full max-w-4xl space-y-4">
-          <ChatSoftLine className="h-8 w-3/4 max-w-2xl sm:h-9" />
-          <div className="max-w-2xl space-y-2">
-            <ChatSoftLine className="h-4 w-full" />
-            <ChatSoftLine className="h-4 w-2/3" />
+      {/* Mirrors the loaded empty state's boxes so its text does not move. */}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-6 sm:px-6">
+        <div className="mx-auto flex w-full max-w-4xl flex-col items-start gap-4">
+          <div className="space-y-2">
+            <EmptyStateIntro />
           </div>
-          <div className="flex w-full flex-wrap gap-2 pt-2">
-            {Array.from({ length: 4 }, (_, index) => (
-              <ChatSoftBlock
-                key={index}
-                className="h-10 w-52 max-w-full rounded-full"
-              />
-            ))}
-          </div>
+          <ChatSuggestionSkeletons />
         </div>
       </div>
       <ChatComposerSkeleton />
@@ -829,59 +865,5 @@ export function BillingRouteSkeleton({
     <DashboardFrame>
       <BillingSkeletonContent checkout={checkout} />
     </DashboardFrame>
-  );
-}
-
-export { AuthRouteSkeleton } from "./auth-loading-skeleton";
-
-export function SettingsStandaloneRouteSkeleton() {
-  return (
-    <main className="container p-4 md:p-6">
-      <div className="flex w-full flex-col gap-4 md:gap-6">
-        <div className="flex w-fit gap-1 rounded-lg bg-muted p-1">
-          {Array.from({ length: 3 }, (_, index) => (
-            <SkeletonBlock key={index} className="h-7 w-24" />
-          ))}
-        </div>
-        <section className="flex w-full flex-col gap-6">
-          <SettingsCardRouteSkeleton withAvatar />
-          <SettingsCardRouteSkeleton />
-          <SettingsCardRouteSkeleton />
-        </section>
-      </div>
-    </main>
-  );
-}
-
-function SettingsCardRouteSkeleton({ withAvatar }: { withAvatar?: boolean }) {
-  return (
-    <Card className="w-full">
-      <CardHeader>
-        <SkeletonLine className="h-5 w-1/3 md:h-5" />
-        <SkeletonLine className="mt-1 w-2/3" />
-      </CardHeader>
-
-      <CardContent>
-        {withAvatar ? (
-          <div className="flex items-center gap-4">
-            <SkeletonBlock className="size-16 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-3">
-              <SkeletonBlock className="h-10 rounded-md" />
-              <SkeletonLine className="w-48 max-w-full" />
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <SkeletonBlock className="h-10 rounded-md" />
-            <SkeletonBlock className="h-10 rounded-md" />
-          </div>
-        )}
-      </CardContent>
-
-      <CardFooter className="flex-col justify-between gap-4 md:flex-row">
-        <SkeletonLine className="my-0.5 w-56 max-w-full" />
-        <SkeletonBlock className="h-8 w-20 rounded-md md:ms-auto" />
-      </CardFooter>
-    </Card>
   );
 }

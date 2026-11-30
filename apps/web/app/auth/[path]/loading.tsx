@@ -1,4 +1,4 @@
-import { AuthRouteSkeleton } from "../../_components/route-loading-skeleton";
+import { AuthRouteSkeleton } from "../../_components/standalone-loading-skeleton";
 
 export default function Loading() {
   return <AuthRouteSkeleton />;

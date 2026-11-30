@@ -20,6 +20,7 @@ import {
   DashboardContentRouteSkeleton,
   DashboardSidebarSkeleton,
   DashboardSkeletonContentForPath,
+  isChatRoute,
 } from "./route-loading-skeleton";
 
 // Route loading renders inside the existing dashboard shell.
@@ -101,7 +102,9 @@ export function DashboardShellRouteSkeleton({
   ) {
     return (
       <main className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background">
-        {embedMode ? (
+        {/* A bare frame is an embedded thread or the admin area; only the
+            former is a chat. */}
+        {embedMode && isChatRoute(pathname) ? (
           <ChatThreadPagePanelSkeleton />
         ) : (
           <DashboardSkeletonContentForPath pathname={pathname} />
