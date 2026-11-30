@@ -186,7 +186,12 @@ function RecentMarketEvents() {
               <AdminPagination
                 busy={busy}
                 onPage={(page) => setPaging({ ...paging, page })}
-                onPageSize={(pageSize) => setPaging({ page: 1, pageSize })}
+                onPageSize={(pageSize) => {
+                  // The menu also reports the size already chosen.
+                  if (pageSize !== paging.pageSize) {
+                    setPaging({ page: 1, pageSize });
+                  }
+                }}
                 page={paging.page}
                 pageSize={paging.pageSize}
                 total={data.total}

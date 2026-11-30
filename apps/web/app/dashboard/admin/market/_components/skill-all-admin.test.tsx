@@ -439,6 +439,33 @@ test("the events feed loads when opened and pages by number", async () => {
   expect(router.replace).not.toHaveBeenCalled();
 });
 
+test("choosing the page size already shown keeps the feed's page", async () => {
+  audit.listSkillMarketAdminSkills.mockResolvedValue(response([skill]));
+  audit.listSkillMarketEvents
+    .mockResolvedValueOnce(events([event], { total: 41 }))
+    .mockResolvedValue(events([event], { total: 41, page: 2 }));
+  await render();
+  await openFeed();
+  await click(feedButton("Next page"));
+  await flush(2);
+
+  const trigger = [...feedSection().querySelectorAll("button")].find((node) =>
+    node.textContent?.includes("Rows per page"),
+  )!;
+  await press(trigger, "Enter");
+  const current = [...document.querySelectorAll('[role="menuitemradio"]')].find(
+    (node) => node.textContent?.trim() === "20",
+  )!;
+  await press(current, "Enter");
+  await flush(2);
+
+  expect(audit.listSkillMarketEvents).toHaveBeenCalledTimes(2);
+  expect(audit.listSkillMarketEvents).toHaveBeenLastCalledWith({
+    page: 2,
+    pageSize: 20,
+  });
+}, 60_000); // Radix menus are slow in jsdom.
+
 test("an empty events feed says so", async () => {
   audit.listSkillMarketAdminSkills.mockResolvedValue(response([skill]));
   audit.listSkillMarketEvents.mockResolvedValue(events([]));
