@@ -12,11 +12,25 @@ export const MEMORY_LIMITS = {
   workspace: { maxItems: 50, maxTotalChars: 4000 },
 } as const;
 
+/**
+ * Length of a memory in Unicode code points, counted the same way wherever a
+ * memory is measured so the contract and the service never disagree over an
+ * astral character (which `String.prototype.length` would count as two).
+ */
+export function memoryContentLength(content: string): number {
+  return [...content].length;
+}
+
 const memoryContentSchema = z
   .string()
   .trim()
   .min(1)
-  .max(MEMORY_LIMITS.contentMaxChars);
+  .refine(
+    (value) => memoryContentLength(value) <= MEMORY_LIMITS.contentMaxChars,
+    {
+      message: `Memory must be at most ${MEMORY_LIMITS.contentMaxChars} characters`,
+    },
+  );
 
 export const memorySchema = z.object({
   id: z.string(),
@@ -78,6 +92,24 @@ export type MemoryToolResultMemory = {
   content: string;
 };
 
+/**
+ * Exactly how the chat card undoes one successful memory change. The card never
+ * guesses from the action: a scope-only move writes no version row, so undoing
+ * it must move the scope back, not revert to unrelated older text; a content
+ * change carries the `versionId` it wrote so a revert only ever unwinds this
+ * very edit and refuses once a later edit has moved the memory on.
+ */
+export type MemoryToolUndo =
+  // A fresh memory is undone by removing it; a forget by restoring it.
+  | { kind: "remove" }
+  | { kind: "restore" }
+  // Content changed (a version was written): revert, guarded by that version.
+  | { kind: "revert"; versionId: string }
+  // Only the scope moved: move it back to where it was.
+  | { kind: "move"; toScope: MemoryScope }
+  // Both changed: revert the content (guarded) and move the scope back.
+  | { kind: "revertMove"; versionId: string; toScope: MemoryScope };
+
 /** The JSON a `memory_save` / `memory_forget` call returns to the model. */
 export type MemoryToolResult =
   | {
@@ -85,6 +117,9 @@ export type MemoryToolResult =
       ok: true;
       action: MemoryToolAction;
       memory: MemoryToolResultMemory;
+      // What undoing this exact change requires, or null when there is nothing
+      // to undo (an unchanged save). Absent on legacy stored results.
+      undo: MemoryToolUndo | null;
     }
   | {
       type: typeof MEMORY_TOOL_RESULT_TYPE;

@@ -16,6 +16,7 @@ import {
 } from "../../../modules/memory";
 import { workspaceService } from "../../../modules/workspace";
 import { requireContentWorkspace } from "../../../modules/workspace/guards";
+import { toObjectRecord } from "../../../shared/records";
 import {
   getSessionUserId,
   requireSession,
@@ -34,7 +35,12 @@ const WRITE_ERRORS: Record<
     message: "Passwords, keys and other credentials cannot be saved",
   },
   TOO_LONG: { status: 400, message: "This memory is too long" },
+  EMPTY: { status: 400, message: "This memory is empty" },
   NOT_FOUND: { status: 404, message: "Memory not found" },
+  STALE: {
+    status: 409,
+    message: "This memory has changed since; nothing was reverted",
+  },
 };
 
 function writeError(code: MemoryWriteError) {
@@ -132,15 +138,26 @@ export function registerMemoryRoutes(app: Hono) {
     return ApiResponse.success(c, { ok: true });
   });
 
-  for (const [action, change] of [
-    ["restore", restoreMemory],
-    ["revert", revertMemory],
-  ] as const) {
-    app.post(`/memories/:memoryId/${action}`, async (c) => {
-      const actor = await memoryActor(c);
-      const result = await change(actor, requireRouteParam(c, "memoryId"));
-      if (!result.ok) throw writeError(result.code);
-      return ApiResponse.success(c, { ok: true });
-    });
-  }
+  app.post("/memories/:memoryId/restore", async (c) => {
+    const actor = await memoryActor(c);
+    const result = await restoreMemory(actor, requireRouteParam(c, "memoryId"));
+    if (!result.ok) throw writeError(result.code);
+    return ApiResponse.success(c, { ok: true });
+  });
+
+  app.post("/memories/:memoryId/revert", async (c) => {
+    const actor = await memoryActor(c);
+    // An optional `versionId` keys the revert to the exact edit a chat-card undo
+    // is unwinding, so a later edit of the same memory makes the undo refuse
+    // rather than restore unrelated newer text. Absent for a plain revert.
+    const body = await c.req.json().catch(() => null);
+    const versionId = toObjectRecord(body)?.versionId;
+    const result = await revertMemory(
+      actor,
+      requireRouteParam(c, "memoryId"),
+      typeof versionId === "string" ? versionId : undefined,
+    );
+    if (!result.ok) throw writeError(result.code);
+    return ApiResponse.success(c, { ok: true });
+  });
 }

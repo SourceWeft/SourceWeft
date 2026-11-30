@@ -70,13 +70,17 @@ test("memory_save closes identity over server-side and marks the result", async 
   });
   const { save } = tools();
 
-  const result = await save.invoke({ content: "likes dark mode", scope: "user" });
+  const result = await save.invoke({
+    content: "likes dark mode",
+    scope: "user",
+  });
 
   assert.deepEqual(result, {
     type: "memory_tool_result",
     ok: true,
     action: "added",
     memory: { id: "mem_1", scope: "user", content: "likes dark mode" },
+    undo: { kind: "remove" },
   });
   // The actor and provenance come from the closure, never the model's args.
   assert.deepEqual(saveMemory.mock.calls[0]![0], {
@@ -92,6 +96,59 @@ test("memory_save closes identity over server-side and marks the result", async 
     sourceThreadId: "thread_1",
     sourceMessageId: "msg_1",
     fromByok: true,
+  });
+});
+
+test("an updated save maps each kind of change to its undo", async () => {
+  const { save } = tools();
+  const base = {
+    id: "mem_1",
+    content: "status: shipped",
+    origin: "tool" as const,
+    locked: false,
+  };
+
+  // Content changed (a version was written): revert, keyed to that version.
+  saveMemory.mockResolvedValueOnce({
+    ok: true,
+    action: "updated",
+    memory: { ...base, scope: "user" },
+    versionId: "ver_1",
+    previousScope: "user",
+  });
+  let result = await save.invoke({ content: "status: shipped", scope: "user" });
+  assert.deepEqual(result.undo, { kind: "revert", versionId: "ver_1" });
+
+  // Scope only moved (no version): move the scope back, never revert.
+  saveMemory.mockResolvedValueOnce({
+    ok: true,
+    action: "updated",
+    memory: { ...base, scope: "workspace" },
+    versionId: null,
+    previousScope: "user",
+  });
+  result = await save.invoke({
+    content: "status: shipped",
+    scope: "workspace",
+  });
+  assert.deepEqual(result.undo, { kind: "move", toScope: "user" });
+
+  // Both changed: revert the content and move the scope back.
+  saveMemory.mockResolvedValueOnce({
+    ok: true,
+    action: "updated",
+    memory: { ...base, scope: "workspace" },
+    versionId: "ver_2",
+    previousScope: "user",
+  });
+  result = await save.invoke({
+    content: "status: shipped",
+    scope: "workspace",
+  });
+  assert.deepEqual(result.undo, {
+    kind: "revertMove",
+    versionId: "ver_2",
+    toScope: "user",
   });
 });
 
@@ -136,6 +193,7 @@ test("memory_forget reads the memory, forgets it, and reports what went", async 
     ok: true,
     action: "forgotten",
     memory: { id: "mem_1", scope: "user", content: "likes dark mode" },
+    undo: { kind: "restore" },
   });
   assert.deepEqual(forgetMemory.mock.calls[0]![0], {
     userId: "user_1",

@@ -214,13 +214,19 @@ test("a viewer manages their own memories, as themselves", async () => {
   assert.equal((await send("DELETE", "/memories/m_1")).status, 200);
   assert.equal((await send("POST", "/memories/m_1/restore")).status, 200);
   assert.equal((await send("POST", "/memories/m_1/revert")).status, 200);
-  for (const mock of [
-    memory.forgetMemory,
-    memory.restoreMemory,
-    memory.revertMemory,
-  ]) {
+  for (const mock of [memory.forgetMemory, memory.restoreMemory]) {
     assert.deepEqual(mock.mock.calls[0], [ACTOR, "m_1"]);
   }
+  // A bodyless revert passes no version id.
+  assert.deepEqual(memory.revertMemory.mock.calls[0], [
+    ACTOR,
+    "m_1",
+    undefined,
+  ]);
+
+  // A revert body's versionId keys the undo to one exact edit.
+  await send("POST", "/memories/m_1/revert", { versionId: "ver_9" });
+  assert.deepEqual(memory.revertMemory.mock.calls[1], [ACTOR, "m_1", "ver_9"]);
 
   const cleared = await send("DELETE", "/memories");
   assert.deepEqual(await readJson(cleared), { deleted: 3 });
@@ -310,6 +316,7 @@ test("write refusals map to their statuses", async () => {
     ["LOCKED", 409],
     ["SENSITIVE", 400],
     ["TOO_LONG", 400],
+    ["EMPTY", 400],
     ["NOT_FOUND", 404],
   ] as const) {
     memory.saveMemory.mockResolvedValue({ ok: false, code });
@@ -331,6 +338,13 @@ test("deleting, restoring and reverting report what went wrong", async () => {
   assert.equal((await send("DELETE", "/memories/m_other")).status, 404);
   assert.equal((await send("POST", "/memories/m_1/restore")).status, 409);
   assert.equal((await send("POST", "/memories/m_1/revert")).status, 404);
+  // A guarded revert whose version has been superseded is a 409 conflict.
+  memory.revertMemory.mockResolvedValue({ ok: false, code: "STALE" });
+  const stale = await send("POST", "/memories/m_1/revert", {
+    versionId: "ver_old",
+  });
+  assert.equal(stale.status, 409);
+  assert.equal((await readJson(stale)).code, "MEMORY_STALE");
 });
 
 test("only a container admin changes the workspace switch, with an audit record", async () => {

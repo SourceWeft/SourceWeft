@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   createMemoryRequestSchema,
   MEMORY_LIMITS,
+  memoryContentLength,
   setMemoryEnabledRequestSchema,
   updateMemoryRequestSchema,
 } from "../src/memory";
@@ -36,6 +37,29 @@ test("memory content is capped at the limit", () => {
   );
   assert.equal(
     updateMemoryRequestSchema.safeParse({ content: "x".repeat(501) }).success,
+    false,
+  );
+});
+
+test("the content cap counts code points, not UTF-16 units", () => {
+  assert.equal(memoryContentLength("a\u{1F600}b"), 3);
+  // 500 astral code points are 1000 UTF-16 units: the cap is on code points, so
+  // this fits, where a `.max(500)` on `.length` would have rejected it.
+  const fiveHundredAstral = "\u{1F600}".repeat(500);
+  assert.equal(fiveHundredAstral.length, 1000);
+  assert.equal(
+    createMemoryRequestSchema.safeParse({
+      content: fiveHundredAstral,
+      scope: "user",
+    }).success,
+    true,
+  );
+  // 501 code points is over the cap, astral or not.
+  assert.equal(
+    createMemoryRequestSchema.safeParse({
+      content: "\u{1F600}".repeat(501),
+      scope: "user",
+    }).success,
     false,
   );
 });

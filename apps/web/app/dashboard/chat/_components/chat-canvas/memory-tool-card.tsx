@@ -31,17 +31,65 @@ export function isMemoryToolCard(toolName: string) {
   );
 }
 
-/** How a successful memory change is undone, or null when there is nothing to undo. */
-type MemoryUndoKind = "remove" | "revert" | "restore";
+/**
+ * Exactly how the card undoes a successful change. It comes from the tool
+ * result, never guessed from the action: a scope-only move moves the scope
+ * back, a content change reverts (keyed to the version it wrote), and a change
+ * to both does both. `versionId` is optional only to tolerate legacy results
+ * that predate it. Null means there is nothing to undo.
+ */
+export type MemoryCardUndo =
+  | { kind: "remove" }
+  | { kind: "restore" }
+  | { kind: "revert"; versionId?: string }
+  | { kind: "move"; toScope: MemoryScope }
+  | { kind: "revertMove"; versionId?: string; toScope: MemoryScope };
 
-export function memoryUndoKind(action: MemoryToolAction): MemoryUndoKind | null {
+function isScope(value: unknown): value is MemoryScope {
+  return value === "user" || value === "workspace";
+}
+
+/** Read the undo descriptor the tool result carries, or null if it has none. */
+function parseUndo(value: unknown): MemoryCardUndo | null {
+  const record = toObjectRecord(value);
+  if (!record) {
+    return null;
+  }
+  const versionId =
+    typeof record.versionId === "string" ? record.versionId : undefined;
+  switch (record.kind) {
+    case "remove":
+      return { kind: "remove" };
+    case "restore":
+      return { kind: "restore" };
+    case "revert":
+      return { kind: "revert", versionId };
+    case "move":
+      return isScope(record.toScope)
+        ? { kind: "move", toScope: record.toScope }
+        : null;
+    case "revertMove":
+      return isScope(record.toScope)
+        ? { kind: "revertMove", versionId, toScope: record.toScope }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The undo for an older stored result that predates the `undo` descriptor,
+ * derived from its action alone. A legacy "updated" reverts without a version
+ * id, as it did before.
+ */
+function legacyUndo(action: MemoryToolAction): MemoryCardUndo | null {
   switch (action) {
     case "added":
-      return "remove";
+      return { kind: "remove" };
     case "updated":
-      return "revert";
+      return { kind: "revert" };
     case "forgotten":
-      return "restore";
+      return { kind: "restore" };
     default:
       return null;
   }
@@ -56,7 +104,7 @@ export type MemoryCardDisplay =
       id: string;
       scope: MemoryScope;
       content: string;
-      undo: MemoryUndoKind | null;
+      undo: MemoryCardUndo | null;
     }
   // Another member reading a shared thread: the memory tool ran, but the
   // server stripped the content, id and scope, so there is nothing to undo.
@@ -107,8 +155,38 @@ export function readMemoryCardDisplay(
     id,
     scope,
     content,
-    undo: memoryUndoKind(action),
+    undo: parseUndo(record.undo) ?? legacyUndo(action),
   };
+}
+
+/** Run the one or two SDK calls that undo a change. */
+async function performUndo(
+  memory: typeof memoryClient,
+  undo: MemoryCardUndo,
+  workspaceId: string,
+  id: string,
+): Promise<void> {
+  switch (undo.kind) {
+    case "remove":
+      await memory.remove(workspaceId, id);
+      return;
+    case "restore":
+      await memory.restore(workspaceId, id);
+      return;
+    case "revert":
+      await memory.revert(workspaceId, id, undo.versionId);
+      return;
+    case "move":
+      await memory.update(workspaceId, id, { scope: undo.toScope });
+      return;
+    case "revertMove":
+      // Revert the content first, keyed to the version this edit wrote: if a
+      // later edit has moved the memory on, this throws and the scope is left
+      // alone, so the undo fails cleanly instead of half-applying.
+      await memory.revert(workspaceId, id, undo.versionId);
+      await memory.update(workspaceId, id, { scope: undo.toScope });
+      return;
+  }
 }
 
 export function MemoryToolCard({
@@ -142,7 +220,7 @@ export function MemoryToolCard({
     }
     setUndoState("undoing");
     try {
-      await memoryClient[saved.undo](workspaceId, saved.id);
+      await performUndo(memoryClient, saved.undo, workspaceId, saved.id);
       setUndoState("undone");
       toast.success(t("memory.undone"));
     } catch {

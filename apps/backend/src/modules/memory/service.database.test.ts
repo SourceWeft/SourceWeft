@@ -152,6 +152,38 @@ test("content that is too long or holds a secret is refused before any write", a
   expect((await service.listMemories(actor)).user).toHaveLength(0);
 });
 
+test("empty, blank, or punctuation-only content is refused before any write", async () => {
+  const actor = freshActor();
+  for (const content of ["", "   ", "...", "   !!??  ", "　"]) {
+    expect(
+      await service.saveMemory(actor, {
+        content,
+        scope: "user",
+        origin: "tool",
+      }),
+    ).toEqual({ ok: false, code: "EMPTY" });
+  }
+  expect((await service.listMemories(actor)).user).toHaveLength(0);
+});
+
+test("a 500 code-point memory is stored even when it is astral", async () => {
+  const actor = freshActor();
+  // 500 emoji = 1000 UTF-16 units; the cap is on code points, so it fits.
+  const result = await service.saveMemory(actor, {
+    content: "\u{1F600}".repeat(500),
+    scope: "user",
+    origin: "tool",
+  });
+  expect(result.ok).toBe(true);
+  expect(
+    await service.saveMemory(actor, {
+      content: "\u{1F600}".repeat(501),
+      scope: "user",
+      origin: "tool",
+    }),
+  ).toEqual({ ok: false, code: "TOO_LONG" });
+});
+
 test("another person and another workspace cannot read, edit or delete a memory", async () => {
   const owner = freshActor();
   const saved = await service.saveMemory(owner, {
@@ -260,6 +292,82 @@ test("an update records a version and revert restores the previous content", asy
   );
 });
 
+test("an updated save reports its version id and the scope it came from", async () => {
+  const actor = freshActor();
+  const first = await addUser(actor, "v1");
+  const id = first.memory.id;
+
+  // A content change writes a version and reports its id.
+  const edited = await service.saveMemory(actor, {
+    content: "v2",
+    scope: "user",
+    id,
+    origin: "tool",
+  });
+  if (!edited.ok || edited.action !== "updated") {
+    throw new Error("expected a content update");
+  }
+  expect(typeof edited.versionId).toBe("string");
+  expect(edited.previousScope).toBe("user");
+
+  // A scope-only move writes no version but still reports the former scope.
+  const moved = await service.saveMemory(actor, {
+    content: "v2",
+    scope: "workspace",
+    id,
+    origin: "tool",
+  });
+  if (!moved.ok || moved.action !== "updated") {
+    throw new Error("expected a scope move");
+  }
+  expect(moved.versionId).toBeNull();
+  expect(moved.previousScope).toBe("user");
+  expect(moved.memory.scope).toBe("workspace");
+});
+
+test("a guarded revert unwinds its own edit but refuses a superseded version", async () => {
+  const actor = freshActor();
+  const first = await addUser(actor, "v1");
+  const id = first.memory.id;
+
+  const edit1 = await service.saveMemory(actor, {
+    content: "v2",
+    scope: "user",
+    id,
+    origin: "tool",
+  });
+  if (!edit1.ok || edit1.action !== "updated" || edit1.versionId === null) {
+    throw new Error("expected a versioned update");
+  }
+  const edit2 = await service.saveMemory(actor, {
+    content: "v3",
+    scope: "user",
+    id,
+    origin: "tool",
+  });
+  if (!edit2.ok || edit2.action !== "updated" || edit2.versionId === null) {
+    throw new Error("expected a versioned update");
+  }
+
+  // The first edit's version is no longer the latest, so a guarded revert to it
+  // refuses rather than restoring the unrelated newer content.
+  expect(await service.revertMemory(actor, id, edit1.versionId)).toEqual({
+    ok: false,
+    code: "STALE",
+  });
+  expect((await service.listMemories(actor)).user[0]!.content).toBe("v3");
+
+  // A guarded revert to the latest version unwinds exactly the last edit.
+  expect(await service.revertMemory(actor, id, edit2.versionId)).toEqual({
+    ok: true,
+  });
+  expect((await service.listMemories(actor)).user[0]!.content).toBe("v2");
+
+  // An unguarded revert still works and ignores the version id.
+  expect(await service.revertMemory(actor, id)).toEqual({ ok: true });
+  expect((await service.listMemories(actor)).user[0]!.content).toBe("v3");
+});
+
 test("a forgotten memory is hidden, restorable, and absent once cleared", async () => {
   const actor = freshActor();
   const saved = await addUser(actor, "remember me");
@@ -278,6 +386,27 @@ test("a forgotten memory is hidden, restorable, and absent once cleared", async 
   expect(
     (await service.listMemories(actor, { includeDeleted: true })).user,
   ).toHaveLength(0);
+});
+
+test("a clear and a concurrent save serialize behind the per-user lock", async () => {
+  const actor = freshActor();
+  for (let i = 0; i < 5; i++) await addUser(actor, `pre ${i}`);
+  // Both the clear and the save take pg_advisory_xact_lock on the same user, so
+  // they cannot interleave: the clear either runs first (its five rows go, the
+  // save's one row remains) or after the save (all six go). A partial state —
+  // the save's row surviving a clear that did not count it — is impossible.
+  const [cleared] = await Promise.all([
+    service.clearMemories(actor),
+    service.saveMemory(actor, {
+      content: "racing save",
+      scope: "user",
+      origin: "tool",
+    }),
+  ]);
+  const remaining = (await service.listMemories(actor)).user.length;
+  expect(
+    (cleared === 5 && remaining === 1) || (cleared === 6 && remaining === 0),
+  ).toBe(true);
 });
 
 test("the BYOK flag rises on a BYOK edit and is never cleared afterwards", async () => {

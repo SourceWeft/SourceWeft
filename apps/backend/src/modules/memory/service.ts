@@ -34,7 +34,16 @@ import {
 export type { MemoryActor } from "./repository";
 
 export type MemoryWriteError =
-  "LIMIT" | "SENSITIVE" | "NOT_FOUND" | "TOO_LONG" | "LOCKED";
+  | "LIMIT"
+  | "SENSITIVE"
+  | "NOT_FOUND"
+  | "TOO_LONG"
+  | "LOCKED"
+  // Content that is empty, blank, or only punctuation once normalized.
+  | "EMPTY"
+  // A guarded revert whose target version is no longer the memory's latest,
+  // because a later edit has moved it on.
+  | "STALE";
 
 export type SaveMemoryInput = {
   content: string;
@@ -54,10 +63,22 @@ export type UpdateMemoryInput = {
 
 /** Why a restore or revert did nothing. */
 export type MemoryChangeResult =
-  { ok: true } | { ok: false; code: "NOT_FOUND" | "LIMIT" };
+  { ok: true } | { ok: false; code: "NOT_FOUND" | "LIMIT" | "STALE" };
 
 export type SaveMemoryResult =
-  | { ok: true; action: "added" | "updated" | "unchanged"; memory: Memory }
+  | { ok: true; action: "added" | "unchanged"; memory: Memory }
+  | {
+      ok: true;
+      action: "updated";
+      memory: Memory;
+      // The version row this call wrote (the content it replaced), or null when
+      // only the scope moved. An undo reverts content only when this is set,
+      // and keys the revert to this exact version.
+      versionId: string | null;
+      // The scope the memory was in before this call, so an undo can move it
+      // back when the scope changed.
+      previousScope: MemoryScope;
+    }
   | { ok: false; code: MemoryWriteError };
 
 /** Characters of the live rows in a scope, with one row excluded. */
@@ -159,14 +180,16 @@ async function editMemory(
   if (!decision.ok) return { ok: false, code: "LIMIT" };
 
   // A move that leaves the text alone records no version, so a later revert
-  // still reaches the text that was there before.
-  if (existing.content !== content) {
-    await recordVersion(tx, {
-      memoryId: existing.id,
-      content: existing.content,
-      replacedByOrigin: input.origin,
-    });
-  }
+  // still reaches the text that was there before — and so an undo of the move
+  // knows to move the scope back rather than revert to unrelated older text.
+  const versionId =
+    existing.content !== content
+      ? await recordVersion(tx, {
+          memoryId: existing.id,
+          content: existing.content,
+          replacedByOrigin: input.origin,
+        })
+      : null;
 
   const [row] = await tx
     .update(userMemories)
@@ -185,7 +208,13 @@ async function editMemory(
     })
     .where(eq(userMemories.id, existing.id))
     .returning();
-  return { ok: true, action: "updated", memory: toMemory(row!) };
+  return {
+    ok: true,
+    action: "updated",
+    memory: toMemory(row!),
+    versionId,
+    previousScope: existing.scope,
+  };
 }
 
 /**
@@ -200,10 +229,13 @@ export async function saveMemory(
   input: SaveMemoryInput,
 ): Promise<SaveMemoryResult> {
   const content = input.content.trim();
+  const normalized = normalizeMemoryContent(content);
+  // Empty, blank, or punctuation-only content normalizes away to nothing; there
+  // is no memory to store, so refuse it before any write.
+  if (normalized.length === 0) return { ok: false, code: "EMPTY" };
   if (exceedsMemoryContentMax(content)) return { ok: false, code: "TOO_LONG" };
   if (containsSensitiveContent(content))
     return { ok: false, code: "SENSITIVE" };
-  const normalized = normalizeMemoryContent(content);
 
   return db.transaction(async (tx) => {
     await lockUserForWrite(tx, actor.userId);
@@ -224,6 +256,8 @@ export async function updateMemory(
 ): Promise<SaveMemoryResult> {
   const given = patch.content?.trim();
   if (given !== undefined) {
+    if (normalizeMemoryContent(given).length === 0)
+      return { ok: false, code: "EMPTY" };
     if (exceedsMemoryContentMax(given)) return { ok: false, code: "TOO_LONG" };
     if (containsSensitiveContent(given))
       return { ok: false, code: "SENSITIVE" };
@@ -313,10 +347,16 @@ export async function restoreMemory(
 /**
  * Restore a memory's most recent earlier content. The content being replaced
  * is itself recorded as a version first, so a revert can be reverted.
+ *
+ * When `expectedVersionId` is given, the revert only proceeds if that version
+ * is still the memory's latest: a chat-card undo carries the id of the version
+ * its own edit wrote, so once a later edit has moved the memory on the undo
+ * refuses (`STALE`) rather than silently restoring the unrelated newer text.
  */
 export async function revertMemory(
   actor: MemoryActor,
   id: string,
+  expectedVersionId?: string,
 ): Promise<MemoryChangeResult> {
   return db.transaction(async (tx) => {
     await lockUserForWrite(tx, actor.userId);
@@ -324,6 +364,9 @@ export async function revertMemory(
     if (!row) return { ok: false, code: "NOT_FOUND" };
     const version = await latestVersion(tx, row.id);
     if (!version) return { ok: false, code: "NOT_FOUND" };
+    if (expectedVersionId !== undefined && version.id !== expectedVersionId) {
+      return { ok: false, code: "STALE" };
+    }
 
     const rows = await liveRowsInScope(tx, actor, row.scope, row.id);
     const decision = evaluateMemoryLimit({
@@ -346,11 +389,18 @@ export async function revertMemory(
   });
 }
 
-/** Permanently remove both scopes of a person's memories. Returns the count. */
+/**
+ * Permanently remove both scopes of a person's memories. Returns the count.
+ * Taken under the same per-user write lock as every save, so a save that is
+ * mid-flight cannot slip a new memory past a concurrent clear.
+ */
 export async function clearMemories(actor: MemoryActor): Promise<number> {
-  const result = await db
-    .delete(userMemories)
-    .where(accessibleWhere(actor))
-    .returning({ id: userMemories.id });
-  return result.length;
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, actor.userId);
+    const result = await tx
+      .delete(userMemories)
+      .where(accessibleWhere(actor))
+      .returning({ id: userMemories.id });
+    return result.length;
+  });
 }

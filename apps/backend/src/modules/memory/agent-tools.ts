@@ -9,9 +9,15 @@ import {
   MEMORY_TOOL_RESULT_TYPE,
   type MemoryScope,
   type MemoryToolResult,
+  type MemoryToolUndo,
 } from "@sourceweft/contracts/memory";
 import { logger } from "../../shared/logger";
-import { forgetMemory, listMemories, saveMemory } from "./service";
+import {
+  forgetMemory,
+  listMemories,
+  saveMemory,
+  type SaveMemoryResult,
+} from "./service";
 import type { MemoryActor } from "./repository";
 
 /**
@@ -78,6 +84,8 @@ function messageForCode(code: string): string {
       return "This memory scope is full; forget something first or do not store this.";
     case "TOO_LONG":
       return "The memory is longer than 500 characters; shorten it.";
+    case "EMPTY":
+      return "The memory is empty; write the fact or preference to remember.";
     case "SENSITIVE":
       return "That looks like sensitive data (a secret, ID or account); it was not stored.";
     case "LOCKED":
@@ -98,15 +106,37 @@ function failure(code: string): MemoryToolResult {
   };
 }
 
+/** How the chat card should undo a successful save result. */
+function undoForSave(
+  result: Extract<SaveMemoryResult, { ok: true }>,
+): MemoryToolUndo | null {
+  if (result.action !== "updated") {
+    return result.action === "added" ? { kind: "remove" } : null;
+  }
+  const scopeChanged = result.previousScope !== result.memory.scope;
+  if (result.versionId !== null) {
+    return scopeChanged
+      ? {
+          kind: "revertMove",
+          versionId: result.versionId,
+          toScope: result.previousScope,
+        }
+      : { kind: "revert", versionId: result.versionId };
+  }
+  return scopeChanged ? { kind: "move", toScope: result.previousScope } : null;
+}
+
 function success(
   action: "added" | "updated" | "unchanged" | "forgotten",
   memory: { id: string; scope: MemoryScope; content: string },
+  undo: MemoryToolUndo | null,
 ): MemoryToolResult {
   return {
     type: MEMORY_TOOL_RESULT_TYPE,
     ok: true,
     action,
     memory: { id: memory.id, scope: memory.scope, content: memory.content },
+    undo,
   };
 }
 
@@ -138,7 +168,7 @@ export function createMemoryAgentTools(
           fromByok: context.fromByok,
         });
         return result.ok
-          ? success(result.action, result.memory)
+          ? success(result.action, result.memory, undoForSave(result))
           : failure(result.code);
       } catch (error) {
         logger.error("memory_save tool failed", {
@@ -168,7 +198,7 @@ export function createMemoryAgentTools(
         if (!existing) return failure("NOT_FOUND");
         const removed = await forgetMemory(actor, args.id);
         if (!removed) return failure("NOT_FOUND");
-        return success("forgotten", existing);
+        return success("forgotten", existing, { kind: "restore" });
       } catch (error) {
         logger.error("memory_forget tool failed", {
           threadId: context.threadId,

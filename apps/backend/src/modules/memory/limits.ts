@@ -1,13 +1,16 @@
-import { MEMORY_LIMITS, type MemoryScope } from "@sourceweft/contracts/memory";
+import {
+  MEMORY_LIMITS,
+  memoryContentLength,
+  type MemoryScope,
+} from "@sourceweft/contracts/memory";
 
 /**
  * Memory limits are counted in characters (code points), not UTF-16 units, so a
  * save measures the same way everywhere whether the text holds astral
- * characters or not.
+ * characters or not. The one counter lives in the contract so its cap and this
+ * service's cap can never diverge.
  */
-export function memoryContentLength(content: string): number {
-  return [...content].length;
-}
+export { memoryContentLength };
 
 /** A single memory may not exceed the per-item character cap. */
 export function exceedsMemoryContentMax(content: string): boolean {

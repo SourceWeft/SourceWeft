@@ -204,17 +204,22 @@ export async function raiseByokFlag(
   return updated ?? row;
 }
 
-/** Record the content a memory is being replaced away from. */
+/**
+ * Record the content a memory is being replaced away from, and return the new
+ * version row's id so a caller can key an undo to this exact replacement.
+ */
 export async function recordVersion(
   tx: MemoryTx,
   input: { memoryId: string; content: string; replacedByOrigin: MemoryOrigin },
-) {
+): Promise<string> {
+  const id = randomUUID();
   await tx.insert(userMemoryVersions).values({
-    id: randomUUID(),
+    id,
     memoryId: input.memoryId,
     content: input.content,
     replacedByOrigin: input.replacedByOrigin,
   });
+  return id;
 }
 
 export { db, userMemories, userMemoryVersions };

@@ -55,6 +55,7 @@ beforeEach(() => {
   repo.findLiveById.mockResolvedValue(row);
   repo.liveRowsInScope.mockResolvedValue([]);
   repo.raiseByokFlag.mockImplementation(async (_tx, current) => current);
+  repo.recordVersion.mockResolvedValue("ver_1");
   repo.written.mockImplementation((values) => ({ ...row, ...values }));
 });
 
@@ -71,6 +72,11 @@ test("changing only the scope keeps the content and records no version", async (
   assert.equal(written.teamId, "t");
   assert.equal(written.workspaceId, "w");
   assert.equal(repo.recordVersion.mock.calls.length, 0);
+  // A scope-only move writes no version and reports the scope it came from, so
+  // its undo moves the scope back rather than reverting unrelated older text.
+  assert.ok(result.action === "updated");
+  assert.equal(result.versionId, null);
+  assert.equal(result.previousScope, "user");
   // A memory leaves this module without its owner or its BYOK provenance.
   assert.equal("userId" in result.memory, false);
   assert.equal("fromByok" in result.memory, false);
@@ -85,6 +91,20 @@ test("changing only the content keeps the scope and records the old text", async
   assert.equal(result.memory.content, "prefers imperial units");
   assert.equal(result.memory.scope, "user");
   assert.equal(repo.recordVersion.mock.calls[0]![1].content, row.content);
+  // The written version id rides back so an undo reverts this exact edit.
+  assert.ok(result.action === "updated");
+  assert.equal(result.versionId, "ver_1");
+  assert.equal(result.previousScope, "user");
+});
+
+test("empty, blank, or punctuation-only content is refused with EMPTY", async () => {
+  for (const content of ["", "   ", "...", "   ??!  "]) {
+    assert.deepEqual(
+      await updateMemory(actor, "m_1", { content, origin: "manual" }),
+      { ok: false, code: "EMPTY" },
+    );
+  }
+  assert.equal(repo.written.mock.calls.length, 0);
 });
 
 test("a manual edit that only fixes case or punctuation is saved", async () => {

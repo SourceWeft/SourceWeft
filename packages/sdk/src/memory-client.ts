@@ -54,10 +54,15 @@ export class MemoryClient {
     );
   }
 
-  /** Back to the content before the last edit. */
-  revert(workspaceId: string, memoryId: string) {
+  /**
+   * Back to the content before the last edit. A `versionId` keys the revert to
+   * one exact edit, so a chat-card undo refuses once a later edit has moved the
+   * memory on instead of restoring unrelated newer text.
+   */
+  revert(workspaceId: string, memoryId: string, versionId?: string) {
     return this.http.post<MemoryChangeResponse>(
       `${this.item(workspaceId, memoryId)}/revert`,
+      versionId === undefined ? undefined : { versionId },
     );
   }
 
