@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BadgeCheck, Ban, ShieldCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type {
@@ -18,7 +17,6 @@ import {
   changeUsersView,
   parseUsersView,
   usersViewSearch,
-  type AdminUsersView,
 } from "../../../../../lib/admin-users-query";
 import { errorMessage } from "../../../../../lib/skill-market-audit";
 import {
@@ -26,89 +24,14 @@ import {
   type AdminColumn,
 } from "../../_components/admin-data-table";
 import { AdminError, AdminHeader } from "../../_components/admin-ui";
+import { useAdminListView } from "../../_components/use-admin-list-view";
 import { UsersToolbar } from "./users-toolbar";
 
-/**
- * The list's view as kept in the address. `router.replace` commits some time
- * after it is called, so changes build on the view last asked for, or a second
- * change would undo the first.
- */
-function useUsersAddress() {
-  const router = useRouter();
-  const pathname = usePathname();
-  // Rewritten from the parsed view, so unrelated parameters do not reload.
-  const address = usersViewSearch(parseUsersView(useSearchParams()));
-
-  const [navigation, setNavigation] = React.useState({
-    /** The address as last seen. */
-    address,
-    /** Addresses asked for and not yet seen, oldest first. */
-    asked: [] as string[],
-    /** Counts the addresses that came from elsewhere: back, forward, a link. */
-    revision: 0,
-  });
-  if (navigation.address !== address) {
-    const index = navigation.asked.indexOf(address);
-    setNavigation({
-      address,
-      // Ours: those asked before it were overtaken. Not ours: all of them were.
-      asked: index < 0 ? [] : navigation.asked.slice(index + 1),
-      revision: navigation.revision + (index < 0 ? 1 : 0),
-    });
-  }
-  const latest = navigation.asked.at(-1) ?? navigation.address;
-
-  const view = React.useMemo(
-    () => parseUsersView(new URLSearchParams(address)),
-    [address],
-  );
-  const requested = React.useMemo(
-    () => parseUsersView(new URLSearchParams(latest)),
-    [latest],
-  );
-
-  /** Whether a change is still on its way, for answers that arrive meanwhile. */
-  const pending = React.useRef(false);
-  React.useEffect(() => {
-    pending.current = navigation.asked.length > 0;
-  }, [navigation]);
-
-  const go = React.useCallback(
-    (next: AdminUsersView) => {
-      const search = usersViewSearch(next);
-      setNavigation((current) => ({
-        ...current,
-        // Going back to the address already shown changes nothing to wait for.
-        // Each address is listed once, as last asked: an earlier copy would
-        // outlive the commit and leave the list waiting.
-        asked:
-          search === current.address
-            ? []
-            : [...current.asked.filter((past) => past !== search), search],
-      }));
-      router.replace(search ? `${pathname}?${search}` : pathname, {
-        scroll: false,
-      });
-    },
-    [pathname, router],
-  );
-  const apply = React.useCallback(
-    (change: Partial<AdminUsersView>) => {
-      const next = changeUsersView(requested, change);
-      if (usersViewSearch(next) !== usersViewSearch(requested)) go(next);
-    },
-    [requested, go],
-  );
-
-  return {
-    view,
-    requested,
-    revision: navigation.revision,
-    pending,
-    go,
-    apply,
-  };
-}
+const usersViewCodec = {
+  parse: parseUsersView,
+  toSearch: usersViewSearch,
+  change: changeUsersView,
+};
 
 /**
  * Every registered user, a page at a time; an email opens the user's own page.
@@ -119,7 +42,8 @@ export function UsersAdmin() {
   const locale = useLocale();
   // `view` is what the address shows and what is loaded; `requested` is what the
   // controls show and change.
-  const { view, requested, revision, pending, go, apply } = useUsersAddress();
+  const { view, requested, revision, pending, go, apply } =
+    useAdminListView(usersViewCodec);
 
   const [data, setData] = React.useState<AdminUserListResponse | null>(null);
   const [busy, setBusy] = React.useState(true);
@@ -276,30 +200,11 @@ export function UsersAdmin() {
             empty={t("empty")}
             getRowId={(user) => user.id}
             onPage={(page) => apply({ page })}
-            onPageSize={(size) =>
-              apply({ pageSize: size as AdminUsersView["pageSize"] })
-            }
+            onPageSize={(pageSize) => apply({ pageSize })}
             onSort={sortBy}
             order={requested.order}
             page={requested.page}
             pageSize={requested.pageSize}
-            // The footer fills these placeholders itself.
-            paginationLabels={{
-              paginationRange: t("pagination.range", {
-                from: "{{from}}",
-                to: "{{to}}",
-                total: "{{total}}",
-              }),
-              rowsPerPage: t("pagination.rowsPerPage"),
-              pageOf: t("pagination.pageOf", {
-                page: "{{page}}",
-                pages: "{{pages}}",
-              }),
-              firstPage: t("pagination.firstPage"),
-              previousPage: t("pagination.previousPage"),
-              nextPage: t("pagination.nextPage"),
-              lastPage: t("pagination.lastPage"),
-            }}
             rows={data?.items ?? null}
             sort={requested.sort}
             total={data?.total ?? 0}

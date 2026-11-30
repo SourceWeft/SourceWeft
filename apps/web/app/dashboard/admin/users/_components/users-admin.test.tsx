@@ -46,7 +46,7 @@ vi.mock("next/navigation", async () => {
 
 import { DEFAULT_USERS_VIEW } from "../../../../../lib/admin-users-query";
 import { UsersAdmin } from "./users-admin";
-import { USERS_SEARCH_DEBOUNCE_MS } from "./users-toolbar";
+import { ADMIN_SEARCH_DEBOUNCE_MS } from "../../_components/admin-search-input";
 import {
   button,
   click,
@@ -281,7 +281,7 @@ test("typing in search waits, then writes q to the address", async () => {
   await render("page=2");
 
   await type(" bob ");
-  await wait(USERS_SEARCH_DEBOUNCE_MS - 1);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS - 1);
   expect(router.replace).not.toHaveBeenCalled();
   await wait(1);
 
@@ -299,9 +299,9 @@ test("an unchanged search keeps a shared page", async () => {
     response([user()], { total: 60, page: 3 }),
   );
   await render("q=ada&page=3");
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   await type("ada ");
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(router.replace).not.toHaveBeenCalled();
   expect(address.search).toBe("q=ada&page=3");
 });
@@ -314,14 +314,43 @@ test("the search box follows the address, and reset drops what was typed", async
   // Back or a shared link.
   await act(async () => address.set("q=bob"));
   expect(searchBox().value).toBe("bob");
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(router.replace).not.toHaveBeenCalled();
 
   await type("bobby");
   await click(button("Reset"));
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(searchBox().value).toBe("");
   expect(address.search).toBe("");
+});
+
+test("reset after a search was sent empties the box and the request", async () => {
+  vi.useFakeTimers();
+  api.listAdminUsers.mockResolvedValue(response([user()]));
+  await render();
+
+  await type("bob");
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
+  expect(lastView()).toMatchObject({ query: "bob" });
+  await click(button("Reset"));
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
+
+  expect(searchBox().value).toBe("");
+  expect(lastView()).toEqual(DEFAULT_USERS_VIEW);
+});
+
+test("reset drops a search that was still waiting to be sent", async () => {
+  vi.useFakeTimers();
+  api.listAdminUsers.mockResolvedValue(response([user()]));
+  await render("status=suspended");
+
+  await type("bob");
+  await click(button("Reset"));
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
+
+  expect(searchBox().value).toBe("");
+  expect(address.search).toBe("");
+  expect(lastView()).toEqual(DEFAULT_USERS_VIEW);
 });
 
 test("keeps what is typed while the address catches up", async () => {
@@ -335,7 +364,7 @@ test("keeps what is typed while the address catches up", async () => {
   await render();
 
   await type("al");
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   await type("alice");
   await act(async () => address.set(pending));
   expect(searchBox().value).toBe("alice");
@@ -459,11 +488,11 @@ test("reset is not undone by the search box before the address catches up", asyn
   const { asked, commit } = await renderDeferred("q=ada&status=suspended");
 
   await click(button("Reset"));
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(asked).toEqual([BASE]);
 
   await commit();
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(asked).toEqual([BASE]);
   expect(searchBox().value).toBe("");
 });
@@ -473,11 +502,11 @@ test("a filter chosen while a search is waiting keeps both", async () => {
 
   await type("bob");
   await choose("Status", "Suspended");
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(asked.at(-1)).toBe(`${BASE}?q=bob&status=suspended`);
 
   await commit();
-  await wait(USERS_SEARCH_DEBOUNCE_MS);
+  await wait(ADMIN_SEARCH_DEBOUNCE_MS);
   expect(asked).toHaveLength(2);
   expect(searchBox().value).toBe("bob");
 });
@@ -524,7 +553,7 @@ test.each([
   async (_, supersede) => {
     const { asked, commit } = await renderDeferred();
     await type("al");
-    await wait(USERS_SEARCH_DEBOUNCE_MS);
+    await wait(ADMIN_SEARCH_DEBOUNCE_MS);
     await supersede(commit);
     await act(async () => address.set(""));
     const before = asked.length;
@@ -532,7 +561,7 @@ test.each([
     // Typed on since, then the old search is visited from history or a link.
     await type("zed");
     await act(async () => address.set("q=al"));
-    await wait(USERS_SEARCH_DEBOUNCE_MS);
+    await wait(ADMIN_SEARCH_DEBOUNCE_MS);
     expect(searchBox().value).toBe("al");
     expect(asked).toHaveLength(before);
   },

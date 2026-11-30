@@ -5,6 +5,8 @@ import {
   type PlanFamily,
 } from "@sourceweft/contracts";
 
+import { changePagedView } from "./admin-list-view";
+
 /**
  * What the admin user list is showing, and how it is written in the address bar,
  * so that reload, back and a shared link bring up the same list.
@@ -73,16 +75,7 @@ export function usersViewSearch(view: AdminUsersView): string {
   return search.toString();
 }
 
-/**
- * Applies a change; changing the value of anything but `page` returns to page 1.
- */
-export function changeUsersView(
+export const changeUsersView: (
   view: AdminUsersView,
   change: Partial<AdminUsersView>,
-): AdminUsersView {
-  const next = { ...view, ...change };
-  const unchanged = (Object.keys(change) as (keyof AdminUsersView)[]).every(
-    (key) => key === "page" || next[key] === view[key],
-  );
-  return unchanged ? next : { ...next, page: 1 };
-}
+) => AdminUsersView = changePagedView;
