@@ -25,6 +25,7 @@ import type {
 import { buildConnectorActionApprovalScope } from "../../../connectors/agent-tool-idempotency";
 import type { SandboxActionExecutionCursor } from "./hitl-handler";
 import { mcpService } from "../../../mcp";
+import { loadRuntimeMemories } from "../../../memory";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -610,6 +611,19 @@ export async function buildRuntimePromptContext(
         ).items.filter((artifact) => artifact.status === "ready")
       : [];
 
+  // Private to the person, and only in the root agent's prompt: delegates are
+  // built with their own system prompts. A replace-tools origin gets none. Not
+  // caught: a turn that should have memories fails rather than drop them.
+  const userMemories = replaceTools
+    ? []
+    : await loadRuntimeMemories({
+        userId: prepared.userId,
+        teamId: prepared.workspace.organizationId,
+        workspaceId: prepared.workspace.id,
+        threadId: prepared.thread.id,
+        unattended: prepared.unattended === true,
+      });
+
   const runtimePrompt = buildAgentRuntimeContext({
     availableWebTools: webTools.map((tool) => tool.name),
     availableArtifactTools: artifactTools.map((tool) => tool.name),
@@ -632,6 +646,7 @@ export async function buildRuntimePromptContext(
     selectedSources: visibleSources,
     selectedSourcesOmitted,
     publishedArtifacts,
+    userMemories,
   });
 
   // A host-owned conversation's provider prompt says who is (not) present;
