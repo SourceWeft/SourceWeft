@@ -10,8 +10,15 @@ import {
   userSettingsSchema,
 } from "../src/user-settings";
 
+test("memory limits are fixed", () => {
+  assert.deepEqual(MEMORY_LIMITS, {
+    contentMaxChars: 500,
+    user: { maxItems: 20, maxTotalChars: 1500 },
+    workspace: { maxItems: 50, maxTotalChars: 4000 },
+  });
+});
+
 test("memory content is capped at the limit", () => {
-  assert.equal(MEMORY_LIMITS.contentMaxChars, 500);
   assert.equal(
     createMemoryRequestSchema.safeParse({
       content: "x".repeat(500),
@@ -53,6 +60,12 @@ test("memory settings default on and can be updated alone", () => {
   assert.equal(
     updateUserSettingsRequestSchema.safeParse({ memory: { enabled: false } })
       .success,
+    true,
+  );
+  assert.equal(
+    updateUserSettingsRequestSchema.safeParse({
+      memory: { autoExtract: false },
+    }).success,
     true,
   );
   assert.equal(

@@ -53,6 +53,7 @@ export const userMemories = pgTable(
       table.scope,
       table.workspaceId,
     ),
+    index("user_memories_source_thread_idx").on(table.sourceThreadId),
     check(
       "user_memories_scope_check",
       sql`${table.scope} in (${sqlEnumList(memoryScopeSchema.options)})`,
@@ -63,7 +64,7 @@ export const userMemories = pgTable(
     ),
     check(
       "user_memories_scope_workspace_check",
-      sql`(${table.scope} = 'workspace') = (${table.teamId} is not null and ${table.workspaceId} is not null)`,
+      sql`(${table.scope} = 'user' and ${table.teamId} is null and ${table.workspaceId} is null) or (${table.scope} = 'workspace' and ${table.teamId} is not null and ${table.workspaceId} is not null)`,
     ),
   ],
 );
@@ -85,6 +86,10 @@ export const userMemoryVersions = pgTable(
       .notNull(),
   },
   (table) => [
+    index("user_memory_versions_memory_replaced_idx").on(
+      table.memoryId,
+      table.replacedAt,
+    ),
     check(
       "user_memory_versions_origin_check",
       sql`${table.replacedByOrigin} in (${sqlEnumList(memoryOriginSchema.options)})`,

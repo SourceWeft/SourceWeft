@@ -1,5 +1,5 @@
 {
-  "id": "c7480170-3aac-41b5-b5eb-3fd96ed032f5",
+  "id": "7be48e31-76f2-4c06-a391-d6282281a758",
   "prevId": "5a889c85-276c-4954-b2aa-8e0025f236de",
   "version": "7",
   "dialect": "postgresql",
@@ -24369,6 +24369,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "user_memories_source_thread_idx": {
+          "name": "user_memories_source_thread_idx",
+          "columns": [
+            {
+              "expression": "source_thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -24400,7 +24415,7 @@
         },
         "user_memories_scope_workspace_check": {
           "name": "user_memories_scope_workspace_check",
-          "value": "(\"user_memories\".\"scope\" = 'workspace') = (\"user_memories\".\"team_id\" is not null and \"user_memories\".\"workspace_id\" is not null)"
+          "value": "(\"user_memories\".\"scope\" = 'user' and \"user_memories\".\"team_id\" is null and \"user_memories\".\"workspace_id\" is null) or (\"user_memories\".\"scope\" = 'workspace' and \"user_memories\".\"team_id\" is not null and \"user_memories\".\"workspace_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -24441,7 +24456,29 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "user_memory_versions_memory_replaced_idx": {
+          "name": "user_memory_versions_memory_replaced_idx",
+          "columns": [
+            {
+              "expression": "memory_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "replaced_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "user_memory_versions_memory_id_user_memories_id_fk": {
           "name": "user_memory_versions_memory_id_user_memories_id_fk",
