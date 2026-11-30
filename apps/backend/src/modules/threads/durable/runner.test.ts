@@ -1874,3 +1874,57 @@ test("message projections read retrieval from older rows' top-level citations", 
     { citations: [], availableCitations: [] },
   );
 });
+
+for (const { status, code, error } of [
+  {
+    status: "cancelled" as const,
+    code: "CLIENT_CANCELLED",
+    error: "Stopped by the user.",
+  },
+  {
+    status: "failed" as const,
+    code: "CHAT_RUN_FAILED",
+    error: "Tool execution failed.",
+  },
+]) {
+  test(`a ${status} run is committed with no tool left running`, async () => {
+    const run = createRun({ assistantMessageId: null });
+    const running = {
+      toolCallId: "call-1",
+      tool: "execute",
+      status: "running" as const,
+    };
+    let committed: Parameters<
+      Parameters<typeof persistTerminalFailure>[0]["finishRun"]
+    >[0]["snapshot"];
+
+    await persistTerminalFailure({
+      run,
+      status,
+      assistantMessageId: null,
+      findRunById: async () => run,
+      snapshot: {
+        traceParts: [
+          {
+            id: "tool:call-1",
+            kind: "tool",
+            order: 0,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+            ...running,
+          },
+        ],
+      },
+      contentError: new ContentError(500, code, "Run ended"),
+      appendRunEvent: async () => {},
+      finishRun: async (input) => {
+        committed = input.snapshot;
+        return { ...run, status };
+      },
+    });
+
+    assert.partialDeepStrictEqual(committed?.traceParts, [
+      { status: "error", error },
+    ]);
+  });
+}

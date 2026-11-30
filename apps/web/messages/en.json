@@ -2345,6 +2345,7 @@
         "generating": "Generating",
         "needs-approval": "Needs approval",
         "not-run": "Not run",
+        "stopped": "Stopped",
         "failed": "Failed",
         "rejected": "Rejected",
         "done": "Done"

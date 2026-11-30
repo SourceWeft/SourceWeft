@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+/**
+ * `error` of a tool call that was still running when the user stopped the run.
+ * It marks the call as interrupted rather than failed.
+ */
+export const TOOL_STOPPED_BY_USER_ERROR = "Stopped by the user.";
+
 /** Public execution-stop metadata, independent of artifact delivery status. */
 const legacyAgentRunStopSchema = z
   .object({

@@ -305,3 +305,17 @@ test("AssistantToolCard renders denied execute calls with the command", async ()
   assert.equal(commandInputValue(element), "curl https://example.com");
   assert.ok(element.querySelector('button[aria-label="Copy command"]'));
 });
+
+test("AssistantToolCard shows a command the user stopped as stopped", async () => {
+  const element = await renderToolCard({
+    toolCall: toolCall({
+      error: "Stopped by the user.",
+      input: { command: "pnpm build" },
+      status: "error",
+    }),
+  });
+
+  assert.match(element.textContent ?? "", /Stopped/);
+  assert.doesNotMatch(element.textContent ?? "", /Failed|Running|is running/);
+  assert.equal(element.querySelector(".animate-spin"), null);
+});

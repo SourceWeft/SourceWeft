@@ -12,6 +12,7 @@ import {
 import { MessageResponse } from "@sourceweft/ui-web/components/ai-elements/message";
 import type { ToolCallRecord } from "./types";
 import { parseDelegateToolCall } from "./delegate-tool-card-state";
+import { isStoppedToolCall } from "./settle-ended-run";
 
 const LINK_CLASS =
   "inline-flex items-center gap-1 text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:underline";
@@ -57,7 +58,9 @@ export function DelegateThreadLinks({
 export function DelegateToolCard({ toolCall }: { toolCall: ToolCallRecord }) {
   const t = useTranslations("dashboardChatCanvas");
   const view = parseDelegateToolCall(toolCall);
-  const statusLabel = t(`delegate.status.${view.status}`);
+  const statusLabel = isStoppedToolCall(toolCall)
+    ? t("toolCard.status.stopped")
+    : t(`delegate.status.${view.status}`);
 
   return (
     <Task>

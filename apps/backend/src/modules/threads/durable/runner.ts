@@ -78,7 +78,10 @@ import type {
   DurableRunRequestSnapshot,
   DurableRunResultSnapshot,
 } from "./types";
-import { readSnapshotRetrieval } from "./snapshot";
+import {
+  finalizeTerminalSnapshotTrace,
+  readSnapshotRetrieval,
+} from "./snapshot";
 import { toObjectRecord } from "../../../shared/records";
 import { truncateErrorText } from "../../../shared/safe-error-text";
 import {
@@ -1976,7 +1979,10 @@ export async function persistTerminalFailure(input: {
       ...messageIds,
     };
     const stoppedSnapshot = {
-      ...input.snapshot,
+      ...finalizeTerminalSnapshotTrace({
+        ...input.snapshot,
+        errorCode: input.contentError.code,
+      }),
       ...(input.status !== "cancelled" &&
       agentCheckpointFromStepStopError(input.contentError)
         ? {
@@ -2049,6 +2055,16 @@ export async function persistTerminalFailure(input: {
         workspaceId: input.run.workspaceId,
         messageId: messageIds.assistantMessageId,
       });
+      // The in-memory snapshot is ahead of the last flushed message, which can
+      // still hold the interrupted tool as running.
+      const settledTrace = finalizeTerminalSnapshotTrace({
+        errorCode: input.contentError.code,
+        traceParts:
+          stoppedSnapshot.traceParts ?? currentMessage?.metadata.traceParts,
+        thinkingSteps:
+          stoppedSnapshot.thinkingSteps ??
+          currentMessage?.metadata.thinkingSteps,
+      } as ChatRunSnapshot);
       await updateMessageRecord({
         teamId: input.run.teamId,
         workspaceId: input.run.workspaceId,
@@ -2067,6 +2083,10 @@ export async function persistTerminalFailure(input: {
             snapshot.assistantMessage?.metadata ??
             {}),
           ...projectSnapshotReasoning(snapshot, true),
+          traceParts: settledTrace.traceParts,
+          ...(settledTrace.thinkingSteps
+            ? { thinkingSteps: settledTrace.thinkingSteps }
+            : {}),
           isError: input.status === "failed",
           isCancelled: input.status === "cancelled",
           error: input.contentError.message,

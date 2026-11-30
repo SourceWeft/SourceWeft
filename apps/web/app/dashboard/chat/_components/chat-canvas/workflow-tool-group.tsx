@@ -10,6 +10,7 @@ import {
 } from "./assistant-activity-layout";
 import { getAssistantToolTitle } from "./assistant-tool-display";
 import { isSandboxToolResultFailure } from "./sandbox-tool-result-display";
+import { isStoppedToolCall } from "./settle-ended-run";
 import type { WorkflowBlockEntry } from "./subagent-grouping";
 import { summarizeToolGroup } from "./tool-group-summary";
 import type { ToolCallRecord } from "./types";
@@ -19,6 +20,9 @@ import {
 } from "./activity-disclosure-state";
 
 function isFailedToolCall(toolCall: ToolCallRecord) {
+  if (isStoppedToolCall(toolCall)) {
+    return false;
+  }
   return (
     toolCall.status === "error" ||
     isSandboxToolResultFailure({

@@ -1,5 +1,6 @@
 import { USER_QUESTION_FINISH_REASON } from "@sourceweft/contracts";
 import { buildAssistantActivityItems } from "./assistant-activity-items";
+import { settleEndedRunVersion } from "./settle-ended-run";
 import {
   shouldShowAssistantBottomLoading,
   shouldShowAssistantLiveThinking,
@@ -163,7 +164,18 @@ export function buildMessageRenderState(input: {
   version: MessageVersion;
   workspaceId?: string | null;
 }): MessageRenderState {
-  const { isAssistantStreaming, role, timestamp, version, workspaceId } = input;
+  const { isAssistantStreaming, role, timestamp, workspaceId } = input;
+  const status =
+    role === "assistant"
+      ? resolveAssistantStatus({
+          isStreaming: isAssistantStreaming,
+          version: input.version,
+        })
+      : "user";
+  const version =
+    status === "cancelled" || status === "failed"
+      ? settleEndedRunVersion(input.version, status)
+      : input.version;
   const text = getMessageText({ version, workspaceId });
   const bodyBlocks = version.renderBlocks ?? [];
   const activityItems =
@@ -201,10 +213,6 @@ export function buildMessageRenderState(input: {
           isStreaming: isAssistantStreaming,
         })
       : false;
-  const status =
-    role === "assistant"
-      ? resolveAssistantStatus({ isStreaming: isAssistantStreaming, version })
-      : "user";
   const visibleText =
     version.isError && !version.isCancelled ? (version.error ?? text) : text;
   const renderRevision = [
