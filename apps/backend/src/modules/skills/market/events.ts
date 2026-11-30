@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
-import type { SkillMarketEvent } from "@sourceweft/contracts";
+import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
+import type {
+  ListRecentSkillMarketEventsResponse,
+  SkillMarketEvent,
+} from "@sourceweft/contracts";
 import {
   db,
   skillDefinitions,
@@ -9,7 +12,6 @@ import {
   type SkillMarketEventActorKind,
 } from "@sourceweft/db";
 import { logger } from "../../../shared/logger";
-import { ContentError } from "../../content/errors";
 import { findUserIdentitiesByIds } from "../../workspace/store";
 
 /**
@@ -87,41 +89,6 @@ export async function recordSkillMarketEvent(
 
 // --- Reads ---------------------------------------------------------------
 
-/**
- * Keyset position in the newest-first feed. The timestamp travels as
- * Postgres's own text for it, not a JS Date: a Date keeps milliseconds and
- * `created_at` has microseconds, so a round-tripped Date would skip rows.
- */
-type EventCursor = { createdAt: string; id: string };
-
-function encodeEventCursor(cursor: EventCursor): string {
-  return Buffer.from(
-    JSON.stringify({ t: cursor.createdAt, i: cursor.id }),
-  ).toString("base64url");
-}
-
-/** Null for anything that is not a cursor this module issued. */
-export function decodeSkillMarketEventCursor(
-  value: string,
-): EventCursor | null {
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
-    ) as { t?: unknown; i?: unknown };
-    if (
-      typeof parsed.t !== "string" ||
-      typeof parsed.i !== "string" ||
-      !parsed.i ||
-      Number.isNaN(Date.parse(parsed.t))
-    ) {
-      return null;
-    }
-    return { createdAt: parsed.t, id: parsed.i };
-  } catch {
-    return null;
-  }
-}
-
 const eventColumns = {
   id: skillMarketEvents.id,
   skillId: skillMarketEvents.skillId,
@@ -134,7 +101,6 @@ const eventColumns = {
   action: skillMarketEvents.action,
   detail: skillMarketEvents.detail,
   createdAt: skillMarketEvents.createdAt,
-  cursorAt: sql<string>`${skillMarketEvents.createdAt}::text`,
 };
 
 type EventRow = {
@@ -230,39 +196,30 @@ export async function listSkillMarketEvents(input: {
   return toSkillMarketEvents(rows);
 }
 
-/** Every event, newest first, a page at a time. */
+/** Every event, newest first, a page at a time, with how many there are. */
 export async function listRecentSkillMarketEvents(input: {
-  cursor?: string | null;
-  limit: number;
-}): Promise<{ items: SkillMarketEvent[]; nextCursor: string | null }> {
-  const cursor = input.cursor
-    ? decodeSkillMarketEventCursor(input.cursor)
-    : null;
-  if (input.cursor && !cursor) {
-    throw new ContentError(400, "VALIDATION_ERROR", "Invalid cursor");
-  }
-  const rows = await db
-    .select(eventColumns)
-    .from(skillMarketEvents)
-    .leftJoin(
-      skillDefinitions,
-      eq(skillDefinitions.id, skillMarketEvents.skillId),
-    )
-    .where(
-      cursor
-        ? sql`(${skillMarketEvents.createdAt}, ${skillMarketEvents.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id})`
-        : undefined,
-    )
-    .orderBy(desc(skillMarketEvents.createdAt), desc(skillMarketEvents.id))
-    .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  page: number;
+  pageSize: number;
+}): Promise<ListRecentSkillMarketEventsResponse> {
+  const { page, pageSize } = input;
+  const [counted, rows] = await Promise.all([
+    db.select({ total: count() }).from(skillMarketEvents),
+    db
+      .select(eventColumns)
+      .from(skillMarketEvents)
+      .leftJoin(
+        skillDefinitions,
+        eq(skillDefinitions.id, skillMarketEvents.skillId),
+      )
+      .orderBy(desc(skillMarketEvents.createdAt), desc(skillMarketEvents.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
   return {
-    items: await toSkillMarketEvents(page),
-    nextCursor:
-      rows.length > input.limit && last
-        ? encodeEventCursor({ createdAt: last.cursorAt, id: last.id })
-        : null,
+    items: await toSkillMarketEvents(rows),
+    total: counted[0]?.total ?? 0,
+    page,
+    pageSize,
   };
 }
 

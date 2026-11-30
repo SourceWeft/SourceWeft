@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminPageQueryShape, adminPageResponseSchema } from "./admin-paging";
 
 /**
  * The skill market's audit trail and the market admin's own screens
@@ -94,9 +95,8 @@ export const skillMarketEventSchema = z.object({
 export type SkillMarketEvent = z.infer<typeof skillMarketEventSchema>;
 
 // GET /v1/skills/registry/admin/skills/:skillId/events?limit= — newest first:
-// the skill's own events and its repository's (claims).
-// GET /v1/skills/registry/admin/events?cursor=&limit= — every event, newest
-// first; `nextCursor` is null on the last page.
+// the skill's own events and its repository's (claims). `nextCursor` is
+// always null.
 export const listSkillMarketEventsResponseSchema = z.object({
   items: z.array(skillMarketEventSchema),
   nextCursor: z.string().nullable(),
@@ -109,7 +109,6 @@ export const SKILL_MARKET_EVENTS_DEFAULT_LIMIT = 50;
 export const SKILL_MARKET_EVENTS_MAX_LIMIT = 200;
 
 export const listSkillMarketEventsQuerySchema = z.object({
-  cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce
     .number()
     .int()
@@ -117,6 +116,17 @@ export const listSkillMarketEventsQuerySchema = z.object({
     .max(SKILL_MARKET_EVENTS_MAX_LIMIT)
     .default(SKILL_MARKET_EVENTS_DEFAULT_LIMIT),
 });
+
+// GET /v1/skills/registry/admin/events?page=&pageSize= — every event, newest
+// first.
+export const listRecentSkillMarketEventsQuerySchema =
+  z.object(adminPageQueryShape);
+
+export const listRecentSkillMarketEventsResponseSchema =
+  adminPageResponseSchema(skillMarketEventSchema);
+export type ListRecentSkillMarketEventsResponse = z.infer<
+  typeof listRecentSkillMarketEventsResponseSchema
+>;
 
 // --- Every community skill, for the admin ---------------------------------
 
@@ -135,11 +145,18 @@ export type SkillMarketAdminStandingFilter = z.infer<
 
 const booleanQuery = z.enum(["true", "false"]).transform((v) => v === "true");
 
-export const SKILL_MARKET_ADMIN_SKILLS_DEFAULT_LIMIT = 50;
-export const SKILL_MARKET_ADMIN_SKILLS_MAX_LIMIT = 100;
+export const skillMarketAdminSkillSortSchema = z.enum([
+  "updatedAt",
+  "name",
+  "installs",
+  "rating",
+]);
+export type SkillMarketAdminSkillSort = z.infer<
+  typeof skillMarketAdminSkillSortSchema
+>;
 
 // GET /v1/skills/registry/admin/skills — query string. Each boolean filter is
-// `true` or `false`; absent = either.
+// `true` or `false`; absent = either. Unrated skills sort last by `rating`.
 export const listSkillMarketAdminSkillsQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   standing: skillMarketAdminStandingFilterSchema.optional(),
@@ -150,15 +167,11 @@ export const listSkillMarketAdminSkillsQuerySchema = z.object({
   flagged: booleanQuery.optional(),
   // Has open reports.
   reported: booleanQuery.optional(),
-  cursor: z.string().min(1).max(512).optional(),
-  limit: z.coerce
-    .number()
-    .int()
-    .min(1)
-    .max(SKILL_MARKET_ADMIN_SKILLS_MAX_LIMIT)
-    .default(SKILL_MARKET_ADMIN_SKILLS_DEFAULT_LIMIT),
+  ...adminPageQueryShape,
+  sort: skillMarketAdminSkillSortSchema.default("updatedAt"),
+  order: z.enum(["asc", "desc"]).default("desc"),
 });
-export type ListSkillMarketAdminSkillsQuery = z.input<
+export type ListSkillMarketAdminSkillsInput = z.output<
   typeof listSkillMarketAdminSkillsQuerySchema
 >;
 
@@ -184,10 +197,9 @@ export const skillMarketAdminSkillSchema = z.object({
 });
 export type SkillMarketAdminSkill = z.infer<typeof skillMarketAdminSkillSchema>;
 
-export const listSkillMarketAdminSkillsResponseSchema = z.object({
-  items: z.array(skillMarketAdminSkillSchema),
-  nextCursor: z.string().nullable(),
-});
+export const listSkillMarketAdminSkillsResponseSchema = adminPageResponseSchema(
+  skillMarketAdminSkillSchema,
+);
 export type ListSkillMarketAdminSkillsResponse = z.infer<
   typeof listSkillMarketAdminSkillsResponseSchema
 >;
