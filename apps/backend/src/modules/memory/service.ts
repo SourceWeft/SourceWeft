@@ -34,11 +34,7 @@ import {
 export type { MemoryActor } from "./repository";
 
 export type MemoryWriteError =
-  | "LIMIT"
-  | "SENSITIVE"
-  | "NOT_FOUND"
-  | "TOO_LONG"
-  | "LOCKED";
+  "LIMIT" | "SENSITIVE" | "NOT_FOUND" | "TOO_LONG" | "LOCKED";
 
 export type SaveMemoryInput = {
   content: string;
@@ -184,7 +180,8 @@ export async function saveMemory(
 ): Promise<SaveMemoryResult> {
   const content = input.content.trim();
   if (exceedsMemoryContentMax(content)) return { ok: false, code: "TOO_LONG" };
-  if (containsSensitiveContent(content)) return { ok: false, code: "SENSITIVE" };
+  if (containsSensitiveContent(content))
+    return { ok: false, code: "SENSITIVE" };
   const normalized = normalizeMemoryContent(content);
 
   return db.transaction(async (tx) => {

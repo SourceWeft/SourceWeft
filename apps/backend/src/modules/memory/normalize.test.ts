@@ -10,7 +10,9 @@ test("case, whitespace runs and trailing punctuation are dropped", () => {
   expect(normalizeMemoryContent("Prefers metric units.")).toBe(
     "prefers metric units",
   );
-  expect(normalizeMemoryContent("Works at\tACME\nInc")).toBe("works at acme inc");
+  expect(normalizeMemoryContent("Works at\tACME\nInc")).toBe(
+    "works at acme inc",
+  );
 });
 
 test("inputs that differ only in form share one normalized key", () => {

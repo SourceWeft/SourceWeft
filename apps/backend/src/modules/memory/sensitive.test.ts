@@ -18,15 +18,31 @@ test("each secret or identifier class is caught", () => {
   }
 });
 
-test("a credential keyword fires only with a real assignment", () => {
+test("a credential keyword fires with an operator assignment, incl. quoted keys and env names", () => {
   const hits: Array<[string, string]> = [
     ["named secret, quoted", 'api_key="s3cr3tValueGoesHere"'],
     ["equals", "password=hunter22"],
     ["colon", "password: hunter22"],
-    ["english is", "my password is hunter22"],
-    ["chinese 是", "密码是hunter22"],
-    ["chinese fullwidth colon", "密码：hunter22"],
     ["token equals", "access_token=abcdef123456"],
+    // Quoted JSON / dict keys.
+    ["json key, no space", '"password":"hunter22"'],
+    ["json key, spaced", '"password": "hunter22"'],
+    ["json object", '{"api_key":"abc123def456"}'],
+    ["json access token", '"access_token": "abc123def456"'],
+    ["single-quoted dict", "'password': 'hunter22'"],
+    ["client secret key", '"client_secret":"abc123def456"'],
+    // Extra operators and plurals.
+    ["walrus operator", "password:=hunter22"],
+    ["double equals", "password==hunter22"],
+    ["plural tokens", "api_tokens=abcdef123456"],
+    // Env-style names.
+    ["db password", "DB_PASSWORD=hunter22"],
+    ["foo secret", "FOO_SECRET=abc123def456"],
+    ["openai api key", "OPENAI_API_KEY=abc123def456"],
+    ["github token", "GITHUB_TOKEN=abc123def456"],
+    ["aws secret access key", "AWS_SECRET_ACCESS_KEY=abc123def456"],
+    ["secret key", "SECRET_KEY=abc123def456"],
+    ["api key with space", "api key: abc123def456"],
   ];
   for (const [label, sample] of hits) {
     expect(containsSensitiveContent(sample), label).toBe(true);
@@ -36,6 +52,27 @@ test("a credential keyword fires only with a real assignment", () => {
     ["password in prose", "my password reminder is the dog"],
     ["password manager", "prefers a password manager"],
     ["secret santa", "secret santa planning for the team"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
+test("the prose forms is/是/为 require a digit or symbol in the value", () => {
+  const hits: Array<[string, string]> = [
+    ["english is with digits", "my password is hunter22"],
+    ["chinese 是 with digits", "密码是hunter22"],
+    ["chinese fullwidth colon", "密码：hunter22"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+
+  const misses: Array<[string, string]> = [
+    ["plain words after is", "my password is stored in a manager"],
+    ["token is expired", "the token is expired today"],
+    ["secret is a hobby", "my secret is baking bread"],
+    ["chinese prose", "密码是很重要的东西需要保管好"],
   ];
   for (const [label, sample] of misses) {
     expect(containsSensitiveContent(sample), label).toBe(false);

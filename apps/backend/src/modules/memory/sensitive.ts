@@ -24,14 +24,40 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * A credential keyword joined to its value by an actual assignment — `=`, `:`,
- * the fullwidth `：`, or the words `is` / `是` / `为`. This fires on
- * `password=hunter22`, `password: hunter22`, `my password is hunter22`, and
- * `密码是hunter22`, but not on prose such as "my password reminder is the dog"
- * or "prefers a password manager", where no assignment follows the keyword.
+ * The credential words. `key` is only recognized as part of `api key`, never on
+ * its own, so ordinary keys (`cache_key=…`) are not swept up. The ASCII words
+ * get an identifier/word boundary; the CJK words do not (there is no `\b`
+ * between two non-word CJK characters).
  */
-const CREDENTIAL_ASSIGNMENT =
-  /(?:\b(?:client[_-]?secret|api[_-]?key|(?:access|refresh|api)[_-]?token|password|passwd|secret|credential|token)|密码|密钥|口令)(?:\s*[=:：]\s*|\s+is\s+|\s*[是为]\s*)\S{6,}/i;
+const CREDENTIAL_KEYWORD_ASCII =
+  "(?:client[_-]?secret|api[\\s_-]?keys?|(?:access|refresh|api)[_-]?tokens?|password|passwd|secret|credential|tokens?)";
+const CREDENTIAL_KEYWORD_CJK = "(?:密码|密钥|口令)";
+const CREDENTIAL_KEYWORD = `(?:${CREDENTIAL_KEYWORD_ASCII}|${CREDENTIAL_KEYWORD_CJK})`;
+
+/**
+ * A credential keyword assigned a value with an operator — `=`, `:`, `：`, `:=`,
+ * or `==`. The keyword may be wrapped in quotes/backticks/asterisks and embedded
+ * in an env-style or JSON identifier, so this fires on `password=hunter22`,
+ * `"password": "hunter22"`, `{"api_key":"abc123def456"}`, `DB_PASSWORD=…`, and
+ * `OPENAI_API_KEY=…`. The value is six or more non-space characters (a leading
+ * quote is skipped).
+ */
+const CREDENTIAL_OPERATOR_ASSIGNMENT = new RegExp(
+  `["'\`*]*[A-Za-z0-9_.-]*${CREDENTIAL_KEYWORD}[A-Za-z0-9_.-]*["'\`*]*\\s*(?::=|==|[=:：])[\\s"'\`]*\\S{6,}`,
+  "i",
+);
+
+/**
+ * A credential keyword joined to its value by the prose words `is` / `是` / `为`.
+ * To avoid dropping ordinary sentences, the value must contain a digit or a
+ * symbol (any non-letter, non-space character): "my password is hunter22" and
+ * "密码是hunter22" fire, but "my password is stored in a manager", "the token is
+ * expired today", and "密码是很重要的东西需要保管好" do not.
+ */
+const CREDENTIAL_PROSE_ASSIGNMENT = new RegExp(
+  `(?:\\b${CREDENTIAL_KEYWORD_ASCII}|${CREDENTIAL_KEYWORD_CJK})(?:\\s+is\\s+|\\s*[是为]\\s*)(?=\\S*[^\\p{L}\\s])\\S{6,}`,
+  "iu",
+);
 
 /** Luhn checksum, so only plausible payment card numbers are rejected. */
 function passesLuhn(digits: string): boolean {
@@ -79,7 +105,20 @@ function isPlausibleBirthDate(
   if (year < 1900 || year > 2100) return false;
   if (month < 1 || month > 12) return false;
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const daysInMonth = [
+    31,
+    leap ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ];
   return day >= 1 && day <= daysInMonth[month - 1]!;
 }
 
@@ -113,7 +152,8 @@ function containsChinaResidentId(text: string): boolean {
 /** True when the text holds a credential or sensitive identifier. */
 export function containsSensitiveContent(text: string): boolean {
   if (SECRET_PATTERNS.some((pattern) => pattern.test(text))) return true;
-  if (CREDENTIAL_ASSIGNMENT.test(text)) return true;
+  if (CREDENTIAL_OPERATOR_ASSIGNMENT.test(text)) return true;
+  if (CREDENTIAL_PROSE_ASSIGNMENT.test(text)) return true;
   if (containsCardNumber(text)) return true;
   return containsChinaResidentId(text);
 }

@@ -13,9 +13,9 @@ test("content length counts code points, not UTF-16 units", () => {
 });
 
 test("the per-item cap is the contract's contentMaxChars", () => {
-  expect(exceedsMemoryContentMax("x".repeat(MEMORY_LIMITS.contentMaxChars))).toBe(
-    false,
-  );
+  expect(
+    exceedsMemoryContentMax("x".repeat(MEMORY_LIMITS.contentMaxChars)),
+  ).toBe(false);
   expect(
     exceedsMemoryContentMax("x".repeat(MEMORY_LIMITS.contentMaxChars + 1)),
   ).toBe(true);
@@ -46,7 +46,11 @@ test("the total-character cap is enforced independently of the item count", () =
   // Three 500-char items sit exactly on the 1500 user total.
   const existing = [500, 500, 500];
   expect(
-    evaluateMemoryLimit({ scope: "user", existingLengths: existing, newLength: 1 }),
+    evaluateMemoryLimit({
+      scope: "user",
+      existingLengths: existing,
+      newLength: 1,
+    }),
   ).toEqual({ ok: false, code: "LIMIT" });
   // Replacing one of them (excluded from the list) leaves room again.
   expect(
@@ -68,6 +72,10 @@ test("workspace limits are larger than user limits", () => {
     }),
   ).toEqual({ ok: true });
   expect(
-    evaluateMemoryLimit({ scope: "user", existingLengths: existing, newLength: 1 }),
+    evaluateMemoryLimit({
+      scope: "user",
+      existingLengths: existing,
+      newLength: 1,
+    }),
   ).toEqual({ ok: false, code: "LIMIT" });
 });

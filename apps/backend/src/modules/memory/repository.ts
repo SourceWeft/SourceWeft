@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db, userMemories, userMemoryVersions } from "@sourceweft/db";
 import type {
   Memory,
@@ -170,10 +180,7 @@ export async function latestVersion(
     .select()
     .from(userMemoryVersions)
     .where(eq(userMemoryVersions.memoryId, memoryId))
-    .orderBy(
-      desc(userMemoryVersions.replacedAt),
-      desc(userMemoryVersions.id),
-    )
+    .orderBy(desc(userMemoryVersions.replacedAt), desc(userMemoryVersions.id))
     .limit(1);
   return row;
 }
