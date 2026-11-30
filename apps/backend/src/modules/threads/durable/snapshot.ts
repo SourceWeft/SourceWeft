@@ -1,4 +1,7 @@
-import { isUserPausedFinishReason } from "@sourceweft/contracts";
+import {
+  isUserPausedFinishReason,
+  TOOL_STOPPED_BY_USER_ERROR,
+} from "@sourceweft/contracts";
 import { toObjectRecord } from "../../../shared/records";
 import type { ToolCallTrace } from "../turn/types";
 import type { ThinkingStepTrace } from "../turn/types";
@@ -420,15 +423,21 @@ export function toThinkingStepTrace(value: unknown): ThinkingStepTrace | null {
   };
 }
 
+/** Settles whatever a failed or stopped run left in progress. */
 export function finalizeTerminalSnapshotTrace(
   snapshot: ChatRunSnapshot,
 ): ChatRunSnapshot {
+  const errorMessage =
+    snapshot.errorCode === CLIENT_CANCELLED_CODE
+      ? TOOL_STOPPED_BY_USER_ERROR
+      : undefined;
   const thinkingSteps = Array.isArray(snapshot.thinkingSteps)
     ? snapshot.thinkingSteps
         .map(toThinkingStepTrace)
         .filter((step): step is ThinkingStepTrace => step !== null)
     : undefined;
   const terminalTraceState = buildTerminalAssistantTraceState({
+    errorMessage,
     mode: "error",
     runtimeThinkingSteps: thinkingSteps ?? [],
     traceParts: snapshot.traceParts,

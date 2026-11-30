@@ -232,3 +232,72 @@ test("a parked askUser question reports as waiting despite a completed run", () 
     "waiting_for_approval",
   );
 });
+
+function runningCommandVersion(
+  overrides: Partial<MessageVersion>,
+): MessageVersion {
+  return assistantVersion({
+    toolCalls: [
+      {
+        id: "call_1",
+        tool: "execute",
+        input: {},
+        status: "running",
+        output: null,
+        latencyMs: null,
+        error: null,
+      },
+    ],
+    traceParts: [
+      {
+        id: "tool:call_1",
+        kind: "tool",
+        order: 0,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        toolCallId: "call_1",
+        tool: "execute",
+        status: "running",
+      },
+    ],
+    ...overrides,
+  });
+}
+
+function commandStatus(version: MessageVersion) {
+  const state = buildMessageRenderState({
+    isAssistantStreaming: false,
+    role: "assistant",
+    version,
+  });
+  const item = state.activityItems.find((entry) => entry.type === "tool");
+  assert.ok(item?.type === "tool");
+  return {
+    activity: item.toolCall.status,
+    error: item.toolCall.error,
+    raw: state.raw.toolCalls?.[0]?.status,
+  };
+}
+
+test("a stopped run shows its unfinished tool as stopped, not running", () => {
+  assert.deepEqual(
+    commandStatus(runningCommandVersion({ isCancelled: true })),
+    { activity: "error", error: "Stopped by the user.", raw: "error" },
+  );
+});
+
+test("a failed run leaves no tool running", () => {
+  const status = commandStatus(runningCommandVersion({ isError: true }));
+  assert.equal(status.activity, "error");
+  assert.equal(status.raw, "error");
+});
+
+test("a live run keeps its running tool", () => {
+  const status = commandStatus(
+    runningCommandVersion({
+      threadRun: { idempotencyKey: "key", status: "running" },
+    }),
+  );
+  assert.equal(status.activity, "running");
+  assert.equal(status.raw, "running");
+});

@@ -1,4 +1,5 @@
 "use client";
+import { TOOL_STOPPED_BY_USER_ERROR } from "@sourceweft/contracts";
 import {
   agentRunStopMetadata,
   agentRunProgressMetadata,
@@ -678,7 +679,11 @@ export function useThreadStreamAction({
               streamToolCallsById.set(toolId, {
                 ...toolCall,
                 status: "error",
-                error: toolCall.error ?? t("toolExecutionFailed"),
+                error:
+                  toolCall.error ??
+                  (errorInput.code === "CLIENT_CANCELLED"
+                    ? TOOL_STOPPED_BY_USER_ERROR
+                    : t("toolExecutionFailed")),
               });
             }
           }

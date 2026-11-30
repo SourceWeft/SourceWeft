@@ -38,6 +38,7 @@ import {
   resolveConfirmationStatusKey,
   type ToolStatusKey,
 } from "./assistant-tool-card-state";
+import { isStoppedToolCall } from "./settle-ended-run";
 import { formatCompactDuration } from "./duration-format";
 import {
   ASSISTANT_ACTIVITY_DETAIL_CLASS,
@@ -261,11 +262,7 @@ function sandboxToolStatusKey(
   }
 }
 
-function ExecuteStatusIcon({
-  statusKey,
-}: {
-  statusKey: ToolStatusKey;
-}) {
+function ExecuteStatusIcon({ statusKey }: { statusKey: ToolStatusKey }) {
   if (statusKey === "running") {
     return (
       <Loader2 className="size-3.5 animate-spin text-primary motion-reduce:animate-none" />
@@ -280,7 +277,7 @@ function ExecuteStatusIcon({
   if (statusKey === "needs-approval") {
     return <Clock3 className="size-3.5 text-amber-700 dark:text-amber-300" />;
   }
-  if (statusKey === "not-run") {
+  if (statusKey === "not-run" || statusKey === "stopped") {
     return <CircleSlash className="size-3.5 text-muted-foreground/75" />;
   }
   return <SquareTerminal className="size-3.5 text-muted-foreground/75" />;
@@ -311,10 +308,13 @@ function SandboxExecuteCard({
     toolCall,
     t,
   });
-  const statusKey = confirmation.statusKey ?? sandboxToolStatusKey(state);
+  const stopped = isStoppedToolCall(toolCall);
+  const statusKey = stopped
+    ? "stopped"
+    : (confirmation.statusKey ?? sandboxToolStatusKey(state));
   const toolError = getSandboxToolSafeErrorMessage(
     {
-      error: toolCall.error,
+      error: stopped ? null : toolCall.error,
       toolName: toolCall.tool,
     },
     t,
@@ -342,7 +342,7 @@ function SandboxExecuteCard({
   );
   const failureMessage =
     toolError ??
-    (view.resultFailed
+    (view.resultFailed && !stopped
       ? (getSandboxToolSafeErrorMessage(
           {
             error: view.code ?? view.message,
@@ -480,6 +480,7 @@ function SandboxExecuteCard({
             </div>
           ) : failureMessage ||
             statusKey === "done" ||
+            stopped ||
             confirmation.resolved ? null : (
             // Only surface a placeholder for states that are actually waiting on
             // something (running / approval / denied). A finished command that
@@ -496,9 +497,7 @@ function SandboxExecuteCard({
           {view.recoverable !== null ? (
             <p className="text-muted-foreground text-xs">
               {t("sandbox.recoverable", {
-                value: view.recoverable
-                  ? t("common.yes")
-                  : t("common.no"),
+                value: view.recoverable ? t("common.yes") : t("common.no"),
               })}
             </p>
           ) : null}
@@ -539,7 +538,7 @@ function TransferStatusIcon({
   if (statusKey === "needs-approval") {
     return <Clock3 className="size-3.5 text-amber-700 dark:text-amber-300" />;
   }
-  if (statusKey === "not-run") {
+  if (statusKey === "not-run" || statusKey === "stopped") {
     return <CircleSlash className="size-3.5 text-muted-foreground/75" />;
   }
   return direction === "prepare" ? (
@@ -575,10 +574,13 @@ function SandboxTransferCard({
     toolCall,
     t,
   });
-  const statusKey = confirmation.statusKey ?? sandboxToolStatusKey(state);
+  const stopped = isStoppedToolCall(toolCall);
+  const statusKey = stopped
+    ? "stopped"
+    : (confirmation.statusKey ?? sandboxToolStatusKey(state));
   const toolError = getSandboxToolSafeErrorMessage(
     {
-      error: toolCall.error,
+      error: stopped ? null : toolCall.error,
       toolName: toolCall.tool,
     },
     t,
@@ -684,9 +686,7 @@ function SandboxTransferCard({
             {view.recoverable !== null ? (
               <span>
                 {t("sandbox.recoverable", {
-                  value: view.recoverable
-                    ? t("common.yes")
-                    : t("common.no"),
+                  value: view.recoverable ? t("common.yes") : t("common.no"),
                 })}
               </span>
             ) : null}

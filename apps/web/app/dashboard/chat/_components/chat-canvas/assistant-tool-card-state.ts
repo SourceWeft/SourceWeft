@@ -10,6 +10,7 @@ export type ToolStatusKey =
   | "generating"
   | "needs-approval"
   | "not-run"
+  | "stopped"
   | "failed"
   | "rejected"
   | "done";
@@ -19,6 +20,7 @@ export const TOOL_STATUS_LABELS: Record<ToolStatusKey, string> = {
   generating: "Generating",
   "needs-approval": "Needs approval",
   "not-run": "Not run",
+  stopped: "Stopped",
   failed: "Failed",
   rejected: "Rejected",
   done: "Done",

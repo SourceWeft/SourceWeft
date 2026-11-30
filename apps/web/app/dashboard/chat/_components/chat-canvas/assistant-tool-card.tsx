@@ -20,6 +20,7 @@ import {
 import { useTranslations } from "next-intl";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import type { ArtifactStatusSnapshot } from "./types";
+import { isStoppedToolCall } from "./settle-ended-run";
 import { formatCompactDuration } from "./duration-format";
 import {
   isDeliverableGenerationActive,
@@ -87,6 +88,9 @@ function getStatusKey(input: {
 }): ToolStatusKey {
   if (input.toolCall.approvalState === "rejected") {
     return "rejected";
+  }
+  if (isStoppedToolCall(input.toolCall)) {
+    return "stopped";
   }
   const confirmation = getToolConfirmationOutput(input.toolCall.output);
   const confirmationStatusKey = confirmation
@@ -197,7 +201,7 @@ function StatusIcon({
   if (statusKey === "needs-approval") {
     return <Clock3 className="size-3.5 text-amber-700 dark:text-amber-300" />;
   }
-  if (statusKey === "not-run") {
+  if (statusKey === "not-run" || statusKey === "stopped") {
     return <CircleSlash className="size-3.5 text-muted-foreground/75" />;
   }
   return <ToolTypeIcon toolName={toolName} />;
@@ -397,7 +401,7 @@ function GenericAssistantToolCard({
       )
     : detailParts;
   const outputSummary = getOutputSummary(toolCall);
-  const toolError = toolCall.error;
+  const toolError = isStoppedToolCall(toolCall) ? null : toolCall.error;
   const isDeliverableGeneratingNow = isDeliverableTool
     ? isDeliverableGenerationActive({
         artifactSnapshot: deliverableSnapshot,
