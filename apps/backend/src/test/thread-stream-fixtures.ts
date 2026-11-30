@@ -165,6 +165,7 @@ export function createStreamPreparedTurn(): PreparedThreadTurn {
       parentThreadId: null,
       personaId: null,
       origin: "user",
+      memoryEnabled: true,
       createdBy: "user-1",
       createdAt: new Date(0).toISOString(),
       updatedAt: new Date(0).toISOString(),

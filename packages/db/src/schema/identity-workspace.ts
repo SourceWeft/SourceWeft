@@ -26,6 +26,7 @@ export const workspaces = pgTable(
     isDefault: boolean("is_default").notNull().default(false),
     createdBy: text("created_by"),
     archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
+    memoryEnabled: boolean("memory_enabled").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),

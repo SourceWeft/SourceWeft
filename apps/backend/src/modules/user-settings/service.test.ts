@@ -15,25 +15,30 @@ test("normalizeUserSettings applies defaults and drops unknown fields", () => {
     }),
     {
       appearance: { theme: "dark", language: "system" },
+      memory: DEFAULT_USER_SETTINGS.memory,
     },
   );
 });
 
 test("normalizeUserSettings ignores a legacy stored preview key", () => {
   // Rows written before Gmail opened to everyone still carry `preview` in the
-  // jsonb; reads must return appearance only, with no migration.
+  // jsonb; reads must drop it, with no migration.
   for (const preview of [{ gmail: true }, { gmail: false }, "malformed"]) {
     assert.deepEqual(
       normalizeUserSettings({
         appearance: { theme: "dark", language: "zh-TW" },
         preview,
       }),
-      { appearance: { theme: "dark", language: "zh-TW" } },
+      {
+        appearance: { theme: "dark", language: "zh-TW" },
+        memory: DEFAULT_USER_SETTINGS.memory,
+      },
     );
   }
-  assert.deepEqual(normalizeUserSettings({ preview: { gmail: true } }), {
-    appearance: DEFAULT_USER_SETTINGS.appearance,
-  });
+  assert.deepEqual(
+    normalizeUserSettings({ preview: { gmail: true } }),
+    DEFAULT_USER_SETTINGS,
+  );
 });
 
 test("normalizeUserSettings falls back for invalid settings", () => {
@@ -70,11 +75,13 @@ test("mergeUserSettings keeps existing appearance fields", () => {
     mergeUserSettings(
       {
         appearance: { theme: "light", language: "system" },
+        memory: DEFAULT_USER_SETTINGS.memory,
       },
       { appearance: { theme: "dark" } },
     ),
     {
       appearance: { theme: "dark", language: "system" },
+      memory: DEFAULT_USER_SETTINGS.memory,
     },
   );
 });

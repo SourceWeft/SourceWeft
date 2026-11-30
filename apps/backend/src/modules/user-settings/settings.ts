@@ -43,11 +43,12 @@ function hasSecretLikeKey(value: unknown): boolean {
 
 /**
  * Stored settings may carry keys this version no longer reads (e.g. a legacy
- * `preview` object); only `appearance` is returned.
+ * `preview` object). Only `appearance` is read from storage; `memory` is
+ * returned as its default.
  */
 export function normalizeUserSettings(value: unknown): UserSettings {
   if (hasSecretLikeKey(value) || jsonSize(value) > MAX_JSON_BYTES) {
-    return { appearance: DEFAULT_USER_SETTINGS.appearance };
+    return DEFAULT_USER_SETTINGS;
   }
   const appearance =
     value && typeof value === "object"
@@ -56,6 +57,7 @@ export function normalizeUserSettings(value: unknown): UserSettings {
   const parsed = userSettingsSchema.shape.appearance.safeParse(appearance);
   return {
     appearance: parsed.success ? parsed.data : DEFAULT_USER_SETTINGS.appearance,
+    memory: DEFAULT_USER_SETTINGS.memory,
   };
 }
 
