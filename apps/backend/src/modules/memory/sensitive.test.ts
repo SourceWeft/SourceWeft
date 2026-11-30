@@ -123,6 +123,36 @@ test("camelCase credential key tails fire; ordinary camelCase words do not", () 
   }
 });
 
+test("a capitalized Secret/String tail is a key, not a swallowed plural", () => {
+  const hits: Array<[string, string]> = [
+    ["api key secret", 'apiKeySecret: "abc123def456"'],
+    ["access token secret", 'accessTokenSecret: "abc123def456"'],
+    ["token secret", "tokenSecret=abc123def456"],
+    ["token secret capitalized", "TokenSecret=abc123def456"],
+    ["password secret", "passwordSecret=abc123def456"],
+    ["credential secret", "CredentialSecret=abc123def456"],
+    ["secret string", "secretString=abc123def456"],
+    ["secret string json", '"SecretString": "abc123def456"'],
+    // Real plurals must still fire now that `s?` is gone from the regex.
+    ["plural api tokens", "api_tokens=abcdef123456"],
+    ["plural passwords", "passwords: hunter22"],
+    ["plural secrets", "secrets=abc123def456"],
+  ];
+  for (const [label, sample] of hits) {
+    expect(containsSensitiveContent(sample), label).toBe(true);
+  }
+
+  // Lowercase glued tails stay quiet even with a secret-shaped value.
+  const misses: Array<[string, string]> = [
+    ["secretary value", "Secretary=abc123def456"],
+    ["secretariat value", "secretariat=abc123def456"],
+    ["tokenizer value", "tokenizer=abc123def456"],
+  ];
+  for (const [label, sample] of misses) {
+    expect(containsSensitiveContent(sample), label).toBe(false);
+  }
+});
+
 test("a keyword glued to a longer word is not a credential key", () => {
   const hits: Array<[string, string]> = [
     // The prefix stays open: an env name glued to the keyword still fires.

@@ -45,13 +45,16 @@ const KEYWORD_TAIL = "(?:[_.-][A-Za-z0-9_.-]*|[A-Za-z][A-Za-z0-9]*)?";
  * A credential keyword assigned a value with an operator — `=`, `:`, `：`, `:=`,
  * or `==`. The keyword may be wrapped in quotes/backticks/asterisks and embedded
  * in an env-style or JSON identifier (`DB_PASSWORD=…`, `OPENAI_API_KEY=…`,
- * `{"api_key":"…"}`). The prefix is open, but after the keyword only an explicit
- * plural `s`, a separator-led tail, or a camelCase tail may follow before the
- * operator, so `Secretary:`/`Tokenizer=` are not keys. Group 1 is the whole key,
- * group 2 the keyword, group 3 the tail, group 4 the value's first token.
+ * `{"api_key":"…"}`). The prefix is open, and the keyword is followed directly by
+ * the tail (no `s?` here: the regex is `i`-flagged, so a `s?` would swallow the
+ * capital `S` of a `Secret` tail and leave an invalid-looking `ecret`; the plural
+ * `s` is instead handled inside `hasValidKeyTail`). Only an empty, separator-led,
+ * or camelCase tail counts, so `Secretary:`/`Tokenizer=` are not keys. Group 1 is
+ * the whole key, group 2 the keyword, group 3 the tail, group 4 the value's first
+ * token.
  */
 const ASCII_OPERATOR_ASSIGNMENT = new RegExp(
-  `${WRAP}([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYWORD_ASCII})s?(${KEYWORD_TAIL}))${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
+  `${WRAP}([A-Za-z0-9_.-]*?(${CREDENTIAL_KEYWORD_ASCII})(${KEYWORD_TAIL}))${WRAP}\\s*${OPERATOR}${VALUE_LEAD}(${VALUE_TOKEN})`,
   "giu",
 );
 const CJK_OPERATOR_ASSIGNMENT = new RegExp(
@@ -64,15 +67,18 @@ const NON_SECRET_KEY_SUFFIX = /(?:[_-]manager|_flow|_policy|_reminder)$/i;
 
 /**
  * Whether the characters between the keyword and the operator form a real key
- * boundary. An empty or separator-led tail (`_key`, `-token`) always qualifies;
- * an alphabetic (camelCase) tail qualifies only when it starts with an uppercase
- * ASCII letter, checked case-sensitively here because the regex itself is
- * case-insensitive. So `secretAccessKey=` is a key while `Secretary:` and
+ * boundary. A single lowercase plural `s` is stripped first (case-sensitively,
+ * so `passwords=`/`secrets=`/`api_tokens=` still fire). An empty or separator-led
+ * tail (`_key`, `-token`) always qualifies; an alphabetic (camelCase) tail
+ * qualifies only when it starts with an uppercase ASCII letter, checked
+ * case-sensitively here because the regex itself is case-insensitive. So
+ * `secretAccessKey=` and `tokenSecret=` are keys while `Secretary:` and
  * `tokenizer=` (lowercase tails) are not.
  */
 function hasValidKeyTail(tail: string): boolean {
-  if (tail.length === 0) return true;
-  const first = tail[0]!;
+  const rest = tail.replace(/^s/, "");
+  if (rest.length === 0) return true;
+  const first = rest[0]!;
   if (first === "_" || first === "-" || first === ".") return true;
   return first >= "A" && first <= "Z";
 }
