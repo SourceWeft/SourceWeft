@@ -141,6 +141,22 @@ test("undoing an updated memory reverts it", async () => {
   assert.deepEqual(revert.mock.calls[0], ["ws_1", "mem_1"]);
 });
 
+test("a redacted result shows a neutral state with no content or undo", () => {
+  const html = renderToStaticMarkup(
+    withIntl(createElement(MemoryToolCard, {
+      toolCall: memoryCall({ type: "memory_tool_result", redacted: true }),
+      workspaceId: "ws_1",
+    })),
+  );
+  assert.match(html, /Memory updated/);
+  assert.ok(!html.includes(">Undo<"));
+  assert.ok(!html.includes("prefers dark mode"));
+  const display = readMemoryCardDisplay(
+    memoryCall({ type: "memory_tool_result", redacted: true }),
+  );
+  assert.deepEqual(display, { ok: true, redacted: true });
+});
+
 test("undoing a forgotten memory restores it", async () => {
   await mountWithIntl(
     createElement(MemoryToolCard, {

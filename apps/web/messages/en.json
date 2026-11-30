@@ -2350,6 +2350,7 @@
         "user": "Personal memory",
         "workspace": "Workspace memory"
       },
+      "changed": "Memory updated",
       "notSaved": "Memory not saved",
       "undo": "Undo",
       "undone": "Undone",

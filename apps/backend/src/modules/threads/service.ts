@@ -147,13 +147,18 @@ function findImagePart(input: { contentJson: unknown; imageId: string }) {
   return null;
 }
 
-function sanitizeClientMessagePage(input: {
-  items: MessageRecord[];
-  nextCursor: string | null;
-}) {
+function sanitizeClientMessagePage(
+  input: {
+    items: MessageRecord[];
+    nextCursor: string | null;
+  },
+  options?: { redactMemory?: boolean },
+) {
   return {
     ...input,
-    items: input.items.map(projectThreadMessageForClient),
+    items: input.items.map((message) =>
+      projectThreadMessageForClient(message, options),
+    ),
   };
 }
 
@@ -1539,6 +1544,9 @@ class ContentThreadService {
       contentJson: includeFields.has("contentJson"),
       metadata: includeFields.has("metadata"),
     };
+    // Only the thread's creator may read memory tool calls; a thread shared to
+    // the workspace keeps the creator's memory text from every other viewer.
+    const pageOptions = { redactMemory: thread.createdBy !== input.userId };
 
     if (input.limit) {
       const page = await listMessageRecordPageByThread({
@@ -1551,7 +1559,7 @@ class ContentThreadService {
         limit: input.limit,
       });
 
-      return sanitizeClientMessagePage(page);
+      return sanitizeClientMessagePage(page, pageOptions);
     }
 
     const items = await listMessageRecordsByThread({
@@ -1561,7 +1569,7 @@ class ContentThreadService {
       threadId: thread.id,
     });
 
-    return sanitizeClientMessagePage({ items, nextCursor: null });
+    return sanitizeClientMessagePage({ items, nextCursor: null }, pageOptions);
   }
 
   /**

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createGenerationObservation } from "../src/observe/generation";
-import { redactPrivatePromptBlocks } from "../src/observe/redact";
+import {
+  redactMemoryToolResult,
+  redactPrivatePromptBlocks,
+} from "../src/observe/redact";
 
 const SENTINEL = "SENTINEL-private-memory-7f3a";
 
@@ -82,6 +85,27 @@ test("an observed chat call carries no memory from a memory tool result", () => 
 
   assert.equal(observed.includes(SENTINEL), false);
   assert.ok(observed.includes("redacted"));
+});
+
+test("redactMemoryToolResult replaces a real result but spares a mere mention", () => {
+  const SENTINEL = "SENTINEL-memory-mention";
+  const real = JSON.stringify({
+    type: "memory_tool_result",
+    ok: true,
+    action: "added",
+    memory: { id: "m", scope: "user", content: SENTINEL },
+  });
+  assert.equal(redactMemoryToolResult(real).includes(SENTINEL), false);
+  assert.ok(redactMemoryToolResult(real).includes("redacted"));
+
+  for (const untouched of [
+    `the tool returns a memory_tool_result with the ${SENTINEL}`,
+    JSON.stringify({ note: "see memory_tool_result", value: SENTINEL }),
+    JSON.stringify({ type: "something_else", memory_tool_result: SENTINEL }),
+    `${"x".repeat(5000)} memory_tool_result ${SENTINEL}`,
+  ]) {
+    assert.equal(redactMemoryToolResult(untouched), untouched);
+  }
 });
 
 // Payloads are untrusted and redacted whole: a long backslash run must not

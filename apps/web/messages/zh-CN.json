@@ -2350,6 +2350,7 @@
         "user": "个人记忆",
         "workspace": "工作区记忆"
       },
+      "changed": "记忆已更新",
       "notSaved": "未保存记忆",
       "undo": "撤销",
       "undone": "已撤销",

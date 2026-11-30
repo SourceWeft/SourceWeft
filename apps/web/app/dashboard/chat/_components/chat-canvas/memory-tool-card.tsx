@@ -51,12 +51,16 @@ export function memoryUndoKind(action: MemoryToolAction): MemoryUndoKind | null 
 export type MemoryCardDisplay =
   | {
       ok: true;
+      redacted: false;
       action: MemoryToolAction;
       id: string;
       scope: MemoryScope;
       content: string;
       undo: MemoryUndoKind | null;
     }
+  // Another member reading a shared thread: the memory tool ran, but the
+  // server stripped the content, id and scope, so there is nothing to undo.
+  | { ok: true; redacted: true }
   | { ok: false }
   | null;
 
@@ -78,6 +82,9 @@ export function readMemoryCardDisplay(
   if (!record || record.type !== MEMORY_TOOL_RESULT_TYPE) {
     return toolCall.status === "error" ? { ok: false } : null;
   }
+  if (record.redacted === true) {
+    return { ok: true, redacted: true };
+  }
   if (record.ok !== true) {
     return { ok: false };
   }
@@ -93,7 +100,15 @@ export function readMemoryCardDisplay(
     return { ok: false };
   }
   const action = record.action as MemoryToolAction;
-  return { ok: true, action, id, scope, content, undo: memoryUndoKind(action) };
+  return {
+    ok: true,
+    redacted: false,
+    action,
+    id,
+    scope,
+    content,
+    undo: memoryUndoKind(action),
+  };
 }
 
 export function MemoryToolCard({
@@ -113,18 +128,21 @@ export function MemoryToolCard({
     return null;
   }
 
+  const saved = display.ok && !display.redacted ? display : null;
   const failed = !display.ok;
   const title = failed
     ? t("memory.notSaved")
-    : t(`memory.action.${display.action}`);
+    : saved
+      ? t(`memory.action.${saved.action}`)
+      : t("memory.changed");
 
   const runUndo = async () => {
-    if (!display.ok || !display.undo || !workspaceId || undoState !== "idle") {
+    if (!saved || !saved.undo || !workspaceId || undoState !== "idle") {
       return;
     }
     setUndoState("undoing");
     try {
-      await memoryClient[display.undo](workspaceId, display.id);
+      await memoryClient[saved.undo](workspaceId, saved.id);
       setUndoState("undone");
       toast.success(t("memory.undone"));
     } catch {
@@ -133,8 +151,7 @@ export function MemoryToolCard({
     }
   };
 
-  const canUndo =
-    display.ok && Boolean(display.undo) && Boolean(workspaceId);
+  const canUndo = Boolean(saved?.undo) && Boolean(workspaceId);
 
   return (
     <div className="group text-muted-foreground">
@@ -153,12 +170,12 @@ export function MemoryToolCard({
           >
             {title}
           </span>
-          {display.ok ? (
+          {saved ? (
             <span
               className="min-w-0 truncate text-[13px] text-muted-foreground/70"
-              title={display.content}
+              title={saved.content}
             >
-              {display.content}
+              {saved.content}
             </span>
           ) : null}
         </span>
@@ -178,11 +195,11 @@ export function MemoryToolCard({
           </button>
         ) : null}
       </div>
-      {display.ok ? (
+      {saved ? (
         <div className={cn(ASSISTANT_ACTIVITY_DETAIL_CLASS)}>
-          <p className="whitespace-pre-wrap break-words">{display.content}</p>
+          <p className="whitespace-pre-wrap break-words">{saved.content}</p>
           <p className="text-muted-foreground/60 text-xs">
-            {t(`memory.scope.${display.scope}`)}
+            {t(`memory.scope.${saved.scope}`)}
           </p>
         </div>
       ) : null}

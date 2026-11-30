@@ -39,12 +39,36 @@ export function redactPrivatePromptBlocks(text: string): string {
  * whole before any preview is taken. The marker literal mirrors
  * `MEMORY_TOOL_RESULT_TYPE` in `packages/contracts/src/memory.ts`; this package
  * cannot import contracts.
+ *
+ * Only a string that actually *is* a memory tool result is replaced: it must
+ * parse as a JSON object whose top-level `type` is the marker. A message that
+ * merely mentions the marker is left alone. Redaction runs on the whole value
+ * before any preview or hash is taken, so the string here is the complete
+ * result, never a truncated prefix; a result is small (content is capped at 500
+ * chars), so a string far larger than one cannot be one and is skipped without
+ * parsing. `JSON.parse` is linear, so this stays cheap with no backtracking.
  */
 const MEMORY_TOOL_RESULT_MARKER = "memory_tool_result";
 const MEMORY_TOOL_RESULT_REDACTED = `{"type":"${MEMORY_TOOL_RESULT_MARKER}","redacted":true}`;
+const MEMORY_TOOL_RESULT_MAX_CHARS = 4096;
 
 export function redactMemoryToolResult(text: string): string {
-  return text.includes(MEMORY_TOOL_RESULT_MARKER)
+  if (
+    text.length > MEMORY_TOOL_RESULT_MAX_CHARS ||
+    !text.includes(MEMORY_TOOL_RESULT_MARKER)
+  ) {
+    return text;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return parsed !== null &&
+    typeof parsed === "object" &&
+    !Array.isArray(parsed) &&
+    (parsed as { type?: unknown }).type === MEMORY_TOOL_RESULT_MARKER
     ? MEMORY_TOOL_RESULT_REDACTED
     : text;
 }

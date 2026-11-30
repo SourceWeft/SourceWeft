@@ -333,3 +333,77 @@ test("assistant client view sends each sandbox operation once and the SDK restor
   });
   assert.deepEqual(expandToolCallOutputsFromClient(view), { toolCalls });
 });
+
+const SENTINEL = "SENTINEL-memory-view";
+
+function memoryAssistantMetadata(): Record<string, unknown> {
+  return {
+    toolCalls: [
+      {
+        id: "mem-1",
+        tool: "memory_save",
+        input: { content: SENTINEL, scope: "user" },
+        output: {
+          type: "memory_tool_result",
+          ok: true,
+          action: "added",
+          memory: { id: "m_1", scope: "user", content: SENTINEL },
+        },
+        status: "completed",
+        sequence: 1,
+      },
+      {
+        id: "search-1",
+        tool: "search_sources",
+        input: { query: "invoice" },
+        output: { pages: 1 },
+        status: "completed",
+        sequence: 2,
+      },
+    ],
+    traceParts: [
+      {
+        id: "mem-1",
+        kind: "tool",
+        order: 0,
+        toolCallId: "mem-1",
+        tool: "memory_save",
+        status: "completed",
+        input: { content: SENTINEL },
+        output: { memory: { content: SENTINEL } },
+      },
+    ],
+  };
+}
+
+test("a non-creator never receives the memory tool's arguments or result", () => {
+  const view = projectThreadMessageForClient(
+    message("assistant", memoryAssistantMetadata()),
+    { redactMemory: true },
+  ).metadata;
+  assert.equal(JSON.stringify(view).includes(SENTINEL), false);
+
+  const calls = view.toolCalls as Array<Record<string, unknown>>;
+  const memory = calls.find((call) => call.tool === "memory_save")!;
+  assert.deepEqual(memory.input, {});
+  assert.deepEqual(memory.output, { type: "memory_tool_result", redacted: true });
+  // Its identity and status survive so the card can show that a memory ran.
+  assert.equal(memory.id, "mem-1");
+  assert.equal(memory.status, "completed");
+  // A different tool on the same message is untouched.
+  const other = calls.find((call) => call.tool === "search_sources")!;
+  assert.deepEqual(other.output, { pages: 1 });
+  // The trace part's memory output is gone too.
+  const part = (view.traceParts as Array<Record<string, unknown>>)[0]!;
+  assert.deepEqual(part.output, { type: "memory_tool_result", redacted: true });
+});
+
+test("the thread creator's own view keeps the memory content", () => {
+  for (const options of [undefined, { redactMemory: false }]) {
+    const view = projectThreadMessageForClient(
+      message("assistant", memoryAssistantMetadata()),
+      options,
+    ).metadata;
+    assert.ok(JSON.stringify(view).includes(SENTINEL));
+  }
+});
