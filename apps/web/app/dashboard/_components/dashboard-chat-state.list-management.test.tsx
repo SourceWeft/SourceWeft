@@ -16,6 +16,7 @@ const sdk = vi.hoisted(() => ({
   renameThread: vi.fn(),
   pinThread: vi.fn(),
   unpinThread: vi.fn(),
+  setThreadMemory: vi.fn(),
 }));
 
 vi.mock("../../../lib/auth-client", () => ({
@@ -31,6 +32,7 @@ vi.mock("../../../lib/sdk", () => ({
     renameThread: sdk.renameThread,
     pinThread: sdk.pinThread,
     unpinThread: sdk.unpinThread,
+    setThreadMemory: sdk.setThreadMemory,
   },
   dashboardClient: { getChatBootstrap: sdk.getChatBootstrap },
   workspaceClient: {},
@@ -137,6 +139,14 @@ beforeEach(() => {
       threadId,
       pinned: false,
     }));
+  sdk.setThreadMemory
+    .mockReset()
+    .mockImplementation(
+      async (_ws: string, threadId: string, enabled: boolean) => ({
+        threadId,
+        enabled,
+      }),
+    );
 });
 afterEach(unmountAll);
 
@@ -208,4 +218,61 @@ test("a failed rename keeps the old title", async () => {
   expect(state.privateChats.find((chat) => chat.id === "middle")?.title).toBe(
     "middle",
   );
+});
+
+// I1: one shared action writes memoryEnabled into the shared lists (so the
+// sidebar and the chat header read the same value) and to the server.
+test("toggling memory writes it to the shared state and the server", async () => {
+  await loadDashboard();
+
+  await run(() => state.setThreadMemoryEnabled("middle", false));
+  expect(sdk.setThreadMemory).toHaveBeenCalledWith("ws-1", "middle", false);
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(false);
+});
+
+test("a failed memory toggle rolls the shared state back", async () => {
+  sdk.setThreadMemory.mockRejectedValueOnce(new Error("offline"));
+  await loadDashboard();
+
+  let failure: unknown;
+  await run(() =>
+    state.setThreadMemoryEnabled("middle", false).catch((error: unknown) => {
+      failure = error;
+    }),
+  );
+  expect(failure).toBeInstanceOf(Error);
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(true);
+});
+
+test("a second memory toggle while one is in flight is ignored", async () => {
+  let resolveFirst: (value: unknown) => void = () => {};
+  sdk.setThreadMemory.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      }),
+  );
+  await loadDashboard();
+
+  let first: Promise<void> | undefined;
+  let second: Promise<void> | undefined;
+  await act(async () => {
+    first = state.setThreadMemoryEnabled("middle", false);
+    second = state.setThreadMemoryEnabled("middle", true);
+  });
+  // The guard holds one write per thread: the second call never reaches the API.
+  expect(sdk.setThreadMemory).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    resolveFirst({ threadId: "middle", enabled: false });
+    await first;
+    await second;
+  });
+  expect(
+    state.privateChats.find((chat) => chat.id === "middle")?.memoryEnabled,
+  ).toBe(false);
 });

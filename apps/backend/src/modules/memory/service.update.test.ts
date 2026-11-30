@@ -103,7 +103,7 @@ test("a manual edit that only fixes case or punctuation is saved", async () => {
 test("a tool edit that only changes case still dedups to unchanged", async () => {
   const result = await updateMemory(actor, "m_1", {
     content: "Prefers metric units.",
-    origin: "auto",
+    origin: "tool",
   });
   assert.ok(result.ok);
   assert.equal(result.action, "unchanged");

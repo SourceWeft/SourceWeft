@@ -33,7 +33,34 @@ import { ensureDashboardWorkspace } from "../../../../lib/dashboard-workspace-bo
 import { resolveBillingTeamId } from "./organization-selection";
 import type { BillingOrg } from "./types";
 
+type Translate = ReturnType<typeof useTranslations>;
+
+/** Whether the wrapper has a workspace yet, is still resolving one, or failed. */
+type WorkspaceStatus = "resolving" | "ready" | "error" | "none";
+
 const SCOPES: MemoryScope[] = ["user", "workspace"];
+
+/**
+ * The write errors the server names, mapped to localized copy. Anything else
+ * falls back to a localized default, so a zh user never sees raw English.
+ */
+const MEMORY_ERROR_KEYS: Record<string, string> = {
+  MEMORY_LIMIT: "memory.error.limit",
+  MEMORY_SENSITIVE: "memory.error.sensitive",
+  MEMORY_TOO_LONG: "memory.error.tooLong",
+  MEMORY_NOT_FOUND: "memory.error.notFound",
+  MEMORY_LOCKED: "memory.error.locked",
+};
+
+function memoryErrorMessage(
+  cause: unknown,
+  t: Translate,
+  fallbackKey: string,
+): string {
+  const code = (cause as { code?: unknown } | null | undefined)?.code;
+  const key = typeof code === "string" ? MEMORY_ERROR_KEYS[code] : undefined;
+  return key ? t(key) : t(fallbackKey);
+}
 
 /** Code-point length, matching the server's per-scope character budget. */
 function contentLength(content: string) {
@@ -52,9 +79,9 @@ function originLabelKey(origin: MemoryOrigin) {
 }
 
 /**
- * One memory, in view or inline-edit mode. Editing changes the content and the
- * scope together; the scope move is validated against the destination's limits
- * on the server, so a move into a full scope comes back as an error toast.
+ * One memory, in view or inline-edit mode. A failed save (too long, a
+ * credential, a full destination scope) keeps the editor open with the typed
+ * text so nothing is lost; the editor closes only on success.
  */
 function MemoryRow({
   entry,
@@ -65,9 +92,13 @@ function MemoryRow({
 }: {
   entry: Memory;
   busy: boolean;
-  onEdit: (id: string, content: string, scope: MemoryScope) => Promise<void>;
+  onEdit: (
+    id: string,
+    content: string,
+    scope: MemoryScope,
+  ) => Promise<boolean>;
   onDelete: (entry: Memory) => Promise<void>;
-  t: ReturnType<typeof useTranslations>;
+  t: Translate;
 }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(entry.content);
@@ -83,8 +114,9 @@ function MemoryRow({
   const save = async () => {
     const next = draft.trim();
     if (!next) return;
-    await onEdit(entry.id, next, draftScope);
-    setEditing(false);
+    const ok = await onEdit(entry.id, next, draftScope);
+    // Keep the editor (and the typed text) open when the save was refused.
+    if (ok) setEditing(false);
   };
 
   if (editing) {
@@ -103,23 +135,21 @@ function MemoryRow({
           value={draft}
         />
         <div className="flex items-center justify-between gap-2">
-          <div className="relative">
-            <select
-              aria-label={t("memory.scopeLabel")}
-              className="h-8 cursor-pointer rounded-md border border-border bg-background pl-2.5 pr-7 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-              disabled={busy}
-              onChange={(event) =>
-                setDraftScope(event.target.value as MemoryScope)
-              }
-              value={draftScope}
-            >
-              {SCOPES.map((scope) => (
-                <option key={scope} value={scope}>
-                  {t(`memory.scope.${scope}`)}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            aria-label={t("memory.scopeLabel")}
+            className="h-8 cursor-pointer rounded-md border border-border bg-background pl-2.5 pr-7 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+            disabled={busy}
+            onChange={(event) =>
+              setDraftScope(event.target.value as MemoryScope)
+            }
+            value={draftScope}
+          >
+            {SCOPES.map((scope) => (
+              <option key={scope} value={scope}>
+                {t(`memory.scope.${scope}`)}
+              </option>
+            ))}
+          </select>
           <div className="flex items-center gap-2">
             <Button
               className="h-8 px-3 text-xs"
@@ -161,7 +191,7 @@ function MemoryRow({
               href={`/dashboard/chat/${entry.sourceThreadId}`}
             >
               <Link2 className="h-3 w-3" />
-              {t("memory.fromChat")}
+              {t("memory.viewChat")}
             </Link>
           ) : null}
         </p>
@@ -209,10 +239,14 @@ function ScopeSection({
   entries: Memory[];
   disabled: boolean;
   busy: boolean;
-  onAdd: (content: string, scope: MemoryScope) => Promise<void>;
-  onEdit: (id: string, content: string, scope: MemoryScope) => Promise<void>;
+  onAdd: (content: string, scope: MemoryScope) => Promise<boolean>;
+  onEdit: (
+    id: string,
+    content: string,
+    scope: MemoryScope,
+  ) => Promise<boolean>;
   onDelete: (entry: Memory) => Promise<void>;
-  t: ReturnType<typeof useTranslations>;
+  t: Translate;
 }) {
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState("");
@@ -221,9 +255,12 @@ function ScopeSection({
   const save = async () => {
     const next = draft.trim();
     if (!next) return;
-    await onAdd(next, scope);
-    setDraft("");
-    setAdding(false);
+    const ok = await onAdd(next, scope);
+    // Keep the form and its text on failure; reset only when the add landed.
+    if (ok) {
+      setDraft("");
+      setAdding(false);
+    }
   };
 
   return (
@@ -321,30 +358,54 @@ function ScopeSection({
  * The signed-in person's long-term memories, seen from one workspace: the two
  * scopes (follows-you-everywhere and this-workspace-only), the master switch,
  * and the controls to add, edit, re-scope, delete (with undo) and clear them.
- * Memories are the model's notes about the person, so this surface is the one
- * place to read exactly what is stored and remove any of it.
+ *
+ * `workspaceStatus` lets the wrapper distinguish "still resolving a workspace",
+ * "resolve failed" and "no workspace" so none of them reads as the others. A
+ * list request that resolves after the workspace changed is dropped, so a
+ * previous workspace's memories never appear.
  */
 export function MemoryPanelContent({
   workspaceId,
+  workspaceStatus = workspaceId ? "ready" : "none",
 }: {
   workspaceId: string | null;
+  workspaceStatus?: WorkspaceStatus;
 }) {
   const t = useTranslations("dashboardSettings");
   const { data: settings } = useUserSettings();
   const updateSettings = useUpdateUserSettings();
-  const enabled = settings?.settings.memory.enabled ?? true;
+  const settingsLoaded = Boolean(settings);
+  const enabled = settings?.settings.memory.enabled ?? false;
 
   const [data, setData] = React.useState<MemoryListResponse | null>(null);
-  const [loading, setLoading] = React.useState(Boolean(workspaceId));
+  const [loading, setLoading] = React.useState(workspaceStatus === "ready");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [confirmingClear, setConfirmingClear] = React.useState(false);
 
+  // Every list write checks this before applying, so a response that arrives
+  // after the workspace changed never paints the wrong workspace's memories.
+  const activeWorkspaceRef = React.useRef(workspaceId);
+  React.useEffect(() => {
+    activeWorkspaceRef.current = workspaceId;
+  }, [workspaceId]);
+
   const reload = React.useCallback(async () => {
     if (!workspaceId) return;
-    const response = await memoryClient.list(workspaceId);
-    setData(response);
+    const forWorkspace = workspaceId;
+    const response = await memoryClient.list(forWorkspace);
+    if (activeWorkspaceRef.current === forWorkspace) setData(response);
   }, [workspaceId]);
+
+  // A reload that fails after a successful mutation must not report the
+  // mutation as failed; the list reconciles on the next load.
+  const reloadQuiet = React.useCallback(async () => {
+    try {
+      await reload();
+    } catch {
+      /* keep the current list */
+    }
+  }, [reload]);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -352,18 +413,21 @@ export function MemoryPanelContent({
     // never flashes another workspace's memories while the new list loads.
     setData(null);
     setError(null);
-    if (!workspaceId) {
+    if (workspaceStatus !== "ready" || !workspaceId) {
       setLoading(false);
       return;
     }
+    const forWorkspace = workspaceId;
     setLoading(true);
     memoryClient
-      .list(workspaceId)
+      .list(forWorkspace)
       .then((response) => {
-        if (!cancelled) setData(response);
+        if (!cancelled && activeWorkspaceRef.current === forWorkspace) {
+          setData(response);
+        }
       })
       .catch((cause: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && activeWorkspaceRef.current === forWorkspace) {
           setError(
             cause instanceof Error ? cause.message : t("memory.loadError"),
           );
@@ -375,7 +439,7 @@ export function MemoryPanelContent({
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, t]);
+  }, [workspaceId, workspaceStatus, t]);
 
   async function handleToggleEnabled(next: boolean) {
     try {
@@ -385,36 +449,52 @@ export function MemoryPanelContent({
     }
   }
 
-  async function handleAdd(content: string, scope: MemoryScope) {
-    if (!workspaceId) return;
+  async function handleAdd(
+    content: string,
+    scope: MemoryScope,
+  ): Promise<boolean> {
+    if (!workspaceId) return false;
     setBusy(true);
     try {
       await memoryClient.create(workspaceId, { content, scope });
-      await reload();
     } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : t("memory.addError"));
-    } finally {
+      toast.error(memoryErrorMessage(cause, t, "memory.addError"));
       setBusy(false);
+      return false;
     }
+    await reloadQuiet();
+    setBusy(false);
+    return true;
   }
 
   async function handleEdit(
     id: string,
     content: string,
     scope: MemoryScope,
-  ) {
-    if (!workspaceId) return;
+  ): Promise<boolean> {
+    if (!workspaceId) return false;
     setBusy(true);
     try {
       await memoryClient.update(workspaceId, id, { content, scope });
-      await reload();
     } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : t("memory.saveError"),
-      );
-    } finally {
+      toast.error(memoryErrorMessage(cause, t, "memory.saveError"));
       setBusy(false);
+      return false;
     }
+    await reloadQuiet();
+    setBusy(false);
+    return true;
+  }
+
+  async function handleRestore(entry: Memory) {
+    if (!workspaceId) return;
+    try {
+      await memoryClient.restore(workspaceId, entry.id);
+    } catch (cause) {
+      toast.error(memoryErrorMessage(cause, t, "memory.restoreError"));
+      return;
+    }
+    await reloadQuiet();
   }
 
   async function handleDelete(entry: Memory) {
@@ -422,33 +502,20 @@ export function MemoryPanelContent({
     setBusy(true);
     try {
       await memoryClient.remove(workspaceId, entry.id);
-      await reload();
-      toast.success(t("memory.deletedToast"), {
-        action: {
-          label: t("memory.undo"),
-          onClick: () => {
-            void (async () => {
-              try {
-                await memoryClient.restore(workspaceId, entry.id);
-                await reload();
-              } catch (cause) {
-                toast.error(
-                  cause instanceof Error
-                    ? cause.message
-                    : t("memory.restoreError"),
-                );
-              }
-            })();
-          },
-        },
-      });
     } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : t("memory.deleteError"),
-      );
-    } finally {
+      toast.error(memoryErrorMessage(cause, t, "memory.deleteError"));
       setBusy(false);
+      return;
     }
+    // The delete landed: offer undo whether or not the reload below succeeds.
+    toast.success(t("memory.deletedToast"), {
+      action: {
+        label: t("memory.undo"),
+        onClick: () => void handleRestore(entry),
+      },
+    });
+    await reloadQuiet();
+    setBusy(false);
   }
 
   async function handleClear() {
@@ -456,16 +523,16 @@ export function MemoryPanelContent({
     setBusy(true);
     try {
       await memoryClient.clear(workspaceId);
-      await reload();
-      toast.success(t("memory.clearedToast"));
     } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : t("memory.clearError"),
-      );
-    } finally {
+      toast.error(memoryErrorMessage(cause, t, "memory.clearError"));
       setBusy(false);
       setConfirmingClear(false);
+      return;
     }
+    toast.success(t("memory.clearedToast"));
+    await reloadQuiet();
+    setBusy(false);
+    setConfirmingClear(false);
   }
 
   const hasEntries =
@@ -495,8 +562,9 @@ export function MemoryPanelContent({
           </span>
         </span>
         <Switch
-          checked={enabled}
+          checked={settingsLoaded && enabled}
           data-testid="memory-master-switch"
+          disabled={!settingsLoaded}
           onCheckedChange={(checked) => void handleToggleEnabled(checked)}
         />
       </label>
@@ -512,9 +580,9 @@ export function MemoryPanelContent({
             </span>
           </span>
           <Switch
-            checked={settings?.settings.memory.autoExtract ?? true}
+            checked={settingsLoaded && (settings?.settings.memory.autoExtract ?? false)}
             data-testid="memory-auto-switch"
-            disabled={!enabled}
+            disabled={!settingsLoaded || !enabled}
             onCheckedChange={(checked) =>
               void updateSettings({ memory: { autoExtract: checked } }).catch(
                 () => toast.error(t("memory.saveError")),
@@ -524,7 +592,11 @@ export function MemoryPanelContent({
         </label>
       ) : null}
 
-      {!workspaceId ? (
+      {workspaceStatus === "resolving" ? (
+        <p className="text-xs text-muted-foreground">{t("memory.loading")}</p>
+      ) : workspaceStatus === "error" ? (
+        <p className="text-xs text-destructive">{t("memory.workspaceError")}</p>
+      ) : workspaceStatus === "none" || !workspaceId ? (
         <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/20 p-4">
           <Brain className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <p className="text-xs text-muted-foreground">
@@ -610,11 +682,11 @@ export function MemoryPanelContent({
 }
 
 /**
- * The workspace-level memory switch, for a workspace admin. It governs whether
- * long-term memory works at all for every member inside this workspace, which
- * is a container control separate from each member's own memory switch; so it
- * lives in the members dialog and is shown only when the viewer can manage the
- * workspace. The current value rides on the memory list's `workspaceEnabled`.
+ * The workspace-level memory switch, for a workspace admin. `workspace_off`
+ * stops ALL memory in the workspace (the member's user-scope memories too), not
+ * just workspace-scope ones, which the copy makes explicit. It lives in the
+ * members dialog and is shown only when the viewer can manage the workspace.
+ * The current value rides on the memory list's `workspaceEnabled`.
  */
 export function WorkspaceMemoryAdminSwitch({
   workspaceId,
@@ -625,14 +697,24 @@ export function WorkspaceMemoryAdminSwitch({
   const [enabled, setEnabled] = React.useState<boolean | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  // Guards the read and the rollback against a workspace change mid-request, so
+  // one workspace's failure can never flip another workspace's switch.
+  const activeWorkspaceRef = React.useRef(workspaceId);
+  React.useEffect(() => {
+    activeWorkspaceRef.current = workspaceId;
+  }, [workspaceId]);
+
   React.useEffect(() => {
     let cancelled = false;
     setEnabled(null);
     if (!workspaceId) return;
+    const forWorkspace = workspaceId;
     memoryClient
-      .list(workspaceId)
+      .list(forWorkspace)
       .then((response) => {
-        if (!cancelled) setEnabled(response.workspaceEnabled);
+        if (!cancelled && activeWorkspaceRef.current === forWorkspace) {
+          setEnabled(response.workspaceEnabled);
+        }
       })
       .catch(() => {
         // Leave the switch out rather than guess a state the admin might flip
@@ -647,16 +729,17 @@ export function WorkspaceMemoryAdminSwitch({
 
   async function handleToggle(next: boolean) {
     if (!workspaceId) return;
-    setSaving(true);
+    const forWorkspace = workspaceId;
     const previous = enabled;
+    setSaving(true);
     setEnabled(next);
     try {
-      await memoryClient.setWorkspaceEnabled(workspaceId, next);
+      await memoryClient.setWorkspaceEnabled(forWorkspace, next);
     } catch {
-      setEnabled(previous);
+      if (activeWorkspaceRef.current === forWorkspace) setEnabled(previous);
       toast.error(t("memory.saveError"));
     } finally {
-      setSaving(false);
+      if (activeWorkspaceRef.current === forWorkspace) setSaving(false);
     }
   }
 
@@ -682,9 +765,11 @@ export function WorkspaceMemoryAdminSwitch({
 }
 
 /**
- * Resolves the workspace whose memories to show. Memories are read from a
- * workspace on the server (the workspace scope is per workspace), so with no
- * workspace the panel shows its empty state rather than guessing one.
+ * Resolves the workspace whose memories to show and tells the content whether
+ * it is still resolving, failed, has none, or is ready — three distinct states
+ * that must not read as "no workspace". The content is keyed by the resolved
+ * workspace, so switching team or workspace starts from a clean slate instead
+ * of carrying another workspace's entries, in-flight writes or Undo toast.
  */
 export function MemoryPanel() {
   const { data: orgs } = authClient.useListOrganizations();
@@ -694,24 +779,42 @@ export function MemoryPanel() {
     orgs: (orgs ?? []) as BillingOrg[],
   });
   const [workspaceId, setWorkspaceId] = React.useState<string | null>(null);
+  const [status, setStatus] = React.useState<WorkspaceStatus>(
+    teamId ? "resolving" : "none",
+  );
 
   React.useEffect(() => {
     let cancelled = false;
     if (!teamId) {
       setWorkspaceId(null);
+      setStatus("none");
       return;
     }
+    setWorkspaceId(null);
+    setStatus("resolving");
     ensureDashboardWorkspace(teamId)
       .then((result) => {
-        if (!cancelled) setWorkspaceId(result.active?.id ?? null);
+        if (cancelled) return;
+        const id = result.active?.id ?? null;
+        setWorkspaceId(id);
+        setStatus(id ? "ready" : "none");
       })
       .catch(() => {
-        if (!cancelled) setWorkspaceId(null);
+        if (!cancelled) {
+          setWorkspaceId(null);
+          setStatus("error");
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [teamId]);
 
-  return <MemoryPanelContent workspaceId={workspaceId} />;
+  return (
+    <MemoryPanelContent
+      key={workspaceId ?? status}
+      workspaceId={workspaceId}
+      workspaceStatus={status}
+    />
+  );
 }

@@ -160,6 +160,13 @@ export type DashboardChatState = {
     id: string,
     visibility: "private" | "workspace",
   ) => Promise<void>;
+  /**
+   * Turns a chat's long-term memory on or off. The single shared action behind
+   * the sidebar menu and the chat header: it holds one write in flight per
+   * thread and writes `memoryEnabled` into the shared lists, so both surfaces
+   * read the same value and a toggle can never race or roll back out of order.
+   */
+  setThreadMemoryEnabled: (id: string, enabled: boolean) => Promise<void>;
   clearPrivateChats: () => Promise<void>;
   clearArchivedChats: () => Promise<void>;
 };
@@ -932,6 +939,39 @@ export function DashboardChatStateProvider({
     [activeChatId],
   );
 
+  // One memory write in flight per thread. The sidebar menu and the chat header
+  // share this guard, so overlapping toggles cannot race or roll back out of
+  // order.
+  const memoryWriteInFlight = useRef<Set<string>>(new Set());
+  const setThreadMemoryEnabled = useCallback(
+    async (id: string, enabled: boolean) => {
+      if (!workspaceId) return;
+      if (memoryWriteInFlight.current.has(id)) return;
+      memoryWriteInFlight.current.add(id);
+
+      const apply = (value: boolean) => {
+        const updateItem = (item: ChatItem) =>
+          item.id === id ? { ...item, memoryEnabled: value } : item;
+        setPrivateChats((value_) => mapChatItems(value_, updateItem));
+        setSharedChats((value_) => mapChatItems(value_, updateItem));
+        setArchivedChats((value_) => mapChatItems(value_, updateItem));
+      };
+
+      apply(enabled);
+      try {
+        await contentClient.setThreadMemory(workspaceId, id, enabled);
+      } catch (error) {
+        // Only one write runs at a time, so the prior value is always `!enabled`
+        // and the rollback cannot clobber a newer intent.
+        apply(!enabled);
+        throw error;
+      } finally {
+        memoryWriteInFlight.current.delete(id);
+      }
+    },
+    [workspaceId],
+  );
+
   const refreshChatThread = useCallback(
     async (id: string) => {
       if (!workspaceId) {
@@ -1510,6 +1550,7 @@ export function DashboardChatStateProvider({
       unpinChat,
       deleteChat,
       setChatVisibility,
+      setThreadMemoryEnabled,
       clearPrivateChats,
       clearArchivedChats,
     }),
@@ -1560,6 +1601,7 @@ export function DashboardChatStateProvider({
       unpinChat,
       deleteChat,
       setChatVisibility,
+      setThreadMemoryEnabled,
       clearPrivateChats,
       clearArchivedChats,
       startNewChat,

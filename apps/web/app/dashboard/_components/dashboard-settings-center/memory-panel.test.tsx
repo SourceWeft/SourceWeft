@@ -49,8 +49,9 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { toast } from "sonner";
 import { MemoryPanelContent } from "./memory-panel";
-import { flush, mountWithIntl, typeInto, unmountAll } from "@/test/react";
+import { flush, mountWithIntl, typeInto, unmountAll, withIntl } from "@/test/react";
 
 function mem(input: Partial<Memory> = {}): Memory {
   return {
@@ -87,6 +88,31 @@ function rows(element: HTMLElement) {
   return [...element.querySelectorAll('[data-testid="memory-row"]')];
 }
 
+async function openAddAndType(element: HTMLElement, value: string) {
+  const addButton = element.querySelector<HTMLButtonElement>(
+    '[data-testid="memory-add-user"]',
+  );
+  assert.ok(addButton);
+  await act(async () => {
+    addButton.click();
+  });
+  const textarea = element.querySelector<HTMLTextAreaElement>(
+    '[data-testid="memory-scope-user"] textarea',
+  );
+  assert.ok(textarea);
+  await act(async () => {
+    typeInto(textarea, value);
+  });
+  const saveButton = element.querySelector<HTMLButtonElement>(
+    '[data-testid="memory-save-user"]',
+  );
+  assert.ok(saveButton);
+  await act(async () => {
+    saveButton.click();
+  });
+  await flush();
+}
+
 beforeEach(() => {
   list.mockReset();
   create.mockReset();
@@ -96,6 +122,8 @@ beforeEach(() => {
   clear.mockReset();
   setWorkspaceEnabled.mockReset();
   updateSettings.mockReset();
+  vi.mocked(toast.error).mockReset();
+  vi.mocked(toast.success).mockReset();
 });
 
 afterEach(unmountAll);
@@ -117,31 +145,7 @@ test("adding a memory calls create with the section's scope", async () => {
   list.mockResolvedValue(response());
   create.mockResolvedValue({ action: "added", memory: mem() });
   const element = await render();
-
-  const addButton = element.querySelector<HTMLButtonElement>(
-    '[data-testid="memory-add-user"]',
-  );
-  assert.ok(addButton);
-  await act(async () => {
-    addButton.click();
-  });
-
-  const textarea = element.querySelector<HTMLTextAreaElement>(
-    '[data-testid="memory-scope-user"] textarea',
-  );
-  assert.ok(textarea);
-  await act(async () => {
-    typeInto(textarea, "likes tea");
-  });
-
-  const saveButton = element.querySelector<HTMLButtonElement>(
-    '[data-testid="memory-save-user"]',
-  );
-  assert.ok(saveButton);
-  await act(async () => {
-    saveButton.click();
-  });
-  await flush();
+  await openAddAndType(element, "likes tea");
 
   assert.deepEqual(create.mock.calls[0], [
     "ws1",
@@ -161,10 +165,8 @@ test("clear asks for confirmation before clearing", async () => {
   await act(async () => {
     clearButton.click();
   });
-  // The dialog is open but nothing is cleared yet.
   assert.equal(clear.mock.calls.length, 0);
 
-  // The dialog renders in a portal on document.body.
   const confirm = document.querySelector<HTMLButtonElement>(
     '[data-testid="memory-clear-confirm"]',
   );
@@ -185,7 +187,6 @@ test("no auto-extract switch when the feature is unavailable", async () => {
     element.querySelector('[data-testid="memory-auto-switch"]'),
     null,
   );
-  // The master switch is always offered.
   assert.ok(element.querySelector('[data-testid="memory-master-switch"]'));
 });
 
@@ -209,11 +210,103 @@ test("marks a scope full and disables its add at the item limit", async () => {
   assert.equal(addButton.disabled, true);
 });
 
-test("deleting a memory removes it and offers undo via restore", async () => {
+// I2: a refused save keeps the editor and its text.
+test("a failed save keeps the add form open with the typed text", async () => {
+  list.mockResolvedValue(response());
+  create.mockRejectedValue(new Error("nope"));
+  const element = await render();
+  await openAddAndType(element, "keep me");
+
+  const textarea = element.querySelector<HTMLTextAreaElement>(
+    '[data-testid="memory-scope-user"] textarea',
+  );
+  assert.ok(textarea);
+  assert.equal(textarea.value, "keep me");
+});
+
+// I6: server error codes become localized copy, not raw English.
+test("maps a server error code to localized copy", async () => {
+  list.mockResolvedValue(response());
+  create.mockRejectedValue(
+    Object.assign(new Error("raw server text"), { code: "MEMORY_LIMIT" }),
+  );
+  const element = await render();
+  await openAddAndType(element, "another fact");
+
+  const messages = vi.mocked(toast.error).mock.calls.map((call) => call[0]);
+  assert.ok(messages.includes("This memory list is full. Remove one first."));
+  assert.ok(!messages.includes("raw server text"));
+});
+
+// I3: switching workspace must not show the previous workspace's entries.
+test("switching workspace drops the previous workspace's entries", async () => {
+  list.mockImplementation((ws: string) =>
+    Promise.resolve(
+      ws === "ws1"
+        ? response({ user: [mem({ content: "old fact" })] })
+        : response({ user: [mem({ id: "m2", content: "new fact" })] }),
+    ),
+  );
+  const { container, render: rerender } = await mountWithIntl(
+    createElement(MemoryPanelContent, { workspaceId: "ws1" }),
+  );
+  assert.match(container.textContent ?? "", /old fact/);
+
+  await rerender(
+    withIntl(createElement(MemoryPanelContent, { workspaceId: "ws2" })),
+  );
+  await flush(2);
+  assert.doesNotMatch(container.textContent ?? "", /old fact/);
+  assert.match(container.textContent ?? "", /new fact/);
+});
+
+// I4: resolving / error / none are distinct — none reads as "no workspace".
+test("shows loading while the workspace is resolving", async () => {
+  const { container } = await mountWithIntl(
+    createElement(MemoryPanelContent, {
+      workspaceId: null,
+      workspaceStatus: "resolving",
+    }),
+  );
+  assert.match(container.textContent ?? "", /Loading memories/);
+  assert.doesNotMatch(container.textContent ?? "", /Open a workspace/);
+  assert.equal(list.mock.calls.length, 0);
+});
+
+test("shows an error when the workspace cannot be resolved", async () => {
+  const { container } = await mountWithIntl(
+    createElement(MemoryPanelContent, {
+      workspaceId: null,
+      workspaceStatus: "error",
+    }),
+  );
+  assert.match(container.textContent ?? "", /Could not open your workspace/);
+});
+
+test("shows no-workspace only when there is none", async () => {
+  const { container } = await mountWithIntl(
+    createElement(MemoryPanelContent, {
+      workspaceId: null,
+      workspaceStatus: "none",
+    }),
+  );
+  assert.match(container.textContent ?? "", /Open a workspace/);
+  assert.equal(list.mock.calls.length, 0);
+});
+
+// I5: workspace-off disables ALL memory in the workspace, user-scope included.
+test("says no memory is read or saved when the workspace has it off", async () => {
+  list.mockResolvedValue(response({ workspaceEnabled: false, user: [mem()] }));
+  const element = await render();
+  assert.match(element.textContent ?? "", /no memory is read or saved/i);
+});
+
+test("deleting a memory removes it and Undo restores it", async () => {
   list
     .mockResolvedValueOnce(response({ user: [mem()] }))
     .mockResolvedValue(response({ user: [] }));
   remove.mockResolvedValue({ ok: true });
+  restore.mockResolvedValue({ ok: true });
   const element = await render();
   assert.equal(rows(element).length, 1);
 
@@ -225,8 +318,26 @@ test("deleting a memory removes it and offers undo via restore", async () => {
     deleteButton.click();
   });
   await flush();
-
   assert.deepEqual(remove.mock.calls[0], ["ws1", "m1"]);
+
+  // Pull the Undo action off the success toast and fire it.
+  const undoCall = vi
+    .mocked(toast.success)
+    .mock.calls.find(
+      (call) =>
+        typeof call[1] === "object" &&
+        call[1] !== null &&
+        "action" in call[1],
+    );
+  assert.ok(undoCall);
+  const options = undoCall[1] as unknown as {
+    action: { onClick: () => void };
+  };
+  await act(async () => {
+    options.action.onClick();
+  });
+  await flush();
+  assert.deepEqual(restore.mock.calls[0], ["ws1", "m1"]);
 });
 
 test("no workspace means no request and an empty state", async () => {

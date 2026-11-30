@@ -469,7 +469,10 @@ export function WorkspaceMembersPanel() {
       />
 
       {canManage ? (
-        <WorkspaceMemoryAdminSwitch workspaceId={managedWorkspaceId} />
+        <WorkspaceMemoryAdminSwitch
+          key={managedWorkspaceId}
+          workspaceId={managedWorkspaceId}
+        />
       ) : null}
 
       <Dialog
