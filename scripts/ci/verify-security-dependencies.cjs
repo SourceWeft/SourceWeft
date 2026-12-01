@@ -262,7 +262,7 @@ for (const consumer of [minimatch10, eslintMinimatch, mocha]) {
   assert.equal(minimatch("src/a/b.ts", "src/**/*.ts"), true);
   assert.equal(minimatch("src/a/b.js", "src/**/*.ts"), false);
 }
-const { globSync } = patchedDependency(mocha, "glob", "14.0.3");
+const { globSync } = patchedDependency(mocha, "glob", "14.0.7");
 assert.ok(Array.isArray(globSync("package.json", { cwd: root })));
 
 // GHSA-m5mm-p8h7-m29v: a serialized function whose source ends in a bare

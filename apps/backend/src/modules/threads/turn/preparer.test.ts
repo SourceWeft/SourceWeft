@@ -313,3 +313,72 @@ test("a continued message carries its citation registry and the ids its text cit
     null,
   );
 });
+
+const webPageInput = {
+  url: "https://example.com/a",
+  title: "A page",
+  text: "PAGE-SENTINEL",
+  kind: "page" as const,
+  truncated: false,
+};
+const storedWebPage = {
+  type: "web_page" as const,
+  id: "stored-1",
+  ...webPageInput,
+};
+
+test("a message of web pages only is not empty", () => {
+  const reject = testExports.shouldRejectEmptyThreadMessage;
+  assert.equal(reject({ messageContent: "", webPages: [webPageInput] }), false);
+  assert.equal(
+    reject({
+      messageContent: "",
+      existingUserMessageContentJson: { parts: [storedWebPage] },
+    }),
+    false,
+  );
+  assert.equal(
+    reject({ messageContent: "", existingWebPageParts: [storedWebPage] }),
+    false,
+  );
+  assert.equal(
+    reject({ messageContent: "", webPages: [], existingWebPageParts: [] }),
+    true,
+  );
+});
+
+test("web pages are stored after the text and images", () => {
+  assert.deepEqual(
+    testExports.buildMessageContentJson({
+      text: "question",
+      images: [],
+      webPages: [storedWebPage],
+    }).parts,
+    [{ type: "text", text: "question" }, storedWebPage],
+  );
+});
+
+test("a turn takes its web pages from the stored message, then the request", () => {
+  const resolve = testExports.resolveTurnWebPageParts;
+  // A worker retry after the row was written replays the request too.
+  assert.deepEqual(
+    resolve({
+      existingUserMessage: { contentJson: { parts: [storedWebPage] } },
+      webPages: [webPageInput],
+    }),
+    [storedWebPage],
+  );
+  const submitted = resolve({
+    webPages: [webPageInput],
+    existingWebPageParts: [],
+  });
+  assert.equal(submitted[0]?.text, "PAGE-SENTINEL");
+  // An edit that removed its attachments sends an empty list.
+  assert.deepEqual(
+    resolve({ webPages: [], existingWebPageParts: [storedWebPage] }),
+    [],
+  );
+  assert.deepEqual(resolve({ existingWebPageParts: [storedWebPage] }), [
+    storedWebPage,
+  ]);
+});

@@ -12,6 +12,7 @@ import {
   selectExportMessages,
 } from "../export/messages";
 import { extractImagePartsFromContentJson } from "../turn/message-image-parts";
+import { webPageLinksFromContentJson } from "../turn/message-web-page-parts";
 
 /** Ready, viewable artifacts a reply produced, keyed by artifact id. */
 export type SnapshotArtifact = {
@@ -27,6 +28,8 @@ export type ChatSnapshotMessage = {
   stopped: boolean;
   citations: Array<{ n: number; title: string; url: string | null }>;
   images: Array<{ n: number; name: string }>;
+  /** Absent in snapshots taken before web page attachments. */
+  webPages?: Array<{ title: string; url: string }>;
   artifacts: Array<{ artifactId: string; kind: ArtifactType; title: string }>;
 };
 
@@ -207,6 +210,7 @@ export function buildChatSnapshot(input: {
       stopped: message.metadata.isCancelled === true,
       citations,
       images: messageImages,
+      webPages: webPageLinksFromContentJson(message.contentJson),
       artifacts,
     };
   });

@@ -6,6 +6,7 @@
  * Carved out of `service.ts` verbatim (T2.3 mechanical split); behavior
  * unchanged.
  */
+import { titleSeedForPrepared } from "../turn/message-web-page-parts";
 import type { Job } from "bullmq";
 import { getJobsQueueEvents } from "../../../shared/queue";
 import { logger } from "../../../shared/logger";
@@ -96,7 +97,7 @@ export async function enqueueAutomaticThreadTitleJob(input: {
     traceId: input.prepared.traceContext?.traceId,
     userId: input.prepared.userId,
     userMessageId: input.prepared.userMessage.id,
-    messageContent: input.prepared.messageContent,
+    messageContent: titleSeedForPrepared(input.prepared),
     profileAlias: input.prepared.profileAlias,
     modelAlias: input.prepared.modelAlias,
     providerModel: input.prepared.providerModel,

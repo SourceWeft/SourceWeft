@@ -4,7 +4,16 @@ import {
   resolveTurnSourceSelection,
   selectedSourceAnchors,
 } from "../source-selection";
+import type {
+  ChatInputWebPage,
+  ChatMessageWebPagePart,
+} from "@sourceweft/contracts";
 import { extractImagePartsFromContentJson } from "./message-image-parts";
+import {
+  appendWebPagesToAgentContent,
+  createWebPageParts,
+  extractWebPagePartsFromContentJson,
+} from "./message-web-page-parts";
 import { readContinuationRenderBlocks } from "./render-blocks";
 import { normalizeAssistantCitations } from "../agent/turn/citations";
 import { randomUUID } from "node:crypto";
@@ -522,9 +531,29 @@ async function saveChatInputImages(input: {
   return saved;
 }
 
+/**
+ * A stored user message is authoritative (a retry replays its request as
+ * well); otherwise a submitted list, empty included, replaces the old one.
+ */
+function resolveTurnWebPageParts(input: {
+  existingUserMessage?: { contentJson: unknown } | null;
+  webPages?: ChatInputWebPage[];
+  existingWebPageParts?: ChatMessageWebPagePart[];
+}): ChatMessageWebPagePart[] {
+  if (input.existingUserMessage) {
+    return extractWebPagePartsFromContentJson(
+      input.existingUserMessage.contentJson,
+    );
+  }
+  return input.webPages
+    ? createWebPageParts(input.webPages)
+    : (input.existingWebPageParts ?? []);
+}
+
 function buildMessageContentJson(input: {
   text: string;
   images: ChatMessageImagePart[];
+  webPages?: ChatMessageWebPagePart[];
 }): MessageContentJson {
   return {
     version: 1,
@@ -533,6 +562,7 @@ function buildMessageContentJson(input: {
         ? [{ type: "text" as const, text: input.text }]
         : []),
       ...input.images,
+      ...(input.webPages ?? []),
     ],
   };
 }
@@ -542,12 +572,24 @@ function shouldRejectEmptyThreadMessage(input: {
   images?: ChatInputImage[];
   existingUserMessageContentJson?: unknown;
   existingImageParts?: ChatMessageImagePart[];
+  webPages?: ChatInputWebPage[];
+  existingWebPageParts?: ChatMessageWebPagePart[];
 }) {
+  const hasWebPages =
+    (input.webPages?.length ?? 0) > 0 ||
+    (input.existingWebPageParts?.length ?? 0) > 0 ||
+    extractWebPagePartsFromContentJson(input.existingUserMessageContentJson)
+      .length > 0;
   const hasInputImages = (input.images?.length ?? 0) > 0;
   const hasExistingImages =
     extractImagePartsFromContentJson(input.existingUserMessageContentJson)
       .length > 0 || (input.existingImageParts?.length ?? 0) > 0;
-  return !input.messageContent && !hasInputImages && !hasExistingImages;
+  return (
+    !input.messageContent &&
+    !hasInputImages &&
+    !hasExistingImages &&
+    !hasWebPages
+  );
 }
 
 function cloneImagePartsForMessage(input: {
@@ -1070,6 +1112,9 @@ function buildVisionFallbackPreflightBilling(input: {
 }
 
 export const testExports = {
+  buildMessageContentJson,
+  resolveTurnWebPageParts,
+  shouldRejectEmptyThreadMessage,
   CHAT_VISION_FALLBACK_OPERATION,
   PREFLIGHT_VISION_CAPABILITY_SEQUENCE,
   PREFLIGHT_VISION_FALLBACK_SEQUENCE,
@@ -1088,7 +1133,6 @@ export const testExports = {
   resolveThreadCommand,
   resolveThreadInvocation,
   resolveToolCommandName,
-  shouldRejectEmptyThreadMessage,
   buildTurnInvocationRegistry,
 };
 
@@ -1267,12 +1311,14 @@ export async function prepareThreadTurn(
       images: input.images,
       existingUserMessageContentJson: input.existingUserMessage?.contentJson,
       existingImageParts: input.existingImageParts,
+      webPages: input.webPages,
+      existingWebPageParts: input.existingWebPageParts,
     })
   ) {
     throw new ContentError(
       400,
       "EMPTY_MESSAGE",
-      "content or images is required for thread stream",
+      "content, images or webPages is required for thread stream",
     );
   }
 
@@ -1771,9 +1817,21 @@ export async function prepareThreadTurn(
       preflightThinkingSteps.push(...visionFallback.steps);
     }
   }
+  // Appended last: the vision model must not see page text, and a command or
+  // invocation may have replaced the prompt entirely.
+  const webPageParts = resolveTurnWebPageParts({
+    existingUserMessage,
+    webPages: input.webPages,
+    existingWebPageParts: input.existingWebPageParts,
+  });
+  agentMessageContent = appendWebPagesToAgentContent(
+    agentMessageContent,
+    webPageParts,
+  );
   const baseMessageContentJson = buildMessageContentJson({
     text: displayMessageContent,
     images: imageParts,
+    webPages: webPageParts,
   });
   const messageContentJson = baseMessageContentJson;
 

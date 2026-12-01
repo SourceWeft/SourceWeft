@@ -140,3 +140,26 @@ test("artifact ids come from render blocks and tool outputs, deduplicated", () =
   );
   assert.deepEqual(collectMessageArtifactIds({}), []);
 });
+
+const webPageContent = {
+  version: 1,
+  parts: [
+    {
+      type: "web_page",
+      id: "p1",
+      url: "https://example.com/doc?token=SECRET#frag",
+      title: "A [page]",
+      text: "PAGE-SENTINEL",
+      kind: "page",
+      truncated: false,
+    },
+  ],
+};
+
+test("a message that is only a web page is kept", () => {
+  const selected = selectExportMessages(
+    [message("page", { content: "", contentJson: webPageContent })],
+    null,
+  );
+  assert.deepEqual(ids(selected), ["page"]);
+});

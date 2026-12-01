@@ -20,6 +20,7 @@ import {
   capabilityOptionValueSchema,
 } from "./capabilities";
 import { messageSchema } from "./messages";
+import { redactUrlQuery } from "./redact-url";
 import { skillRuntimeConfigSelectionSchema } from "./skills";
 import { retrievalResponseSchema } from "./sources";
 import {
@@ -174,6 +175,34 @@ export const chatInputImageSchema = z
     height: z.number().int().positive().optional(),
   })
   .strict();
+
+/** Web page attachments per message, and the characters they may hold together. */
+export const CHAT_WEB_PAGE_MAX_COUNT = 3;
+export const CHAT_WEB_PAGE_MAX_TOTAL_CHARS = 60_000;
+
+export const chatInputWebPageSchema = z
+  .object({
+    url: z
+      .string()
+      .trim()
+      .max(4096)
+      .refine((value) => redactUrlQuery(value) !== "", "Only http(s) URLs"),
+    title: z.string().trim().max(200),
+    text: z.string().min(1).max(CHAT_WEB_PAGE_MAX_TOTAL_CHARS),
+    kind: z.enum(["page", "selection"]),
+    truncated: z.boolean(),
+  })
+  .strict();
+
+const chatInputWebPagesSchema = z
+  .array(chatInputWebPageSchema)
+  .max(CHAT_WEB_PAGE_MAX_COUNT)
+  .refine(
+    (pages) =>
+      pages.reduce((total, page) => total + page.text.length, 0) <=
+      CHAT_WEB_PAGE_MAX_TOTAL_CHARS,
+    `Web page text is limited to ${CHAT_WEB_PAGE_MAX_TOTAL_CHARS} characters`,
+  );
 
 const invocationSelectionRequestSchema = z
   .object({
@@ -334,6 +363,7 @@ export const streamThreadRequestSchema = z.object({
   mode: streamThreadModeSchema.optional(),
   content: z.string().trim().max(20000).optional(),
   images: z.array(chatInputImageSchema).max(8).optional(),
+  webPages: chatInputWebPagesSchema.optional(),
   sourceIds: z.array(z.string()).max(100).optional(),
   sourceSelectionRevision: z.number().int().nonnegative().optional(),
   mentionedSourceIds: z.array(z.string()).max(100).optional(),
@@ -478,6 +508,7 @@ export type StartThreadTurnResponse = z.infer<
   typeof startThreadTurnResponseSchema
 >;
 export type ChatInputImage = z.infer<typeof chatInputImageSchema>;
+export type ChatInputWebPage = z.infer<typeof chatInputWebPageSchema>;
 export type StreamThreadMode = z.infer<typeof streamThreadModeSchema>;
 export type ImageStyle = z.infer<typeof imageStyleSchema>;
 export type ImageAspectRatio = z.infer<typeof imageAspectRatioSchema>;

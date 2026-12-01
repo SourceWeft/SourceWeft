@@ -1,3 +1,4 @@
+import type { ChatInputWebPage } from "@sourceweft/contracts";
 import type { LlmExecutionConfig } from "../../content/model-gateway-audit";
 import type { ToolApprovalResume } from "@sourceweft/contracts";
 import type {
@@ -40,4 +41,6 @@ export type EditThreadInput = RefreshThreadInput & {
   content: string;
   imagesProvided?: boolean;
   images?: ChatInputImage[];
+  webPagesProvided?: boolean;
+  webPages?: ChatInputWebPage[];
 };

@@ -8,6 +8,7 @@ import {
 import type { MessageVersion } from "./types";
 import {
   getMessageImageParts,
+  getMessageWebPageParts,
   getMessageText,
   stripGeneratedImageMarkdown,
 } from "./message-assets";
@@ -33,6 +34,7 @@ export type MessageRenderState = {
   error: { code?: string | null; message: string } | null;
   id: string;
   imageParts: ReturnType<typeof getMessageImageParts>;
+  webPageParts: ReturnType<typeof getMessageWebPageParts>;
   isAssistantStreaming: boolean;
   mentionedSourceIds: string[];
   raw: MessageVersion;
@@ -225,6 +227,7 @@ export function buildMessageRenderState(input: {
     version.errorCode ?? "",
     version.isTextPaused ? "paused" : "",
     version.isTextInterrupted ? "interrupted" : "",
+    sortedSignature(getMessageWebPageParts(version).map((part) => part.id)),
     sortedSignature(sourceIds),
     sortedSignature(mentionedSourceIds),
     blockSignature(bodyBlocks),
@@ -255,6 +258,7 @@ export function buildMessageRenderState(input: {
         : null,
     id: version.id,
     imageParts: role === "user" ? getMessageImageParts(version) : [],
+    webPageParts: role === "user" ? getMessageWebPageParts(version) : [],
     isAssistantStreaming,
     mentionedSourceIds,
     raw: version,
