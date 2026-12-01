@@ -1,5 +1,5 @@
 {
-  "id": "4728d78f-618a-4742-9df2-7fde84713919",
+  "id": "01c3f7d1-ff05-4b03-b79f-5740c148b26b",
   "prevId": "7be48e31-76f2-4c06-a391-d6282281a758",
   "version": "7",
   "dialect": "postgresql",
@@ -24634,6 +24634,12 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "args_hash": {
+          "name": "args_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         },
         "status": {
           "name": "status",

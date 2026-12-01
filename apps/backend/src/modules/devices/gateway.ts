@@ -23,17 +23,25 @@ import {
   NETWORK_REASONS,
 } from "./network-approvals";
 import { logger } from "../../shared/logger";
+import { attachUpgradeRoutes, type UpgradeHandler } from "../../api/upgrade";
 
-export function attachLocalDeviceGateway(server: HttpServer) {
+export const LOCAL_DEVICE_SOCKET_PATH = "/v1/local-devices/socket";
+
+/**
+ * The local-device gateway's WebSocket server and its upgrade handler. The
+ * handler no longer rejects other paths itself: a single `upgrade` listener
+ * (see `attachUpgradeRoutes`) routes by path, so local and browser gateways can
+ * share one server without destroying each other's sockets.
+ */
+export function createLocalDeviceGatewayHandler(): {
+  handler: UpgradeHandler;
+  close: () => void;
+} {
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: 3 * 1024 * 1024,
   });
-  server.on("upgrade", (request, socket, head) => {
-    if (request.url !== "/v1/local-devices/socket") {
-      socket.destroy();
-      return;
-    }
+  const handler: UpgradeHandler = (request, socket, head) => {
     const token = request.headers.authorization?.match(
       /^Bearer ([A-Za-z0-9_-]{40,128})$/,
     )?.[1];
@@ -70,8 +78,14 @@ export function attachLocalDeviceGateway(server: HttpServer) {
         });
       })
       .catch(() => socket.destroy());
-  });
-  return () => wss.close();
+  };
+  return { handler, close: () => wss.close() };
+}
+
+export function attachLocalDeviceGateway(server: HttpServer) {
+  const gateway = createLocalDeviceGatewayHandler();
+  attachUpgradeRoutes(server, { [LOCAL_DEVICE_SOCKET_PATH]: gateway.handler });
+  return gateway.close;
 }
 
 async function serveDevice(ws: WebSocket, deviceId: string, userId: string) {

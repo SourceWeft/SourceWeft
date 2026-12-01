@@ -19,7 +19,15 @@ import {
 import { contentSkillsService } from "../modules/skills";
 import { agentSandboxService } from "../modules/threads";
 import { connectorAdaptersReady } from "../modules/connectors";
-import { attachLocalDeviceGateway } from "../modules/devices/gateway";
+import {
+  createLocalDeviceGatewayHandler,
+  LOCAL_DEVICE_SOCKET_PATH,
+} from "../modules/devices/gateway";
+import {
+  BROWSER_SOCKET_PATH,
+  createBrowserGatewayHandler,
+} from "../modules/browser/gateway";
+import { attachUpgradeRoutes } from "./upgrade";
 
 validateBillingStartup();
 await syncGlobalModelGatewayConfigAtStartup({ syncPricing: false });
@@ -51,13 +59,20 @@ const httpServer = serve(
     void agentSandboxService.logStartupWarning("api");
   },
 );
-const closeLocalGateway = attachLocalDeviceGateway(
-  httpServer as import("node:http").Server,
-);
+// One `upgrade` listener routes by path to the local-device and browser
+// gateways; neither installs its own, so they cannot destroy each other's
+// sockets.
+const localGateway = createLocalDeviceGatewayHandler();
+const browserGateway = createBrowserGatewayHandler();
+attachUpgradeRoutes(httpServer as import("node:http").Server, {
+  [LOCAL_DEVICE_SOCKET_PATH]: localGateway.handler,
+  [BROWSER_SOCKET_PATH]: browserGateway.handler,
+});
 
 /** Stop taking work and release resources. Does not exit — callers decide how. */
 async function drain() {
-  closeLocalGateway();
+  localGateway.close();
+  browserGateway.close();
   logger.info("API shutting down");
   // Refuse new connections first; requests already in flight keep theirs until
   // they finish (or the caller's deadline forces the exit).

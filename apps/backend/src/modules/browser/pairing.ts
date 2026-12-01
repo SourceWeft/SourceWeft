@@ -3,6 +3,7 @@ import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { browserDevices, browserPairings, db } from "@sourceweft/db";
 import { ApiError } from "../../api/response/api-response";
 import { isUserSuspended } from "../user-suspension/store";
+import { settleBrowserDeviceCalls } from "./calls";
 
 /**
  * Pairing the user's own browser extension with their account, and managing the
@@ -107,21 +108,31 @@ export async function listBrowserDevices(
 /**
  * Revoke one of the user's own browsers. Revoking it again succeeds and keeps
  * the first revocation time, so a retried account suspension does not fail.
+ *
+ * Revocation also settles the device's open calls in the same transaction, so a
+ * browser can never be left with calls waiting on a credential it no longer
+ * has: a pending call ends `cancelled`, one already on the extension ends
+ * `outcome_unknown`, and both drop their args. This is the one revoke path, so
+ * both a user's own revoke and an account suspension settle calls the same way.
  */
 export async function revokeBrowserDevice(
   userId: string,
   deviceId: string,
 ): Promise<void> {
-  const revoked = await db
-    .update(browserDevices)
-    .set({
-      revokedAt: sql`coalesce(${browserDevices.revokedAt}, now())`,
-      connectionId: null,
-    })
-    .where(
-      and(eq(browserDevices.id, deviceId), eq(browserDevices.userId, userId)),
-    )
-    .returning({ id: browserDevices.id });
+  const revoked = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(browserDevices)
+      .set({
+        revokedAt: sql`coalesce(${browserDevices.revokedAt}, now())`,
+        connectionId: null,
+      })
+      .where(
+        and(eq(browserDevices.id, deviceId), eq(browserDevices.userId, userId)),
+      )
+      .returning({ id: browserDevices.id });
+    if (rows.length) await settleBrowserDeviceCalls(tx, deviceId);
+    return rows;
+  });
   if (revoked.length === 0)
     throw new ApiError(404, "BROWSER_DEVICE_NOT_FOUND", "Browser not found.");
 }

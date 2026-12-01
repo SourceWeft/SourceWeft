@@ -17,6 +17,7 @@ CREATE TABLE "browser_invocations" (
 	"run_id" text NOT NULL,
 	"action" text NOT NULL,
 	"args" jsonb,
+	"args_hash" text NOT NULL,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"error_code" text,
 	"url_redacted" text,

@@ -70,6 +70,7 @@ function invocation(deviceId: string, threadId: string) {
     runId: "run",
     action: "tabs" as const,
     args: {},
+    argsHash: "0".repeat(64),
     deadline: new Date(Date.now() + 180_000),
   };
 }
@@ -95,6 +96,7 @@ test("the migration adds the browser tables and the thread column", async () => 
     [
       "action",
       "args",
+      "args_hash",
       "created_at",
       "deadline",
       "device_id",

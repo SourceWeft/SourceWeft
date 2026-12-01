@@ -65,6 +65,12 @@ export const browserInvocations = pgTable(
     runId: text("run_id").notNull(),
     action: text("action").$type<BrowserAction>().notNull(),
     args: jsonb("args").$type<Record<string, unknown>>(),
+    /**
+     * Canonical SHA-256 of the dispatched `args`. Set once at insert and never
+     * cleared, so a resent call id can be checked for a parameter conflict even
+     * after `args` has been nulled on settlement.
+     */
+    argsHash: text("args_hash").notNull(),
     status: text("status")
       .$type<
         | "pending"
