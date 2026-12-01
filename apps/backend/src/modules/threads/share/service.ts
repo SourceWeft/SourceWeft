@@ -391,6 +391,7 @@ export class ThreadShareService {
           name: image.name,
           url: imageUrl(image.n),
         })),
+        webPages: message.webPages ?? [],
         artifacts: message.artifacts.map((artifact) => {
           const artifactToken = publicArtifacts.get(artifact.artifactId);
           return {

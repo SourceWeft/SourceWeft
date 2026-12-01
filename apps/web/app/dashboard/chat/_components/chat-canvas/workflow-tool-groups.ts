@@ -1,4 +1,5 @@
 import { isDeliverableToolName } from "./artifact-progress";
+import { isMemoryToolCard } from "./memory-tool-card";
 import type { WorkflowBlockEntry, WorkflowRenderItem } from "./subagent-grouping";
 import { getToolConfirmationOutput } from "./tool-confirmation-state";
 import type { ToolCallRecord, ToolConfirmationResolution } from "./types";
@@ -88,7 +89,13 @@ export function isGroupableToolCall(
   toolCall: ToolCallRecord,
   resolvedConfirmations: readonly ToolConfirmationResolution[] = [],
 ) {
-  if (isUserQuestionTool(toolCall.tool) || isDeliverableToolName(toolCall.tool)) {
+  // A memory card carries its own undo control and must stay visible, never
+  // folded into a summary row.
+  if (
+    isUserQuestionTool(toolCall.tool) ||
+    isDeliverableToolName(toolCall.tool) ||
+    isMemoryToolCard(toolCall.tool)
+  ) {
     return false;
   }
   if (toolCall.status !== "approval_requested") {

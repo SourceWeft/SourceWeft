@@ -624,6 +624,13 @@
       "when": 1795917136833,
       "tag": "0088_platform_admin_suspensions",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796056870222,
+      "tag": "0089_user_memory",
+      "breakpoints": true
     }
   ]
 }

@@ -121,6 +121,10 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
           "tools": [],
         },
         {
+          "name": "SourceWeftMemoryHistoryScrub",
+          "tools": [],
+        },
+        {
           "name": "SummarizationMiddleware",
           "tools": [],
         },
@@ -229,6 +233,10 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
           "tools": [],
         },
         {
+          "name": "SourceWeftMemoryHistoryScrub",
+          "tools": [],
+        },
+        {
           "name": "SummarizationMiddleware",
           "tools": [],
         },
@@ -325,6 +333,10 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
         },
         {
           "name": "toolRetryMiddleware",
+          "tools": [],
+        },
+        {
+          "name": "SourceWeftMemoryHistoryScrub",
           "tools": [],
         },
         {
@@ -502,6 +514,10 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
           "tools": [],
         },
         {
+          "name": "SourceWeftMemoryHistoryScrub",
+          "tools": [],
+        },
+        {
           "name": "SummarizationMiddleware",
           "tools": [],
         },
@@ -594,6 +610,10 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
           "tools": [],
         },
         {
+          "name": "SourceWeftMemoryHistoryScrub",
+          "tools": [],
+        },
+        {
           "name": "SummarizationMiddleware",
           "tools": [],
         },
@@ -680,6 +700,10 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
         },
         {
           "name": "toolRetryMiddleware",
+          "tools": [],
+        },
+        {
+          "name": "SourceWeftMemoryHistoryScrub",
           "tools": [],
         },
         {

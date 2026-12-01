@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
+  getMessageWebPageParts,
   resolveArtifactDownloadUrl,
   resolveArtifactFileUrl,
   resolveArtifactUrl,
@@ -41,5 +42,25 @@ test("resolveArtifactDownloadUrl maps generated artifact downloads through the f
       workspaceId: "workspace-1",
     }),
     "/api/artifact-file?artifactId=artifact-1&workspaceId=workspace-1&download=1",
+  );
+});
+
+test("getMessageWebPageParts reads only well-formed web page parts", () => {
+  const page = {
+    type: "web_page",
+    id: "p1",
+    url: "https://example.com/a",
+    title: "A page",
+    text: "body",
+    kind: "page",
+    truncated: false,
+  };
+  assert.deepEqual(
+    getMessageWebPageParts({
+      contentJson: {
+        parts: [{ type: "text", text: "x" }, { type: "web_page" }, page],
+      },
+    } as never),
+    [page],
   );
 });

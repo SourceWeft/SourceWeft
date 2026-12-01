@@ -133,6 +133,20 @@ test("a failed search is reported and a deleted chat leaves the results", async 
   expect(state.results.map((item) => item.thread.id)).toEqual(["b"]);
 });
 
+test("a successful toggle's new memory value lands on the search snapshot", async () => {
+  // The chat-state override is in-flight only, so a search row keeps the new
+  // value after the write by patching its own snapshot here.
+  const search = vi.fn().mockResolvedValue({ items: [result("a")] });
+  await mountSearch(search);
+
+  await type("x");
+  await act(async () => flush(2));
+  expect(state.results.map((item) => item.thread.id)).toEqual(["a"]);
+
+  await act(async () => state.updateResultMemory("a", false));
+  expect(state.results[0]!.thread.memoryEnabled).toBe(false);
+});
+
 test("switching workspace hides the old workspace's results until the new ones arrive", async () => {
   const later = deferred<{ items: ThreadSearchResult[] }>();
   await mountSearch(vi.fn().mockResolvedValue({ items: [result("in-a")] }));

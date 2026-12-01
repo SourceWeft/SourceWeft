@@ -223,3 +223,36 @@ test("sharing a chat keeps the default editor requirement; a viewer is refused",
   assert.equal(response.status, 403);
   assert.equal((await response.json()).code, "WORKSPACE_ROLE_REQUIRED");
 });
+
+test("a viewer may manage their own memories and chat memory switch, nothing near them", async () => {
+  withAccess({ role: "viewer" });
+  for (const [method, path] of [
+    ["POST", "/memories"],
+    ["DELETE", "/memories"],
+    ["PATCH", "/memories/m-1"],
+    ["DELETE", "/memories/m-1"],
+    ["POST", "/memories/m-1/restore"],
+    ["POST", "/memories/m-1/revert"],
+    ["PUT", "/threads/t-1/memory"],
+  ]) {
+    assert.equal((await call(method!, path!)).status, 200, `${method} ${path}`);
+  }
+  for (const [method, path] of [
+    ["POST", "/memories-export"],
+    ["POST", "/memories/m-1/share"],
+    ["POST", "/memories/m-1/restore/all"],
+    ["PUT", "/threads/t-1/memory/all"],
+    ["PUT", "/threads/memory"],
+    ["PUT", "/memory-settings"],
+    ["POST", "/sources/memories"],
+  ]) {
+    assert.equal((await call(method!, path!)).status, 403, `${method} ${path}`);
+  }
+});
+
+test("the workspace memory switch is a container operation", async () => {
+  withAccess({ role: "editor" });
+  assert.equal((await call("PUT", "/memory-settings")).status, 403);
+  withAccess({ role: "viewer", isContainerAdmin: true });
+  assert.equal((await call("PUT", "/memory-settings")).status, 200);
+});

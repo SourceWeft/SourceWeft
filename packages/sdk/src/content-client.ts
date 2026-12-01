@@ -10,7 +10,10 @@ import type {
   DictationAvailabilityResponse,
   DictationSegmentResponse,
 } from "@sourceweft/contracts/dictation";
-import type { ThreadSourceSelectionResponse, UpdateThreadSourceSelectionRequest } from "@sourceweft/contracts";
+import type {
+  ThreadSourceSelectionResponse,
+  UpdateThreadSourceSelectionRequest,
+} from "@sourceweft/contracts";
 import type {
   ListSavedNotesResponse,
   NoteOriginResponse,
@@ -24,7 +27,10 @@ import type {
   YouTubeListingResponse,
 } from "@sourceweft/contracts/sources";
 import type { ResearchRun } from "@sourceweft/contracts/source-research";
-import type { RegistryVersionsResponse, RegistryVersionDetail } from "@sourceweft/contracts";
+import type {
+  RegistryVersionsResponse,
+  RegistryVersionDetail,
+} from "@sourceweft/contracts";
 import type {
   DeriveCardsResponse,
   QuizAttemptListResponse,
@@ -196,6 +202,7 @@ import {
   SOURCEWEFT_WEB_RUN_STOP_SUFFIX,
   expandToolCallOutputsFromClient,
 } from "@sourceweft/contracts";
+import type { ThreadMemoryResponse } from "@sourceweft/contracts/memory";
 import { HttpClient } from "./http-client";
 
 /** The stopped run's own state, carried on every stop result. */
@@ -548,7 +555,13 @@ export class ContentClient {
     signal?: AbortSignal,
   ) {
     return this.http.getBlob(
-      artifactRecordsDataPath(workspaceId, artifactId, scope, collection, "/export"),
+      artifactRecordsDataPath(
+        workspaceId,
+        artifactId,
+        scope,
+        collection,
+        "/export",
+      ),
       signal,
     );
   }
@@ -1093,12 +1106,30 @@ export class ContentClient {
     );
   }
 
-  readFileBlob(workspaceId: string, threadId: string, path: string, signal?: AbortSignal) {
-    return this.http.getBlob(`/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/files/bytes?path=${encode(path)}`, signal);
+  readFileBlob(
+    workspaceId: string,
+    threadId: string,
+    path: string,
+    signal?: AbortSignal,
+  ) {
+    return this.http.getBlob(
+      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/files/bytes?path=${encode(path)}`,
+      signal,
+    );
   }
 
-  uploadFileBytes(workspaceId: string, threadId: string, path: string, file: Blob, expectedRevision?: string) {
-    return this.http.putBytes<PutWorkingFileResponse>(`/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/files/bytes?path=${encode(path)}`, file, expectedRevision);
+  uploadFileBytes(
+    workspaceId: string,
+    threadId: string,
+    path: string,
+    file: Blob,
+    expectedRevision?: string,
+  ) {
+    return this.http.putBytes<PutWorkingFileResponse>(
+      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/files/bytes?path=${encode(path)}`,
+      file,
+      expectedRevision,
+    );
   }
 
   getThreadSourceSelection(workspaceId: string, threadId: string) {
@@ -1107,9 +1138,14 @@ export class ContentClient {
     );
   }
 
-  updateThreadSourceSelection(workspaceId: string, threadId: string, input: UpdateThreadSourceSelectionRequest) {
+  updateThreadSourceSelection(
+    workspaceId: string,
+    threadId: string,
+    input: UpdateThreadSourceSelectionRequest,
+  ) {
     return this.http.put<ThreadSourceSelectionResponse>(
-      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/source-selection`, input,
+      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/source-selection`,
+      input,
     );
   }
 
@@ -1202,6 +1238,14 @@ export class ContentClient {
     return this.http.patch<RenameThreadResponse>(
       `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/title`,
       input,
+    );
+  }
+
+  /** Turns long-term memory on or off for a chat; its creator only. */
+  setThreadMemory(workspaceId: string, threadId: string, enabled: boolean) {
+    return this.http.put<ThreadMemoryResponse>(
+      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/memory`,
+      { enabled },
     );
   }
 
@@ -1316,7 +1360,11 @@ export class ContentClient {
     );
   }
 
-  setOwnerSkillListing(workspaceId: string, catalogId: string, listed: boolean) {
+  setOwnerSkillListing(
+    workspaceId: string,
+    catalogId: string,
+    listed: boolean,
+  ) {
     return this.http.put<OwnerSkillListing>(
       `/v1/workspaces/${encode(workspaceId)}/skills/catalog/${encode(catalogId)}/listing`,
       { listed },
@@ -1359,7 +1407,10 @@ export class ContentClient {
   ) {
     return this.http.post<
       import("@sourceweft/contracts").SkillSubmissionResponse
-    >(`/v1/workspaces/${encode(workspaceId)}/skills/registry/submissions`, input);
+    >(
+      `/v1/workspaces/${encode(workspaceId)}/skills/registry/submissions`,
+      input,
+    );
   }
 
   /** The caller's own imports in this workspace, newest first. */
@@ -1396,14 +1447,41 @@ export class ContentClient {
     );
   }
 
-  listRegistryVersions(workspaceId: string, catalogId: string, cursor?: string) {
-    return this.http.get<RegistryVersionsResponse>(`/v1/workspaces/${encode(workspaceId)}/skills/catalog/${encode(catalogId)}/versions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+  listRegistryVersions(
+    workspaceId: string,
+    catalogId: string,
+    cursor?: string,
+  ) {
+    return this.http.get<RegistryVersionsResponse>(
+      `/v1/workspaces/${encode(workspaceId)}/skills/catalog/${encode(catalogId)}/versions${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
   }
-  getRegistryVersion(workspaceId: string, catalogId: string, versionId: string) {
-    return this.http.get<RegistryVersionDetail>(`/v1/workspaces/${encode(workspaceId)}/skills/catalog/${encode(catalogId)}/versions/${encode(versionId)}`);
+  getRegistryVersion(
+    workspaceId: string,
+    catalogId: string,
+    versionId: string,
+  ) {
+    return this.http.get<RegistryVersionDetail>(
+      `/v1/workspaces/${encode(workspaceId)}/skills/catalog/${encode(catalogId)}/versions/${encode(versionId)}`,
+    );
   }
-  switchRegistryVersion(workspaceId: string, workspaceSkillId: string, skillVersionId: string, options?: { acknowledgeEscalation?: boolean }) {
-    return this.http.put<{workspaceSkill: import("@sourceweft/contracts").WorkspaceSkill}>(`/v1/workspaces/${encode(workspaceId)}/skills/${encode(workspaceSkillId)}/version`, { skillVersionId, ...(options?.acknowledgeEscalation ? { acknowledgeEscalation: true } : {}) });
+  switchRegistryVersion(
+    workspaceId: string,
+    workspaceSkillId: string,
+    skillVersionId: string,
+    options?: { acknowledgeEscalation?: boolean },
+  ) {
+    return this.http.put<{
+      workspaceSkill: import("@sourceweft/contracts").WorkspaceSkill;
+    }>(
+      `/v1/workspaces/${encode(workspaceId)}/skills/${encode(workspaceSkillId)}/version`,
+      {
+        skillVersionId,
+        ...(options?.acknowledgeEscalation
+          ? { acknowledgeEscalation: true }
+          : {}),
+      },
+    );
   }
 
   /** Same shape as `getSkillCatalogDetail`, addressed by the skill's slug. */
@@ -1856,7 +1934,12 @@ export class ContentClient {
 
   transcribeDictationSegment(
     workspaceId: string,
-    input: { sessionId: string; seq: number; wav: Uint8Array; signal?: AbortSignal },
+    input: {
+      sessionId: string;
+      seq: number;
+      wav: Uint8Array;
+      signal?: AbortSignal;
+    },
   ) {
     const formData = new FormData();
     formData.append(
@@ -1990,7 +2073,11 @@ export class ContentClient {
     );
   }
 
-  gradeStudyCard(workspaceId: string, artifactId: string, input: ReviewRequest) {
+  gradeStudyCard(
+    workspaceId: string,
+    artifactId: string,
+    input: ReviewRequest,
+  ) {
     return this.http.post<ReviewState>(
       `/v1/workspaces/${encode(workspaceId)}/study/artifacts/${encode(artifactId)}/review`,
       input,

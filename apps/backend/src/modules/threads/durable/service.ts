@@ -36,6 +36,7 @@ import {
   updateChatThreadRunProgress,
 } from "./repository";
 import { chatRunStreamManager } from "./stream-manager";
+import { redactMemoryFromSsePayload } from "../memory-tool-redaction";
 import { findThreadRecord } from "../thread/repository";
 import { assertTurnAllowedInThread } from "../thread/host-owned";
 import { SOURCEWEFT_WEB_RUN_STOP_SUFFIX } from "./constants";
@@ -721,6 +722,12 @@ export class DurableChatRunService {
     idempotencyKey: string;
   }): AsyncGenerator<string> {
     let run = await resolveViewableRun(input);
+    // A follower who is not the run's initiator (so not the thread's creator)
+    // must not read the creator's memory in a replayed memory tool event.
+    const forViewer = (payload: string) =>
+      input.userId === run.userId
+        ? payload
+        : redactMemoryFromSsePayload(payload);
     let offset = 0;
     let lastHeartbeatAt = Date.now();
     let sawErrorEvent = false;
@@ -733,7 +740,7 @@ export class DurableChatRunService {
 
       for (const event of result.events) {
         if (event.kind === "sse" && event.payload) {
-          yield event.payload;
+          yield forViewer(event.payload);
           const payload = parseSsePayload(event.payload);
           if (payload?.type === "error") {
             sawErrorEvent = true;
@@ -757,7 +764,7 @@ export class DurableChatRunService {
       sawErrorEvent = attachState.sawErrorEvent;
       if (attachState.terminalEvents) {
         for (const event of attachState.terminalEvents) {
-          yield event;
+          yield forViewer(event);
         }
         return;
       }

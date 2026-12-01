@@ -55,6 +55,19 @@ const WRITE_RULES: WriteRule[] = [
     pattern: /^\/threads\/[^/]+\/pin$/,
     requirement: { plane: "content", role: "viewer" },
   },
+  // Memories and the per-chat memory switch are personal too. The services
+  // only touch the caller's own memories, and only a chat's creator may flip
+  // its switch.
+  {
+    pattern: /^\/memories(\/[^/]+(\/(restore|revert))?)?$/,
+    requirement: { plane: "content", role: "viewer" },
+  },
+  {
+    pattern: /^\/threads\/[^/]+\/memory$/,
+    requirement: { plane: "content", role: "viewer" },
+  },
+  // The workspace-wide memory switch holds no member content.
+  { pattern: /^\/memory-settings$/, requirement: { plane: "container" } },
   // Artifact page storage: a viewer may write their own `user` records, and
   // shared writes, approvals and consent each need a different role, so the
   // records service checks the role per operation.

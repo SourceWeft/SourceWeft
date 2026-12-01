@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { createMiddleware } from "langchain";
 import { isGraphBubbleUp } from "@langchain/langgraph";
 import {
+  MEMORY_FORGET_TOOL_NAME,
+  MEMORY_SAVE_TOOL_NAME,
+} from "@sourceweft/contracts/agent-tools";
+import {
   AGENT_TOOL_LOG_EVENTS,
   logAgentToolEvent,
   type AgentToolLogMetadata,
@@ -72,6 +76,23 @@ function interpreterResultSummary(value: unknown) {
         ? "error"
         : "completed",
   };
+}
+
+/**
+ * The memory tools carry a member's private long-term memory in both their
+ * arguments and their result. Observability spans are admin-readable, so the
+ * payload is replaced by a marker here, before the span is written — the owner's
+ * own chat transcript keeps the real text, which is a separate path.
+ */
+const MEMORY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  MEMORY_SAVE_TOOL_NAME,
+  MEMORY_FORGET_TOOL_NAME,
+]);
+
+const REDACTED_MEMORY_TOOL_PAYLOAD = { redacted: "memory" } as const;
+
+function observabilityToolPayload(toolName: string, value: unknown) {
+  return MEMORY_TOOL_NAMES.has(toolName) ? REDACTED_MEMORY_TOOL_PAYLOAD : value;
 }
 
 function safeToolError(toolName: string, error: unknown) {
@@ -151,7 +172,7 @@ export function createSourceWeftToolObservabilityMiddleware(
           name: `tool:${toolName}`,
           kind: "tool",
           operation: "tool.call",
-          input: toolInput,
+          input: observabilityToolPayload(toolName, toolInput),
           metadata: {
             toolName,
             subagent_type: input.context?.subagentType,
@@ -201,7 +222,7 @@ export function createSourceWeftToolObservabilityMiddleware(
             output:
               toolName === "eval"
                 ? interpreterResultSummary(result)
-                : result,
+                : observabilityToolPayload(toolName, result),
             ...(status === "error" && error
               ? {
                   errorMessage:

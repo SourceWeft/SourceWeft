@@ -1,0 +1,63 @@
+/**
+ * Hard deletion of memories whose owner, team or membership is going away.
+ * Nothing cascades to `user_memories` from the auth tables or from workspace
+ * memberships, so the code that removes those calls these. Stored versions go
+ * with their memory through the database cascade. Each returns the number of
+ * memories removed.
+ */
+import { and, eq } from "drizzle-orm";
+import { db, lockUserForWrite, userMemories } from "./repository";
+
+/** Every memory a person owns, in both scopes, for account deletion. */
+export async function deleteUserMemories(userId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    // Waits for a save still in flight, so its row is not missed.
+    await lockUserForWrite(tx, userId);
+    const rows = await tx
+      .delete(userMemories)
+      .where(eq(userMemories.userId, userId))
+      .returning({ id: userMemories.id });
+    return rows.length;
+  });
+}
+
+/**
+ * Every member's workspace memories in a team that is being deleted. `user`
+ * memories carry no team and follow their owner.
+ */
+export async function deleteTeamMemories(teamId: string): Promise<number> {
+  const rows = await db
+    .delete(userMemories)
+    .where(eq(userMemories.teamId, teamId))
+    .returning({ id: userMemories.id });
+  return rows.length;
+}
+
+/**
+ * One person's workspace memories in a team, or in one of its workspaces when
+ * `workspaceId` is given. Their `user` memories are never touched.
+ */
+export async function deleteMemberMemories(input: {
+  userId: string;
+  teamId: string;
+  workspaceId?: string;
+}): Promise<number> {
+  return db.transaction(async (tx) => {
+    await lockUserForWrite(tx, input.userId);
+    const rows = await tx
+      .delete(userMemories)
+      .where(
+        and(
+          eq(userMemories.userId, input.userId),
+          eq(userMemories.scope, "workspace"),
+          eq(userMemories.teamId, input.teamId),
+          // Only an omitted id means the whole team: an empty one matches none.
+          input.workspaceId !== undefined
+            ? eq(userMemories.workspaceId, input.workspaceId)
+            : undefined,
+        ),
+      )
+      .returning({ id: userMemories.id });
+    return rows.length;
+  });
+}

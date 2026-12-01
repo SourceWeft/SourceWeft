@@ -34,6 +34,24 @@ test("redacts headers case-insensitively", () => {
   assert.equal(headers?.["X-Trace-Id"], "trace_1");
 });
 
+test("replaces a memory tool result whole, as an object and as a string", () => {
+  const SENTINEL = "SENTINEL-memory-9b2c";
+  const object = redactValue({
+    output: {
+      type: "memory_tool_result",
+      ok: true,
+      action: "added",
+      memory: { id: "m", scope: "user", content: SENTINEL },
+    },
+  }) as { output: Record<string, unknown> };
+  assert.deepEqual(object.output, { type: "memory_tool_result", redacted: true });
+
+  const asString = redactValue(
+    JSON.stringify({ type: "memory_tool_result", memory: { content: SENTINEL } }),
+  );
+  assert.equal(JSON.stringify(asString).includes(SENTINEL), false);
+});
+
 test("does not redact token usage counters", () => {
   const output = redactValue({
     cacheReadTokens: 10,

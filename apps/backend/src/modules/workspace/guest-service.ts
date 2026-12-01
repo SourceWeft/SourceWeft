@@ -1,6 +1,7 @@
 import { config } from "../../shared/config";
 import { logger } from "../../shared/logger";
 import { teamAuditService } from "../team-audit";
+import { deleteMemoriesAfterWorkspaceRemoval } from "./member-memory-cleanup";
 import { workspaceService } from "./service";
 import {
   acceptGuestInvitationRecord,
@@ -272,6 +273,12 @@ export class GuestService {
       targetType: "guest",
       targetId: input.userId,
       metadata: { workspaceId: input.workspaceId },
+    });
+
+    await deleteMemoriesAfterWorkspaceRemoval({
+      userId: input.userId,
+      teamId: admin.organizationId,
+      workspaceId: input.workspaceId,
     });
 
     return { ok: true, value: undefined };

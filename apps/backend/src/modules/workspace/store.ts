@@ -102,6 +102,28 @@ export async function updateWorkspaceNameRecord(input: {
   return mapWorkspaceRow(row);
 }
 
+/** The workspace's long-term memory switch; false for an unknown workspace. */
+export async function findWorkspaceMemoryEnabled(workspaceId: string) {
+  const [row] = await db
+    .select({ memoryEnabled: workspaces.memoryEnabled })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId))
+    .limit(1);
+  return row?.memoryEnabled ?? false;
+}
+
+export async function updateWorkspaceMemoryEnabledRecord(input: {
+  workspaceId: string;
+  enabled: boolean;
+}) {
+  const [row] = await db
+    .update(workspaces)
+    .set({ memoryEnabled: input.enabled, updatedAt: new Date() })
+    .where(eq(workspaces.id, input.workspaceId))
+    .returning({ id: workspaces.id });
+  return row !== undefined;
+}
+
 /**
  * Writes an explicit content-role override.
  *

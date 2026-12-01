@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useTranslations } from "next-intl";
 import {
+  Brain,
   Info,
   LayoutGrid,
   Receipt,
@@ -29,6 +30,7 @@ import { cn } from "@sourceweft/ui-web/lib/utils";
 import { AboutPanel } from "./about-panel";
 import { AccountPanel } from "./account-panel";
 import { BillingPanel } from "./billing-panel";
+import { MemoryPanel } from "./memory-panel";
 import { TeamPanel } from "./team-panel";
 import { TrustRulesPanel } from "./trust-rules-panel";
 import { UsagePanel } from "./usage-panel";
@@ -46,6 +48,7 @@ const menuItems: Array<{
   { key: "usage", labelKey: "nav.usage", icon: LayoutGrid },
   { key: "billing", labelKey: "nav.billing", icon: Receipt },
   { key: "approvals", labelKey: "nav.approvals", icon: ShieldCheck },
+  { key: "memory", labelKey: "nav.memory", icon: Brain },
 ];
 
 export function DashboardSettingsCenterModal({
@@ -219,6 +222,7 @@ export function DashboardSettingsCenterModal({
               {activeTab === "usage" && <UsagePanel />}
               {activeTab === "billing" && <BillingPanel />}
               {activeTab === "approvals" && <TrustRulesPanel />}
+              {activeTab === "memory" && <MemoryPanel />}
               {activeTab === "local" && isLocalPc && <LocalHostPanel />}
               {activeTab === "about" && <AboutPanel />}
             </div>

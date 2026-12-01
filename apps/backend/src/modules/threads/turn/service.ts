@@ -1,4 +1,5 @@
 import { logger } from "../../../shared/logger";
+import { titleSeedForPrepared } from "./message-web-page-parts";
 import type { LlmExecutionConfig } from "../../content/model-gateway-audit";
 import type { ContentBillingPort } from "../../content/billing-port";
 import {
@@ -51,7 +52,7 @@ class ContentThreadTurnService {
         traceId: input.prepared.traceContext?.traceId,
         userId: input.prepared.userId,
         userMessageId: input.prepared.userMessage.id,
-        messageContent: input.prepared.messageContent,
+        messageContent: titleSeedForPrepared(input.prepared),
         profileAlias: input.prepared.profileAlias,
         modelAlias: input.prepared.modelAlias,
         providerModel: input.prepared.providerModel,
@@ -93,7 +94,7 @@ class ContentThreadTurnService {
       threadId: input.prepared.thread.id,
       userId: input.prepared.userId,
       userMessageId: input.prepared.userMessage.id,
-      messageContent: input.prepared.messageContent,
+      messageContent: titleSeedForPrepared(input.prepared),
       profileAlias: input.prepared.profileAlias,
       modelAlias: input.prepared.modelAlias,
       providerModel: input.prepared.providerModel,

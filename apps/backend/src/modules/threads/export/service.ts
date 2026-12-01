@@ -18,6 +18,7 @@ import { findActiveChatThreadRun } from "../durable/repository";
 import { listMessageRecordsByThread } from "../message-repository";
 import { findThreadRecord } from "../thread/repository";
 import { extractImagePartsFromContentJson } from "../turn/message-image-parts";
+import { webPageLinksFromContentJson } from "../turn/message-web-page-parts";
 import { readCitationRecords } from "./citations";
 import { exportFileBaseName } from "./file-name";
 import type { ArtifactType } from "./labels";
@@ -325,6 +326,7 @@ async function toRenderable(input: {
     author: input.author,
     createdAt: new Date(message.createdAt),
     content: message.content,
+    webPages: webPageLinksFromContentJson(message.contentJson),
     stopped: message.metadata.isCancelled === true,
     citations:
       message.role === "assistant" ? readCitationRecords(message.metadata) : [],

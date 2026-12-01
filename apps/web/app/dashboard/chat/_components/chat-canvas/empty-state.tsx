@@ -18,6 +18,7 @@ import type {
   PromptThinkingSettings,
 } from "./types";
 import type { ComposerOptionsState } from "./composer-options";
+import { EmptyStateIntro, STARTER_SUGGESTION_KEYS } from "./empty-state-intro";
 
 function promptFilesToImages(files: FileUIPart[] | undefined) {
   return (files ?? [])
@@ -106,12 +107,7 @@ export function EmptyState({
   onComposerOptionsChange?: (options: ComposerOptionsState) => void;
 }) {
   const t = useTranslations("dashboardChatCanvas");
-  const starterSuggestions = [
-    t("emptyState.suggestions.summarize"),
-    t("emptyState.suggestions.compareClaims"),
-    t("emptyState.suggestions.whatChanged"),
-    t("emptyState.suggestions.strongestEvidence"),
-  ];
+  const starterSuggestions = STARTER_SUGGESTION_KEYS.map((key) => t(key));
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <Conversation className="h-full min-h-0 flex-1 overflow-hidden">
@@ -119,14 +115,7 @@ export function EmptyState({
           <div className="mx-auto flex w-full max-w-4xl flex-col items-start justify-center gap-8">
             <ConversationEmptyState className="w-full items-start gap-4 p-0 text-left">
               <div className="space-y-2">
-                <div className="space-y-3">
-                  <h1 className="chat-empty-title max-w-2xl text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                    {t("emptyState.title")}
-                  </h1>
-                  <p className="chat-empty-description max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base">
-                    {t("emptyState.description")}
-                  </p>
-                </div>
+                <EmptyStateIntro />
               </div>
               <div className="flex w-full flex-wrap items-start gap-2 pt-2">
                 {starterSuggestions.map((suggestion) => (

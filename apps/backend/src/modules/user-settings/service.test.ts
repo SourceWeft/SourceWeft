@@ -15,25 +15,30 @@ test("normalizeUserSettings applies defaults and drops unknown fields", () => {
     }),
     {
       appearance: { theme: "dark", language: "system" },
+      memory: DEFAULT_USER_SETTINGS.memory,
     },
   );
 });
 
 test("normalizeUserSettings ignores a legacy stored preview key", () => {
   // Rows written before Gmail opened to everyone still carry `preview` in the
-  // jsonb; reads must return appearance only, with no migration.
+  // jsonb; reads must drop it, with no migration.
   for (const preview of [{ gmail: true }, { gmail: false }, "malformed"]) {
     assert.deepEqual(
       normalizeUserSettings({
         appearance: { theme: "dark", language: "zh-TW" },
         preview,
       }),
-      { appearance: { theme: "dark", language: "zh-TW" } },
+      {
+        appearance: { theme: "dark", language: "zh-TW" },
+        memory: DEFAULT_USER_SETTINGS.memory,
+      },
     );
   }
-  assert.deepEqual(normalizeUserSettings({ preview: { gmail: true } }), {
-    appearance: DEFAULT_USER_SETTINGS.appearance,
-  });
+  assert.deepEqual(
+    normalizeUserSettings({ preview: { gmail: true } }),
+    DEFAULT_USER_SETTINGS,
+  );
 });
 
 test("normalizeUserSettings falls back for invalid settings", () => {
@@ -70,11 +75,13 @@ test("mergeUserSettings keeps existing appearance fields", () => {
     mergeUserSettings(
       {
         appearance: { theme: "light", language: "system" },
+        memory: DEFAULT_USER_SETTINGS.memory,
       },
       { appearance: { theme: "dark" } },
     ),
     {
       appearance: { theme: "dark", language: "system" },
+      memory: DEFAULT_USER_SETTINGS.memory,
     },
   );
 });
@@ -108,4 +115,61 @@ test("normalizeUserSettings handles values with no JSON representation", () => {
     DEFAULT_USER_SETTINGS,
   );
   assert.deepEqual(normalizeUserSettings(Symbol("x")), DEFAULT_USER_SETTINGS);
+});
+
+test("normalizeUserSettings keeps the stored memory switches", () => {
+  assert.deepEqual(
+    normalizeUserSettings({
+      appearance: { theme: "dark", language: "en" },
+      memory: { enabled: false, autoExtract: false, extra: 1 },
+    }),
+    {
+      appearance: { theme: "dark", language: "en" },
+      memory: { enabled: false, autoExtract: false },
+    },
+  );
+  assert.deepEqual(normalizeUserSettings({ memory: { enabled: false } }), {
+    appearance: DEFAULT_USER_SETTINGS.appearance,
+    memory: { enabled: false, autoExtract: true },
+  });
+});
+
+test("normalizeUserSettings never turns memory back on because of other stored junk", () => {
+  const off = { enabled: false, autoExtract: false };
+  for (const stored of [
+    { appearance: { theme: "sepia" }, memory: off },
+    { apiKey: "sk-test", memory: off },
+    { notes: "x".repeat(20 * 1024), memory: off },
+  ]) {
+    assert.deepEqual(normalizeUserSettings(stored), {
+      appearance: DEFAULT_USER_SETTINGS.appearance,
+      memory: off,
+    });
+  }
+  assert.deepEqual(
+    normalizeUserSettings({ memory: { enabled: false, autoExtract: "no" } })
+      .memory,
+    { enabled: false, autoExtract: true },
+  );
+});
+
+test("mergeUserSettings merges memory without touching appearance", () => {
+  const current = {
+    appearance: { theme: "dark", language: "zh-CN" },
+    memory: { enabled: false, autoExtract: true },
+  } as const;
+  assert.deepEqual(
+    mergeUserSettings(current, { memory: { autoExtract: false } }),
+    {
+      appearance: current.appearance,
+      memory: { enabled: false, autoExtract: false },
+    },
+  );
+  assert.deepEqual(
+    mergeUserSettings(current, { appearance: { theme: "light" } }),
+    {
+      appearance: { theme: "light", language: "zh-CN" },
+      memory: current.memory,
+    },
+  );
 });

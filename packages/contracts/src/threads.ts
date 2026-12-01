@@ -60,6 +60,7 @@ export const threadSchema = z.object({
   parentThreadId: z.string().nullable(),
   personaId: z.string().nullable(),
   origin: threadOriginSchema,
+  memoryEnabled: z.boolean(),
   createdBy: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),

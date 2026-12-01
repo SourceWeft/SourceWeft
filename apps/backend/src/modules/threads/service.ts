@@ -22,6 +22,7 @@ import {
   listChildThreadRecords,
   listThreadRecordsByWorkspace,
   setThreadArchivedRecord,
+  setThreadMemoryEnabledRecord,
   renameThreadRecord,
   setThreadPinnedRecord,
   searchThreadRecords,
@@ -146,13 +147,18 @@ function findImagePart(input: { contentJson: unknown; imageId: string }) {
   return null;
 }
 
-function sanitizeClientMessagePage(input: {
-  items: MessageRecord[];
-  nextCursor: string | null;
-}) {
+function sanitizeClientMessagePage(
+  input: {
+    items: MessageRecord[];
+    nextCursor: string | null;
+  },
+  options?: { redactMemory?: boolean },
+) {
   return {
     ...input,
-    items: input.items.map(projectThreadMessageForClient),
+    items: input.items.map((message) =>
+      projectThreadMessageForClient(message, options),
+    ),
   };
 }
 
@@ -170,6 +176,7 @@ export type StartThreadTurnInput = {
   chatPreferences?: Partial<ThreadChatPreferences>;
   content: string;
   images?: StreamThreadEventInput["images"];
+  webPages?: StreamThreadEventInput["webPages"];
   mentionedSourceIds?: string[];
   sourceIds?: string[];
   sourceSelectionRevision?: number;
@@ -913,6 +920,50 @@ class ContentThreadService {
   }
 
   /**
+   * Turns long-term memory on or off for one chat. Only its creator may, so
+   * somebody who can merely see the chat cannot decide what it remembers.
+   */
+  async setThreadMemoryEnabled(input: {
+    workspaceId: string;
+    threadId: string;
+    userId: string;
+    enabled: boolean;
+  }) {
+    const workspace = await requireContentWorkspace({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+    });
+    const scope = {
+      threadId: input.threadId,
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+    };
+
+    const thread = await findThreadRecord(scope);
+    if (!thread || !canViewThread(input.userId, thread)) {
+      throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
+    }
+    if (thread.createdBy !== input.userId) {
+      throw new ContentError(
+        403,
+        "THREAD_MEMORY_FORBIDDEN",
+        "Only the chat's creator can change its memory setting",
+      );
+    }
+
+    const updated = await setThreadMemoryEnabledRecord({
+      ...scope,
+      creatorUserId: input.userId,
+      enabled: input.enabled,
+    });
+    if (!updated) {
+      throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
+    }
+
+    return { threadId: input.threadId, enabled: input.enabled };
+  }
+
+  /**
    * Chats the member can see whose title or user/assistant message text
    * contains `q`, archived ones included and flagged.
    */
@@ -1334,6 +1385,7 @@ class ContentThreadService {
       userId: input.userId,
       content: input.content,
       images: input.images,
+      webPages: input.webPages,
       mentionedSourceIds: input.mentionedSourceIds,
       sourceIds: input.sourceIds,
       sourceSelectionRevision: input.sourceSelectionRevision,
@@ -1494,6 +1546,9 @@ class ContentThreadService {
       contentJson: includeFields.has("contentJson"),
       metadata: includeFields.has("metadata"),
     };
+    // Only the thread's creator may read memory tool calls; a thread shared to
+    // the workspace keeps the creator's memory text from every other viewer.
+    const pageOptions = { redactMemory: thread.createdBy !== input.userId };
 
     if (input.limit) {
       const page = await listMessageRecordPageByThread({
@@ -1506,7 +1561,7 @@ class ContentThreadService {
         limit: input.limit,
       });
 
-      return sanitizeClientMessagePage(page);
+      return sanitizeClientMessagePage(page, pageOptions);
     }
 
     const items = await listMessageRecordsByThread({
@@ -1516,7 +1571,7 @@ class ContentThreadService {
       threadId: thread.id,
     });
 
-    return sanitizeClientMessagePage({ items, nextCursor: null });
+    return sanitizeClientMessagePage({ items, nextCursor: null }, pageOptions);
   }
 
   /**

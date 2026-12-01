@@ -1020,6 +1020,7 @@
     "UNKNOWN": "Unknown"
   },
   "dashboardNav": {
+    "pageLoading": "Loading page",
     "nav": {
       "overview": "Overview",
       "skills": "Skills",
@@ -1104,6 +1105,11 @@
       "nowPrivate": "Chat is now private",
       "nowVisible": "Chat is now visible to the workspace",
       "visibilityError": "Could not change who can see this chat.",
+      "memoryOn": "Use memory in this chat",
+      "memoryOff": "Don't use memory in this chat",
+      "memoryOnToast": "This chat now uses memory.",
+      "memoryOffToast": "This chat no longer uses memory.",
+      "memoryError": "Could not change memory for this chat.",
       "anyoneWithLink": "Anyone with the link",
       "visibleToWorkspace": "Visible to workspace",
       "sourceCount": "{count} sources",
@@ -1196,6 +1202,9 @@
         "approvals": {
           "label": "Approvals"
         },
+        "memory": {
+          "label": "Memory"
+        },
         "about": {
           "label": "About"
         }
@@ -1247,6 +1256,7 @@
       "usage": "Usage",
       "billing": "Billing",
       "approvals": "Approvals",
+      "memory": "Memory",
       "localComputer": "This computer",
       "about": "About",
       "userFallback": "SourceWeft User",
@@ -1475,6 +1485,63 @@
       "unknownPrompt": "Unknown prompt",
       "networkRule": "Network · {host}",
       "networkRuleDetail": "Local commands may reach this host on any port"
+    },
+    "memory": {
+      "title": "Memory",
+      "description": "What the assistant remembers about you across chats. These notes shape its answers; you can edit or remove any of them here.",
+      "sharingNote": "Sharing a chat may share answers that were shaped by memory.",
+      "enabledLabel": "Use memory",
+      "enabledHint": "When off, the assistant neither reads nor writes your memories.",
+      "autoLabel": "Add memories automatically",
+      "autoHint": "Let the assistant note useful facts from your chats on its own.",
+      "loading": "Loading memories...",
+      "loadError": "Could not load your memories.",
+      "workspaceError": "Could not open your workspace. Refresh and try again.",
+      "saveError": "Could not save that change.",
+      "addError": "Could not add that memory.",
+      "deleteError": "Could not delete that memory.",
+      "restoreError": "Could not restore that memory.",
+      "clearError": "Could not clear your memories.",
+      "error": {
+        "limit": "This memory list is full. Remove one first.",
+        "sensitive": "Passwords, keys and other credentials can't be saved.",
+        "tooLong": "That memory is too long.",
+        "notFound": "That memory no longer exists.",
+        "locked": "That memory is locked and can't be changed this way."
+      },
+      "noWorkspace": "Open a workspace to see and manage your memories.",
+      "workspaceDisabled": "An admin turned memory off for this workspace, so no memory is read or saved here.",
+      "deletedToast": "Memory deleted.",
+      "undo": "Undo",
+      "clearedToast": "Memories cleared.",
+      "add": "Add memory",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit memory",
+      "delete": "Delete memory",
+      "editLabel": "Memory text",
+      "newLabel": "New memory",
+      "newPlaceholder": "Something the assistant should remember…",
+      "scopeLabel": "Memory scope",
+      "scopeEmpty": "Nothing stored here yet.",
+      "full": "Memory full",
+      "viewChat": "View chat",
+      "clear": "Clear all",
+      "clearConfirmTitle": "Clear all memories?",
+      "clearConfirmBody": "This permanently removes the memories that follow you everywhere and this workspace's memories. It cannot be undone.",
+      "workspaceAdminLabel": "Memory in this workspace",
+      "workspaceAdminHint": "When off, no memory is read or saved in this workspace — members' own memories included.",
+      "origin": {
+        "manual": "Added by you",
+        "tool": "From a chat",
+        "auto": "Added automatically"
+      },
+      "scope": {
+        "user": "Everywhere",
+        "userHint": "Follows you across every workspace.",
+        "workspace": "This workspace",
+        "workspaceHint": "Used only in this workspace."
+      }
     },
     "about": {
       "title": "About",
@@ -1959,7 +2026,8 @@
       "retryFirstMessage": "Retry first message",
       "imagesSaved": "{count} attached images saved",
       "queuePaused": "Queued messages were paused while the computer was unavailable.",
-      "resumeQueued": "Resume queued messages"
+      "resumeQueued": "Resume queued messages",
+      "memoryError": "Could not change memory for this chat."
     },
     "hub": {
       "srTitle": "Hub"
@@ -2128,7 +2196,10 @@
       "showSources": "Show sources",
       "openHub": "Open Hub",
       "backToThread": "Back to {title}",
-      "subagents": "Sub-agents"
+      "subagents": "Sub-agents",
+      "moreActions": "More actions",
+      "memoryOn": "Use memory in this chat",
+      "memoryOff": "Don't use memory in this chat"
     },
     "modelSelector": {
       "type": {
@@ -2339,6 +2410,23 @@
       "askedFallback": "Asked a question",
       "errorFallback": "Unable to get your answer."
     },
+    "memory": {
+      "action": {
+        "added": "Remembered this",
+        "updated": "Updated a memory",
+        "unchanged": "Already remembered",
+        "forgotten": "Forgot a memory"
+      },
+      "scope": {
+        "user": "Personal memory",
+        "workspace": "Workspace memory"
+      },
+      "changed": "Memory updated",
+      "notSaved": "Memory not saved",
+      "undo": "Undo",
+      "undone": "Undone",
+      "undoFailed": "Could not undo that. Try again."
+    },
     "toolCard": {
       "status": {
         "running": "Running",
@@ -2535,6 +2623,9 @@
       "instruction": "Instruction",
       "result": "Result",
       "sourceCount": "{count} sources",
+      "webPageCharacters": "{count, number} characters",
+      "webPageSelection": "Selection",
+      "webPageTruncated": "Truncated",
       "referenced": "Referenced",
       "copy": "Copy",
       "editPrompt": "Edit prompt",

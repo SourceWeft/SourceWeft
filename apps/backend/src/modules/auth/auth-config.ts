@@ -47,6 +47,30 @@ import {
   withSourceweftOrganizationKind,
 } from "./organization-metadata";
 
+/**
+ * Self-leave endpoint of the `organization` plugin. It deletes the member row
+ * without firing any organization hook.
+ */
+const ORGANIZATION_LEAVE_PATH = "/organization/leave";
+
+/**
+ * The member row `/organization/leave` answered with, or null when the leave
+ * was refused. Taken from the response, which better-auth builds from the
+ * stored row of the signed-in user, never from the request body.
+ */
+function readDepartedMember(returned: unknown) {
+  if (!returned || returned instanceof APIError) {
+    return null;
+  }
+  const { userId, organizationId } = returned as {
+    userId?: unknown;
+    organizationId?: unknown;
+  };
+  return typeof userId === "string" && typeof organizationId === "string"
+    ? { userId, organizationId }
+    : null;
+}
+
 /** Endpoint of the `oneTimeToken` plugin that the desktop deep link redeems. */
 const DESKTOP_HANDOFF_VERIFY_PATH = "/one-time-token/verify";
 
@@ -105,6 +129,31 @@ async function assertUserHardDeleteAllowed(userId: string) {
   throw new APIError("BAD_REQUEST", {
     message: `Transfer the owner role for organization '${organizationLabel}' before deleting this account.`,
   });
+}
+
+/**
+ * Forgets what was remembered about a person in a team's workspaces, once they
+ * are removed from the team or leave it. Joining deletes nothing: a guest who
+ * joins, or an active member accepting a stale invitation, keeps theirs.
+ */
+async function deleteTeamMemberMemories(input: {
+  organizationId: string;
+  userId: string;
+}) {
+  const { deleteMemberMemories } = await import("../memory");
+  try {
+    await deleteMemberMemories({
+      userId: input.userId,
+      teamId: input.organizationId,
+    });
+  } catch (error) {
+    logger.error("memory_member_cleanup_failed", {
+      organizationId: input.organizationId,
+      userId: input.userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
 }
 
 type SourceweftAuthMode = "runtime" | "migration";
@@ -275,6 +324,18 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   await deleteUserNotifications(user.id);
                 } catch (error) {
                   logger.error("notification_user_cleanup_failed", {
+                    userId: user.id,
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  });
+                  throw error;
+                }
+                // Same reason: memories name their owner as plain text.
+                const { deleteUserMemories } = await import("../memory");
+                try {
+                  await deleteUserMemories(user.id);
+                } catch (error) {
+                  logger.error("memory_user_cleanup_failed", {
                     userId: user.id,
                     error:
                       error instanceof Error ? error.message : String(error),
@@ -571,6 +632,19 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                     organizationId: organization.id,
                     actorUserId: user?.id ?? null,
                   });
+                  // Last, so a step above that aborts the delete leaves the
+                  // members' memories in place.
+                  const { deleteTeamMemories } = await import("../memory");
+                  try {
+                    await deleteTeamMemories(organization.id);
+                  } catch (error) {
+                    logger.error("memory_team_cleanup_failed", {
+                      organizationId: organization.id,
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    });
+                    throw error;
+                  }
                 },
                 async afterCreateOrganization({ organization, user }) {
                   const { onboardingService } = await import("../onboarding");
@@ -585,7 +659,7 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   const { workspaceService } = await import("../workspace");
 
                   // Rejoin must be a clean slate. `/organization/leave`
-                  // (self-leave) deletes the member row but fires NO hook, so
+                  // (self-leave) deletes the member row but fires NO org hook, so
                   // explicit workspace_memberships overrides from a prior stint
                   // can survive and silently re-grant access on rejoin. Clear
                   // them before granting so access is only what we re-grant
@@ -620,12 +694,16 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                 },
                 async afterRemoveMember({ organization, user }) {
                   // Access is derived from the `member` row that has just been
-                  // deleted, so it is already gone. This only clears leftover
-                  // explicit overrides, and nothing may depend on it running:
+                  // deleted, so it is already gone. This clears leftover
+                  // explicit overrides, which access must not depend on:
                   // `/organization/leave` deletes the same row and fires no
-                  // hook at all.
+                  // organization hook (its memory cleanup is in `hooks.after`).
                   const { workspaceService } = await import("../workspace");
                   await workspaceService.revokeOrganizationWorkspaceAccess({
+                    organizationId: organization.id,
+                    userId: user.id,
+                  });
+                  await deleteTeamMemberMemories({
                     organizationId: organization.id,
                     userId: user.id,
                   });
@@ -831,12 +909,18 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
     ],
     ...(isRuntimeMode
       ? {
-          // The desktop app redeems the deep-linked one-time token here; the
-          // handoff is complete once the verify endpoint has answered.
           hooks: {
             after: createAuthMiddleware(async (ctx) => {
+              // The desktop app redeems the deep-linked one-time token here;
+              // the handoff is complete once the verify endpoint has answered.
               if (ctx.path === DESKTOP_HANDOFF_VERIFY_PATH) {
                 logDesktopHandoffCompleted(ctx.context.returned);
+              }
+              if (ctx.path === ORGANIZATION_LEAVE_PATH) {
+                const departed = readDepartedMember(ctx.context.returned);
+                if (departed) {
+                  await deleteTeamMemberMemories(departed);
+                }
               }
             }),
           },
