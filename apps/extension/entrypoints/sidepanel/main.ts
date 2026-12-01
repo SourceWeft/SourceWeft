@@ -4,7 +4,9 @@ import {
   isReadyMessage,
   nextFrameState,
 } from "../../lib/frame-state";
+import { readWebMessage } from "../../lib/delivery";
 import { targets } from "../../lib/targets";
+import { setUpCapture } from "./capture";
 
 const READY_TIMEOUT_MS = 30_000;
 const { appUrl, webOrigin } = targets(
@@ -45,7 +47,16 @@ function load() {
   timer = window.setTimeout(() => dispatch("timeout"), READY_TIMEOUT_MS);
 }
 
+const capture = setUpCapture({
+  post: (message) => frame.contentWindow?.postMessage(message, webOrigin),
+});
+
 window.addEventListener("message", (event) => {
+  const fromApp = readWebMessage(event, {
+    origin: webOrigin,
+    frame: frame.contentWindow,
+  });
+  if (fromApp) capture.onWebEvent(fromApp);
   if (
     isReadyMessage(event, { origin: webOrigin, frame: frame.contentWindow })
   ) {

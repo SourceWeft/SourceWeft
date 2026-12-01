@@ -16,5 +16,86 @@
   },
   "retry": {
     "message": "重試"
+  },
+  "menuRead": {
+    "message": "附加到對話"
+  },
+  "menuScreenshot": {
+    "message": "截圖到對話"
+  },
+  "menuSaveLink": {
+    "message": "將連結儲存為來源"
+  },
+  "toolbarRead": {
+    "message": "讀取網頁"
+  },
+  "toolbarScreenshot": {
+    "message": "截圖"
+  },
+  "consentWhat": {
+    "message": "只有在你操作時，SourceWeft 才會讀取網頁：內文或選取的文字、網址，或目前可見畫面的截圖。"
+  },
+  "consentWhere": {
+    "message": "擷取的內容會傳送給 SourceWeft，以及為你的對話產生回答的模型服務供應商。"
+  },
+  "consentVisible": {
+    "message": "附加的文字會隨對話儲存。對話對工作區可見時，成員可以看到，需要登入才能開啟的頁面也一樣。"
+  },
+  "consentAgree": {
+    "message": "同意"
+  },
+  "permissionWhy": {
+    "message": "面板中的按鈕需要讀取網站的權限，Chrome 只會詢問一次。右鍵選單和快速鍵不需要它。"
+  },
+  "permissionAllow": {
+    "message": "允許"
+  },
+  "permissionDeclined": {
+    "message": "未授權。可以改用右鍵選單。"
+  },
+  "decline": {
+    "message": "暫時不要"
+  },
+  "working": {
+    "message": "正在讀取……"
+  },
+  "delivered": {
+    "message": "已加入。"
+  },
+  "waitingForApp": {
+    "message": "登入後會自動加入。"
+  },
+  "errorNoAccess": {
+    "message": "沒有存取這個頁面的授權。點一下擴充功能圖示後再試一次。"
+  },
+  "errorPageChanged": {
+    "message": "網頁已經變更。請在想要的頁面上再試一次。"
+  },
+  "errorUnsupported": {
+    "message": "這個頁面無法讀取。"
+  },
+  "errorLinkOnly": {
+    "message": "這個頁面無法作為附件，請改為儲存連結。"
+  },
+  "errorNoText": {
+    "message": "這個頁面沒有可讀的內文。"
+  },
+  "errorTooLarge": {
+    "message": "截圖過大。"
+  },
+  "errorFailed": {
+    "message": "讀取網頁失敗。"
+  },
+  "errorNotDelivered": {
+    "message": "無法傳送到頁面。"
+  },
+  "rejectedLimit": {
+    "message": "這則訊息附加的網頁已達上限。"
+  },
+  "rejectedImages": {
+    "message": "這則訊息附加的圖片已達上限。"
+  },
+  "rejectedNoComposer": {
+    "message": "沒有可以附加的對話。"
   }
 }

@@ -1,0 +1,112 @@
+import type { CaptureMessage } from "@sourceweft/contracts";
+import type {
+  buildLinkCapture,
+  buildPageCapture,
+  buildScreenshotCapture,
+} from "./capture-message";
+import type {
+  CaptureRequest,
+  captureSupport,
+  isFresh,
+} from "./capture-request";
+
+/** A 10 MB image as a base64 data URL: what the app accepts. */
+export const MAX_IMAGE_CHARS = Math.ceil((10 * 1024 * 1024) / 3) * 4;
+
+export type CaptureError =
+  | "stale"
+  | "declined"
+  | "no_access"
+  | "page_changed"
+  | "unsupported"
+  | "link_only"
+  | "no_text"
+  | "too_large"
+  | "failed";
+
+export type CaptureDeps = {
+  rules: {
+    isFresh: typeof isFresh;
+    captureSupport: typeof captureSupport;
+    buildPageCapture: typeof buildPageCapture;
+    buildScreenshotCapture: typeof buildScreenshotCapture;
+    buildLinkCapture: typeof buildLinkCapture;
+  };
+  now: () => number;
+  newId: () => string;
+  hasConsent: () => Promise<boolean>;
+  askConsent: () => Promise<boolean>;
+  /** `url` is absent when the extension has no access to the tab. */
+  tab: (
+    tabId: number,
+  ) => Promise<{ url?: string; title?: string; active: boolean }>;
+  read: (tabId: number) => Promise<{
+    url: string;
+    title: string;
+    selection: string;
+    articleText: string;
+  }>;
+  screenshot: (windowId: number, format: "png" | "jpeg") => Promise<string>;
+};
+
+type Result = { message: CaptureMessage } | { error: CaptureError };
+
+const wrap = (
+  built: CaptureMessage | { error: "unsupported" | "no_text" },
+): Result => ("error" in built ? built : { message: built });
+
+/** One request, from consent to the message for the app. */
+export async function runCapture(
+  request: CaptureRequest,
+  deps: CaptureDeps,
+): Promise<Result> {
+  const { rules } = deps;
+  if (!rules.isFresh(request, deps.now())) return { error: "stale" };
+  if (!(await deps.hasConsent()) && !(await deps.askConsent())) {
+    return { error: "declined" };
+  }
+  if (request.action === "link") {
+    return wrap(
+      rules.buildLinkCapture(
+        { url: request.linkUrl ?? "", title: request.linkText ?? "" },
+        deps.newId(),
+      ),
+    );
+  }
+  try {
+    // The page must still be the one the person asked about.
+    const check = async (): Promise<
+      { url: string; title: string } | { error: "no_access" | "page_changed" }
+    > => {
+      const tab = await deps.tab(request.tabId);
+      if (!tab.url) return { error: "no_access" };
+      if (!tab.active || tab.url !== request.pageUrl) {
+        return { error: "page_changed" };
+      }
+      return { url: tab.url, title: tab.title ?? "" };
+    };
+    const tab = await check();
+    if ("error" in tab) return tab;
+    const support = rules.captureSupport(tab.url);
+    if (support === "unsupported") return { error: "unsupported" };
+
+    if (request.action === "read") {
+      if (support === "link_only") return { error: "link_only" };
+      return wrap(
+        rules.buildPageCapture(await deps.read(request.tabId), deps.newId()),
+      );
+    }
+
+    let image = await deps.screenshot(request.windowId, "png");
+    if (image.length > MAX_IMAGE_CHARS) {
+      image = await deps.screenshot(request.windowId, "jpeg");
+    }
+    // Only the visible tab can be captured: make sure it is still this one.
+    const after = await check();
+    if ("error" in after) return after;
+    if (image.length > MAX_IMAGE_CHARS) return { error: "too_large" };
+    return wrap(rules.buildScreenshotCapture(tab, image, deps.newId()));
+  } catch {
+    return { error: "failed" };
+  }
+}

@@ -5,7 +5,9 @@ browser's side panel. There is no second frontend: the panel is an extension
 page that frames the web app, and the web app runs on its ordinary session. The
 extension holds no tokens.
 
-- `entrypoints/background.ts`: opens the side panel from the toolbar icon
+- `entrypoints/background.ts`: opens the side panel from the toolbar icon and
+  records right-click requests
+- `entrypoints/extract.ts`: the script injected into a page the user asked about
 - `entrypoints/sidepanel/`: the frame, with loading, offline and retry states
 - `lib/targets.ts`: which web and API hosts a build may reach
 - `public/_locales/`: the panel's own strings
@@ -35,4 +37,12 @@ origin to frame artifact previews.
   signed out. The two hosts must be on the same site.
 - Sign-in, connector consent and MCP authorization open in a tab.
 - Voice dictation is hidden in the panel.
-- Saving pages from the browser is not built yet.
+
+## Capturing pages
+
+The panel's toolbar, the right-click menu and the shortcut attach a page's text,
+a selection or a screenshot to the chat, or save a link as a source. The first
+capture asks for consent. Pages are read only on a user action: the icon, menu
+and shortcut grant `activeTab`; the toolbar buttons ask for the optional
+all-sites permission the first time. Content flows one way, from the extension
+to the app, which has no message that asks for a page to be read.

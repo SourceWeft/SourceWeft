@@ -16,5 +16,86 @@
   },
   "retry": {
     "message": "重试"
+  },
+  "menuRead": {
+    "message": "附加到对话"
+  },
+  "menuScreenshot": {
+    "message": "截图到对话"
+  },
+  "menuSaveLink": {
+    "message": "保存链接为来源"
+  },
+  "toolbarRead": {
+    "message": "读取网页"
+  },
+  "toolbarScreenshot": {
+    "message": "截图"
+  },
+  "consentWhat": {
+    "message": "只有在你操作时，SourceWeft 才读取网页：正文或选中的文字、网址，或当前可见画面的截图。"
+  },
+  "consentWhere": {
+    "message": "采集的内容会发送给 SourceWeft，以及为你的对话生成回答的模型服务商。"
+  },
+  "consentVisible": {
+    "message": "附加的文字随对话保存。对话对工作区可见时，成员可以看到，需要登录才能打开的页面也一样。"
+  },
+  "consentAgree": {
+    "message": "同意"
+  },
+  "permissionWhy": {
+    "message": "面板里的按钮需要读取网站的权限，Chrome 只询问一次。右键菜单和快捷键不需要它。"
+  },
+  "permissionAllow": {
+    "message": "允许"
+  },
+  "permissionDeclined": {
+    "message": "未授权。可以改用右键菜单。"
+  },
+  "decline": {
+    "message": "暂不"
+  },
+  "working": {
+    "message": "正在读取……"
+  },
+  "delivered": {
+    "message": "已添加。"
+  },
+  "waitingForApp": {
+    "message": "登录后会自动添加。"
+  },
+  "errorNoAccess": {
+    "message": "没有访问这个页面的授权。点一下扩展图标后重试。"
+  },
+  "errorPageChanged": {
+    "message": "网页已经变了。请在想要的页面上重试。"
+  },
+  "errorUnsupported": {
+    "message": "这个页面无法读取。"
+  },
+  "errorLinkOnly": {
+    "message": "这个页面无法作为附件，请改为保存链接。"
+  },
+  "errorNoText": {
+    "message": "这个页面没有可读的正文。"
+  },
+  "errorTooLarge": {
+    "message": "截图过大。"
+  },
+  "errorFailed": {
+    "message": "读取网页失败。"
+  },
+  "errorNotDelivered": {
+    "message": "无法发送到页面。"
+  },
+  "rejectedLimit": {
+    "message": "这条消息附加的网页已达上限。"
+  },
+  "rejectedImages": {
+    "message": "这条消息附加的图片已达上限。"
+  },
+  "rejectedNoComposer": {
+    "message": "没有可以附加的对话。"
   }
 }
