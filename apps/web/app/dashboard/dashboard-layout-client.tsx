@@ -20,6 +20,7 @@ import { DashboardSidebar } from "./_components/dashboard-sidebar";
 import { DashboardWorkspaceLayout } from "./_components/dashboard-workspace-layout";
 import { authClient } from "../../lib/auth-client";
 import { AiDataConsentGate } from "./_components/ai-data-consent-gate";
+import { CaptureListener } from "./_components/capture/capture-listener";
 import { SaveSourceHost } from "./_components/capture/save-source-dialog";
 import { isEmbedMode } from "../../lib/thread-embed-params";
 import { setMobileSessionHint } from "../../lib/mobile-app-shell";
@@ -268,6 +269,7 @@ export function DashboardLayoutClient({
             <DashboardWorkspaceLayout>
               <ChatHubProvider key={data?.user?.id}>
                 <SaveSourceHost />
+                <CaptureListener />
                 {embedMode ? null : <DashboardSidebar />}
                 <main
                   className={

@@ -76,6 +76,12 @@ vi.mock("./_components/dashboard-sidebar", () => ({ DashboardSidebar: empty }));
 vi.mock("./_components/dashboard-page-navigation", () => ({
   DashboardPageNavigation: empty,
 }));
+vi.mock("./_components/capture/save-source-dialog", () => ({
+  SaveSourceHost: empty,
+}));
+vi.mock("./_components/capture/capture-listener", () => ({
+  CaptureListener: empty,
+}));
 vi.mock("../_components/dashboard-loading-skeleton", () => ({
   DashboardShellRouteSkeleton: () => <section data-testid="shell-skeleton" />,
 }));

@@ -105,6 +105,7 @@ import {
 } from "../action-icons";
 import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
+import { ComposerCaptureSlot } from "./composer-capture";
 import { ComposerInsertSlot } from "./composer-insert";
 import { ComposerWebPageCards } from "./composer-web-pages";
 import { useDictation } from "./dictation/use-dictation";
@@ -1511,6 +1512,11 @@ function ComposerBody({
         {draftKey && <DraftMirror draftKey={draftKey} paused={draftPaused} />}
         {/* Where an artifact viewer's "ask in chat" puts its text. */}
         <ComposerInsertSlot />
+        {/* Where the extension's captures land. Not while the draft's context
+            is still being worked out: its key, and the composer, will change. */}
+        {webPagesKey && !draftKey?.endsWith(":initializing") ? (
+          <ComposerCaptureSlot webPagesKey={webPagesKey} />
+        ) : null}
         <PromptInput
           accept="image/png,image/jpeg,image/webp,image/gif"
           maxFileSize={10 * 1024 * 1024}

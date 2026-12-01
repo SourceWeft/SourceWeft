@@ -23,10 +23,19 @@ export function isExtensionFrame(
   return Boolean(win && extensionOrigins(win).length > 0);
 }
 
+/**
+ * The extension that frames this document directly: the only party the app
+ * exchanges messages with. A frame nested deeper has none.
+ */
+export function extensionParentOrigin(win: Window = window): string | null {
+  const origin = win.location.ancestorOrigins?.[0];
+  return origin?.startsWith("chrome-extension://") ? origin : null;
+}
+
 /** Tells the side panel the app is up. Only its direct child frame speaks. */
 export function announceReadyToExtension(win: Window = window) {
-  const parentOrigin = win.location.ancestorOrigins?.[0];
-  if (!parentOrigin?.startsWith("chrome-extension://")) {
+  const parentOrigin = extensionParentOrigin(win);
+  if (!parentOrigin) {
     return;
   }
   win.parent.postMessage(
