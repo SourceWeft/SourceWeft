@@ -60,6 +60,9 @@ vi.mock("@sourceweft/db", async () => {
   return {
     browserDevices: schema.browserDevices,
     browserPairings: schema.browserPairings,
+    // `revokeBrowserDevice` now settles the device's calls through `calls.ts`,
+    // which reads this table's columns.
+    browserInvocations: schema.browserInvocations,
     db: {
       ...builder,
       transaction: async (run: (tx: typeof builder) => Promise<unknown>) => {

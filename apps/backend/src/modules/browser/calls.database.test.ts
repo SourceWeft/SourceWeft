@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
+import type { BrowserAction } from "@sourceweft/contracts/browser";
 import { afterAll, beforeAll, test, vi } from "vitest";
 import { createIsolatedTestDatabase } from "../../test/isolated-database";
 
@@ -102,6 +103,34 @@ function callInput(deviceId: string, userId: string, threadId: string) {
   };
 }
 
+/**
+ * Seed an invocation the way a real dispatch would, with the canonical args
+ * hash. Seeding a fabricated hash would make a later `browserCall` with the
+ * same args detect a false conflict before the behaviour under test runs.
+ */
+async function seedInvocation(row: {
+  id: string;
+  deviceId: string;
+  userId: string;
+  threadId: string;
+  action: BrowserAction;
+  args: Record<string, unknown>;
+  status?: "pending" | "accepted";
+}) {
+  await schema.db.insert(schema.browserInvocations).values({
+    id: row.id,
+    deviceId: row.deviceId,
+    userId: row.userId,
+    threadId: row.threadId,
+    runId: "run",
+    action: row.action,
+    args: row.args,
+    argsHash: calls.hashBrowserArgs(row.args),
+    status: row.status,
+    deadline: new Date(Date.now() + 180_000),
+  });
+}
+
 test("one id dispatched twice makes one row, and the second read is RESULT_UNAVAILABLE", async () => {
   const userId = randomUUID();
   const deviceId = await onlineDevice(userId);
@@ -148,17 +177,15 @@ test("a reused id with different args is a conflict", async () => {
   const threadId = await thread(userId);
   const id = `${randomUUID()}:call`;
 
-  // A prior call already holds the id with its own args.
-  await schema.db.insert(schema.browserInvocations).values({
+  // A prior call already holds the id with its own args (real hash), so the
+  // conflict below is detected by comparing args, not by a fabricated hash.
+  await seedInvocation({
     id,
     deviceId,
     userId,
     threadId,
-    runId: "run",
     action: "navigate",
     args: { url: "https://a.example/" },
-    argsHash: "a".repeat(64),
-    deadline: new Date(Date.now() + 180_000),
   });
 
   await assert.rejects(
@@ -214,17 +241,14 @@ test("revocation settles open calls: pending to cancelled, accepted to outcome_u
     [pending, "pending"],
     [accepted, "accepted"],
   ] as const) {
-    await schema.db.insert(schema.browserInvocations).values({
+    await seedInvocation({
       id,
       deviceId,
       userId,
       threadId,
-      runId: "run",
       action: "read",
       args: { tabId: 1, page: 1 },
-      argsHash: "b".repeat(64),
       status,
-      deadline: new Date(Date.now() + 180_000),
     });
   }
 
@@ -252,17 +276,14 @@ test("a settled success keeps no body in the row and nulls its args", async () =
   const deviceId = await onlineDevice(userId);
   const threadId = await thread(userId);
   const id = `${randomUUID()}:call`;
-  await schema.db.insert(schema.browserInvocations).values({
+  await seedInvocation({
     id,
     deviceId,
     userId,
     threadId,
-    runId: "run",
     action: "read",
     args: { tabId: 1, page: 1 },
-    argsHash: "c".repeat(64),
     status: "accepted",
-    deadline: new Date(Date.now() + 180_000),
   });
 
   await calls.recordBrowserResult(
@@ -300,17 +321,14 @@ test("abort brings the deadline forward so the gateway cancels the call", async 
   const deviceId = await onlineDevice(userId);
   const threadId = await thread(userId);
   const id = `${randomUUID()}:call`;
-  await schema.db.insert(schema.browserInvocations).values({
+  await seedInvocation({
     id,
     deviceId,
     userId,
     threadId,
-    runId: "run",
     action: "read",
     args: { tabId: 1, page: 1 },
-    argsHash: "d".repeat(64),
     status: "accepted",
-    deadline: new Date(Date.now() + 180_000),
   });
 
   const controller = new AbortController();

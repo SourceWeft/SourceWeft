@@ -52,7 +52,9 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function hashArgs(args: Record<string, unknown>): string {
+/** Canonical SHA-256 of a call's args; stored once so a resent id can be
+ * checked for a parameter conflict after `args` has been nulled. */
+export function hashBrowserArgs(args: Record<string, unknown>): string {
   return createHash("sha256").update(canonical(args)).digest("hex");
 }
 
@@ -150,10 +152,15 @@ export async function openBrowserConnection(
   connectionId: string,
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    // Never resurrect `connection_id` on a device revoked between hello and
+    // here; a revoked row stays offline and the connection is torn down on the
+    // first dispatch tick.
     await tx
       .update(browserDevices)
       .set({ connectionId, heartbeatAt: new Date() })
-      .where(eq(browserDevices.id, deviceId));
+      .where(
+        and(eq(browserDevices.id, deviceId), isNull(browserDevices.revokedAt)),
+      );
     await settleBrowserDeviceCalls(tx, deviceId);
   });
 }
@@ -262,7 +269,7 @@ export async function browserCall(input: {
 
   // Compare exactly what JSONB stores and the extension receives.
   const args = JSON.parse(JSON.stringify(input.args)) as Record<string, unknown>;
-  const argsHash = hashArgs(args);
+  const argsHash = hashBrowserArgs(args);
   const deadline = new Date(Date.now() + CALL_TIMEOUT_MS);
 
   await db.transaction(async (tx) => {

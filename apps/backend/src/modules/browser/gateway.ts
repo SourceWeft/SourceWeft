@@ -32,6 +32,18 @@ const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 /** Before authentication only a small hello is allowed; a larger first frame
  * is refused without being parsed. */
 const MAX_HELLO_BYTES = 4_096;
+/**
+ * ws buffers one frame up to `MAX_PAYLOAD_BYTES` before it can be parsed, and a
+ * socket cannot send a smaller cap for its hello alone without also shrinking
+ * the result frame that carries a screenshot. So, rather than a per-phase
+ * receive limit, bound how many sockets may sit unauthenticated at once: the
+ * pre-hello memory ceiling on a replica is this many × `MAX_PAYLOAD_BYTES`
+ * (32 × 8 MiB = 256 MiB), a hard limit in place of today's unbounded accept. A
+ * real hello is a few hundred bytes and clears in well under a second, so 32
+ * concurrent handshakes is ample for legitimate reconnect bursts.
+ */
+const MAX_UNAUTHENTICATED_SOCKETS = 32;
+let unauthenticatedSockets = 0;
 
 type Send = (frame: BrowserServerFrame) => void;
 
@@ -147,8 +159,30 @@ export function createBrowserGatewayHandler(): {
       socket.destroy();
       return;
     }
+    // Refuse admission once too many sockets are mid-handshake. The count is
+    // incremented synchronously inside the (success-only) upgrade callback, so
+    // a handshake that ws aborts never leaks a slot.
+    if (unauthenticatedSockets >= MAX_UNAUTHENTICATED_SOCKETS) {
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(request, socket, head, (ws) => {
-      void serveBrowser(ws);
+      unauthenticatedSockets += 1;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        unauthenticatedSockets -= 1;
+      };
+      // An `error` on the socket — a frame over maxPayload, a bad opcode or
+      // invalid UTF-8, or a transport error — would otherwise be an
+      // uncaughtException that the process guards turn into an exit. This
+      // listener is attached before any frame can arrive.
+      ws.on("error", (error: unknown) => {
+        logger.warn("Browser socket error", { error: String(error) });
+        release();
+      });
+      void serveBrowser(ws, release);
     });
   };
 
@@ -161,15 +195,33 @@ export function createBrowserGatewayHandler(): {
   };
 }
 
-/** Wait for the first frame to be a valid hello within the deadline, then
- * authenticate it, then serve the connection. */
-async function serveBrowser(ws: WebSocket): Promise<void> {
+/**
+ * Wait for the first frame to be a valid hello within the deadline, then
+ * authenticate it, then serve the connection. `release` frees the socket's
+ * unauthenticated slot; it is called once the hello phase reaches a terminal
+ * outcome — authenticated and serving, closed, or timed out — so the slot is
+ * held for the whole unauthenticated window, the async token lookup included.
+ */
+async function serveBrowser(
+  ws: WebSocket,
+  release: () => void,
+): Promise<void> {
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
+    release();
     closeUnauthorized(ws);
   }, HELLO_TIMEOUT_MS);
+
+  // A socket that closes or errors before its hello frees its slot and stops
+  // the timer. (After `settled` the serving path owns the socket.)
+  ws.once("close", () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    release();
+  });
 
   ws.once("message", (bytes: RawData) => {
     if (settled) return;
@@ -178,17 +230,21 @@ async function serveBrowser(ws: WebSocket): Promise<void> {
     void (async () => {
       const hello = parseBrowserHello(bytes);
       if (!hello) {
+        release();
         closeUnauthorized(ws);
         return;
       }
       const device = await authenticateHello(hello.token);
       if (!device) {
+        release();
         closeUnauthorized(ws);
         return;
       }
+      release();
       await runConnection(ws, device.id, device.userId);
     })().catch((error: unknown) => {
       logger.warn("Browser hello failed", { error: String(error) });
+      release();
       closeUnauthorized(ws);
     });
   });

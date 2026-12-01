@@ -63,7 +63,7 @@ const TOKEN = "a".repeat(48);
 function fireUpgrade() {
   const server = new EventEmitter();
   attachLocalDeviceGateway(server as never);
-  const socket = { destroy: vi.fn() };
+  const socket = { destroy: vi.fn(), on: vi.fn() };
   const request = {
     url: "/v1/local-devices/socket",
     headers: { authorization: `Bearer ${TOKEN}` },

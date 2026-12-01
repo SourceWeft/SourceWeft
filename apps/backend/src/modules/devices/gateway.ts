@@ -49,6 +49,10 @@ export function createLocalDeviceGatewayHandler(): {
       socket.destroy();
       return;
     }
+    // The device lookup and suspension check below are async; an `error` on the
+    // raw socket during that window (the client hanging up) would otherwise be
+    // an uncaughtException that exits the API process.
+    socket.on("error", () => socket.destroy());
     void db.query.localDevices
       .findFirst({
         where: and(
@@ -74,6 +78,14 @@ export function createLocalDeviceGatewayHandler(): {
           return;
         }
         wss.handleUpgrade(request, socket, head, (ws) => {
+          // Without this, a frame over maxPayload, a bad opcode or a socket
+          // error becomes an uncaughtException and exits the API process.
+          ws.on("error", (error) =>
+            logger.warn("Local device socket error", {
+              deviceId: device.id,
+              error: String(error),
+            }),
+          );
           void serveDevice(ws, device.id, device.userId);
         });
       })
