@@ -19,7 +19,7 @@ let isolated: Awaited<ReturnType<typeof createIsolatedTestDatabase>>;
 const savedDatabaseUrl = process.env.DATABASE_URL;
 
 beforeAll(async () => {
-  isolated = await createIsolatedTestDatabase("skill_collections");
+  isolated = await createIsolatedTestDatabase("skill_colls");
   process.env.DATABASE_URL = isolated.url;
   data = await import("@sourceweft/db");
   collections = await import("./collections");
