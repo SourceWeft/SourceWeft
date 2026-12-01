@@ -1,7 +1,24 @@
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  notInArray,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import type {
+  BlogAdminVisibility,
+  ListBlogAdminPostsInput,
+} from "@sourceweft/contracts";
 import { blogAssets, blogPosts, db } from "@sourceweft/db";
-import type { BlogLocale } from "./locales";
+import { escapeLikePattern } from "../../shared/strings";
+import { BLOG_LOCALES, type BlogLocale } from "./locales";
 import type { UploadedBlogAsset } from "./public-storage";
 
 export type BlogPostStatus = "draft" | "published" | "archived";
@@ -333,13 +350,99 @@ function toAdminSummary<
   return { ...rest, source: sourceOf(metadataJson) };
 }
 
-/** Every post, whatever its status, for the admin's list. */
-export async function listBlogPostsForAdmin() {
+function visibilityFilter(visibility: BlogAdminVisibility): SQL {
+  switch (visibility) {
+    case "published":
+      return and(
+        eq(blogPosts.status, "published"),
+        eq(blogPosts.syncEnabled, true),
+      )!;
+    case "hidden":
+      return and(
+        eq(blogPosts.status, "published"),
+        eq(blogPosts.syncEnabled, false),
+      )!;
+    case "draft":
+    case "archived":
+      return eq(blogPosts.status, visibility);
+  }
+}
+
+/** Every version of these articles, each article's in `BLOG_LOCALES` order. */
+async function adminVersionsOf(articleIds: string[]) {
   const rows = await db
     .select(adminSummaryColumns)
     .from(blogPosts)
-    .orderBy(desc(blogPosts.syncedAt), blogPosts.articleId, blogPosts.locale);
-  return rows.map(toAdminSummary);
+    .where(inArray(blogPosts.articleId, articleIds));
+  const order = (locale: string) =>
+    (BLOG_LOCALES as readonly string[]).indexOf(locale);
+  rows.sort((a, b) => order(a.locale) - order(b.locale));
+
+  return articleIds.map((articleId) => ({
+    articleId,
+    versions: rows
+      .filter((row) => row.articleId === articleId)
+      .map(toAdminSummary),
+  }));
+}
+
+/**
+ * A page of articles, whatever their status, for the admin's list: the most
+ * recently written first, each with all its versions. The search and the
+ * status may be satisfied by different versions of one article.
+ */
+export async function listBlogArticlesForAdmin(input: ListBlogAdminPostsInput) {
+  const { page, pageSize } = input;
+  const q = input.q?.trim();
+  const pattern = q ? `%${escapeLikePattern(q)}%` : null;
+  const having = and(
+    pattern
+      ? sql`bool_or(${or(
+          ilike(blogPosts.articleId, pattern),
+          ilike(blogPosts.title, pattern),
+          ilike(blogPosts.slug, pattern),
+        )})`
+      : undefined,
+    input.status
+      ? sql`bool_or(${visibilityFilter(input.status)})`
+      : undefined,
+  );
+
+  const matched = db
+    .select({ articleId: blogPosts.articleId })
+    .from(blogPosts)
+    .groupBy(blogPosts.articleId)
+    .having(having)
+    .as("matched");
+  const [counted, rows] = await Promise.all([
+    db.select({ total: count() }).from(matched),
+    db
+      .select({ articleId: blogPosts.articleId })
+      .from(blogPosts)
+      .groupBy(blogPosts.articleId)
+      .having(having)
+      // `article_id` is unique per group, so an article is on one page only.
+      .orderBy(
+        desc(sql`max(${blogPosts.syncedAt})`),
+        asc(blogPosts.articleId),
+      )
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
+
+  return {
+    items:
+      rows.length > 0
+        ? await adminVersionsOf(rows.map((row) => row.articleId))
+        : [],
+    total: counted[0]?.total ?? 0,
+  };
+}
+
+/** One article with all its versions, or null when it has no post. */
+export async function getBlogArticleForAdmin(articleId: string) {
+  const [article] = await adminVersionsOf([articleId]);
+  return article && article.versions.length > 0 ? article : null;
 }
 
 /** How many language versions are drafts and how many readers can see. */

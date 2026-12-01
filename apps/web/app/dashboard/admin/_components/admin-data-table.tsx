@@ -37,7 +37,8 @@ const SKELETON_ROWS = 5;
 
 /**
  * An admin list as a table with a pagination footer. The server sorts and pages:
- * `rows` is the one page to show, and the caller acts on the callbacks.
+ * `rows` is the one page to show, and the caller acts on the callbacks. Without
+ * `sort`, `order` and `onSort` no column is sortable.
  */
 export function AdminDataTable<Row extends object>({
   columns,
@@ -61,9 +62,9 @@ export function AdminDataTable<Row extends object>({
   total: number;
   page: number;
   pageSize: number;
-  sort: string;
-  order: "asc" | "desc";
-  onSort: (id: string) => void;
+  sort?: string;
+  order?: "asc" | "desc";
+  onSort?: (id: string) => void;
   onPage: (page: number) => void;
   onPageSize: (size: AdminPageSize) => void;
   /** A new page is on its way; the rows shown are the previous ones. */
@@ -75,6 +76,7 @@ export function AdminDataTable<Row extends object>({
     [columns],
   );
   const data = React.useMemo(() => rows ?? [], [rows]);
+  const sortBy = sort && order ? onSort : undefined;
   const table = useTable({
     features,
     columns: columnDefs,
@@ -84,7 +86,7 @@ export function AdminDataTable<Row extends object>({
     manualPagination: true,
     rowCount: total,
     state: {
-      sorting: [{ id: sort, desc: order === "desc" }],
+      sorting: sort ? [{ id: sort, desc: order === "desc" }] : [],
       pagination: { pageIndex: page - 1, pageSize },
     },
   });
@@ -98,10 +100,14 @@ export function AdminDataTable<Row extends object>({
             <TableRow className="hover:bg-transparent">
               {columns.map((column) => {
                 const sorted = column.id === sort;
+                const onClick =
+                  column.sortable && sortBy
+                    ? () => sortBy(column.id)
+                    : undefined;
                 return (
                   <TableHead
                     aria-sort={
-                      !column.sortable
+                      !onClick
                         ? undefined
                         : !sorted
                           ? "none"
@@ -112,10 +118,10 @@ export function AdminDataTable<Row extends object>({
                     className={column.className}
                     key={column.id}
                   >
-                    {column.sortable ? (
+                    {onClick ? (
                       <Button
                         className="h-auto p-0 font-medium hover:bg-transparent"
-                        onClick={() => onSort(column.id)}
+                        onClick={onClick}
                         size="sm"
                         type="button"
                         variant="ghost"

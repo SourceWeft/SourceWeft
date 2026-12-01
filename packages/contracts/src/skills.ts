@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminPageQueryShape, adminPageResponseSchema } from "./admin-paging";
 import {
   capabilityOptionModelValuesSchema,
   capabilityOptionValueSchema,
@@ -413,9 +414,19 @@ export const skillCollectionAdminSchema = z.object({
   updatedAt: z.string(),
 });
 export type SkillCollectionAdmin = z.infer<typeof skillCollectionAdminSchema>;
-export const listSkillCollectionsAdminResponseSchema = z.object({
-  items: z.array(skillCollectionAdminSchema),
-});
+// GET /v1/skills/registry/admin/collections?page=&pageSize= — by position,
+// title and id.
+export const listSkillCollectionsAdminQuerySchema =
+  z.object(adminPageQueryShape);
+export type ListSkillCollectionsAdminInput = z.output<
+  typeof listSkillCollectionsAdminQuerySchema
+>;
+export const listSkillCollectionsAdminResponseSchema = adminPageResponseSchema(
+  skillCollectionAdminSchema,
+);
+export type ListSkillCollectionsAdminResponse = z.infer<
+  typeof listSkillCollectionsAdminResponseSchema
+>;
 export const createSkillCollectionRequestSchema = z
   .object({
     slug: skillCollectionSlugSchema,

@@ -4789,7 +4789,8 @@
     "refresh": "重新載入列表",
     "search": "搜尋文章",
     "searchPlaceholder": "what-is-mcp",
-    "statusFilter": "按狀態篩選",
+    "statusFilter": "狀態",
+    "reset": "重設",
     "loading": "正在載入文章…",
     "loadFailed": "無法載入文章，請重試。",
     "empty": "還沒有文章。匯入 Markdown 檔案來新增第一篇。",
@@ -4797,13 +4798,6 @@
     "never": "尚未",
     "previewFailed": "無法載入這篇文章，請重試。",
     "statusFailed": "無法更改狀態，請重試。",
-    "filter": {
-      "all": "全部狀態",
-      "published": "已發布",
-      "draft": "草稿",
-      "archived": "已封存",
-      "hidden": "已隱藏"
-    },
     "visibility": {
       "published": "已發布",
       "draft": "草稿",
@@ -4841,7 +4835,6 @@
       "languages": "語言版本",
       "notFound": "沒有 ID 為 {articleId} 的文章。"
     },
-    "count": "共 {total} 篇，顯示 {shown} 篇",
     "columns": {
       "article": "文章",
       "category": "分類",
@@ -6110,6 +6103,7 @@
       "view": "檢視",
       "saved": "已儲存",
       "failed": "更改未儲存。",
+      "created": "已建立「{title}」。列表按位置排序，它可能在其他頁。",
       "skillCount": "{count, plural, other {# 個技能}}",
       "notPublicItem": "{slug}（未公開）"
     },

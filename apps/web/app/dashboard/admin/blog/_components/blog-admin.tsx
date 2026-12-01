@@ -2,21 +2,21 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, Search, Upload } from "lucide-react";
+import { Loader2, RefreshCw, Upload, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { BlogAdminPost, ImportBlogMarkdownResponse } from "@sourceweft/contracts";
+import {
+  blogAdminVisibilitySchema,
+  type BlogAdminArticle,
+  type ImportBlogMarkdownResponse,
+} from "@sourceweft/contracts";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
-import { Input } from "@sourceweft/ui-web/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@sourceweft/ui-web/components/ui/table";
 
+import {
+  blogViewSearch,
+  changeBlogView,
+  parseBlogView,
+} from "../../../../../lib/admin-blog-query";
 import {
   importBlogMarkdown,
   importProblems,
@@ -24,60 +24,162 @@ import {
 } from "../../../../../lib/blog-admin";
 import { errorMessage } from "../../../../../lib/skill-market-audit";
 import {
-  BLOG_STATUS_FILTERS,
+  AdminDataTable,
+  type AdminColumn,
+} from "../../_components/admin-data-table";
+import { AdminFilterSelect } from "../../_components/admin-filter-select";
+import { AdminSearchInput } from "../../_components/admin-search-input";
+import { AdminError } from "../../_components/admin-ui";
+import { useAdminListView } from "../../_components/use-admin-list-view";
+import { useAdminPage } from "../../_components/use-admin-page";
+import {
   VISIBILITY_VARIANT,
   blogArticleAdminHref,
-  filterBlogGroups,
-  groupBlogPosts,
   visibilityOf,
-  type BlogStatusFilter,
 } from "./blog-posts";
 
-const selectClass =
-  "h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground";
+const blogViewCodec = {
+  parse: parseBlogView,
+  toSearch: blogViewSearch,
+  change: changeBlogView,
+};
 
 type ImportState =
   | { kind: "idle" }
   | { kind: "running" }
   | { kind: "done"; result: ImportBlogMarkdownResponse }
-  | { kind: "failed"; message: string; problems: Array<{ path: string; message: string }> };
+  | {
+      kind: "failed";
+      message: string;
+      problems: Array<{ path: string; message: string }>;
+    };
 
-/** Every article as one table row; a row opens the article's own page. */
+/**
+ * Every article as one table row, a page at a time; a row opens the article's
+ * own page. What the list shows (page, search, status) lives in the address.
+ */
 export function BlogAdmin() {
   const t = useTranslations("dashboardBlogAdmin");
   const locale = useLocale();
-  const [posts, setPosts] = React.useState<BlogAdminPost[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [query, setQuery] = React.useState("");
-  const [status, setStatus] = React.useState<BlogStatusFilter>("all");
-  const [importState, setImportState] = React.useState<ImportState>({ kind: "idle" });
+  // `view` is what the address shows and what is loaded; `requested` is what the
+  // controls show and change.
+  const { view, requested, revision, pending, go, apply } =
+    useAdminListView(blogViewCodec);
+
+  const fetch = React.useCallback(() => listBlogAdminPosts(view), [view]);
+  const { data, busy, error, reload } = useAdminPage({
+    page: view.page,
+    fetch,
+    // A change already on its way wins; its own load follows.
+    onPastEnd: (lastPage) => {
+      if (!pending.current) go({ ...view, page: lastPage });
+    },
+  });
+
+  const [importState, setImportState] = React.useState<ImportState>({
+    kind: "idle",
+  });
   const fileInput = React.useRef<HTMLInputElement>(null);
-
-  const load = React.useCallback(async () => {
-    setError(null);
-    try {
-      const response = await listBlogAdminPosts();
-      setPosts(response.items);
-    } catch (caught) {
-      setPosts((current) => current ?? []);
-      setError(errorMessage(caught, t("loadFailed")));
-    }
-  }, [t]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  const groups = React.useMemo(() => groupBlogPosts(posts ?? []), [posts]);
-  const visible = React.useMemo(
-    () => filterBlogGroups(groups, query, status),
-    [groups, query, status],
+  // A reset also drops a search still being typed, which `view` does not show.
+  const [resets, setResets] = React.useState(0);
+  const search = React.useCallback(
+    (query: string) => apply({ query }),
+    [apply],
   );
+  const reset = () => {
+    setResets((count) => count + 1);
+    apply({ query: "", status: undefined });
+  };
 
-  const formatDate = (value: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(value),
-    );
+  // New articles sort first, so an import shows page 1. An import is slow: this
+  // is called through a ref, to act on the view asked for when it finishes.
+  const showNewest = () => {
+    apply({ page: 1 });
+    // A new address loads by itself; the one already shown does not.
+    if (blogViewSearch({ ...requested, page: 1 }) === blogViewSearch(view)) {
+      void reload();
+    }
+  };
+  const afterImport = React.useRef(showNewest);
+  React.useEffect(() => {
+    afterImport.current = showNewest;
+    // After leaving, a finished import must not bring the list back.
+    return () => {
+      afterImport.current = () => {};
+    };
+  });
+
+  const columns = React.useMemo<AdminColumn<BlogAdminArticle>[]>(() => {
+    const dateTime = new Intl.DateTimeFormat(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    return [
+      {
+        id: "article",
+        header: t("columns.article"),
+        // Takes the room that is left, but never less than 12rem plus padding.
+        className: "w-1/2 max-w-0 min-w-56 px-4",
+        cell: (article) => (
+          <>
+            <Link
+              className="block truncate font-medium hover:underline"
+              href={blogArticleAdminHref(article.articleId)}
+            >
+              {article.versions[0]!.title}
+            </Link>
+            <span className="block truncate font-mono text-xs text-muted-foreground">
+              {article.articleId}
+            </span>
+          </>
+        ),
+      },
+      {
+        id: "category",
+        header: t("columns.category"),
+        className: "text-muted-foreground",
+        cell: (article) => article.versions[0]!.category ?? "—",
+      },
+      {
+        id: "languages",
+        header: t("columns.languages"),
+        cell: (article) => (
+          <span className="flex flex-wrap gap-1">
+            {article.versions.map((post) => (
+              <Badge
+                asChild
+                key={post.id}
+                variant={VISIBILITY_VARIANT[visibilityOf(post)]}
+              >
+                <Link
+                  href={blogArticleAdminHref(article.articleId, post.locale)}
+                >
+                  {post.locale} · {t(`visibility.${visibilityOf(post)}`)}
+                </Link>
+              </Badge>
+            ))}
+          </span>
+        ),
+      },
+      {
+        id: "imported",
+        header: t("columns.imported"),
+        className: "px-4 text-right",
+        cell: (article) => (
+          <span className="text-xs text-muted-foreground">
+            {dateTime.format(
+              new Date(
+                article.versions
+                  .map((post) => post.syncedAt)
+                  .sort()
+                  .at(-1)!,
+              ),
+            )}
+          </span>
+        ),
+      },
+    ];
+  }, [locale, t]);
 
   async function importFiles(list: FileList | null) {
     const files = [...(list ?? [])];
@@ -93,7 +195,7 @@ export function BlogAdmin() {
       );
       const result = await importBlogMarkdown(payload);
       setImportState({ kind: "done", result });
-      await load();
+      afterImport.current();
     } catch (caught) {
       setImportState({
         kind: "failed",
@@ -109,13 +211,17 @@ export function BlogAdmin() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t("heading")}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("description")}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {t("heading")}
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            {t("description")}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
             aria-label={t("refresh")}
-            onClick={() => void load()}
+            onClick={() => void reload()}
             size="icon"
             variant="outline"
           >
@@ -145,12 +251,17 @@ export function BlogAdmin() {
       </div>
 
       {importState.kind === "done" ? (
-        <div className="mt-4 rounded-md border border-border bg-muted/40 px-4 py-3 text-sm" role="status">
+        <div
+          className="mt-4 rounded-md border border-border bg-muted/40 px-4 py-3 text-sm"
+          role="status"
+        >
           <p className="font-medium">
             {t("import.done", {
               count: importState.result.posts.length,
-              created: importState.result.posts.filter((post) => post.created).length,
-              updated: importState.result.posts.filter((post) => !post.created).length,
+              created: importState.result.posts.filter((post) => post.created)
+                .length,
+              updated: importState.result.posts.filter((post) => !post.created)
+                .length,
             })}
           </p>
           <p className="mt-1 text-muted-foreground">{t("import.doneHint")}</p>
@@ -162,13 +273,17 @@ export function BlogAdmin() {
           role="alert"
         >
           <p className="font-medium text-destructive">
-            {importState.problems.length > 0 ? t("import.refused") : importState.message}
+            {importState.problems.length > 0
+              ? t("import.refused")
+              : importState.message}
           </p>
           {importState.problems.length > 0 ? (
             <ul className="mt-2 space-y-2">
               {importState.problems.map((problem, index) => (
                 <li key={`${problem.path}-${index}`}>
-                  {problem.path ? <span className="font-mono text-xs">{problem.path}</span> : null}
+                  {problem.path ? (
+                    <span className="font-mono text-xs">{problem.path}</span>
+                  ) : null}
                   <pre className="whitespace-pre-wrap font-sans text-xs text-muted-foreground">
                     {problem.message}
                   </pre>
@@ -179,95 +294,53 @@ export function BlogAdmin() {
         </div>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
-          <Input
-            aria-label={t("search")}
-            className="h-8 pl-8 text-sm"
-            onChange={(event) => setQuery(event.target.value)}
+      <div className="mt-6 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminSearchInput
+            label={t("search")}
+            onChange={search}
             placeholder={t("searchPlaceholder")}
-            value={query}
+            revision={revision + resets}
+            value={requested.query}
           />
+          <AdminFilterSelect
+            label={t("statusFilter")}
+            onChange={(status) => apply({ status })}
+            options={blogAdminVisibilitySchema.options.map((value) => ({
+              value,
+              label: t(`visibility.${value}`),
+            }))}
+            value={requested.status}
+          />
+          {requested.query || requested.status ? (
+            <Button onClick={reset} size="sm" type="button" variant="ghost">
+              {t("reset")}
+              <X aria-hidden className="size-3.5" />
+            </Button>
+          ) : null}
         </div>
-        <select
-          aria-label={t("statusFilter")}
-          className={selectClass}
-          onChange={(event) => setStatus(event.target.value as BlogStatusFilter)}
-          value={status}
-        >
-          {BLOG_STATUS_FILTERS.map((value) => (
-            <option key={value} value={value}>
-              {t(`filter.${value}`)}
-            </option>
-          ))}
-        </select>
-        {posts !== null && groups.length > 0 ? (
-          <span className="text-xs text-muted-foreground">
-            {t("count", { shown: visible.length, total: groups.length })}
-          </span>
-        ) : null}
-      </div>
 
-      {error ? (
-        <p className="mt-4 text-sm text-destructive" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="mt-4 overflow-hidden rounded-lg border border-border">
-        {posts === null ? (
-          <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
+        {data === null && !error ? (
+          <p className="sr-only" role="status">
             {t("loading")}
           </p>
-        ) : visible.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">
-            {groups.length === 0 ? t("empty") : t("noMatches")}
-          </p>
+        ) : null}
+
+        {error ? (
+          <AdminError>{errorMessage(error, t("loadFailed"))}</AdminError>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="px-4">{t("columns.article")}</TableHead>
-                <TableHead>{t("columns.category")}</TableHead>
-                <TableHead>{t("columns.languages")}</TableHead>
-                <TableHead className="px-4 text-right">{t("columns.imported")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((group) => (
-                <TableRow key={group.articleId}>
-                  <TableCell className="max-w-0 w-1/2 px-4 py-3">
-                    <Link
-                      className="block truncate font-medium hover:underline"
-                      href={blogArticleAdminHref(group.articleId)}
-                    >
-                      {group.title}
-                    </Link>
-                    <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {group.articleId}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{group.category ?? "—"}</TableCell>
-                  <TableCell>
-                    <span className="flex flex-wrap gap-1">
-                      {group.versions.map((post) => (
-                        <Badge asChild key={post.id} variant={VISIBILITY_VARIANT[visibilityOf(post)]}>
-                          <Link href={blogArticleAdminHref(group.articleId, post.locale)}>
-                            {post.locale} · {t(`visibility.${visibilityOf(post)}`)}
-                          </Link>
-                        </Badge>
-                      ))}
-                    </span>
-                  </TableCell>
-                  <TableCell className="px-4 text-right text-xs text-muted-foreground">
-                    {formatDate(group.syncedAt)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <AdminDataTable
+            busy={busy}
+            columns={columns}
+            empty={view.query || view.status ? t("noMatches") : t("empty")}
+            getRowId={(article) => article.articleId}
+            onPage={(page) => apply({ page })}
+            onPageSize={(pageSize) => apply({ pageSize })}
+            page={requested.page}
+            pageSize={requested.pageSize}
+            rows={data?.items ?? null}
+            total={data?.total ?? 0}
+          />
         )}
       </div>
     </>

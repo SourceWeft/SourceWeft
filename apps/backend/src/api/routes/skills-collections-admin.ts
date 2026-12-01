@@ -2,6 +2,7 @@ import type { Context, Hono } from "hono";
 import type { z } from "zod";
 import {
   createSkillCollectionRequestSchema,
+  listSkillCollectionsAdminQuerySchema,
   setSkillCollectionItemsRequestSchema,
   updateSkillCollectionRequestSchema,
 } from "@sourceweft/contracts";
@@ -16,9 +17,9 @@ import { ApiError, ApiResponse } from "../response/api-response";
 import { requireSkillMarketAdmin } from "./skills-market-admin";
 
 /**
- * The market admin's editorial collections: create, rename, reorder, publish,
- * delete, and set which skills are in one and in what order. The public reads
- * are in `skills-public.ts`.
+ * The market admin's editorial collections: page through them, create, rename,
+ * reorder, publish, delete, and set which skills are in one and in what order.
+ * The public reads are in `skills-public.ts`.
  */
 
 const BASE = "/v1/skills/registry/admin/collections";
@@ -46,9 +47,18 @@ function collectionId(c: Context) {
 export function registerSkillCollectionAdminRoutes(app: Hono) {
   app.get(BASE, async (c) => {
     await requireSkillMarketAdmin(c);
-    return ApiResponse.success(c, {
-      items: await listSkillCollectionsForAdmin(),
-    });
+    const parsed = listSkillCollectionsAdminQuerySchema.safeParse(
+      c.req.query(),
+    );
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+    return ApiResponse.success(
+      c,
+      await listSkillCollectionsForAdmin(parsed.data),
+    );
   });
 
   app.post(BASE, async (c) => {

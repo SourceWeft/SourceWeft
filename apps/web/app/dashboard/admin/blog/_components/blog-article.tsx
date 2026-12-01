@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ExternalLink, Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type {
-  BlogAdminPost,
+  BlogAdminArticle,
   BlogAdminPostDetail,
   BlogAdminPostStatus,
 } from "@sourceweft/contracts";
@@ -13,8 +13,8 @@ import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 
 import {
+  getBlogAdminArticle,
   getBlogAdminPost,
-  listBlogAdminPosts,
   setBlogAdminPostStatus,
 } from "../../../../../lib/blog-admin";
 import { errorMessage } from "../../../../../lib/skill-market-audit";
@@ -23,7 +23,6 @@ import {
   VISIBILITY_VARIANT,
   blogArticleAdminHref,
   blogPostPublicPath,
-  groupBlogPosts,
   visibilityOf,
 } from "./blog-posts";
 
@@ -37,8 +36,9 @@ export function BlogArticle({
 }) {
   const t = useTranslations("dashboardBlogAdmin");
   const locale = useLocale();
-  const [posts, setPosts] = React.useState<BlogAdminPost[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
+  // Null until the article is read.
+  const [article, setArticle] = React.useState<BlogAdminArticle | null>(null);
+  const [failure, setFailure] = React.useState<unknown>(null);
   const [chosenLocale, setChosenLocale] = React.useState(initialLocale);
   const [detail, setDetail] = React.useState<BlogAdminPostDetail | null>(null);
   const [detailError, setDetailError] = React.useState<string | null>(null);
@@ -46,24 +46,23 @@ export function BlogArticle({
 
   React.useEffect(() => {
     let cancelled = false;
-    void listBlogAdminPosts()
+    setArticle(null);
+    setFailure(null);
+    void getBlogAdminArticle(articleId)
       .then((response) => {
-        if (!cancelled) setPosts(response.items);
+        if (!cancelled) setArticle(response);
       })
       .catch((caught) => {
-        if (!cancelled) setError(errorMessage(caught, t("loadFailed")));
+        if (!cancelled) setFailure(caught);
       });
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, [articleId]);
 
-  const group = React.useMemo(
-    () => groupBlogPosts(posts ?? []).find((entry) => entry.articleId === articleId),
-    [posts, articleId],
-  );
   const selected =
-    group?.versions.find((post) => post.locale === chosenLocale) ?? group?.versions[0];
+    article?.versions.find((post) => post.locale === chosenLocale) ??
+    article?.versions[0];
   const selectedId = selected?.id;
 
   React.useEffect(() => {
@@ -101,12 +100,16 @@ export function BlogArticle({
     try {
       const updated = await setBlogAdminPostStatus(selected.id, next);
       setDetail(updated);
-      setPosts((current) =>
-        (current ?? []).map((post) =>
-          post.id === updated.id
-            ? { ...post, status: updated.status, syncEnabled: updated.syncEnabled, publishedAt: updated.publishedAt }
-            : post,
-        ),
+      setArticle(
+        (current) =>
+          current && {
+            ...current,
+            versions: current.versions.map((post) =>
+              post.id === updated.id
+                ? { ...post, status: updated.status, syncEnabled: updated.syncEnabled, publishedAt: updated.publishedAt }
+                : post,
+            ),
+          },
       );
     } catch (caught) {
       setDetailError(errorMessage(caught, t("statusFailed")));
@@ -125,17 +128,21 @@ export function BlogArticle({
     </Link>
   );
 
-  if (error) {
+  if (failure) {
     return (
       <>
         {back}
-        <p className="mt-6 text-sm text-destructive" role="alert">
-          {error}
-        </p>
+        {(failure as { status?: number }).status === 404 ? (
+          <p className="mt-6 text-sm text-muted-foreground">{t("detail.notFound", { articleId })}</p>
+        ) : (
+          <p className="mt-6 text-sm text-destructive" role="alert">
+            {errorMessage(failure, t("loadFailed"))}
+          </p>
+        )}
       </>
     );
   }
-  if (posts === null) {
+  if (!article || !selected) {
     return (
       <>
         {back}
@@ -143,14 +150,6 @@ export function BlogArticle({
           <Loader2 className="size-4 animate-spin" />
           {t("loading")}
         </p>
-      </>
-    );
-  }
-  if (!group || !selected) {
-    return (
-      <>
-        {back}
-        <p className="mt-6 text-sm text-muted-foreground">{t("detail.notFound", { articleId })}</p>
       </>
     );
   }
@@ -163,14 +162,14 @@ export function BlogArticle({
       <div className="mt-4">
         <h1 className="text-2xl font-semibold tracking-tight">{selected.title}</h1>
         <p className="mt-1 font-mono text-xs text-muted-foreground">
-          {group.articleId}
-          {group.category ? ` · ${group.category}` : ""}
+          {article.articleId}
+          {article.versions[0]!.category ? ` · ${article.versions[0]!.category}` : ""}
         </p>
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <div aria-label={t("detail.languages")} className="flex flex-wrap gap-1" role="tablist">
-          {group.versions.map((post) => (
+          {article.versions.map((post) => (
             <Button
               aria-selected={post.id === selected.id}
               key={post.id}
