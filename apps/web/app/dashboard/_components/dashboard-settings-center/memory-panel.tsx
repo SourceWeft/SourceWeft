@@ -374,6 +374,10 @@ export function MemoryPanelContent({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [confirmingClear, setConfirmingClear] = React.useState(false);
+  // Entries deleted in this view that can still be put back. Undo lives here
+  // and not on a toast: the settings dialog treats a click on a toast as a
+  // click outside, closes, and the button never fires.
+  const [deleted, setDeleted] = React.useState<Memory[]>([]);
 
   // Every list write checks this before applying, so a response that arrives
   // after the workspace changed never paints the wrong workspace's memories.
@@ -416,6 +420,7 @@ export function MemoryPanelContent({
     // never flashes another workspace's memories while the new list loads.
     setData(null);
     setError(null);
+    setDeleted([]);
     if (workspaceStatus !== "ready" || !workspaceId) {
       setLoading(false);
       return;
@@ -493,9 +498,13 @@ export function MemoryPanelContent({
 
   async function handleRestore(entry: Memory) {
     if (!workspaceId) return;
+    // Take the notice away at once so one click cannot restore twice; it comes
+    // back if the restore fails.
+    setDeleted((entries) => entries.filter((item) => item.id !== entry.id));
     try {
       await memoryClient.restore(workspaceId, entry.id);
     } catch (cause) {
+      setDeleted((entries) => [...entries, entry]);
       toast.error(memoryErrorMessage(cause, t, "memory.restoreError"));
       return;
     }
@@ -513,12 +522,7 @@ export function MemoryPanelContent({
       return;
     }
     // The delete landed: offer undo whether or not the reload below succeeds.
-    toast.success(t("memory.deletedToast"), {
-      action: {
-        label: t("memory.undo"),
-        onClick: () => void handleRestore(entry),
-      },
-    });
+    setDeleted((entries) => [...entries, entry]);
     await reloadQuiet();
     setBusy(false);
   }
@@ -534,6 +538,8 @@ export function MemoryPanelContent({
       setConfirmingClear(false);
       return;
     }
+    // A clear is permanent, so nothing deleted before it can come back.
+    setDeleted([]);
     toast.success(t("memory.clearedToast"));
     await reloadQuiet();
     setBusy(false);
@@ -621,6 +627,26 @@ export function MemoryPanelContent({
               {t("memory.workspaceDisabled")}
             </p>
           )}
+          {deleted.map((entry) => (
+            <div
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/20 px-3 py-2"
+              data-testid="memory-undo"
+              key={entry.id}
+              role="status"
+            >
+              <span className="min-w-0 truncate text-xs text-muted-foreground">
+                {t("memory.deletedToast")} {entry.content}
+              </span>
+              <Button
+                className="h-7 shrink-0 px-2 text-xs"
+                onClick={() => void handleRestore(entry)}
+                type="button"
+                variant="outline"
+              >
+                {t("memory.undo")}
+              </Button>
+            </div>
+          ))}
           <ScopeSection
             busy={busy}
             disabled={!enabled}

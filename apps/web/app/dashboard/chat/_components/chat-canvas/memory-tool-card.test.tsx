@@ -20,6 +20,7 @@ const { button, click, flush, mountWithIntl, unmountAll } =
   await import("@/test/react");
 const { withIntl } = await import("@/test/react");
 import type { ToolCallRecord } from "./types";
+import { normalizeToolCallRecord } from "../../[threadId]/_thread/message-normalizers";
 
 afterEach(async () => {
   await unmountAll();
@@ -267,4 +268,52 @@ test("undoing a forgotten memory restores it", async () => {
   await click(button("Undo"));
   await flush(2);
   assert.deepEqual(restore.mock.calls[0], ["ws_1", "mem_1"]);
+});
+
+// What the server really stores and streams is the serialized LangChain
+// ToolMessage, with the result as a JSON string inside it. The app's own
+// normalizer runs before the card ever sees it.
+function serializedToolMessage(result: unknown) {
+  return {
+    lc: 1,
+    type: "constructor",
+    id: ["langchain_core", "messages", "ToolMessage"],
+    kwargs: {
+      name: "memory_save",
+      status: "success",
+      content: JSON.stringify(result),
+    },
+  };
+}
+
+test("a stored memory call renders after the app's own normalization", () => {
+  const call = normalizeToolCallRecord({
+    id: "call-1",
+    tool: "memory_save",
+    status: "completed",
+    input: { content: "prefers dark mode", scope: "user" },
+    output: serializedToolMessage(
+      savedOutput("added", { undo: { kind: "remove" } }),
+    ),
+  });
+  assert.ok(call);
+  const display = readMemoryCardDisplay(call);
+  assert.ok(display && display.ok && !display.redacted);
+  assert.equal(display.content, "prefers dark mode");
+  assert.deepEqual(display.undo, { kind: "remove" });
+});
+
+test("a raw serialized ToolMessage is read too", () => {
+  const display = readMemoryCardDisplay(
+    memoryCall(serializedToolMessage(savedOutput("forgotten"))),
+  );
+  assert.ok(display && display.ok && !display.redacted);
+  assert.equal(display.action, "forgotten");
+});
+
+test("a normalized envelope that holds no memory result renders nothing", () => {
+  assert.equal(
+    readMemoryCardDisplay(memoryCall({ content: "plain text" })),
+    null,
+  );
 });
