@@ -216,6 +216,17 @@ export function createBrowserGatewayHandler(): {
   };
 }
 
+/** What of an error is safe to log when its message may carry query
+ * parameters. A wrapped database error keeps its code on `cause`. */
+function errorNameAndCode(error: unknown) {
+  const { name, code, cause } = (error ?? {}) as {
+    name?: string;
+    code?: string;
+    cause?: { code?: string };
+  };
+  return { errorName: name, errorCode: code ?? cause?.code };
+}
+
 /**
  * Wait for the first frame to be a valid hello within the deadline, then
  * authenticate it, then serve the connection. `release` frees the socket's
@@ -298,7 +309,9 @@ async function serveBrowser(
       (error: unknown) => {
         // The token lookup itself failed (e.g. the database): retryable, not a
         // dead credential, so terminate without 4001.
-        logger.warn("Browser authentication failed", { error: String(error) });
+        // Name and code only: a database error message includes the query
+        // parameters, here the token's SHA-256.
+        logger.warn("Browser authentication failed", errorNameAndCode(error));
         refuse();
       },
     );

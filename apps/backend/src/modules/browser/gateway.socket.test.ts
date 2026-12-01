@@ -79,6 +79,7 @@ const {
   peekUnauthenticatedSockets,
 } = await import("./gateway");
 const { BROWSER_CLOSE_REVOKED } = await import("@sourceweft/contracts/browser");
+const { logger } = await import("../../shared/logger");
 
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef";
 
@@ -278,4 +279,28 @@ test("a database error while opening the connection closes 1011, not a dead cred
   expect(code).toBe(1011);
   expect(code).not.toBe(BROWSER_CLOSE_REVOKED);
   await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+});
+
+test("a failed token lookup is logged without the error message or its params", async () => {
+  // A database error message carries the query parameters, here the token hash.
+  const message = "Failed query: select ... params: 0123abcd-token-hash";
+  mocks.findFirst.mockRejectedValue(
+    Object.assign(new Error(message), {
+      cause: Object.assign(new Error(message), { code: "57P01" }),
+    }),
+  );
+  const warn = vi.spyOn(logger, "warn");
+  try {
+    const client = connect();
+    await opened(client);
+    client.send(JSON.stringify({ type: "hello", token: "a-token" }));
+    expect((await closedWithin(client, 5_000)).code).toBe(1006);
+    expect(warn).toHaveBeenCalledWith("Browser authentication failed", {
+      errorName: "Error",
+      errorCode: "57P01",
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("token-hash");
+  } finally {
+    warn.mockRestore();
+  }
 });

@@ -57,8 +57,9 @@ const menuItems: Array<{
 
 /**
  * Whether the account has a connected browser, asked each time the dialog
- * opens. Without one (or when listing fails, as it does on a deployment with no
- * extension configured) there is nothing to manage and no entry is shown.
+ * opens. Without one there is nothing to manage and no entry is shown; that
+ * covers a deployment with no extension configured, where the list is empty.
+ * A failed listing hides the entry too.
  * Disconnecting the last one keeps the panel until the dialog is reopened.
  */
 function useHasBrowsers(open: boolean) {
