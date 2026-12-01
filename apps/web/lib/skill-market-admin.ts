@@ -1,6 +1,7 @@
 import type {
   AcknowledgeSkillVersionResponse,
   CreateSkillCollectionRequest,
+  ListSkillCollectionsAdminResponse,
   RegistryVersionDetail,
   SkillCollectionAdmin,
   SkillListingQueueReason,
@@ -10,6 +11,7 @@ import type {
 } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
 
+import type { AdminCollectionsView } from "./admin-collections-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
@@ -152,10 +154,15 @@ function collectionPath(id: string) {
   return `${ADMIN_BASE}/collections/${encodeURIComponent(id)}`;
 }
 
-export function listSkillCollections(): Promise<{
-  items: SkillCollectionAdmin[];
-}> {
-  return http.get(`${ADMIN_BASE}/collections`);
+/** One page of the collections, by position. */
+export function listSkillCollections(view: AdminCollectionsView) {
+  const search = new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+  });
+  return http.get<ListSkillCollectionsAdminResponse>(
+    `${ADMIN_BASE}/collections?${search}`,
+  );
 }
 
 export function createSkillCollection(input: CreateSkillCollectionRequest) {

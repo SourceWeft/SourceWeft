@@ -14,6 +14,13 @@ import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { Input } from "@sourceweft/ui-web/components/ui/input";
 import { Switch } from "@sourceweft/ui-web/components/ui/switch";
 import { Textarea } from "@sourceweft/ui-web/components/ui/textarea";
+import { cn } from "@sourceweft/ui-web/lib/utils";
+
+import {
+  changeCollectionsView,
+  collectionsViewSearch,
+  parseCollectionsView,
+} from "../../../../../lib/admin-collections-query";
 import {
   AdminEmpty,
   AdminError,
@@ -21,6 +28,9 @@ import {
   AdminList,
   AdminLoading,
 } from "../../_components/admin-ui";
+import { AdminPagination } from "../../_components/admin-pagination";
+import { useAdminListView } from "../../_components/use-admin-list-view";
+import { useAdminPage } from "../../_components/use-admin-page";
 import {
   createSkillCollection,
   deleteSkillCollection,
@@ -29,6 +39,12 @@ import {
   updateSkillCollection,
   type SkillCollectionAdmin,
 } from "../../../../../lib/skill-market-admin";
+
+const collectionsViewCodec = {
+  parse: parseCollectionsView,
+  toSearch: collectionsViewSearch,
+  change: changeCollectionsView,
+};
 
 /** Slugs typed one per line (commas too), blanks dropped, order kept. */
 export function parseCollectionSlugs(text: string): string[] {
@@ -58,11 +74,11 @@ function errorMessage(error: unknown, t: ReturnType<typeof useTranslations>) {
 function CollectionEditor({
   collection,
   onChange,
-  onDelete,
+  onDeleted,
 }: {
   collection: SkillCollectionAdmin;
   onChange: (next: SkillCollectionAdmin) => void;
-  onDelete: (id: string) => void;
+  onDeleted: () => void;
 }) {
   const t = useTranslations("dashboardSkillsMarket");
   const [title, setTitle] = React.useState(collection.title);
@@ -74,19 +90,30 @@ function CollectionEditor({
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
 
-  async function run(action: () => Promise<SkillCollectionAdmin | void>) {
+  async function run(action: () => Promise<SkillCollectionAdmin>) {
     setBusy(true);
     setMessage(null);
     try {
       const next = await action();
-      if (next) {
-        onChange(next);
-        setSlugs(next.items.map((item) => item.slug).join("\n"));
-      }
+      onChange(next);
+      setSlugs(next.items.map((item) => item.slug).join("\n"));
       setMessage(t("collections.saved"));
     } catch (error) {
       setMessage(errorMessage(error, t));
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await deleteSkillCollection(collection.id);
+      // Stays busy: the reload takes the card away.
+      onDeleted();
+    } catch (error) {
+      setMessage(errorMessage(error, t));
       setBusy(false);
     }
   }
@@ -135,10 +162,7 @@ function CollectionEditor({
               if (window.confirm(
                   t("collections.confirmDelete", { title: collection.title }),
                 )) {
-                void run(async () => {
-                  await deleteSkillCollection(collection.id);
-                  onDelete(collection.id);
-                });
+                void remove();
               }
             }}
             size="sm"
@@ -249,52 +273,70 @@ function CollectionEditor({
 }
 
 /**
- * The market admin's editorial collections: create one, edit its text and
- * skills, publish it to the public directory, delete it.
+ * The market admin's editorial collections, a page at a time: create one, edit
+ * its text and skills, publish it to the public directory, delete it. The page
+ * and its size live in the address.
  */
 export function SkillCollectionsAdmin() {
   const t = useTranslations("dashboardSkillsMarket");
-  const [items, setItems] = React.useState<SkillCollectionAdmin[] | null>(
-    null,
-  );
-  const [error, setError] = React.useState<string | null>(null);
+  // `view` is what the address shows and what is loaded; `requested` is what the
+  // footer shows and changes.
+  const { view, requested, pending, go, apply } =
+    useAdminListView(collectionsViewCodec);
+
+  const fetch = React.useCallback(() => listSkillCollections(view), [view]);
+  // `reload` loads what is asked for when it is called, so an action that
+  // finishes after the page changed reloads the new one.
+  const { data, busy, error, reload, update } = useAdminPage({
+    page: view.page,
+    fetch,
+    // A change already on its way wins; its own load follows.
+    onPastEnd: (lastPage) => {
+      if (!pending.current) go({ ...view, page: lastPage });
+    },
+  });
+
   const [slug, setSlug] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [creating, setCreating] = React.useState(false);
-
-  const load = React.useCallback(async () => {
-    setError(null);
-    try {
-      setItems((await listSkillCollections()).items);
-    } catch (caught) {
-      const status = (caught as { status?: number } | null)?.status;
-      setError(status === 403 ? t("collections.forbidden") : t("collections.loadFailed"));
-      setItems([]);
-    }
-  }, [t]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+  const [createdTitle, setCreatedTitle] = React.useState<string | null>(null);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
     setCreating(true);
-    setError(null);
+    setCreateError(null);
+    setCreatedTitle(null);
     try {
       const created = await createSkillCollection({
         slug: slug.trim(),
         title: title.trim(),
       });
-      setItems((prev) => [...(prev ?? []), created]);
       setSlug("");
       setTitle("");
+      setCreatedTitle(created.title);
+      void reload();
     } catch (caught) {
-      setError(errorMessage(caught, t));
+      setCreateError(errorMessage(caught, t));
     } finally {
       setCreating(false);
     }
   }
+
+  /** A saved card, in place; one no longer on the page shown is not added. */
+  const replace = (next: SkillCollectionAdmin) =>
+    update((current) => ({
+      ...current,
+      items: current.items.map((entry) =>
+        entry.id === next.id ? next : entry,
+      ),
+    }));
+
+  const loadError = error
+    ? (error as { status?: number }).status === 403
+      ? t("collections.forbidden")
+      : t("collections.loadFailed")
+    : null;
 
   return (
     <div>
@@ -340,35 +382,47 @@ export function SkillCollectionsAdmin() {
         </Button>
       </form>
 
-      {error ? <AdminError className="mt-6">{error}</AdminError> : null}
+      {createError ? (
+        <AdminError className="mt-6">{createError}</AdminError>
+      ) : null}
+      {createdTitle !== null ? (
+        <p className="mt-4 text-sm text-muted-foreground" role="status">
+          {t("collections.created", { title: createdTitle })}
+        </p>
+      ) : null}
 
-      {items === null ? (
+      {loadError ? (
+        <AdminError className="mt-6">{loadError}</AdminError>
+      ) : data === null ? (
         <AdminLoading className="mt-4">{t("collections.loading")}</AdminLoading>
-      ) : items.length === 0 ? (
-        error ? null : (
-          <AdminEmpty className="mt-6">{t("collections.empty")}</AdminEmpty>
-        )
       ) : (
-        <AdminList className="mt-6">
-          {items.map((collection) => (
-            <CollectionEditor
-              collection={collection}
-              key={collection.id}
-              onChange={(next) =>
-                setItems((prev) =>
-                  prev
-                    ? prev.map((entry) => (entry.id === next.id ? next : entry))
-                    : prev,
-                )
-              }
-              onDelete={(id) =>
-                setItems((prev) =>
-                  prev ? prev.filter((entry) => entry.id !== id) : prev,
-                )
-              }
-            />
-          ))}
-        </AdminList>
+        <div className="mt-6 space-y-4">
+          {data.total === 0 ? (
+            <AdminEmpty>{t("collections.empty")}</AdminEmpty>
+          ) : (
+            <div aria-busy={busy} className={cn(busy && "opacity-60")}>
+              <AdminList>
+                {data.items.map((collection) => (
+                  <CollectionEditor
+                    collection={collection}
+                    key={collection.id}
+                    onChange={replace}
+                    onDeleted={() => void reload()}
+                  />
+                ))}
+              </AdminList>
+            </div>
+          )}
+          <AdminPagination
+            busy={busy}
+            onPage={(page) => apply({ page })}
+            onPageSize={(pageSize) => apply({ pageSize })}
+            page={requested.page}
+            pageSize={requested.pageSize}
+            total={data.total}
+            visibleRowCount={data.items.length}
+          />
+        </div>
       )}
     </div>
   );

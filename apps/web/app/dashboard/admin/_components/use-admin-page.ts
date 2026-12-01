@@ -67,5 +67,10 @@ export function useAdminPage<
     };
   }, [fetch, page, reload]);
 
-  return { data, busy, error, reload };
+  /** Changes the page shown without loading it, such as for a saved row. */
+  const update = React.useCallback((change: (data: R) => R) => {
+    setData((current) => current && change(current));
+  }, []);
+
+  return { data, busy, error, reload, update };
 }

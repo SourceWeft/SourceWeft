@@ -6012,6 +6012,7 @@
       "view": "View",
       "saved": "Saved",
       "failed": "The change was not saved.",
+      "created": "Created “{title}”. The list is ordered by position, so it may be on another page.",
       "skillCount": "{count, plural, one {# skill} other {# skills}}",
       "notPublicItem": "{slug} (not public)"
     },

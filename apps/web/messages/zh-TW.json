@@ -6012,6 +6012,7 @@
       "view": "檢視",
       "saved": "已儲存",
       "failed": "更改未儲存。",
+      "created": "已建立「{title}」。列表按位置排序，它可能在其他頁。",
       "skillCount": "{count, plural, other {# 個技能}}",
       "notPublicItem": "{slug}（未公開）"
     },

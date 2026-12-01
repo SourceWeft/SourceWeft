@@ -150,6 +150,25 @@ test("a reload taken earlier loads what is asked for now", async () => {
   });
 });
 
+test("update changes the shown page without loading it again", async () => {
+  const first = deferred();
+  const fetch = vi.fn(() => first.promise);
+  const hook = await render({ page: 1, fetch, onPastEnd: vi.fn() });
+
+  // Nothing to change before the first answer.
+  await act(async () => hook.state().update(() => answer(["early"])));
+  expect(hook.state().data).toBeNull();
+
+  await act(async () => first.resolve(answer(["a"])));
+  const calls = fetch.mock.calls.length;
+  await act(async () =>
+    hook.state().update((data) => ({ ...data, items: ["b"] })),
+  );
+
+  expect(hook.state().data).toEqual(answer(["b"], 1));
+  expect(fetch).toHaveBeenCalledTimes(calls);
+});
+
 test("applies nothing after unmount", async () => {
   const late = deferred();
   const onPastEnd = vi.fn();

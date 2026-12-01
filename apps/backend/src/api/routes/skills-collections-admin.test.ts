@@ -59,11 +59,13 @@ const collection = {
   updatedAt: "2026-09-21T00:00:00.000Z",
 };
 
+const listPage = { items: [collection], total: 1, page: 1, pageSize: 20 };
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.admin = true;
   mocks.signedIn = true;
-  mocks.listSkillCollectionsForAdmin.mockResolvedValue([collection]);
+  mocks.listSkillCollectionsForAdmin.mockResolvedValue(listPage);
   mocks.createSkillCollection.mockResolvedValue(collection);
   mocks.updateSkillCollection.mockResolvedValue(collection);
   mocks.setSkillCollectionItems.mockResolvedValue(collection);
@@ -114,7 +116,11 @@ test("collections are listed, created, updated, filled and deleted", async () =>
   const app = createTestApp();
   const listed = await app.request(base);
   assert.equal(listed.status, 200);
-  assert.deepEqual(await listed.json(), { items: [collection] });
+  assert.deepEqual(await listed.json(), listPage);
+  assert.deepEqual(mocks.listSkillCollectionsForAdmin.mock.calls[0]?.[0], {
+    page: 1,
+    pageSize: 20,
+  });
 
   const created = await app.request(
     base,
@@ -143,6 +149,23 @@ test("collections are listed, created, updated, filled and deleted", async () =>
 
   const deleted = await app.request(`${base}/col_1`, { method: "DELETE" });
   assert.deepEqual(await deleted.json(), { deleted: true });
+});
+
+test("the page asked for is passed on to the list", async () => {
+  const response = await createTestApp().request(`${base}?page=3&pageSize=50`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(mocks.listSkillCollectionsForAdmin.mock.calls[0]?.[0], {
+    page: 3,
+    pageSize: 50,
+  });
+});
+
+test("a bad page or page size is a 400, and nothing is read", async () => {
+  for (const query of ["page=0", "page=100001", "page=x", "pageSize=30"]) {
+    const response = await createTestApp().request(`${base}?${query}`);
+    assert.equal(response.status, 400, query);
+  }
+  assert.equal(mocks.listSkillCollectionsForAdmin.mock.calls.length, 0);
 });
 
 test("a body the contract does not accept is a 400, and nothing is written", async () => {
