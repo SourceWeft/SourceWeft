@@ -281,15 +281,14 @@ test("a send carries web pages without their local id, and only when it has any"
     thinkingSettings,
     timezone: "UTC",
   };
-  const page = {
-    id: "local",
+  const wire = {
     url: "https://example.com/a",
     title: "A",
     text: "body",
     kind: "page" as const,
     truncated: false,
   };
-  const { id: _id, ...wire } = page;
+  const page = { id: "local", ...wire };
 
   assert.deepEqual(
     buildStreamingThreadRequestBody({ ...base, webPages: [page] }).webPages,

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { afterEach, beforeEach, expect, type Mock, test, vi } from "vitest";
-import { getPendingWebPages, setPendingWebPages } from "@/lib/pending-web-pages";
+import {
+  getPendingWebPages,
+  setPendingWebPages,
+} from "@/lib/pending-web-pages";
 import { flush, mountWithIntl, unmountAll } from "@/test/react";
 import { Composer } from "../../chat/_components/chat-canvas/composer";
 import { CaptureListener } from "./capture-listener";
@@ -68,9 +71,7 @@ async function deliver(
   { origin = EXTENSION, source = window as Window | null } = {},
 ) {
   await act(async () => {
-    window.dispatchEvent(
-      new MessageEvent("message", { data, origin, source }),
-    );
+    window.dispatchEvent(new MessageEvent("message", { data, origin, source }));
   });
   await flush(3);
 }

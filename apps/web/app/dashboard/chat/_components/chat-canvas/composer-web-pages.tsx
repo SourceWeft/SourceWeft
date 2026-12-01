@@ -60,7 +60,14 @@ export function useComposerWebPagesKey({
       editKey,
       version
         ? getMessageWebPageParts(version).map(
-            ({ type: _type, ...page }) => page,
+            ({ id, kind, text, title, truncated, url }) => ({
+              id,
+              url,
+              title,
+              text,
+              kind,
+              truncated,
+            }),
           )
         : [],
     );

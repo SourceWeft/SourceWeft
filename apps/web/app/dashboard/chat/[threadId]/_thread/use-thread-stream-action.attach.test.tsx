@@ -348,8 +348,9 @@ test("a failed send shows its web page and gives it back", async () => {
   };
   let optimistic: unknown;
   mocks.runChatStream.mockImplementation(async () => {
-    optimistic = messages.find((message) => message.role === "user")
-      ?.contentJson;
+    optimistic = messages.find(
+      (message) => message.role === "user",
+    )?.contentJson;
     throw new TypeError("network error");
   });
 
@@ -365,9 +366,6 @@ test("a failed send shows its web page and gives it back", async () => {
   assert.match(part!.id, /^temp-web-page-\d+-0$/);
   assert.deepEqual(part, { ...page, type: "web_page", id: part!.id });
   assert.deepEqual(getPendingWebPages(key), [page]);
-  assert.deepEqual(
-    mocks.runChatStream.mock.calls.at(-1)?.[0].webPages,
-    [page],
-  );
+  assert.deepEqual(mocks.runChatStream.mock.calls.at(-1)?.[0].webPages, [page]);
   setPendingWebPages(key, []);
 });

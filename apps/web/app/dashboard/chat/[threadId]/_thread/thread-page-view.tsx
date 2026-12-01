@@ -378,9 +378,7 @@ export function DashboardChatThreadPageView({
             <ChatCanvas
               messageRecoveryKey={threadId}
               webPagesKey={
-                workspaceId
-                  ? webPagesKey({ threadId, workspaceId })
-                  : undefined
+                workspaceId ? webPagesKey({ threadId, workspaceId }) : undefined
               }
               activeVersionByGroup={activeVersionByGroup}
               assistantVersionById={assistantVersionById}

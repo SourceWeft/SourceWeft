@@ -16,8 +16,7 @@ afterEach(async () => {
   setPendingWebPages(THREAD, []);
 });
 
-const part = {
-  type: "web_page" as const,
+const stored = {
   id: "stored-1",
   url: "https://example.com/a",
   title: "A",
@@ -25,6 +24,7 @@ const part = {
   kind: "page" as const,
   truncated: false,
 };
+const part = { type: "web_page" as const, ...stored };
 const groups = [
   {
     groupId: "g",
@@ -45,14 +45,13 @@ function Probe({ editing }: { editing: boolean }) {
 }
 
 test("editing works on a copy of the message's pages, apart from the draft's", async () => {
-  addPendingWebPage(THREAD, { ...part, type: undefined } as never);
+  addPendingWebPage(THREAD, stored);
   setPendingWebPages(THREAD, [{ ...getPendingWebPages(THREAD)[0]!, id: "d" }]);
   const view = await mount(createElement(Probe, { editing: false }));
   expect(key).toBe(THREAD);
 
   await view.render(createElement(Probe, { editing: true }));
   expect(key).toBe("edit:m1");
-  const { type: _type, ...stored } = part;
   expect(getPendingWebPages("edit:m1")).toEqual([stored]);
 
   removePendingWebPage("edit:m1", "stored-1");

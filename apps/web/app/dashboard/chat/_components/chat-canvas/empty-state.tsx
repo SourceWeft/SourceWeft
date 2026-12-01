@@ -9,10 +9,7 @@ import type { PromptInputMentionSourceLoader } from "@sourceweft/ui-web/componen
 import type { FileUIPart } from "ai";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
-import {
-  saveWebPageAsSource,
-  waitingWebPages,
-} from "./composer-web-pages";
+import { saveWebPageAsSource, waitingWebPages } from "./composer-web-pages";
 import type {
   ChatSendInput,
   ChatSkillItem,

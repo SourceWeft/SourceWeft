@@ -49,5 +49,11 @@ export function restoreWebPages({ webPages, webPagesKey }: CarriedWebPages) {
 export function wireWebPages(
   pages: PendingWebPage[] | undefined,
 ): ChatInputWebPage[] | undefined {
-  return pages?.map(({ id: _id, ...page }) => page);
+  return pages?.map(({ kind, text, title, truncated, url }) => ({
+    url,
+    title,
+    text,
+    kind,
+    truncated,
+  }));
 }
