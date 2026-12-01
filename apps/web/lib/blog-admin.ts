@@ -1,4 +1,5 @@
 import type {
+  BlogAdminArticle,
   BlogAdminPostDetail,
   BlogAdminPostStatus,
   ImportBlogMarkdownProblems,
@@ -7,19 +8,33 @@ import type {
 } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
 
+import type { AdminBlogView } from "./admin-blog-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
- * The admin's blog screen: every post, one post's rendered body, importing
- * Markdown articles, and publishing. Every route answers 403 to anyone who is
+ * The admin's blog screen: a page of articles, one article, one post's rendered
+ * body, importing Markdown articles, and publishing. Every route answers 403 to anyone who is
  * not an admin.
  */
 const http = new HttpClient({ baseUrl: apiBaseUrl, credentials: "include" });
 
 const BASE = "/v1/blog/admin";
 
-export function listBlogAdminPosts() {
-  return http.get<ListBlogAdminPostsResponse>(`${BASE}/posts`);
+export function listBlogAdminPosts(view: AdminBlogView) {
+  const search = new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+  });
+  const query = view.query.trim();
+  if (query) search.set("q", query);
+  if (view.status) search.set("status", view.status);
+  return http.get<ListBlogAdminPostsResponse>(`${BASE}/posts?${search}`);
+}
+
+export function getBlogAdminArticle(articleId: string) {
+  return http.get<BlogAdminArticle>(
+    `${BASE}/articles/${encodeURIComponent(articleId)}`,
+  );
 }
 
 export function getBlogAdminPost(id: string) {

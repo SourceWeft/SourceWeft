@@ -4698,7 +4698,8 @@
     "refresh": "Reload the list",
     "search": "Search articles",
     "searchPlaceholder": "what-is-mcp",
-    "statusFilter": "Filter by status",
+    "statusFilter": "Status",
+    "reset": "Reset",
     "loading": "Loading articles…",
     "loadFailed": "Could not load the articles. Try again.",
     "empty": "No articles yet. Import Markdown files to add the first one.",
@@ -4706,13 +4707,6 @@
     "never": "Not yet",
     "previewFailed": "Could not load this article. Try again.",
     "statusFailed": "Could not change the status. Try again.",
-    "filter": {
-      "all": "All statuses",
-      "published": "Published",
-      "draft": "Draft",
-      "archived": "Archived",
-      "hidden": "Hidden"
-    },
     "visibility": {
       "published": "Published",
       "draft": "Draft",
@@ -4750,7 +4744,6 @@
       "languages": "Language versions",
       "notFound": "There is no article with the ID {articleId}."
     },
-    "count": "{shown} of {total} articles",
     "columns": {
       "article": "Article",
       "category": "Category",

@@ -1,4 +1,4 @@
-import type { BlogAdminPost } from "@sourceweft/contracts";
+import type { BlogAdminArticle, BlogAdminPost } from "@sourceweft/contracts";
 
 export const blogPost = (overrides: Partial<BlogAdminPost> = {}): BlogAdminPost => ({
   id: "post_mcp_en",
@@ -18,25 +18,42 @@ export const blogPost = (overrides: Partial<BlogAdminPost> = {}): BlogAdminPost 
   ...overrides,
 });
 
-export const blogPosts: BlogAdminPost[] = [
-  blogPost(),
-  blogPost({ id: "post_mcp_tw", locale: "zh-TW", slug: "what-is-mcp-zh-tw", title: "什麼是 MCP？" }),
-  blogPost({
-    id: "post_mcp_cn",
-    locale: "zh-CN",
-    slug: "what-is-mcp-zh-cn",
-    title: "什么是 MCP？",
-    status: "published",
-    publishedAt: "2026-11-16T00:00:00.000Z",
-  }),
-  blogPost({
-    id: "post_dir_en",
+/** As the API answers: newest article first, versions in language order. */
+export const blogArticles: BlogAdminArticle[] = [
+  {
     articleId: "mcp-server-directories-compared",
-    slug: "mcp-server-directories-compared",
-    title: "MCP server directories compared",
-    category: "Comparisons",
-    syncedAt: "2026-11-16T02:00:00.000Z",
-    status: "published",
-    publishedAt: "2026-11-16T02:00:00.000Z",
-  }),
+    versions: [
+      blogPost({
+        id: "post_dir_en",
+        articleId: "mcp-server-directories-compared",
+        slug: "mcp-server-directories-compared",
+        title: "MCP server directories compared",
+        category: "Comparisons",
+        syncedAt: "2026-11-16T02:00:00.000Z",
+        status: "published",
+        publishedAt: "2026-11-16T02:00:00.000Z",
+      }),
+    ],
+  },
+  {
+    articleId: "what-is-mcp",
+    versions: [
+      blogPost(),
+      blogPost({
+        id: "post_mcp_cn",
+        locale: "zh-CN",
+        slug: "what-is-mcp-zh-cn",
+        title: "什么是 MCP？",
+        status: "published",
+        publishedAt: "2026-11-16T00:00:00.000Z",
+      }),
+      blogPost({
+        id: "post_mcp_tw",
+        locale: "zh-TW",
+        slug: "what-is-mcp-zh-tw",
+        title: "什麼是 MCP？",
+        syncedAt: "2026-11-20T01:00:00.000Z",
+      }),
+    ],
+  },
 ];
