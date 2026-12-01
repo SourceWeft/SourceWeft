@@ -328,7 +328,6 @@ export function DashboardSettingsCenterModalSkeleton({
     "billing",
     "approvals",
     "memory",
-    "browsers",
     ...(isLocalPc ? ["local" as const] : []),
     "about",
   ];

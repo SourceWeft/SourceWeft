@@ -8,6 +8,10 @@ const host = vi.hoisted(() => ({
   platform: "macos",
   fail: false,
   billing: true,
+  listBrowsers: vi.fn(),
+}));
+vi.mock("../../../lib/sdk", () => ({
+  browserDevicesClient: { list: host.listBrowsers },
 }));
 vi.mock("../../../lib/desktop-bridge", () => ({
   desktopBridge: {
@@ -118,6 +122,7 @@ beforeEach(() => {
   host.platform = "macos";
   host.fail = false;
   host.billing = true;
+  host.listBrowsers.mockReset().mockResolvedValue({ devices: [] });
 });
 afterEach(unmountAll);
 async function settings() {
@@ -187,9 +192,56 @@ test.each(["macos", "windows", "linux"])(
   },
 );
 
-test("Web opens the connected browsers list from Settings", async () => {
+const oneBrowser = { devices: [{ id: "b", name: "Laptop" }] };
+
+test("an account with a connected browser gets the Browsers entry", async () => {
+  host.listBrowsers.mockResolvedValue(oneBrowser);
   const dialog = await settings();
+  await flush(5);
   await click(button("Browsers", dialog));
+  expect(dialog.textContent).toContain("Browsers content");
+});
+
+test.each([
+  [
+    "no connected browser",
+    () => host.listBrowsers.mockResolvedValue({ devices: [] }),
+  ],
+  [
+    "a failed listing",
+    () => host.listBrowsers.mockRejectedValue(new Error("404")),
+  ],
+])("%s hides the Browsers entry", async (_name, arrange) => {
+  arrange();
+  const dialog = await settings();
+  await flush(5);
+  expect(host.listBrowsers).toHaveBeenCalled();
+  expect(button("Browsers", dialog)).toBeUndefined();
+  expect(button("About", dialog)).toBeTruthy();
+});
+
+async function openOnBrowsers() {
+  await mountWithIntl(
+    createElement(DashboardSettingsCenterModal, {
+      open: true,
+      onOpenChange: () => {},
+      initials: "TU",
+      initialTab: "browsers",
+    }),
+  );
+  await flush(5);
+  return document.querySelector('[role="dialog"]')!;
+}
+
+test("a direct link to Browsers with none falls back to Profile", async () => {
+  const dialog = await openOnBrowsers();
+  expect(dialog.textContent).toContain("Profile content");
+  expect(dialog.textContent).not.toContain("Browsers content");
+});
+
+test("a direct link to Browsers opens it when one is connected", async () => {
+  host.listBrowsers.mockResolvedValue(oneBrowser);
+  const dialog = await openOnBrowsers();
   expect(dialog.textContent).toContain("Browsers content");
 });
 

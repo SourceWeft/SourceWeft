@@ -22,6 +22,7 @@ import {
   isSettingsTabAvailable,
   resolveSettingsTab,
 } from "../../../../lib/billing-edition/visibility";
+import { browserDevicesClient } from "../../../../lib/sdk";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +55,32 @@ const menuItems: Array<{
   { key: "browsers", labelKey: "nav.browsers", icon: Globe },
 ];
 
+/**
+ * Whether the account has a connected browser, asked each time the dialog
+ * opens. Without one (or when listing fails, as it does on a deployment with no
+ * extension configured) there is nothing to manage and no entry is shown.
+ * Disconnecting the last one keeps the panel until the dialog is reopened.
+ */
+function useHasBrowsers(open: boolean) {
+  const [hasBrowsers, setHasBrowsers] = React.useState(false);
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    browserDevicesClient.list().then(
+      ({ devices }) => {
+        if (active) setHasBrowsers(devices.length > 0);
+      },
+      () => {
+        if (active) setHasBrowsers(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
+  return hasBrowsers;
+}
+
 export function DashboardSettingsCenterModal({
   open,
   onOpenChange,
@@ -80,11 +107,11 @@ export function DashboardSettingsCenterModal({
   const purchasesAllowed = usePurchasesAllowed();
   const [requestedTab, setActiveTab] =
     React.useState<SettingsCenterTab>(initialTab);
-  const activeTab = resolveSettingsTab(
-    requestedTab,
-    billingAvailable,
-    purchasesAllowed,
-  );
+  const hasBrowsers = useHasBrowsers(open);
+  const activeTab =
+    requestedTab === "browsers" && !hasBrowsers
+      ? "account"
+      : resolveSettingsTab(requestedTab, billingAvailable, purchasesAllowed);
   const [scope, setScope] = React.useState<BillingScope>(
     hasTeam ? "team" : "personal",
   );
@@ -153,11 +180,13 @@ export function DashboardSettingsCenterModal({
                 )}
                 {visibleMenuItems
                   .filter((item) =>
-                    isSettingsTabAvailable(
-                      item.key,
-                      billingAvailable,
-                      purchasesAllowed,
-                    ),
+                    item.key === "browsers"
+                      ? hasBrowsers
+                      : isSettingsTabAvailable(
+                          item.key,
+                          billingAvailable,
+                          purchasesAllowed,
+                        ),
                   )
                   .map((item) => {
                     const Icon = item.icon;
