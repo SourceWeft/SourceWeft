@@ -86,6 +86,9 @@ class FakeWs extends EventEmitter {
   close = vi.fn(() => {
     this.readyState = 3;
   });
+  terminate = vi.fn(() => {
+    this.readyState = 3;
+  });
 }
 
 /** Fire the upgrade handler with a chosen Origin. */
@@ -163,9 +166,10 @@ test("closes the socket when no hello arrives within the deadline", () => {
         cb(ws),
     );
     upgrade(EXTENSION_ORIGIN);
-    expect(ws.close).not.toHaveBeenCalled();
+    expect(ws.terminate).not.toHaveBeenCalled();
     vi.advanceTimersByTime(5_000);
-    expect(ws.close).toHaveBeenCalledWith(1008, "unauthorized");
+    // A refusal terminates (drops the buffer at once), never a graceful close.
+    expect(ws.terminate).toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
@@ -181,7 +185,5 @@ test("closes the socket when the first frame is not a valid hello", async () => 
 
   ws.emit("message", Buffer.from(JSON.stringify({ type: "heartbeat" })));
 
-  await vi.waitFor(() =>
-    expect(ws.close).toHaveBeenCalledWith(1008, "unauthorized"),
-  );
+  await vi.waitFor(() => expect(ws.terminate).toHaveBeenCalled());
 });

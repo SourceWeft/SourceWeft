@@ -33,17 +33,27 @@ const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
  * is refused without being parsed. */
 const MAX_HELLO_BYTES = 4_096;
 /**
- * ws buffers one frame up to `MAX_PAYLOAD_BYTES` before it can be parsed, and a
- * socket cannot send a smaller cap for its hello alone without also shrinking
- * the result frame that carries a screenshot. So, rather than a per-phase
- * receive limit, bound how many sockets may sit unauthenticated at once: the
- * pre-hello memory ceiling on a replica is this many × `MAX_PAYLOAD_BYTES`
- * (32 × 8 MiB = 256 MiB), a hard limit in place of today's unbounded accept. A
- * real hello is a few hundred bytes and clears in well under a second, so 32
- * concurrent handshakes is ample for legitimate reconnect bursts.
+ * Bound how many sockets may sit unauthenticated at once. ws buffers up to one
+ * `MAX_PAYLOAD_BYTES` frame per socket while it waits for the hello, and no
+ * per-phase receive limit is possible without shrinking the result frame that
+ * carries a screenshot — so the bound is on the count of such sockets, not on
+ * each one's size. Every refusal `terminate()`s the socket (dropping its buffer
+ * at once, not after a graceful close the peer may ignore) and only then frees
+ * the slot, so the pre-authentication memory on a replica is capped at this
+ * many × `MAX_PAYLOAD_BYTES` (32 × 8 MiB = 256 MiB), a hard ceiling in place of
+ * today's unbounded accept. A real hello is a few hundred bytes and clears in
+ * well under a second, so 32 concurrent handshakes is ample for a legitimate
+ * reconnect burst. (A hostile client that holds all 32 slots can lock out new
+ * handshakes on that replica; that is an accepted limitation.)
  */
-const MAX_UNAUTHENTICATED_SOCKETS = 32;
+export const MAX_UNAUTHENTICATED_SOCKETS = 32;
 let unauthenticatedSockets = 0;
+
+/** Test-only: the current count of sockets that have upgraded but not yet
+ * authenticated, for asserting the cap and for clean teardown. */
+export function peekUnauthenticatedSockets(): number {
+  return unauthenticatedSockets;
+}
 
 type Send = (frame: BrowserServerFrame) => void;
 
@@ -131,11 +141,6 @@ export async function authenticateHello(
   return { id: device.id, userId: device.userId };
 }
 
-/** One generic close for every authentication failure, so the socket never
- * reveals which check it failed. */
-function closeUnauthorized(ws: WebSocket): void {
-  ws.close(1008, "unauthorized");
-}
 
 export function createBrowserGatewayHandler(): {
   handler: UpgradeHandler;
@@ -207,11 +212,19 @@ async function serveBrowser(
   release: () => void,
 ): Promise<void> {
   let settled = false;
+  // Every refusal destroys the socket before freeing its slot. A graceful
+  // close() would leave ws receiving and buffering until the peer answers the
+  // close handshake (up to the close timeout), so a client that ignores it
+  // could hold a full frame with no slot counted — terminate() drops the buffer
+  // at once and reveals nothing about which check failed.
+  const refuse = () => {
+    ws.terminate();
+    release();
+  };
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
-    release();
-    closeUnauthorized(ws);
+    refuse();
   }, HELLO_TIMEOUT_MS);
 
   // A socket that closes or errors before its hello frees its slot and stops
@@ -230,22 +243,19 @@ async function serveBrowser(
     void (async () => {
       const hello = parseBrowserHello(bytes);
       if (!hello) {
-        release();
-        closeUnauthorized(ws);
+        refuse();
         return;
       }
       const device = await authenticateHello(hello.token);
       if (!device) {
-        release();
-        closeUnauthorized(ws);
+        refuse();
         return;
       }
       release();
       await runConnection(ws, device.id, device.userId);
     })().catch((error: unknown) => {
       logger.warn("Browser hello failed", { error: String(error) });
-      release();
-      closeUnauthorized(ws);
+      refuse();
     });
   });
 }
@@ -261,7 +271,13 @@ async function runConnection(
     eq(browserDevices.connectionId, connectionId),
     isNull(browserDevices.revokedAt),
   );
-  await openBrowserConnection(deviceId, connectionId);
+  const opened = await openBrowserConnection(deviceId, connectionId);
+  if (!opened) {
+    // The device was revoked between hello and here, so its row took no
+    // connection: never register the socket or send `connected`, just drop it.
+    ws.terminate();
+    return;
+  }
   if (ws.readyState !== WebSocket.OPEN) {
     await closeBrowserConnection(deviceId, connectionId);
     return;

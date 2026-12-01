@@ -301,9 +301,10 @@ test("a settled success keeps no body in the row and nulls its args", async () =
     false,
   );
 
-  // First read gets it; a second read is unavailable.
-  assert.deepEqual(
-    await calls.browserCall({
+  // First read gets the body from the one-time Redis key; the row stays
+  // `succeeded` but the body is gone, so a second read is unavailable.
+  const read = () =>
+    calls.browserCall({
       deviceId,
       userId,
       threadId,
@@ -311,9 +312,9 @@ test("a settled success keeps no body in the row and nulls its args", async () =
       id,
       action: "read",
       args: { tabId: 1, page: 1 },
-    }),
-    { content: "secret page text" },
-  );
+    });
+  assert.deepEqual(await read(), { content: "secret page text" });
+  await assert.rejects(read(), { code: "RESULT_UNAVAILABLE" });
 });
 
 test("abort brings the deadline forward so the gateway cancels the call", async () => {

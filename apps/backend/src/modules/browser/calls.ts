@@ -150,18 +150,20 @@ export async function settleBrowserDeviceCalls(
 export async function openBrowserConnection(
   deviceId: string,
   connectionId: string,
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
     // Never resurrect `connection_id` on a device revoked between hello and
-    // here; a revoked row stays offline and the connection is torn down on the
-    // first dispatch tick.
-    await tx
+    // here; a revoked row stays offline. The caller closes a socket that
+    // matched no row rather than serving it.
+    const claimed = await tx
       .update(browserDevices)
       .set({ connectionId, heartbeatAt: new Date() })
       .where(
         and(eq(browserDevices.id, deviceId), isNull(browserDevices.revokedAt)),
-      );
+      )
+      .returning({ id: browserDevices.id });
     await settleBrowserDeviceCalls(tx, deviceId);
+    return claimed.length > 0;
   });
 }
 
