@@ -31,6 +31,16 @@ export const BROWSER_ERROR_CODES = [
 ] as const;
 export type BrowserErrorCode = (typeof BROWSER_ERROR_CODES)[number];
 
+/**
+ * WebSocket close code the gateway sends only when the device credential itself
+ * is dead: a well-formed hello whose token matches no live device (unknown,
+ * revoked, or a suspended owner), or an authenticated socket whose device was
+ * revoked. The extension clears the stored credential and stops reconnecting on
+ * this code; every other close (1006, 1008, 1011, a timeout) stays retryable and
+ * looks like a transient drop. In the 4000–4999 application range.
+ */
+export const BROWSER_CLOSE_REVOKED = 4001;
+
 const id = z.string().min(1).max(256);
 
 // Unknown keys in frames are stripped, so a newer peer adding a field never

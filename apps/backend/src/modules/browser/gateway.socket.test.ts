@@ -5,16 +5,25 @@ import WebSocket from "ws";
 import { attachUpgradeRoutes } from "../../api/upgrade";
 
 /**
- * Real `ws` on an ephemeral localhost port, with Redis and the device lookup
- * mocked, so a genuinely oversized and a genuinely malformed pre-auth frame are
- * exercised against the server. Each would make the server's socket emit
- * `error`; without the gateway's `error` listener that is an uncaughtException
- * the process guards turn into an API exit. The assertions prove the socket is
- * closed and the server keeps serving.
+ * Real `ws` on an ephemeral localhost port, with Redis, the device lookup, the
+ * suspension store and the connection-open step mocked, so each pre-auth socket
+ * path is driven against the actual server:
+ * - an oversized or malformed frame makes the server socket emit `error`; the
+ *   gateway must terminate it (1006) and free its slot, not leave a buffered
+ *   frame with the slot already released;
+ * - a dead credential (unknown/revoked token, suspended owner, or a device
+ *   revoked between hello and open) closes with 4001 so the extension stops
+ *   reconnecting; every other refusal stays retryable (1006);
+ * - the unauthenticated-socket cap holds and a freed slot is reused.
  */
 
-vi.hoisted(() => {
+const mocks = vi.hoisted(() => {
   process.env.AUTH_EXTENSION_ID = "abcdefghijklmnopqrstuvwxyzabcdef";
+  return {
+    findFirst: vi.fn(),
+    isUserSuspended: vi.fn(),
+    openBrowserConnection: vi.fn(),
+  };
 });
 
 vi.mock("ioredis", () => ({
@@ -31,7 +40,6 @@ vi.mock("ioredis", () => ({
   },
 }));
 
-const findFirst = vi.hoisted(() => vi.fn());
 vi.mock("@sourceweft/db", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@sourceweft/db")>();
   return {
@@ -42,12 +50,27 @@ vi.mock("@sourceweft/db", async (importOriginal) => {
         ...actual.db.query,
         browserDevices: {
           ...actual.db.query.browserDevices,
-          findFirst,
+          findFirst: mocks.findFirst,
         },
       },
     },
   };
 });
+
+vi.mock("../user-suspension/store", () => ({
+  isUserSuspended: mocks.isUserSuspended,
+}));
+
+// Stub the call-state module: these tests never reach a real dispatch, and
+// controlling openBrowserConnection lets a device be "revoked between hello and
+// open". The other exports are present so loading the gateway succeeds.
+vi.mock("./calls", () => ({
+  BROWSER_RUN_END_CHANNEL: "sourceweft:browser-run-end",
+  openBrowserConnection: mocks.openBrowserConnection,
+  closeBrowserConnection: vi.fn().mockResolvedValue(undefined),
+  recordBrowserResult: vi.fn().mockResolvedValue(undefined),
+  expiredCallSettle: { status: "cancelled", errorCode: "CANCELLED", args: null },
+}));
 
 const {
   BROWSER_SOCKET_PATH,
@@ -55,6 +78,7 @@ const {
   createBrowserGatewayHandler,
   peekUnauthenticatedSockets,
 } = await import("./gateway");
+const { BROWSER_CLOSE_REVOKED } = await import("@sourceweft/contracts/browser");
 
 const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef";
 
@@ -64,7 +88,9 @@ let url: string;
 const clients: WebSocket[] = [];
 
 beforeEach(async () => {
-  findFirst.mockReset().mockResolvedValue(undefined);
+  mocks.findFirst.mockReset().mockResolvedValue(undefined);
+  mocks.isUserSuspended.mockReset().mockResolvedValue(false);
+  mocks.openBrowserConnection.mockReset().mockResolvedValue(true);
   gateway = createBrowserGatewayHandler();
   server = createServer();
   attachUpgradeRoutes(server, { [BROWSER_SOCKET_PATH]: gateway.handler });
@@ -182,4 +208,74 @@ test("the cap refuses the next unauthenticated socket and reuses a freed slot", 
   // The freed slot admits a new socket.
   await opened(connect());
   expect(peekUnauthenticatedSockets()).toBe(MAX_UNAUTHENTICATED_SOCKETS);
+});
+
+test("an error on an unauthenticated socket terminates it (1006) and frees its slot", async () => {
+  const client = connect();
+  await opened(client);
+  // A 9 MiB frame exceeds maxPayload, so the server ws emits `error` before any
+  // hello. The error handler must terminate the socket — dropping the buffered
+  // frame — and only then free the slot, so the client sees an abnormal 1006
+  // close rather than a graceful one it could stall while the frame stays
+  // buffered.
+  client.send(Buffer.alloc(9 * 1024 * 1024));
+  expect((await closedWithin(client, 10_000)).code).toBe(1006);
+  await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+});
+
+test("a hello whose token matches no live device closes with 4001", async () => {
+  mocks.findFirst.mockResolvedValue(undefined); // unknown or revoked token
+  const client = connect();
+  await opened(client);
+  client.send(JSON.stringify({ type: "hello", token: "dead-token" }));
+  expect((await closedWithin(client, 5_000)).code).toBe(BROWSER_CLOSE_REVOKED);
+  await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+});
+
+test("a suspended owner's hello closes with 4001", async () => {
+  mocks.findFirst.mockResolvedValue({ id: "dev-1", userId: "u1" });
+  mocks.isUserSuspended.mockResolvedValue(true);
+  const client = connect();
+  await opened(client);
+  client.send(JSON.stringify({ type: "hello", token: "a-token" }));
+  expect((await closedWithin(client, 5_000)).code).toBe(BROWSER_CLOSE_REVOKED);
+  await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+});
+
+test("a device revoked between hello and open closes an authenticated socket with 4001", async () => {
+  mocks.findFirst.mockResolvedValue({ id: "dev-1", userId: "u1" });
+  mocks.isUserSuspended.mockResolvedValue(false);
+  mocks.openBrowserConnection.mockResolvedValue(false); // revoked before open
+  const client = connect();
+  await opened(client);
+  client.send(JSON.stringify({ type: "hello", token: "a-token" }));
+  expect((await closedWithin(client, 5_000)).code).toBe(BROWSER_CLOSE_REVOKED);
+  // The slot was already freed at authentication, before the open attempt.
+  await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+});
+
+test("a malformed first frame stays retryable — 1006, never 4001", async () => {
+  const client = connect();
+  await opened(client);
+  // A valid frame that is not a hello: a transient refusal, not a dead
+  // credential, so the extension should retry rather than clear its token.
+  client.send(JSON.stringify({ type: "heartbeat" }));
+  const { code } = await closedWithin(client, 5_000);
+  expect(code).toBe(1006);
+  expect(code).not.toBe(BROWSER_CLOSE_REVOKED);
+});
+
+test("a database error while opening the connection closes 1011, not a dead credential", async () => {
+  mocks.findFirst.mockResolvedValue({ id: "dev-1", userId: "u1" });
+  mocks.isUserSuspended.mockResolvedValue(false);
+  // A failure after authentication is a server error, not an auth failure: the
+  // credential is good, so it must stay retryable (1011), never 4001.
+  mocks.openBrowserConnection.mockRejectedValue(new Error("db down"));
+  const client = connect();
+  await opened(client);
+  client.send(JSON.stringify({ type: "hello", token: "a-token" }));
+  const { code } = await closedWithin(client, 5_000);
+  expect(code).toBe(1011);
+  expect(code).not.toBe(BROWSER_CLOSE_REVOKED);
+  await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
 });

@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { browserDevices, browserInvocations, db } from "@sourceweft/db";
 import {
+  BROWSER_CLOSE_REVOKED,
   browserClientFrameSchema,
   type BrowserServerFrame,
 } from "@sourceweft/contracts/browser";
@@ -26,6 +27,10 @@ export const BROWSER_SOCKET_PATH = "/v1/browser-devices/socket";
 const HELLO_TIMEOUT_MS = 5_000;
 const HEARTBEAT_TIMEOUT_MS = 20_000;
 const DISPATCH_INTERVAL_MS = 250;
+/** After a 4001 close the socket is terminated this soon if the peer stays
+ * silent, so a dead-credential refusal still drops its buffer and frees its
+ * slot promptly. */
+const REVOKED_LINGER_MS = 1_000;
 /** Fits a 5 MB PNG screenshot carried as base64 in a result frame (~6.7 MB)
  * with headroom; a hello frame is a few hundred bytes. */
 const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -37,11 +42,14 @@ const MAX_HELLO_BYTES = 4_096;
  * `MAX_PAYLOAD_BYTES` frame per socket while it waits for the hello, and no
  * per-phase receive limit is possible without shrinking the result frame that
  * carries a screenshot — so the bound is on the count of such sockets, not on
- * each one's size. Every refusal `terminate()`s the socket (dropping its buffer
- * at once, not after a graceful close the peer may ignore) and only then frees
- * the slot, so the pre-authentication memory on a replica is capped at this
- * many × `MAX_PAYLOAD_BYTES` (32 × 8 MiB = 256 MiB), a hard ceiling in place of
- * today's unbounded accept. A real hello is a few hundred bytes and clears in
+ * each one's size. A socket's slot is freed only once it is `terminate()`d — on
+ * a refusal, a socket error, or a timeout — so its buffer is always dropped
+ * before (or as) the slot frees, never after a graceful close the peer could
+ * stall. (A dead-credential refusal first sends a 4001 close and holds the slot
+ * until it terminates, at most `REVOKED_LINGER_MS` later.) So the
+ * pre-authentication memory on a replica is capped at this many ×
+ * `MAX_PAYLOAD_BYTES` (32 × 8 MiB = 256 MiB), a hard ceiling in place of today's
+ * unbounded accept. A real hello is a few hundred bytes and clears in
  * well under a second, so 32 concurrent handshakes is ample for a legitimate
  * reconnect burst. (A hostile client that holds all 32 slots can lock out new
  * handshakes on that replica; that is an accepted limitation.)
@@ -182,10 +190,18 @@ export function createBrowserGatewayHandler(): {
       // An `error` on the socket — a frame over maxPayload, a bad opcode or
       // invalid UTF-8, or a transport error — would otherwise be an
       // uncaughtException that the process guards turn into an exit. This
-      // listener is attached before any frame can arrive.
+      // listener is attached before any frame can arrive. While the socket is
+      // still unauthenticated, terminate it (dropping whatever ws has buffered)
+      // before freeing its slot; ws keeps buffering through its graceful close,
+      // so releasing without terminate would leave a full frame in memory with
+      // no slot counted. An authenticated socket (slot already freed) keeps ws's
+      // own close.
       ws.on("error", (error: unknown) => {
         logger.warn("Browser socket error", { error: String(error) });
-        release();
+        if (!released) {
+          ws.terminate();
+          release();
+        }
       });
       void serveBrowser(ws, release);
     });
@@ -212,14 +228,31 @@ async function serveBrowser(
   release: () => void,
 ): Promise<void> {
   let settled = false;
-  // Every refusal destroys the socket before freeing its slot. A graceful
-  // close() would leave ws receiving and buffering until the peer answers the
-  // close handshake (up to the close timeout), so a client that ignores it
-  // could hold a full frame with no slot counted — terminate() drops the buffer
-  // at once and reveals nothing about which check failed.
+  // A retryable refusal (timeout, malformed first frame, a lookup that threw)
+  // destroys the socket before freeing its slot. A graceful close() would leave
+  // ws receiving and buffering until the peer answers the close handshake, so a
+  // client that ignores it could hold a full frame with no slot counted —
+  // terminate() drops the buffer at once and reveals nothing about which check
+  // failed.
   const refuse = () => {
     ws.terminate();
     release();
+  };
+  // A dead credential — a well-formed hello whose token matches no live device —
+  // gets a 4001 close so the extension clears it and stops reconnecting, then is
+  // terminated when the peer answers or `REVOKED_LINGER_MS` passes; the slot is
+  // held (and the buffer bounded) until then. The 256-bit token is already in
+  // the client's hands, so naming the reason reveals nothing new.
+  const refuseRevoked = () => {
+    const terminator = setTimeout(() => {
+      ws.terminate();
+      release();
+    }, REVOKED_LINGER_MS);
+    ws.once("close", () => {
+      clearTimeout(terminator);
+      release();
+    });
+    ws.close(BROWSER_CLOSE_REVOKED, "revoked");
   };
   const timer = setTimeout(() => {
     if (settled) return;
@@ -240,23 +273,35 @@ async function serveBrowser(
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    void (async () => {
-      const hello = parseBrowserHello(bytes);
-      if (!hello) {
-        refuse();
-        return;
-      }
-      const device = await authenticateHello(hello.token);
-      if (!device) {
-        refuse();
-        return;
-      }
-      release();
-      await runConnection(ws, device.id, device.userId);
-    })().catch((error: unknown) => {
-      logger.warn("Browser hello failed", { error: String(error) });
+    const hello = parseBrowserHello(bytes);
+    if (!hello) {
+      // Malformed first frame: retryable, never a dead-credential signal.
       refuse();
-    });
+      return;
+    }
+    void authenticateHello(hello.token).then(
+      (device) => {
+        if (!device) {
+          refuseRevoked();
+          return;
+        }
+        // Authenticated: free the slot, then serve. A failure now is a serving
+        // error (e.g. a database error opening the connection), not an auth
+        // failure — close 1011 with its own message and no token, kept
+        // retryable, and never terminated as if the credential were bad.
+        release();
+        runConnection(ws, device.id, device.userId).catch((error: unknown) => {
+          logger.warn("Browser connection failed", { error: String(error) });
+          if (ws.readyState === WebSocket.OPEN) ws.close(1011, "server error");
+        });
+      },
+      (error: unknown) => {
+        // The token lookup itself failed (e.g. the database): retryable, not a
+        // dead credential, so terminate without 4001.
+        logger.warn("Browser authentication failed", { error: String(error) });
+        refuse();
+      },
+    );
   });
 }
 
@@ -274,8 +319,12 @@ async function runConnection(
   const opened = await openBrowserConnection(deviceId, connectionId);
   if (!opened) {
     // The device was revoked between hello and here, so its row took no
-    // connection: never register the socket or send `connected`, just drop it.
-    ws.terminate();
+    // connection. Never register the socket or send `connected`: tell the
+    // extension its credential is dead (4001), then terminate if it stays
+    // silent. The slot was already freed at authentication.
+    const terminator = setTimeout(() => ws.terminate(), REVOKED_LINGER_MS);
+    ws.once("close", () => clearTimeout(terminator));
+    ws.close(BROWSER_CLOSE_REVOKED, "revoked");
     return;
   }
   if (ws.readyState !== WebSocket.OPEN) {
