@@ -63,6 +63,23 @@ function allowExtensionFraming(response: NextResponse) {
 }
 
 /**
+ * The browser pairing page connects a browser to the account on one click, so
+ * nothing may frame it, not even this app or its extension. Set here because it
+ * must replace the `'self'` from `next.config.ts`; every other page keeps the
+ * extension allowance above.
+ */
+function framingPolicy(request: NextRequest) {
+  const { pathname } = stripLocalePrefix(request.nextUrl.pathname);
+  if (pathname.replace(/\/+$/, "") !== "/browser-pair") {
+    return allowExtensionFraming;
+  }
+  return (response: NextResponse) => {
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    return response;
+  };
+}
+
+/**
  * The sign-in views from `@better-auth-ui` follow the `redirectTo` query value
  * as it is, so a value that is not a path on this origin is removed from the
  * address before any page can read it.
@@ -77,9 +94,9 @@ function dropUnsafeRedirectTo(request: NextRequest) {
 }
 
 export function proxy(request: NextRequest) {
-  return allowExtensionFraming(
-    dropUnsafeRedirectTo(request) ?? routeLocale(request),
-  );
+  // Decided before routing, which may rewrite `request.nextUrl`.
+  const applyFraming = framingPolicy(request);
+  return applyFraming(dropUnsafeRedirectTo(request) ?? routeLocale(request));
 }
 
 function routeLocale(request: NextRequest) {

@@ -8,6 +8,7 @@ export type SettingsCenterTab =
   | "billing"
   | "approvals"
   | "memory"
+  | "browsers"
   | "local"
   | "about";
 export type BillingScope = "personal" | "team";

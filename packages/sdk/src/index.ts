@@ -3,6 +3,7 @@ export * from "./agent-tasks-client";
 export * from "./assistant-client";
 export * from "./notifications-client";
 export * from "./billing-client";
+export * from "./browser-devices-client";
 export * from "./connectors-client";
 export * from "./content-client";
 export * from "./dashboard-client";

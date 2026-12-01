@@ -2,6 +2,7 @@ import { AgentTasksClient } from "./agent-tasks-client";
 import { AssistantClient } from "./assistant-client";
 import { DeploymentClient } from "./deployment-client";
 import { BillingClient } from "./billing-client";
+import { BrowserDevicesClient } from "./browser-devices-client";
 import { ConnectorsClient } from "./connectors-client";
 import { ContentClient } from "./content-client";
 import { DashboardClient } from "./dashboard-client";
@@ -19,6 +20,7 @@ export type SourceweftClient = {
   readonly agentTasks: AgentTasksClient;
   readonly assistant: AssistantClient;
   readonly billing: BillingClient;
+  readonly browserDevices: BrowserDevicesClient;
   readonly deployment: DeploymentClient;
   readonly connectors: ConnectorsClient;
   readonly content: ContentClient;
@@ -50,6 +52,7 @@ export function createSourceweftClient(baseUrl: string): SourceweftClient {
     agentTasks: new AgentTasksClient(http),
     assistant: new AssistantClient(http),
     billing: new BillingClient(http),
+    browserDevices: new BrowserDevicesClient(http),
     deployment: new DeploymentClient(http),
     connectors: new ConnectorsClient(http),
     content: new ContentClient(http),

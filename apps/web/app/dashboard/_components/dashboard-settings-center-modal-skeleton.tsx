@@ -258,7 +258,7 @@ export function BillingPanelSkeleton() {
 function UtilityPanelSkeleton({
   tab,
 }: {
-  tab: "approvals" | "memory" | "about" | "local";
+  tab: "approvals" | "memory" | "browsers" | "about" | "local";
 }) {
   return (
     <div className="space-y-4">
@@ -304,6 +304,7 @@ export function SettingsCenterPanelSkeleton({
   if (
     visibleTab === "approvals" ||
     visibleTab === "memory" ||
+    visibleTab === "browsers" ||
     visibleTab === "about" ||
     visibleTab === "local"
   ) {
@@ -327,6 +328,7 @@ export function DashboardSettingsCenterModalSkeleton({
     "billing",
     "approvals",
     "memory",
+    "browsers",
     ...(isLocalPc ? ["local" as const] : []),
     "about",
   ];

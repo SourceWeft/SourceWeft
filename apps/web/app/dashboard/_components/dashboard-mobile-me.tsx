@@ -49,7 +49,7 @@ import {
 import { useWorkspaceLayout } from "./dashboard-workspace-layout";
 import { swipeBackProps } from "@/lib/left-edge-swipe";
 
-type MobileMePanel = Exclude<SettingsCenterTab, "local">;
+type MobileMePanel = Exclude<SettingsCenterTab, "local" | "browsers">;
 type IconComponent = React.ComponentType<{ className?: string }>;
 
 // Grouped like the iOS Settings app: one rounded card per group, a tinted

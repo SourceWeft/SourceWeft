@@ -88,6 +88,9 @@ vi.mock("./dashboard-settings-center/local-host-panel", () => ({
 vi.mock("./dashboard-settings-center/team-panel", () => ({
   TeamPanel: () => null,
 }));
+vi.mock("./dashboard-settings-center/browser-devices-panel", () => ({
+  BrowserDevicesPanel: () => <h2>Browsers content</h2>,
+}));
 vi.mock("./dashboard-settings-center/billing-panel", () => ({
   BillingPanel: () => null,
 }));
@@ -183,6 +186,12 @@ test.each(["macos", "windows", "linux"])(
     expect(dialog.textContent).toContain("Local computer content");
   },
 );
+
+test("Web opens the connected browsers list from Settings", async () => {
+  const dialog = await settings();
+  await click(button("Browsers", dialog));
+  expect(dialog.textContent).toContain("Browsers content");
+});
 
 test("Web retains About and core edition hides billing sections", async () => {
   host.billing = false;

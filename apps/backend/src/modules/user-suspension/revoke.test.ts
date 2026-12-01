@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   closeLocalConnection: vi.fn(),
   stopRun: vi.fn(),
   stopRunForRevocation: vi.fn(),
+  revokeBrowserDevice: vi.fn(),
 }));
 
 vi.mock("@sourceweft/db", () => ({ database: { query: mocks.query } }));
@@ -22,6 +23,9 @@ vi.mock("../auth/auth", () => ({
 }));
 vi.mock("../devices/connection-lifecycle", () => ({
   closeLocalConnection: mocks.closeLocalConnection,
+}));
+vi.mock("../browser/pairing", () => ({
+  revokeBrowserDevice: mocks.revokeBrowserDevice,
 }));
 vi.mock("../threads", () => ({
   durableChatRunService: {
@@ -42,8 +46,12 @@ beforeEach(() => {
         rows: [{ id: "dev-1", connectionId: "conn-1" }],
       });
     }
+    if (sql.includes("from browser_devices")) {
+      return Promise.resolve({ rows: [{ id: "web-1" }, { id: "web-2" }] });
+    }
     return Promise.resolve({ rows: [] });
   });
+  mocks.revokeBrowserDevice.mockReset().mockResolvedValue(undefined);
   mocks.deleteUserSessions.mockReset().mockResolvedValue(undefined);
   mocks.closeLocalConnection.mockReset().mockResolvedValue(undefined);
   mocks.stopRun.mockReset().mockResolvedValue(undefined);
@@ -68,4 +76,25 @@ test("stops live runs by id through the membership-free path, never stopRun", as
 test("a run that cannot be stopped rejects the whole revocation (for retry)", async () => {
   mocks.stopRunForRevocation.mockRejectedValueOnce(new Error("run gone"));
   await assert.rejects(revokeUserAccess("user-1"), /run gone/);
+});
+
+test("deletes unused pairings, then revokes every live browser", async () => {
+  await revokeUserAccess("user-1");
+
+  const statements = mocks.query.mock.calls.map(([sql]) => String(sql));
+  const pairings = statements.findIndex((sql) =>
+    sql.includes("delete from browser_pairings where user_id = $1"),
+  );
+  const browsers = statements.findIndex((sql) =>
+    sql.includes("from browser_devices"),
+  );
+  assert.deepStrictEqual(mocks.query.mock.calls[pairings]?.[1], ["user-1"]);
+  // Pairings go first: a claim in flight holds its pairing row, so this delete
+  // waits for it and the later select sees the browser it created.
+  assert.ok(pairings >= 0 && pairings < browsers);
+  assert.match(statements[browsers]!, /revoked_at is null/);
+  assert.deepStrictEqual(mocks.revokeBrowserDevice.mock.calls, [
+    ["user-1", "web-1"],
+    ["user-1", "web-2"],
+  ]);
 });

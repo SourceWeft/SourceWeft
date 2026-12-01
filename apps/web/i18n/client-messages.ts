@@ -128,6 +128,8 @@ export const CLIENT_NAMESPACES = {
     "study",
     "table",
   ],
+  /** `app/browser-pair`: connecting the user's browser extension. */
+  browserPair: ["browserPair"],
   /** `app/artifact-preview`: renders the chat canvas around a shared artifact. */
   artifactPreview: [
     "artifactShare.preview",

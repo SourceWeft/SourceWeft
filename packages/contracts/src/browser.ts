@@ -68,6 +68,43 @@ export const browserServerFrameSchema = z.discriminatedUnion("type", [
 ]);
 export type BrowserServerFrame = z.infer<typeof browserServerFrameSchema>;
 
+/**
+ * Pairing is PKCE: the extension keeps a verifier (32 random bytes, base64url)
+ * and sends the web app its challenge, the lowercase hex SHA-256 of that string.
+ */
+export const browserPairingRequestSchema = z.strictObject({
+  challenge: z.string().regex(/^[0-9a-f]{64}$/),
+  name: z.string().trim().min(1).max(256),
+});
+export type CreateBrowserPairingRequest = z.infer<
+  typeof browserPairingRequestSchema
+>;
+export type CreateBrowserPairingResponse = { redirectUrl: string };
+
+// Deliberately loose on shape: any wrong verifier must reach the check that
+// spends the code, not be turned away before it.
+export const browserClaimRequestSchema = z.strictObject({
+  code: z.string().min(1).max(128),
+  verifier: z.string().min(1).max(128),
+});
+export type ClaimBrowserPairingRequest = z.infer<
+  typeof browserClaimRequestSchema
+>;
+export type ClaimBrowserPairingResponse = {
+  id: string;
+  userId: string;
+  token: string;
+};
+
+export type BrowserDevice = {
+  id: string;
+  name: string;
+  online: boolean;
+  /** ISO 8601. */
+  createdAt: string;
+};
+export type ListBrowserDevicesResponse = { devices: BrowserDevice[] };
+
 const tabId = z.number().int().nonnegative();
 
 export const browserActionArgsSchemas = {

@@ -1,5 +1,6 @@
 import { database } from "@sourceweft/db";
 import { auth } from "../auth/auth";
+import { revokeBrowserDevice } from "../browser/pairing";
 import { closeLocalConnection } from "../devices/connection-lifecycle";
 import { durableChatRunService } from "../threads";
 
@@ -60,7 +61,23 @@ export async function revokeUserAccess(userId: string): Promise<void> {
     [userId],
   );
 
-  // 4. Stop the user's own chat runs that are still going. Queued work and
+  // 4. Delete unused browser pairing codes, then revoke every paired browser.
+  //    In this order: a claim in flight holds its pairing row, so the delete
+  //    waits for it and the select below sees the browser it created. A
+  //    revoked browser stays revoked after the suspension is lifted.
+  await database.query(`delete from browser_pairings where user_id = $1`, [
+    userId,
+  ]);
+  const browsers = await database.query<{ id: string }>(
+    `select id from browser_devices
+     where user_id = $1 and revoked_at is null`,
+    [userId],
+  );
+  for (const browser of browsers.rows) {
+    await revokeBrowserDevice(userId, browser.id);
+  }
+
+  // 5. Stop the user's own chat runs that are still going. Queued work and
   //    in-flight turns are cancelled; a deliverable already being produced is
   //    not interrupted beyond the run's normal stop. This stops by run id with
   //    no membership check: a user removed from a team keeps their queued runs,

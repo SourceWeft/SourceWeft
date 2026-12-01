@@ -1263,7 +1263,8 @@
       "close": "Close",
       "srTitle": "Settings center",
       "accountGroup": "Account & workspace",
-      "desktopGroup": "Desktop app"
+      "desktopGroup": "Desktop app",
+      "browsers": "Browsers"
     },
     "account": {
       "profileTitle": "Profile",
@@ -1627,6 +1628,19 @@
       "later": "Later today — do not remind again",
       "storageError": "Could not save today’s reminder preference. Allow local storage and try again.",
       "downloadError": "Could not open the download link. Please try again."
+    },
+    "browsers": {
+      "title": "Connected browsers",
+      "description": "Browsers connected through the SourceWeft extension, which the agent can read and, later, act in. Disconnect any you no longer use.",
+      "loading": "Loading browsers…",
+      "empty": "No browsers are connected.",
+      "online": "Online",
+      "offline": "Offline",
+      "added": "Added {date}",
+      "disconnect": "Disconnect",
+      "disconnecting": "Disconnecting…",
+      "loadError": "Could not load your browsers.",
+      "disconnectError": "Could not disconnect this browser."
     }
   },
   "dashboardSkills": {
@@ -8313,5 +8327,20 @@
       "score": "How this score is calculated",
       "scan": "How the scan works"
     }
+  },
+  "browserPair": {
+    "title": "Connect this browser",
+    "description": "Allow the SourceWeft agent to read pages in this browser and, later, to act in it on your behalf.",
+    "account": "Signed in as {email}",
+    "browser": "Browser name",
+    "warning": "Continue only if you just started this yourself from the SourceWeft extension in this browser.",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "cancel": "Cancel",
+    "cancelled": "Nothing was connected. You can close this window.",
+    "loading": "Checking your sign-in…",
+    "invalid": "This connection link is incomplete or invalid. Start again from the SourceWeft extension.",
+    "sessionError": "Could not check your sign-in. Reload the page to try again.",
+    "failed": "Could not connect this browser. Try again."
   }
 }

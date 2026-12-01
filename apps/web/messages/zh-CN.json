@@ -1254,7 +1254,8 @@
       "close": "关闭",
       "srTitle": "设置中心",
       "accountGroup": "账户与工作区",
-      "desktopGroup": "桌面应用"
+      "desktopGroup": "桌面应用",
+      "browsers": "浏览器"
     },
     "account": {
       "profileTitle": "个人资料",
@@ -1618,6 +1619,19 @@
       "later": "稍后，今天不再提醒",
       "storageError": "无法保存今天的提醒偏好，请允许本地存储后重试。",
       "downloadError": "无法打开下载链接，请重试。"
+    },
+    "browsers": {
+      "title": "已连接的浏览器",
+      "description": "通过 SourceWeft 扩展连接的浏览器，agent 可以读取其中的页面，并在之后进行操作。不再使用的浏览器请断开连接。",
+      "loading": "正在加载浏览器…",
+      "empty": "尚未连接任何浏览器。",
+      "online": "在线",
+      "offline": "离线",
+      "added": "添加于 {date}",
+      "disconnect": "断开连接",
+      "disconnecting": "正在断开…",
+      "loadError": "无法加载你的浏览器。",
+      "disconnectError": "无法断开此浏览器的连接。"
     }
   },
   "dashboardSkills": {
@@ -8304,5 +8318,20 @@
       "score": "这个评分如何计算",
       "scan": "扫描如何进行"
     }
+  },
+  "browserPair": {
+    "title": "连接此浏览器",
+    "description": "允许 SourceWeft agent 读取此浏览器中的页面，并在之后代你操作此浏览器。",
+    "account": "当前账号：{email}",
+    "browser": "浏览器名称",
+    "warning": "仅当这是你刚刚在此浏览器的 SourceWeft 扩展中亲自发起的操作时，才继续。",
+    "connect": "连接",
+    "connecting": "正在连接…",
+    "cancel": "取消",
+    "cancelled": "未连接任何内容。你可以关闭此窗口。",
+    "loading": "正在检查登录状态…",
+    "invalid": "此连接链接不完整或无效。请在 SourceWeft 扩展中重新发起。",
+    "sessionError": "无法检查登录状态。请刷新页面重试。",
+    "failed": "无法连接此浏览器，请重试。"
   }
 }

@@ -23,6 +23,7 @@ import { workspaceRoleGuard } from "./middleware/workspace-role";
 import { registerAuthAppleRoutes } from "./routes/auth-apple";
 import { registerAuthMetaRoutes } from "./routes/auth-meta";
 import { registerBillingRoutes } from "./routes/billing";
+import { registerBrowserDeviceRoutes } from "./routes/browser-devices";
 import { registerContentRoutes } from "./routes/content";
 import { registerConnectorOAuthRoutes } from "./routes/connectors-oauth";
 import { registerConnectorWebhookRoutes } from "./routes/connectors-webhooks";
@@ -130,6 +131,7 @@ export function createApp() {
   registerAuthAppleRoutes(app);
   registerLocalDeviceRoutes(app);
   registerLocalNetworkRoutes(app);
+  registerBrowserDeviceRoutes(app);
   registerConnectorOAuthRoutes(app);
   registerConnectorWebhookRoutes(app);
   registerWorkspaceRoutes(app);

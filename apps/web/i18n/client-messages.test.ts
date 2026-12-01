@@ -19,6 +19,7 @@ const AREA_DIRS: Record<string, ClientMessageArea> = {
   auth: "auth",
   dashboard: "dashboard",
   "artifact-preview": "artifactPreview",
+  "browser-pair": "browserPair",
 };
 
 /**
@@ -132,6 +133,7 @@ function areaEntries(): Record<ClientMessageArea, string[]> {
     auth: [],
     dashboard: [],
     artifactPreview: [],
+    browserPair: [],
   };
   for (const entry of readdirSync(appRoot, { withFileTypes: true })) {
     const path = join(appRoot, entry.name);
@@ -206,6 +208,7 @@ test("nested providers are wired in the layouts of the areas that define them", 
     "auth/layout.tsx": "auth",
     "dashboard/layout.tsx": "dashboard",
     "artifact-preview/layout.tsx": "artifactPreview",
+    "browser-pair/layout.tsx": "browserPair",
   };
   for (const [layout, area] of Object.entries(wired)) {
     expect(readFileSync(join(appRoot, layout), "utf8")).toContain(
