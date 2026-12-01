@@ -20,6 +20,7 @@ import {
 } from "../../../../../lib/analytics-events";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
+import type { ComposerRestore } from "./composer-restore";
 import { EmptyState } from "./empty-state";
 import {
   coerceSkillIdsSelection,
@@ -149,6 +150,8 @@ export function ChatCanvas({
   composerInitialCommand = null,
   composerInitialInput,
   composerResetKey,
+  composerRestores,
+  onComposerRestored,
   editingMessageId = null,
   highlightedMessageId = null,
   hasOlderMessages = false,
@@ -169,7 +172,6 @@ export function ChatCanvas({
   assistantVersionById,
   mode,
   sourcesVisible,
-  threadTitle,
   onActiveVersionChange,
   onArtifactPreview,
   onCancelEditing,
@@ -240,6 +242,9 @@ export function ChatCanvas({
   composerInitialCommand?: ChatSendInput["command"] | null;
   composerInitialInput?: string;
   composerResetKey?: number;
+  /** Messages that were not sent, to put back into the thread composer. */
+  composerRestores?: ComposerRestore[];
+  onComposerRestored?: (id: string) => void;
   editingMessageId?: string | null;
   highlightedMessageId?: string | null;
   hasOlderMessages?: boolean;
@@ -251,7 +256,6 @@ export function ChatCanvas({
   assistantVersionById?: ReadonlyMap<string, AssistantVersionIndexEntry>;
   mode: "thread" | "new";
   sourcesVisible: boolean;
-  threadTitle: string;
   onActiveVersionChange?: (input: {
     groupId: string;
     branchIndex: number;
@@ -1027,7 +1031,10 @@ export function ChatCanvas({
               initialCommand={composerInitialCommand}
               initialInput={composerInitialInput}
               isEditing={isEditing}
-              inputKey={threadTitle + "-" + (composerResetKey ?? 0)}
+              // Not the title: it changes mid-thread and remounting drops input.
+              inputKey={`${messageRecoveryKey ?? ""}-${composerResetKey ?? 0}`}
+              restores={composerRestores}
+              onRestored={onComposerRestored}
               onCancelEditing={onCancelEditing}
               onRemoveSource={handleRemoveSource}
               onSkillSelectionChange={handleSkillSelectionChange}

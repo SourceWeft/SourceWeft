@@ -35,6 +35,7 @@ import type {
   ChatSendInput,
   ToolConfirmationInterventionSignal,
 } from "../../_components/chat-canvas";
+import type { ComposerRestore } from "../../_components/chat-canvas/composer-restore";
 import {
   EMPTY_ACTIVE_CONNECTOR_TOOLS,
   resolveActiveConnectorToolState,
@@ -300,6 +301,29 @@ export function useThreadPageController({
     ChatSendInput["command"] | null
   >(null);
   const [composerResetKey, setComposerResetKey] = useState(0);
+  const [pendingRestores, setPendingRestores] = useState<
+    Array<ComposerRestore & { threadId: string }>
+  >([]);
+  const restoreSeqRef = useRef(0);
+  const restoreComposerInput = useCallback(
+    ({ content, images }: Omit<ComposerRestore, "id">) => {
+      restoreSeqRef.current += 1;
+      const id = `restore-${restoreSeqRef.current}`;
+      setPendingRestores((current) => [
+        ...current,
+        { id, threadId, content, images },
+      ]);
+    },
+    [threadId],
+  );
+  const onComposerRestored = useCallback((id: string) => {
+    setPendingRestores((current) => current.filter((item) => item.id !== id));
+  }, []);
+  // A message belongs to the thread it was written in.
+  const composerRestores = useMemo(
+    () => pendingRestores.filter((item) => item.threadId === threadId),
+    [pendingRestores, threadId],
+  );
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [loadedThreadMessagesKey, setLoadedThreadMessagesKey] = useState<
     string | null
@@ -791,8 +815,8 @@ export function useThreadPageController({
     selectedByokModels,
     selectedModels,
     setArtifactsRefreshKey,
+    restoreComposerInput,
     setComposerInitialInput,
-    setComposerResetKey,
     setMessages,
     setStreamingAssistantSnapshot,
     setWorkfilesRefreshKey,
@@ -987,6 +1011,7 @@ export function useThreadPageController({
       });
       if ("dropped" in plan) {
         toast.error(t("toasts.chatStayedBusy"));
+        restoreComposerInput(queued.input);
         return;
       }
       // Front-insert so the loser goes next (FIFO fairness).
@@ -998,7 +1023,7 @@ export function useThreadPageController({
         QUEUED_SEND_RETRY_BACKOFF_MS,
       );
     },
-    [t],
+    [restoreComposerInput, t],
   );
 
   const handleSendMessage = useCallback(
@@ -1011,8 +1036,14 @@ export function useThreadPageController({
         attempts?: number;
       },
     ) => {
+      // The composer has already cleared (or the queue has dropped the item),
+      // so a refused message has to be handed back.
+      const refuseSend = (message: string) => {
+        toast.error(message);
+        restoreComposerInput(input);
+      };
       if (!localConversationStatus.ready) {
-        toast.error(
+        refuseSend(
           localConversationStatus.message ?? t("toasts.computerUnavailable"),
         );
         return;
@@ -1020,7 +1051,7 @@ export function useThreadPageController({
       try {
         await synchronizeHubBeforeSend();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : t("toasts.hubUpdating"));
+        refuseSend(e instanceof Error ? e.message : t("toasts.hubUpdating"));
         return;
       }
       // Set only when replaying a queued send: on a 409 re-queue the same item.
@@ -1036,7 +1067,11 @@ export function useThreadPageController({
           : undefined;
       const text = input.content.trim();
       const images = input.images ?? [];
-      if ((!text && images.length === 0) || hasActivelyRunningToolWorkState) {
+      if (!text && images.length === 0) {
+        return;
+      }
+      if (hasActivelyRunningToolWorkState) {
+        restoreComposerInput(input);
         return;
       }
       // A run is streaming (ours or another member's) — queue instead of
@@ -1061,7 +1096,7 @@ export function useThreadPageController({
         return;
       }
       if (modelCatalogStatus !== "ready") {
-        toast.error(
+        refuseSend(
           modelCatalogStatus === "error"
             ? t("modelCatalog.failedToast")
             : t("modelCatalog.loadingToast"),
@@ -1069,12 +1104,12 @@ export function useThreadPageController({
         return;
       }
       if (!selectedModels.llm?.capabilities) {
-        toast.error(t("toasts.modelCapabilitiesNotLoaded"));
+        refuseSend(t("toasts.modelCapabilitiesNotLoaded"));
         return;
       }
 
       if (!sourceSelectionReady) {
-        toast.error(t("toasts.sourcesLoadingOrSavingWait"));
+        refuseSend(t("toasts.sourcesLoadingOrSavingWait"));
         return;
       }
       const contextSourceIds = resolveContextSourceIds({
@@ -1209,6 +1244,7 @@ export function useThreadPageController({
       requeueSendAfterRunActive,
       localConversationStatus.ready,
       localConversationStatus.message,
+      restoreComposerInput,
       setActiveVersionByGroup,
       streamThreadAction,
     ],
@@ -1482,6 +1518,8 @@ export function useThreadPageController({
     composerInitialInput,
     firstTurn,
     composerResetKey,
+    composerRestores,
+    onComposerRestored,
     composerOptions,
     disabledToolNames,
     displayedCitations,

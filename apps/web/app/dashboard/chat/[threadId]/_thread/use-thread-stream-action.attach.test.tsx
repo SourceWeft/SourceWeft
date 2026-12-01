@@ -72,7 +72,7 @@ function Harness() {
     selectedModels: {} as never,
     setArtifactsRefreshKey: () => {},
     setComposerInitialInput: () => {},
-    setComposerResetKey: () => {},
+    restoreComposerInput: () => {},
     setMessages: (updater) => {
       messages = updater(messages);
     },
