@@ -9,11 +9,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { AdminPage, AdminPageSize } from "@sourceweft/contracts";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { Input } from "@sourceweft/ui-web/components/ui/input";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { useAdminOverview } from "../../_components/admin-overview-context";
+import { AdminPagination } from "../../_components/admin-pagination";
 import {
   AdminEmpty,
   AdminError,
@@ -21,6 +23,8 @@ import {
   AdminList,
   AdminLoading,
 } from "../../_components/admin-ui";
+import { useAdminPage } from "../../_components/use-admin-page";
+import type { AdminQueueView } from "../../../../../lib/admin-queue-query";
 import {
   acknowledgeSkillVersion,
   delistSkill,
@@ -38,13 +42,6 @@ import {
 } from "../../../skills/_components/skills-market-browse";
 
 type QueueItem = SkillListingQueueEntry;
-
-/** `nextCursor` and `total` come only from a queue that is read in pages. */
-type QueuePage = {
-  items: QueueItem[];
-  nextCursor?: string | null;
-  total?: number;
-};
 
 /**
  * A public skill whose new version added scan flags or scripts. It is public
@@ -72,8 +69,8 @@ const QUEUES = {
     // listing queue shares the rest of the review queue's.
     section: "review",
     takesReason: true,
-    // Read a page at a time: this queue can hold tens of thousands.
-    load: (cursor?: string): Promise<QueuePage> => listSkillReviewQueue(cursor),
+    load: (view: AdminQueueView): Promise<AdminPage<QueueItem>> =>
+      listSkillReviewQueue(view),
     approve: (item: QueueItem, reason?: string) =>
       publishSkillSubmission(item.skillVersionId, reason),
     decline: (item: QueueItem, reason?: string) =>
@@ -82,7 +79,8 @@ const QUEUES = {
   listing: {
     section: "listingQueue",
     takesReason: false,
-    load: (): Promise<QueuePage> => listSkillListingQueue(),
+    load: (view: AdminQueueView): Promise<AdminPage<QueueItem>> =>
+      listSkillListingQueue(view),
     approve: (item: QueueItem) =>
       isPublicUpdate(item)
         ? acknowledgeSkillVersion(item.skillVersionId)
@@ -108,15 +106,27 @@ type SkillMdState =
   | { status: "ready"; content: string | null };
 
 /**
- * The skill market's flagged review queue: draft versions the automated scan
- * would not publish on its own. The queue is a list on one side and the chosen
- * skill on the other: a reviewer reads the flags and the SKILL.md, then
- * publishes or rejects, optionally recording why.
+ * One of the skill market's queues, a page at a time: `review` holds the draft
+ * versions the automated scan would not publish on its own, `listing` the
+ * published skills waiting to be public. A queue is a list on one side and the
+ * chosen skill on the other: a reviewer reads the flags and the SKILL.md, then
+ * says yes or no, optionally recording why. The page and its size come from
+ * the caller.
  */
 export function SkillReviewQueue({
-  queue = "review",
+  queue,
+  page,
+  pageSize,
+  onPage,
+  onPageSize,
+  onPastEnd,
 }: {
-  queue?: keyof typeof QUEUES;
+  queue: keyof typeof QUEUES;
+  page: number;
+  pageSize: AdminPageSize;
+  onPage: (page: number) => void;
+  onPageSize: (size: AdminPageSize) => void;
+  onPastEnd: (lastPage: number) => void;
 }) {
   const tm = useTranslations("dashboardSkillsMarket");
   const ta = useTranslations("dashboardAdmin");
@@ -127,13 +137,29 @@ export function SkillReviewQueue({
     approve,
     decline,
   } = QUEUES[queue];
-  const [items, setItems] = React.useState<QueueItem[] | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  // Where the next page starts, and how many are waiting in all.
-  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
-  const [total, setTotal] = React.useState<number | null>(null);
-  const [loadingMore, setLoadingMore] = React.useState(false);
-  const [busy, setBusy] = React.useState<Set<string>>(new Set());
+  const fetch = React.useCallback(
+    () => loadQueue({ page, pageSize }),
+    [loadQueue, page, pageSize],
+  );
+  const { data, busy, error, reload } = useAdminPage({
+    page,
+    fetch,
+    onPastEnd,
+  });
+  // The versions being decided, and those decided that the page still shows.
+  const [decisions, setDecisions] = React.useState<
+    ReadonlyMap<string, "running" | "done">
+  >(new Map());
+  const [seenData, setSeenData] = React.useState(data);
+  if (seenData !== data) {
+    // A new page: what it still lists can be decided again.
+    setSeenData(data);
+    setDecisions(
+      new Map([...decisions].filter(([, state]) => state === "running")),
+    );
+  }
+  // The slug of the last decision that failed.
+  const [failed, setFailed] = React.useState<string | null>(null);
   const { refresh: refreshOverview } = useAdminOverview();
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const [skillMd, setSkillMd] = React.useState<Record<string, SkillMdState>>(
@@ -143,60 +169,18 @@ export function SkillReviewQueue({
   // Scan flags in words; an unknown flag is shown as it is.
   const flagLabels = tm.raw("flagLabels") as Record<string, string>;
 
-  const load = React.useCallback(async () => {
-    setError(null);
-    try {
-      const result = await loadQueue();
-      setItems(result.items);
-      setNextCursor(result.nextCursor ?? null);
-      setTotal(result.total ?? null);
-    } catch (caught) {
-      const status = (caught as { status?: number } | null)?.status;
-      setError(
-        status === 403
-          ? tm(`${section}.forbidden`)
-          : tm(`${section}.loadFailed`),
-      );
-      setItems([]);
-    }
-  }, [loadQueue, section, tm]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function loadMore() {
-    if (!nextCursor || loadingMore) return;
-    setLoadingMore(true);
-    setError(null);
-    try {
-      const result = await loadQueue(nextCursor);
-      setItems((prev) => {
-        const seen = new Set((prev ?? []).map((item) => item.skillVersionId));
-        return [
-          ...(prev ?? []),
-          ...result.items.filter((item) => !seen.has(item.skillVersionId)),
-        ];
-      });
-      setNextCursor(result.nextCursor ?? null);
-      if (result.total !== undefined) setTotal(result.total);
-    } catch {
-      setError(tm("review.loadMoreFailed"));
-    } finally {
-      setLoadingMore(false);
-    }
-  }
-
-  // Every loaded entry has been decided while more are waiting: read on.
-  const drained = items !== null && items.length === 0 && nextCursor !== null;
-  React.useEffect(() => {
-    if (drained) void load();
-  }, [drained, load]);
+  const loadError = error
+    ? (error as { status?: number }).status === 403
+      ? tm(`${section}.forbidden`)
+      : tm(`${section}.loadFailed`)
+    : null;
+  const items = data?.items ?? [];
+  const total = loadError ? 0 : (data?.total ?? 0);
 
   // The skill being read: the chosen one, or the first while none is chosen
   // or the chosen one has been decided and left the queue.
   const selected =
-    items?.find((item) => item.skillVersionId === selectedKey) ?? items?.[0];
+    items.find((item) => item.skillVersionId === selectedKey) ?? items[0];
   const selectedVersionId = selected?.skillVersionId;
   const selectedSkillId = selected?.skillId;
 
@@ -233,28 +217,31 @@ export function SkillReviewQueue({
 
   async function act(item: QueueItem, action: "publish" | "reject") {
     const key = item.skillVersionId;
-    setBusy((prev) => new Set(prev).add(key));
-    try {
-      await (action === "publish" ? approve : decline)(item, reasons[key]);
-      setItems((prev) =>
-        prev ? prev.filter((entry) => entry.skillVersionId !== key) : prev,
-      );
-      setTotal((prev) => (prev === null ? prev : Math.max(prev - 1, 0)));
-      refreshOverview();
-    } catch {
-      setError(tm("review.actionFailed", { slug: item.slug }));
-    } finally {
-      setBusy((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
+    const mark = (state: "running" | "done" | null) =>
+      setDecisions((prev) => {
+        const next = new Map(prev);
+        if (state) next.set(key, state);
+        else next.delete(key);
         return next;
       });
+    setFailed(null);
+    mark("running");
+    try {
+      await (action === "publish" ? approve : decline)(item, reasons[key]);
+    } catch {
+      setFailed(item.slug);
+      mark(null);
+      return;
     }
+    // Stays busy: the reload takes the entry away.
+    mark("done");
+    refreshOverview();
+    void reload();
   }
 
   function renderDetail(item: QueueItem) {
     const key = item.skillVersionId;
-    const isBusy = busy.has(key);
+    const isBusy = decisions.has(key);
     const skillDoc = skillMd[key];
     const publicUpdate = queue === "listing" && isPublicUpdate(item);
     const changes = item.changes ?? null;
@@ -468,92 +455,101 @@ export function SkillReviewQueue({
   }
 
   return (
-    <div className={queue === "listing" ? "mt-12" : undefined}>
+    <div
+      className={queue === "listing" ? "mt-12" : undefined}
+      data-testid={`${queue}-queue`}
+    >
       <AdminHeader
         description={tm(`${section}.intro`)}
         level={queue === "review" ? 1 : 2}
         title={
           <>
             {tm(`${section}.title`)}
-            {items && items.length > 0 ? (
+            {total > 0 ? (
               <Badge className="ml-2 align-middle" variant="secondary">
-                {total ?? items.length}
+                {total}
               </Badge>
             ) : null}
           </>
         }
       />
 
-      {error ? <AdminError className="mt-6">{error}</AdminError> : null}
+      {failed !== null ? (
+        <AdminError className="mt-6">
+          {tm("review.actionFailed", { slug: failed })}
+        </AdminError>
+      ) : null}
 
-      {items === null || drained ? (
+      {loadError ? (
+        <AdminError className="mt-6">{loadError}</AdminError>
+      ) : data === null ? (
         <AdminLoading className="mt-4">{tm(`${section}.loading`)}</AdminLoading>
-      ) : items.length === 0 || !selected ? (
-        error ? null : (
-          <AdminEmpty className="mt-6" done>
-            {tm(`${section}.empty`)}
-          </AdminEmpty>
-        )
       ) : (
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
-          <div className="lg:sticky lg:top-0">
-            <AdminList className="lg:max-h-[72vh] lg:overflow-y-auto">
-              {items.map((item) => {
-                const active = item.skillVersionId === selected.skillVersionId;
-                const critical = item.flags.some(isCriticalSkillFlag);
-                return (
-                  <button
-                    aria-pressed={active}
-                    className={cn(
-                      "block w-full border-l-[3px] px-3 py-2.5 text-left transition-colors hover:bg-muted/50",
-                      critical ? "border-l-destructive" : "border-l-amber-500",
-                      active && "bg-muted",
-                    )}
-                    data-testid="review-row"
-                    key={item.skillVersionId}
-                    onClick={() => setSelectedKey(item.skillVersionId)}
-                    type="button"
-                  >
-                    <span className="block truncate text-sm font-medium">
-                      {item.displayName}
-                    </span>
-                    <span className="block truncate font-mono text-xs text-muted-foreground">
-                      {item.slug}
-                    </span>
-                    <span className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <span className="truncate">
-                        {tm("review.flagCount", { count: item.flags.length })}
-                      </span>
-                      <span className="shrink-0">
-                        {relativeTime(item.createdAt, ta)}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </AdminList>
-            {nextCursor ? (
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground">
-                  {total === null
-                    ? null
-                    : tm("review.shownOf", { shown: items.length, total })}
-                </span>
-                <Button
-                  disabled={loadingMore}
-                  onClick={() => void loadMore()}
-                  size="sm"
-                  variant="outline"
-                >
-                  {loadingMore ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : null}
-                  {tm("review.loadMore")}
-                </Button>
+        <div className="mt-6 space-y-4">
+          {!selected ? (
+            <AdminEmpty done>{tm(`${section}.empty`)}</AdminEmpty>
+          ) : (
+            <div
+              aria-busy={busy}
+              className={cn(
+                "grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]",
+                busy && "opacity-60",
+              )}
+            >
+              <div className="lg:sticky lg:top-0">
+                <AdminList className="lg:max-h-[72vh] lg:overflow-y-auto">
+                  {items.map((item) => {
+                    const active =
+                      item.skillVersionId === selected.skillVersionId;
+                    const critical = item.flags.some(isCriticalSkillFlag);
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={cn(
+                          "block w-full border-l-[3px] px-3 py-2.5 text-left transition-colors hover:bg-muted/50",
+                          critical
+                            ? "border-l-destructive"
+                            : "border-l-amber-500",
+                          active && "bg-muted",
+                        )}
+                        data-testid="review-row"
+                        key={item.skillVersionId}
+                        onClick={() => setSelectedKey(item.skillVersionId)}
+                        type="button"
+                      >
+                        <span className="block truncate text-sm font-medium">
+                          {item.displayName}
+                        </span>
+                        <span className="block truncate font-mono text-xs text-muted-foreground">
+                          {item.slug}
+                        </span>
+                        <span className="mt-0.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="truncate">
+                            {tm("review.flagCount", {
+                              count: item.flags.length,
+                            })}
+                          </span>
+                          <span className="shrink-0">
+                            {relativeTime(item.createdAt, ta)}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </AdminList>
               </div>
-            ) : null}
-          </div>
-          {renderDetail(selected)}
+              {renderDetail(selected)}
+            </div>
+          )}
+          <AdminPagination
+            busy={busy}
+            onPage={onPage}
+            onPageSize={onPageSize}
+            page={page}
+            pageSize={pageSize}
+            total={data.total}
+            visibleRowCount={items.length}
+          />
         </div>
       )}
 
