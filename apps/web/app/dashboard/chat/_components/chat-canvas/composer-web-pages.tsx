@@ -1,19 +1,67 @@
 "use client";
 
 import { X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   getPendingWebPages,
   type PendingWebPage,
   removePendingWebPage,
+  setPendingWebPages,
   usePendingWebPages,
+  webPagesKey as webPagesKeyFor,
 } from "../../../../../lib/pending-web-pages";
+import type { MessageGroup } from "./types";
+import { getMessageWebPageParts } from "./message-assets";
 import { MessageWebPageCard } from "./message-web-page-card";
 
 /** The `ChatSendInput` fields for what waits in the composer, if anything. */
 export function waitingWebPages(webPagesKey: string | undefined) {
   const pages = webPagesKey ? getPendingWebPages(webPagesKey) : [];
   return pages.length ? { webPages: [...pages], webPagesKey } : {};
+}
+
+/**
+ * The key the composer writes to. Editing a message works on a copy of its
+ * pages, so removing one there leaves the conversation's own draft alone.
+ */
+export function useComposerWebPagesKey({
+  editingMessageId,
+  isEditing,
+  messageGroups,
+  webPagesKey,
+}: {
+  editingMessageId?: string | null;
+  isEditing: boolean;
+  messageGroups: MessageGroup[];
+  webPagesKey?: string;
+}) {
+  const editKey =
+    isEditing && editingMessageId
+      ? webPagesKeyFor({ editingMessageId, workspaceId: "" })
+      : undefined;
+  // Read once when editing starts: later message updates must not bring a
+  // removed page back.
+  const groupsRef = useRef(messageGroups);
+  groupsRef.current = messageGroups;
+
+  useEffect(() => {
+    if (!editKey) return;
+    const version = groupsRef.current
+      .flatMap((group) => (group.role === "user" ? group.versions : []))
+      .find((candidate) => candidate.id === editingMessageId);
+    setPendingWebPages(
+      editKey,
+      version
+        ? getMessageWebPageParts(version).map(
+            ({ type: _type, ...page }) => page,
+          )
+        : [],
+    );
+    return () => setPendingWebPages(editKey, []);
+  }, [editKey, editingMessageId]);
+
+  return editKey ?? webPagesKey;
 }
 
 /** The pages waiting in the composer: preview, remove, or keep as a source. */

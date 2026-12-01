@@ -301,3 +301,20 @@ test("a send carries web pages without their local id, and only when it has any"
   );
   assert.equal("webPages" in buildStreamingThreadRequestBody(base), false);
 });
+
+test("an edit that removed every web page says so", () => {
+  const body = buildStreamingThreadRequestBody({
+    catalogKindEnabled: { image: false, llm: false, vision: false },
+    content: "again",
+    durableRunKey: "k",
+    mode: "edit",
+    searchEnabled: false,
+    selectedByokModels: {},
+    selectedModels,
+    streamWithSelectedLlm: false,
+    thinkingSettings,
+    timezone: "UTC",
+    webPages: [],
+  });
+  assert.deepEqual(body.webPages, []);
+});

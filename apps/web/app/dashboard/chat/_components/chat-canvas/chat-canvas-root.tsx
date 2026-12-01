@@ -20,7 +20,10 @@ import {
 } from "../../../../../lib/analytics-events";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
-import { waitingWebPages } from "./composer-web-pages";
+import {
+  useComposerWebPagesKey,
+  waitingWebPages,
+} from "./composer-web-pages";
 import { EmptyState } from "./empty-state";
 import {
   coerceSkillIdsSelection,
@@ -351,6 +354,12 @@ export function ChatCanvas({
 
     return [];
   }, [editingMessageId, isEditing, messageGroups]);
+  const composerWebPagesKey = useComposerWebPagesKey({
+    editingMessageId,
+    isEditing,
+    messageGroups,
+    webPagesKey,
+  });
   const [toolConfirmationState, setToolConfirmationState] =
     useState<ToolConfirmationControllerState>(
       initialToolConfirmationControllerState,
@@ -1017,7 +1026,7 @@ export function ChatCanvas({
               onRegisterContinuationInput={registerContinuationInput}
               draftKey={composerDraftKey}
               dictationWorkspaceId={workspaceId}
-              webPagesKey={webPagesKey}
+              webPagesKey={composerWebPagesKey}
               placeholder={
                 localStatus.blocked
                   ? `${localStatus.message ?? t("chatRoot.computerUnavailable")} ${t("chatRoot.keepWritingDraft")}`
@@ -1049,7 +1058,7 @@ export function ChatCanvas({
                 handleSendMessage({
                   content: content ?? message.text.trim(),
                   images: promptFilesToImages(message.files),
-                  ...waitingWebPages(webPagesKey),
+                  ...waitingWebPages(composerWebPagesKey),
                   mentionedSourceIds: message.mentionedSourceIds,
                   skillIds,
                   tools,

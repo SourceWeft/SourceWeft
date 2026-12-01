@@ -1163,6 +1163,8 @@ export function useThreadPageController({
           mode: "edit",
           content: text,
           images,
+          // Always sent on edit: an empty list removes the message's pages.
+          webPages,
           mentionedSourceIds,
           sourceIds: mergedEditSourceIds,
           sourceSelectionRevision,

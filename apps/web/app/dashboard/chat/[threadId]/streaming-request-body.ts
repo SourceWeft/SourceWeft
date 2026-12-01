@@ -161,7 +161,7 @@ export function buildStreamingThreadRequestBody(
     if (input.mode === "edit" || (input.images && input.images.length > 0)) {
       requestBody.images = input.images;
     }
-    if (input.webPages?.length) {
+    if (input.webPages && (input.mode === "edit" || input.webPages.length)) {
       requestBody.webPages = wireWebPages(input.webPages);
     }
   }
