@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import { attachUpgradeRoutes } from "../../api/upgrade";
@@ -87,14 +88,25 @@ let server: Server;
 let gateway: ReturnType<typeof createBrowserGatewayHandler>;
 let url: string;
 const clients: WebSocket[] = [];
+/** The server-side socket of the most recent upgrade, captured as it is routed
+ * to the gateway. It is the exact `net.Socket` ws hands to `handleUpgrade`, so
+ * `terminate()` destroying it is observable here as `destroyed === true` — a
+ * direct, timing-free witness to the server tearing the connection down. */
+let lastServerSocket: Duplex | undefined;
 
 beforeEach(async () => {
   mocks.findFirst.mockReset().mockResolvedValue(undefined);
   mocks.isUserSuspended.mockReset().mockResolvedValue(false);
   mocks.openBrowserConnection.mockReset().mockResolvedValue(true);
+  lastServerSocket = undefined;
   gateway = createBrowserGatewayHandler();
   server = createServer();
-  attachUpgradeRoutes(server, { [BROWSER_SOCKET_PATH]: gateway.handler });
+  attachUpgradeRoutes(server, {
+    [BROWSER_SOCKET_PATH]: (request, socket, head) => {
+      lastServerSocket = socket;
+      gateway.handler(request, socket, head);
+    },
+  });
   await new Promise<void>((resolve) =>
     server.listen(0, "127.0.0.1", () => resolve()),
   );
@@ -211,17 +223,32 @@ test("the cap refuses the next unauthenticated socket and reuses a freed slot", 
   expect(peekUnauthenticatedSockets()).toBe(MAX_UNAUTHENTICATED_SOCKETS);
 });
 
-test("an error on an unauthenticated socket terminates it (1006) and frees its slot", async () => {
+test("an error on an unauthenticated socket destroys the server socket and frees its slot even if the client never answers the close", async () => {
   const client = connect();
   await opened(client);
-  // A 9 MiB frame exceeds maxPayload, so the server ws emits `error` before any
-  // hello. The error handler must terminate the socket — dropping the buffered
-  // frame — and only then free the slot, so the client sees an abnormal 1006
-  // close rather than a graceful one it could stall while the frame stays
-  // buffered.
+  const serverSocket = lastServerSocket!;
+  // Model a client that never answers the close handshake: stop reading on its
+  // underlying socket, so it never sees the server's close frame and never
+  // replies. (The write side is untouched, so the oversized frame still goes.)
+  const clientSocket = (client as unknown as { _socket: Duplex })._socket;
+  clientSocket.pause();
+  // A 9 MiB frame exceeds maxPayload. ws reacts to that by queueing its own
+  // close frame (1009) and *then* emitting `error`, so the close code the client
+  // would observe is a race between that frame and the socket teardown and says
+  // nothing about the server. The property that matters is server-side: the
+  // error handler must `terminate()` the socket — destroying it and dropping the
+  // buffered frame — before it frees the slot, even when the peer stalls the
+  // close handshake forever.
   client.send(Buffer.alloc(9 * 1024 * 1024));
-  expect((await closedWithin(client, 10_000)).code).toBe(1006);
+  // The error handler runs `terminate(); release()` in that order, so the
+  // instant the slot count falls to 0 the server socket is already destroyed
+  // and its buffer dropped. A graceful close() instead frees the slot while the
+  // socket lingers half-closed (buffer retained) through the stalled handshake —
+  // here until the 5 s hello timeout, in production up to the 30 s close timer.
+  // Asserting `destroyed` at the moment the slot frees witnesses that ordering
+  // without racing a timeout, and fails if the handler stops terminating.
   await vi.waitFor(() => expect(peekUnauthenticatedSockets()).toBe(0));
+  expect(serverSocket.destroyed).toBe(true);
 });
 
 test("a hello whose token matches no live device closes with 4001", async () => {
