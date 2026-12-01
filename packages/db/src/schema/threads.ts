@@ -124,6 +124,11 @@ export const threads = pgTable(
     archived: boolean("archived").notNull().default(false),
     memoryEnabled: boolean("memory_enabled").notNull().default(true),
     createdBy: text("created_by"),
+    // Set when a browser action first returned page content into this chat.
+    browserUsedAt: timestamp("browser_used_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     lastMessageAt: timestamp("last_message_at", {
       withTimezone: true,
       mode: "date",
