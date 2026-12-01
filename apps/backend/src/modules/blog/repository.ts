@@ -17,6 +17,7 @@ import type {
   ListBlogAdminPostsInput,
 } from "@sourceweft/contracts";
 import { blogAssets, blogPosts, db } from "@sourceweft/db";
+import { escapeLikePattern } from "../../shared/strings";
 import { BLOG_LOCALES, type BlogLocale } from "./locales";
 import type { UploadedBlogAsset } from "./public-storage";
 
@@ -367,10 +368,6 @@ function visibilityFilter(visibility: BlogAdminVisibility): SQL {
   }
 }
 
-function escapeLike(value: string) {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
 /** Every version of these articles, each article's in `BLOG_LOCALES` order. */
 async function adminVersionsOf(articleIds: string[]) {
   const rows = await db
@@ -397,7 +394,7 @@ async function adminVersionsOf(articleIds: string[]) {
 export async function listBlogArticlesForAdmin(input: ListBlogAdminPostsInput) {
   const { page, pageSize } = input;
   const q = input.q?.trim();
-  const pattern = q ? `%${escapeLike(q)}%` : null;
+  const pattern = q ? `%${escapeLikePattern(q)}%` : null;
   const having = and(
     pattern
       ? sql`bool_or(${or(

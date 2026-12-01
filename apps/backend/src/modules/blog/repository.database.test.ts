@@ -10,8 +10,9 @@ import { createIsolatedTestDatabase } from "../../test/isolated-database";
 /**
  * The admin's blog list against real PostgreSQL: one entry per article, with
  * all its language versions. One isolated database is shared across the file,
- * so every list assertion is scoped by a distinct search term. Ids avoid `_`
- * and `%` so the literal-search test owns them. Needs a database; runs under
+ * so list assertions are scoped by a distinct search term, or, without one,
+ * compared with what the table holds. Ids avoid `_` and `%` so the
+ * literal-search test owns them. Needs a database; runs under
  * vitest.database.config.ts (pnpm test:database).
  */
 
@@ -213,6 +214,43 @@ test("q and status may be satisfied by different versions", async () => {
 
   assert.deepEqual(idsOf(result), ["split-a"]);
   assert.equal(result.items[0]?.versions.length, 2);
+});
+
+/** How many articles have a post matching this fixed SQL condition. */
+async function countArticles(condition = "true"): Promise<number> {
+  const { rows } = await schema.database.query(
+    `select count(distinct article_id)::int as total
+       from blog_posts where ${condition}`,
+  );
+  return rows[0].total;
+}
+
+test("without a search, lists every article, or every one in a state", async () => {
+  // Newer than anything else in the file, so these two lead the lists.
+  await insertPost({
+    articleId: "whole-hidden",
+    status: "published",
+    syncEnabled: false,
+    syncedAt: "2027-01-01T00:00:00.000Z",
+  });
+  await insertPost({
+    articleId: "whole-draft",
+    syncedAt: "2027-01-02T00:00:00.000Z",
+  });
+
+  const all = await list({});
+  const total = await countArticles();
+  assert.equal(all.total, total);
+  assert.equal(all.items.length, Math.min(total, 20));
+  assert.deepEqual(idsOf(all).slice(0, 2), ["whole-draft", "whole-hidden"]);
+
+  const hidden = await list({ status: "hidden" });
+  assert.equal(
+    hidden.total,
+    await countArticles("status = 'published' and not sync_enabled"),
+  );
+  assert.equal(idsOf(hidden)[0], "whole-hidden");
+  assert.ok(!idsOf(hidden).includes("whole-draft"));
 });
 
 test("reads one article with all its versions; an unknown id is null", async () => {

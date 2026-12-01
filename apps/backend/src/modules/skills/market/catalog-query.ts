@@ -28,6 +28,7 @@ import {
 } from "@sourceweft/db";
 import type { Locale } from "@sourceweft/i18n";
 import { catalogCategoryText } from "../../../shared/catalog-category-text";
+import { escapeLikePattern } from "../../../shared/strings";
 import { skillCategoryDefinitions } from "./taxonomy";
 
 /**
@@ -39,6 +40,8 @@ import { skillCategoryDefinitions } from "./taxonomy";
  * aliases they name — `skill_definitions`, the joined `skill_versions` row and
  * the left-joined `workspace_skills` row — are the ones that query sets up.
  */
+
+export { escapeLikePattern };
 
 export type SkillCatalogFilters = {
   category?: string;
@@ -52,20 +55,6 @@ export const NO_SKILL_CATALOG_FILTERS: SkillCatalogFilters = {
   capability: "all",
   installed: "all",
 };
-
-// ---------------------------------------------------------------------------
-// LIKE escaping
-// ---------------------------------------------------------------------------
-
-/**
- * A search term as a literal inside a LIKE/ILIKE pattern. Unescaped, a `%` or
- * `_` someone typed is a wildcard — "100%" matched every skill — and a lone
- * `\` swallows the wildcard the caller appends. PostgreSQL's default LIKE
- * escape character is the backslash, so no ESCAPE clause is needed.
- */
-export function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (character) => `\\${character}`);
-}
 
 // ---------------------------------------------------------------------------
 // Sort + keyset cursor
