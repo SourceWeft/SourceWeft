@@ -21,6 +21,7 @@ import { SeoJsonLd } from "./_components/seo/json-ld";
 import { AnalyticsScripts } from "../lib/analytics/analytics-scripts";
 import { Providers } from "./providers";
 import { DesktopWindowChrome } from "./_components/desktop-window-chrome";
+import { UiFontPreload } from "./_components/ui-font-preload";
 import {
   LAUNCH_COVER_SCRIPT,
   LAUNCH_COVER_STYLE,
@@ -99,6 +100,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <UiFontPreload htmlLang={localeMeta.htmlLang} />
         <Script
           id="sourceweft-runtime-config"
           strategy="beforeInteractive"
