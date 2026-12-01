@@ -10,6 +10,7 @@ import type {
 } from "@sourceweft/contracts";
 import { HttpClient, HttpClientError } from "@sourceweft/sdk";
 
+import type { SkillReportsView } from "./admin-queue-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
@@ -83,14 +84,13 @@ export function describeSkillReportError(error: unknown): SkillReportFailure {
   return { kind: "unknown" };
 }
 
-export function listSkillReports(input: {
-  status: SkillReportStatus;
-  cursor?: string | null;
-  limit?: number;
-}) {
-  const query = new URLSearchParams({ status: input.status });
-  if (input.cursor) query.set("cursor", input.cursor);
-  if (input.limit) query.set("limit", String(input.limit));
+/** One page of the admin's reports in one status. */
+export function listSkillReports(input: SkillReportsView) {
+  const query = new URLSearchParams({
+    status: input.status,
+    page: String(input.page),
+    pageSize: String(input.pageSize),
+  });
   return http.get<ListSkillReportsResponse>(`${ADMIN_BASE}?${query}`);
 }
 
