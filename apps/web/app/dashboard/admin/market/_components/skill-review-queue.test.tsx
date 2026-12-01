@@ -412,6 +412,61 @@ test.each([
   );
 });
 
+test("Retry loads a failed queue again", async () => {
+  admin.getSkillReviewVersion.mockResolvedValue({ skillContent: null });
+  admin.listSkillReviewQueue
+    .mockRejectedValueOnce({ status: 500 })
+    .mockResolvedValue(page([entry]));
+  admin.listSkillListingQueue.mockResolvedValue(page([]));
+  await render();
+
+  await click(button("Retry"));
+  await flush(3);
+
+  expect(reviewViews()).toHaveLength(2);
+  expect(detail()?.textContent).toContain("gh-acme-skills-pdf");
+  expect(button("Retry")).toBeUndefined();
+});
+
+test.each([
+  ["the page", "page=2"],
+  ["the page size", "size=50"],
+])("changing %s drops the failed decision's message", async (_what, search) => {
+  admin.getSkillReviewVersion.mockResolvedValue({ skillContent: null });
+  admin.publishSkillSubmission.mockRejectedValue(new Error("no"));
+  admin.listSkillReviewQueue.mockResolvedValue(page([entry], { total: 60 }));
+  admin.listSkillListingQueue.mockResolvedValue(page([]));
+  await render();
+  await click(button("Approve and publish"));
+  await flush(3);
+  expect(container.textContent).toContain("Action failed");
+
+  await act(async () => address.set(search));
+  await flush(3);
+
+  expect(container.textContent).not.toContain("Action failed");
+});
+
+test("a failed decision's message stays when its page is loaded again", async () => {
+  admin.getSkillReviewVersion.mockResolvedValue({ skillContent: null });
+  const running = deferred<unknown>();
+  admin.publishSkillSubmission
+    .mockReturnValueOnce(running.promise)
+    .mockRejectedValue(new Error("no"));
+  await renderReview([entry, second], [second]);
+  // The first decision is still running when the second one fails.
+  await click(button("Approve and publish"));
+  await act(async () => rows()[1]!.click());
+  await click(button("Approve and publish"));
+  await flush(3);
+
+  await act(async () => running.resolve({}));
+  await flush(3);
+
+  expect(reviewViews()).toHaveLength(2);
+  expect(container.textContent).toContain("Action failed: gh-acme-skills-xlsx");
+});
+
 test("both queues past the end settle on both last pages", async () => {
   admin.getSkillReviewVersion.mockResolvedValue({ skillContent: null });
   admin.listSkillReviewQueue.mockImplementation(async ({ page: asked }) =>

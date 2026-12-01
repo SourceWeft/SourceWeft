@@ -160,6 +160,13 @@ export function SkillReviewQueue({
   }
   // The slug of the last decision that failed.
   const [failed, setFailed] = React.useState<string | null>(null);
+  const view = `${page}/${pageSize}`;
+  const [seenView, setSeenView] = React.useState(view);
+  if (seenView !== view) {
+    // Another page or size: the message was about the one left behind.
+    setSeenView(view);
+    setFailed(null);
+  }
   const { refresh: refreshOverview } = useAdminOverview();
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null);
   const [skillMd, setSkillMd] = React.useState<Record<string, SkillMdState>>(
@@ -481,7 +488,21 @@ export function SkillReviewQueue({
       ) : null}
 
       {loadError ? (
-        <AdminError className="mt-6">{loadError}</AdminError>
+        <AdminError
+          action={
+            <Button
+              onClick={() => void reload()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {ta("retry")}
+            </Button>
+          }
+          className="mt-6"
+        >
+          {loadError}
+        </AdminError>
       ) : data === null ? (
         <AdminLoading className="mt-4">{tm(`${section}.loading`)}</AdminLoading>
       ) : (
@@ -492,7 +513,7 @@ export function SkillReviewQueue({
             <div
               aria-busy={busy}
               className={cn(
-                "grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]",
+                "grid grid-cols-1 items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]",
                 busy && "opacity-60",
               )}
             >
