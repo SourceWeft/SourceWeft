@@ -129,6 +129,27 @@ test("returns a rejection as the error, which reload clears", async () => {
   });
 });
 
+test("a reload taken earlier loads what is asked for now", async () => {
+  const older = vi.fn(async () => answer(["old"], 40));
+  const newer = vi.fn(async () => answer(["new"], 40));
+  const onPastEnd = vi.fn();
+  const hook = await render({ page: 1, fetch: older, onPastEnd });
+  // As held by a caller that awaits a slow action while the page changes.
+  const { reload } = hook.state();
+  await hook.rerender({ page: 2, fetch: newer, onPastEnd });
+  older.mockClear();
+  newer.mockClear();
+
+  await act(async () => reload());
+
+  expect(older).not.toHaveBeenCalled();
+  expect(newer).toHaveBeenCalledTimes(1);
+  expect(hook.state()).toMatchObject({
+    data: answer(["new"], 40),
+    busy: false,
+  });
+});
+
 test("applies nothing after unmount", async () => {
   const late = deferred();
   const onPastEnd = vi.fn();

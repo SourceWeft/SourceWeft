@@ -4,7 +4,8 @@ import * as React from "react";
 
 /**
  * One page of an admin list, loaded again whenever `fetch` changes. The latest
- * load wins, and after unmount nothing applies.
+ * load wins, and after unmount nothing applies. After a failed page change `data`
+ * still holds the previous page, so callers check `error` first.
  */
 export function useAdminPage<
   R extends { items: unknown[]; total: number; pageSize: number },
@@ -26,15 +27,17 @@ export function useAdminPage<
   // The latest load; an older one that answers after it is dropped.
   const request = React.useRef(0);
   const mounted = React.useRef(false);
-  // Read when an answer arrives, so that a new callback does not reload.
-  const pastEnd = React.useRef(onPastEnd);
+  // What is asked for now. A `reload` held across a slow action must not load
+  // what was asked for before it, and a new `onPastEnd` alone does not reload.
+  const latest = React.useRef({ page, fetch, onPastEnd });
   React.useEffect(() => {
-    pastEnd.current = onPastEnd;
-  }, [onPastEnd]);
+    latest.current = { page, fetch, onPastEnd };
+  }, [page, fetch, onPastEnd]);
 
   const reload = React.useCallback(async () => {
     // A caller may ask after leaving, such as when a slow action finishes.
     if (!mounted.current) return;
+    const { page, fetch } = latest.current;
     const id = ++request.current;
     setBusy(true);
     setError(null);
@@ -43,7 +46,7 @@ export function useAdminPage<
       if (id !== request.current) return;
       const lastPage = Math.ceil(response.total / response.pageSize);
       if (response.items.length === 0 && lastPage > 0 && page > lastPage) {
-        pastEnd.current(lastPage);
+        latest.current.onPastEnd(lastPage);
         return;
       }
       setData(response);
@@ -52,7 +55,7 @@ export function useAdminPage<
       setError(caught);
     }
     setBusy(false);
-  }, [fetch, page]);
+  }, []);
 
   React.useEffect(() => {
     mounted.current = true;
@@ -62,7 +65,7 @@ export function useAdminPage<
       mounted.current = false;
       request.current += 1;
     };
-  }, [reload]);
+  }, [fetch, page, reload]);
 
   return { data, busy, error, reload };
 }
