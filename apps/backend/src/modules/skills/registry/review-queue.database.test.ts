@@ -93,8 +93,10 @@ test("an empty queue is an empty first page", async () => {
 
 test("pages the drafts, newest first, with the total on every page", async () => {
   const ids = numbered("paged");
+  // Time runs against the ids, so newest first is `paged-00` first: ordering
+  // by id alone would give the reverse.
   for (const [i, id] of ids.entries()) {
-    await insertDraft(id, new Date(Date.UTC(2026, 0, 1, 0, 0, i)));
+    await insertDraft(id, new Date(Date.UTC(2026, 0, 1, 0, 0, 20 - i)));
   }
 
   const pages = await Promise.all(
@@ -117,7 +119,7 @@ test("pages the drafts, newest first, with the total on every page", async () =>
       [3, 20],
     ],
   );
-  assert.deepEqual(pages.flatMap(idsOf), [...ids].reverse());
+  assert.deepEqual(pages.flatMap(idsOf), ids);
 });
 
 test("drafts created at the same moment follow their ids, each once", async () => {

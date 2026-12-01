@@ -32,9 +32,12 @@ const escalated = [
   { id: "escalated-b", at: new Date("2025-06-02T00:00:00.000Z") },
 ];
 const currentVersionId = (skillId: string) => `${skillId}-current`;
-const queueOrder = [...flaggedIds, ...escalated.map((entry) => entry.id)].map(
-  currentVersionId,
-);
+// The flagged half is oldest first, and the skills' times run against their
+// ids: it starts at `flagged-200`, so ordering by id alone would fail.
+const queueOrder = [
+  ...[...flaggedIds].reverse(),
+  ...escalated.map((entry) => entry.id),
+].map(currentVersionId);
 
 function definitionRow(
   id: string,
@@ -100,7 +103,8 @@ beforeAll(async () => {
 
   // Later than every escalated version: the queue is two halves, not one
   // sort by time.
-  const flaggedAt = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i));
+  const flaggedAt = (i: number) =>
+    new Date(Date.UTC(2026, 0, 1, 0, 0, 200 - i));
   await data.db
     .insert(data.skillDefinitions)
     .values([
