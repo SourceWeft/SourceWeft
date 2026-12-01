@@ -2188,6 +2188,19 @@
     "toolExecutionFailed": "Tool execution failed."
   },
   "dashboardChatCanvas": {
+    "capture": {
+      "saveTitle": "Save as source",
+      "title": "Title",
+      "workspace": "Workspace",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saved": "Saved to sources",
+      "errorQuota": "This team has reached its page limit. Free up pages or upgrade, then try again.",
+      "errorReadOnly": "You cannot add sources to this workspace. Choose another one.",
+      "errorLink": "This address cannot be fetched by SourceWeft. Attach the page text instead.",
+      "errorGeneric": "Could not save. Try again."
+    },
     "header": {
       "hideSidebar": "Hide sidebar",
       "showSidebar": "Show sidebar",

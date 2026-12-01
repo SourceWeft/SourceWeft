@@ -2188,6 +2188,19 @@
     "toolExecutionFailed": "工具執行失敗。"
   },
   "dashboardChatCanvas": {
+    "capture": {
+      "saveTitle": "儲存為來源",
+      "title": "標題",
+      "workspace": "工作區",
+      "save": "儲存",
+      "saving": "正在儲存……",
+      "cancel": "取消",
+      "saved": "已儲存到來源",
+      "errorQuota": "本團隊已達到頁數上限。請釋放頁數或升級後重試。",
+      "errorReadOnly": "你不能向這個工作區新增來源，請換一個。",
+      "errorLink": "SourceWeft 無法抓取這個網址。可以改為附加網頁正文。",
+      "errorGeneric": "儲存失敗，請重試。"
+    },
     "header": {
       "hideSidebar": "隱藏側邊欄",
       "showSidebar": "顯示側邊欄",

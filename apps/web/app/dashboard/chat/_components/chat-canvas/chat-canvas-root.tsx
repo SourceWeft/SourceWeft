@@ -22,6 +22,7 @@ import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
 import {
   useComposerWebPagesKey,
+  saveWebPageAsSource,
   waitingWebPages,
 } from "./composer-web-pages";
 import { EmptyState } from "./empty-state";
@@ -1027,6 +1028,7 @@ export function ChatCanvas({
               draftKey={composerDraftKey}
               dictationWorkspaceId={workspaceId}
               webPagesKey={composerWebPagesKey}
+              onSaveWebPage={saveWebPageAsSource}
               placeholder={
                 localStatus.blocked
                   ? `${localStatus.message ?? t("chatRoot.computerUnavailable")} ${t("chatRoot.keepWritingDraft")}`

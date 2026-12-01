@@ -11,9 +11,15 @@ import {
   usePendingWebPages,
   webPagesKey as webPagesKeyFor,
 } from "../../../../../lib/pending-web-pages";
-import type { MessageGroup } from "./types";
+import type { VersionedMessageGroup } from "./types";
 import { getMessageWebPageParts } from "./message-assets";
 import { MessageWebPageCard } from "./message-web-page-card";
+import { requestSaveSource } from "../../../_components/capture/save-source-dialog";
+
+/** Opens the confirmation; nothing is written until the person agrees there. */
+export function saveWebPageAsSource({ text, title, url }: PendingWebPage) {
+  requestSaveSource({ kind: "text", text, title, url });
+}
 
 /** The `ChatSendInput` fields for what waits in the composer, if anything. */
 export function waitingWebPages(webPagesKey: string | undefined) {
@@ -33,7 +39,7 @@ export function useComposerWebPagesKey({
 }: {
   editingMessageId?: string | null;
   isEditing: boolean;
-  messageGroups: MessageGroup[];
+  messageGroups: VersionedMessageGroup[];
   webPagesKey?: string;
 }) {
   const editKey =
