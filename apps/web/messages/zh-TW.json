@@ -2305,6 +2305,7 @@
       }
     },
     "composer": {
+      "webPageSave": "儲存為來源",
       "placeholder": "向你的文件、連結或已連接的工具傳送訊息…",
       "unavailable": "不可用",
       "on": "開",

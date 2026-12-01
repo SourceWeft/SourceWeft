@@ -27,6 +27,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  type PendingWebPage,
+  usePendingWebPages,
+} from "../../../../../lib/pending-web-pages";
 import { useTranslations } from "next-intl";
 import {
   Attachment,
@@ -102,6 +106,7 @@ import {
 import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
 import { ComposerInsertSlot } from "./composer-insert";
+import { ComposerWebPageCards } from "./composer-web-pages";
 import { useDictation } from "./dictation/use-dictation";
 import { SourceIcon, toAttachmentData } from "./source-rendering";
 import {
@@ -463,6 +468,8 @@ function ComposerBody({
   composerOptions = EMPTY_COMPOSER_OPTIONS,
   onComposerOptionsChange,
   dictationWorkspaceId = null,
+  webPagesKey,
+  onSaveWebPage,
 }: {
   onRegisterContinuationInput?: (
     builder: AgentContinuationInputBuilder | null,
@@ -527,8 +534,15 @@ function ComposerBody({
   onComposerOptionsChange?: (options: ComposerOptionsState) => void;
   /** Workspace whose dictation availability gates the microphone button. */
   dictationWorkspaceId?: string | null;
+  /**
+   * Where this message's web page attachments wait (`webPagesKey`). Whoever
+   * sends the message reads them from there and removes what it sent.
+   */
+  webPagesKey?: string;
+  onSaveWebPage?: (page: PendingWebPage) => void;
 }) {
   const t = useTranslations("dashboardChatCanvas");
+  const hasWebPages = usePendingWebPages(webPagesKey).length > 0;
   const rootRef = useRef<HTMLDivElement | null>(null);
   // The dictation hook lives inside the PromptInputProvider (it needs the
   // controller), while onSubmit and the editor's onKeyDown are written here.
@@ -1502,6 +1516,7 @@ function ComposerBody({
           maxFileSize={10 * 1024 * 1024}
           maxFiles={8}
           multiple
+          hasExtraContent={hasWebPages}
           submitDisabled={submitDisabled}
           onSubmit={(message) => {
             if (dictationControlRef.current.active) {
@@ -1683,7 +1698,9 @@ function ComposerBody({
         >
           <ComposerAttachmentsHeader
             onRemoveSource={onRemoveSource}
+            onSaveWebPage={onSaveWebPage}
             selectedSources={selectedSources}
+            webPagesKey={webPagesKey}
           />
           <PromptInputBody>
             <PromptInputMentionEditor
@@ -2567,7 +2584,8 @@ function ComposerBody({
 
                 <div>
                   {(onStopStreaming || stopPending) &&
-                  (draftText ?? "").trim().length === 0 ? (
+                  (draftText ?? "").trim().length === 0 &&
+                  !hasWebPages ? (
                     // Stop stays in the submit slot (unmoved) but only while the
                     // composer is empty during our own run. The moment there is
                     // text to send, this becomes the Send button so a follow-up
@@ -2615,11 +2633,16 @@ function ComposerBody({
 
 function ComposerAttachmentsHeader({
   onRemoveSource,
+  onSaveWebPage,
   selectedSources,
+  webPagesKey,
 }: {
   onRemoveSource?: (id: string) => void;
+  onSaveWebPage?: (page: PendingWebPage) => void;
   selectedSources: SourceItem[];
+  webPagesKey?: string;
 }) {
+  const webPages = usePendingWebPages(webPagesKey);
   const t = useTranslations("dashboardChatCanvas");
   const attachments = usePromptInputAttachments();
   const images = attachments.files.filter((file) =>
@@ -2630,7 +2653,11 @@ function ComposerAttachmentsHeader({
   const showSourceCountOnly = selectedSources.length > 2;
   const visibleSources = showSourceCountOnly ? [] : selectedSources;
 
-  if (selectedSources.length === 0 && images.length === 0) {
+  if (
+    selectedSources.length === 0 &&
+    images.length === 0 &&
+    webPages.length === 0
+  ) {
     return null;
   }
 
@@ -2697,6 +2724,12 @@ function ComposerAttachmentsHeader({
           />
         ))}
       </Attachments>
+      {webPagesKey ? (
+        <ComposerWebPageCards
+          onSaveAsSource={onSaveWebPage}
+          webPagesKey={webPagesKey}
+        />
+      ) : null}
     </PromptInputHeader>
   );
 }

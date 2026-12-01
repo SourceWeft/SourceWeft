@@ -2305,6 +2305,7 @@
       }
     },
     "composer": {
+      "webPageSave": "Save as source",
       "placeholder": "Message your documents, links, or connected tools...",
       "unavailable": "Unavailable",
       "on": "On",
