@@ -110,6 +110,7 @@ import {
 } from "./chat-canvas/composer-options";
 import { useWorkspaceLayout } from "../../_components/dashboard-workspace-layout";
 import { mergeSourceIds } from "../[threadId]/_thread/thread-utils";
+import { isNewChatCanvasPending } from "./chat-canvas/empty-state-intro";
 
 const EMPTY_MODEL_KIND_FLAGS: Record<ModelType, boolean> = {
   llm: false,
@@ -176,9 +177,7 @@ function ModelCatalogErrorState() {
 }
 
 function ArtifactPreviewSkeleton() {
-  return (
-    <ArtifactPreviewPanelSkeleton />
-  );
+  return <ArtifactPreviewPanelSkeleton />;
 }
 
 function buildPendingThinking(input: {
@@ -521,10 +520,7 @@ export function DashboardChatPageClient() {
       catalog:
         ListThreadModelCatalogResponse | ListThreadModelSelectorCatalogResponse,
     ) {
-      const catalogModels = mapCatalogKindsToModelItems(
-        catalog.kinds,
-        tCanvas,
-      );
+      const catalogModels = mapCatalogKindsToModelItems(catalog.kinds, tCanvas);
       const kindEnabled = {
         llm: catalogModels.llm.length > 0,
         image: catalogModels.image.length > 0,
@@ -610,7 +606,12 @@ export function DashboardChatPageClient() {
     return () => {
       cancelled = true;
     };
-  }, [bootstrapModelCatalog, consumeBootstrapModelCatalog, tCanvas, workspaceId]);
+  }, [
+    bootstrapModelCatalog,
+    consumeBootstrapModelCatalog,
+    tCanvas,
+    workspaceId,
+  ]);
 
   useDesktopAuthDeepLink("/dashboard");
 
@@ -1288,6 +1289,14 @@ export function DashboardChatPageClient() {
 
         {shouldShowModelCatalogError ? (
           <ModelCatalogErrorState />
+        ) : isNewChatCanvasPending({
+            workspaceId,
+            hasWorkspaceHydrated,
+            visitedContextCount: visitedContexts.length,
+            hasContextError: Boolean(creationContext.error),
+          }) ? (
+          // Until the first canvas can mount, keep the skeleton's text up.
+          <ChatCanvasSkeleton />
         ) : (
           creationContext.draftId &&
           creationContext.userId &&

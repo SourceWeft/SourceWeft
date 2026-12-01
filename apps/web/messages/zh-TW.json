@@ -1020,6 +1020,7 @@
     "UNKNOWN": "未知"
   },
   "dashboardNav": {
+    "pageLoading": "頁面載入中",
     "nav": {
       "overview": "概覽",
       "skills": "技能",

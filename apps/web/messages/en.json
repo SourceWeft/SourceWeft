@@ -1020,6 +1020,7 @@
     "UNKNOWN": "Unknown"
   },
   "dashboardNav": {
+    "pageLoading": "Loading page",
     "nav": {
       "overview": "Overview",
       "skills": "Skills",

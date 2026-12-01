@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ArtifactPreviewPanelSkeleton,
   DashboardSkeletonContentForPath,
-  SettingsStandaloneRouteSkeleton,
 } from "./route-loading-skeleton";
-import { DashboardLoadingSkeleton } from "./dashboard-loading-skeleton";
+import { SettingsStandaloneRouteSkeleton } from "./standalone-loading-skeleton";
+import {
+  DashboardLoadingSkeleton,
+  DashboardShellRouteSkeleton,
+} from "./dashboard-loading-skeleton";
 import {
   CatalogRouteSkeleton,
   McpSkeletonGrid,
@@ -75,6 +78,44 @@ describe("dashboard loading boundaries", () => {
     );
     expect(column?.className).toContain("max-w-4xl");
     expect(column?.className).toContain("p-4 md:p-6");
+  });
+
+  it.each([
+    "/dashboard/admin",
+    "/dashboard/admin/users",
+    "/dashboard/admin/users/u1",
+    "/dashboard/mcp/claim",
+  ])("shows the generic loading state for %s", (pathname) => {
+    route.pathname = pathname;
+    for (const element of [
+      <DashboardShellRouteSkeleton key="admin" pathname={pathname} embedMode />,
+      <DashboardLoadingSkeleton key="route" />,
+    ]) {
+      const root = parse(element);
+      expect(root.querySelector('[role="status"]')).not.toBeNull();
+      expect(root.textContent).not.toContain("emptyState");
+      expect(root.querySelector("header, aside")).toBeNull();
+    }
+  });
+
+  it("keeps the chat skeleton for an embedded thread", () => {
+    const root = parse(
+      <DashboardShellRouteSkeleton
+        pathname="/dashboard/chat/thread-1"
+        embedMode
+      />,
+    );
+    expect(root.querySelector("header")).not.toBeNull();
+    expect(root.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("puts the empty chat's real text in the new-chat skeleton only", () => {
+    const text = (pathname: string) =>
+      parse(<DashboardSkeletonContentForPath pathname={pathname} />)
+        .textContent;
+    expect(text("/dashboard/chat")).toContain("emptyState.title");
+    expect(text("/dashboard/chat")).toContain("emptyState.description");
+    expect(text("/dashboard/chat/thread-1")).not.toContain("emptyState");
   });
 
   it.each([
