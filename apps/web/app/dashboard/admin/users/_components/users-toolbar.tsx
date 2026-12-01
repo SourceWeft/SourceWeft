@@ -1,25 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Search, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { planFamilySchema } from "@sourceweft/contracts";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
-import { Input } from "@sourceweft/ui-web/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@sourceweft/ui-web/components/ui/select";
 
 import type { AdminUsersView } from "../../../../../lib/admin-users-query";
-
-/** How long the search box waits after typing stops before it reloads. */
-export const USERS_SEARCH_DEBOUNCE_MS = 300;
-
-const ALL = "all";
+import { AdminFilterSelect } from "../../_components/admin-filter-select";
+import { AdminSearchInput } from "../../_components/admin-search-input";
 
 /** The search box and filters above the user list. */
 export function UsersToolbar({
@@ -36,30 +25,18 @@ export function UsersToolbar({
   onChange: (change: Partial<AdminUsersView>) => void;
 }) {
   const t = useTranslations("dashboardAdminUsers");
-  const [draft, setDraft] = React.useState(view.query);
-  // The box takes a search that came from elsewhere; our own writes must not
-  // overwrite newer typing.
-  const [seenRevision, setSeenRevision] = React.useState(revision);
-  if (revision !== seenRevision) {
-    setSeenRevision(revision);
-    setDraft(view.query);
-  }
-
-  React.useEffect(() => {
-    const query = draft.trim();
-    if (query === view.query) return;
-    const handle = setTimeout(
-      () => onChange({ query }),
-      USERS_SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(handle);
-  }, [draft, view.query, onChange]);
+  // A reset also drops a search still being typed, which `view` does not show.
+  const [resets, setResets] = React.useState(0);
+  const search = React.useCallback(
+    (query: string) => onChange({ query }),
+    [onChange],
+  );
 
   const filtered = Boolean(
     view.query || view.status || view.verified || view.plan,
   );
   const reset = () => {
-    setDraft("");
+    setResets((count) => count + 1);
     onChange({
       query: "",
       status: undefined,
@@ -70,19 +47,15 @@ export function UsersToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-full max-w-sm sm:w-64">
-        <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
-        <Input
-          aria-label={t("search")}
-          className="h-8 pl-8 text-sm"
-          maxLength={200}
-          onChange={(event) => setDraft(event.target.value)}
-          placeholder={t("searchPlaceholder")}
-          value={draft}
-        />
-      </div>
+      <AdminSearchInput
+        label={t("search")}
+        onChange={search}
+        placeholder={t("searchPlaceholder")}
+        revision={revision + resets}
+        value={view.query}
+      />
 
-      <FilterSelect
+      <AdminFilterSelect
         label={t("filters.status")}
         onChange={(status) => onChange({ status })}
         options={[
@@ -91,7 +64,7 @@ export function UsersToolbar({
         ]}
         value={view.status}
       />
-      <FilterSelect
+      <AdminFilterSelect
         label={t("filters.verification")}
         onChange={(verified) => onChange({ verified })}
         options={[
@@ -101,7 +74,7 @@ export function UsersToolbar({
         value={view.verified}
       />
       {billingAvailable ? (
-        <FilterSelect
+        <AdminFilterSelect
           label={t("filters.plan")}
           onChange={(plan) => onChange({ plan })}
           options={planFamilySchema.options.map((family) => ({
@@ -119,46 +92,5 @@ export function UsersToolbar({
         </Button>
       ) : null}
     </div>
-  );
-}
-
-/** One filter; "All" is the absence of a value. */
-function FilterSelect<Value extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: Value | undefined;
-  options: { value: Value; label: string }[];
-  onChange: (value: Value | undefined) => void;
-}) {
-  const t = useTranslations("dashboardAdminUsers");
-  // A combobox is not named by its content, so point at both parts.
-  const labelId = React.useId();
-  const valueId = React.useId();
-  return (
-    <Select
-      onValueChange={(next) =>
-        onChange(options.find((option) => option.value === next)?.value)
-      }
-      value={value ?? ALL}
-    >
-      <SelectTrigger aria-labelledby={`${labelId} ${valueId}`}>
-        <span className="text-muted-foreground" id={labelId}>
-          {label}
-        </span>
-        <SelectValue id={valueId} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={ALL}>{t("filters.all")}</SelectItem>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }

@@ -1,6 +1,8 @@
 import type { Hono } from "hono";
 import {
   acknowledgeSkillVersionResponseSchema,
+  listRecentSkillMarketEventsQuerySchema,
+  listRecentSkillMarketEventsResponseSchema,
   listSkillMarketAdminSkillsQuerySchema,
   listSkillMarketAdminSkillsResponseSchema,
   listSkillMarketEventsQuerySchema,
@@ -90,9 +92,7 @@ export function registerSkillMarketAdminRoutes(app: Hono) {
   // One skill's history, its repository's claim events included.
   app.get("/v1/skills/registry/admin/skills/:skillId/events", async (c) => {
     await requireSkillMarketAdmin(c);
-    const parsed = listSkillMarketEventsQuerySchema
-      .pick({ limit: true })
-      .safeParse(queryOf(c));
+    const parsed = listSkillMarketEventsQuerySchema.safeParse(queryOf(c));
     if (!parsed.success) {
       throw ApiError.validation(
         parsed.error.flatten() as Record<string, unknown>,
@@ -112,7 +112,7 @@ export function registerSkillMarketAdminRoutes(app: Hono) {
   // Everything that happened on the market, newest first.
   app.get("/v1/skills/registry/admin/events", async (c) => {
     await requireSkillMarketAdmin(c);
-    const parsed = listSkillMarketEventsQuerySchema.safeParse(queryOf(c));
+    const parsed = listRecentSkillMarketEventsQuerySchema.safeParse(queryOf(c));
     if (!parsed.success) {
       throw ApiError.validation(
         parsed.error.flatten() as Record<string, unknown>,
@@ -120,7 +120,7 @@ export function registerSkillMarketAdminRoutes(app: Hono) {
     }
     return ApiResponse.success(
       c,
-      listSkillMarketEventsResponseSchema.parse(
+      listRecentSkillMarketEventsResponseSchema.parse(
         await listRecentSkillMarketEvents(parsed.data),
       ),
     );

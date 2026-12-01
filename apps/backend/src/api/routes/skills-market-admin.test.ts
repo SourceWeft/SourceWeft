@@ -77,16 +77,20 @@ const event = {
   createdAt: "2026-09-22T00:00:00.000Z",
 };
 
+const emptyPage = { items: [], total: 0, page: 1, pageSize: 20 };
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.session.mockResolvedValue({ user: { id: "admin_1" } });
   mocks.admin = true;
   mocks.standing = standing;
-  mocks.listAdminSkills.mockResolvedValue({ items: [], nextCursor: null });
+  mocks.listAdminSkills.mockResolvedValue(emptyPage);
   mocks.listSkillEvents.mockResolvedValue([event]);
   mocks.listRecentEvents.mockResolvedValue({
     items: [event],
-    nextCursor: "c2",
+    total: 101,
+    page: 3,
+    pageSize: 50,
   });
   mocks.reinferOne.mockResolvedValue({
     skillId: "skill_1",
@@ -132,13 +136,13 @@ test("every other route is a market admin's alone", async () => {
     assert.equal(fn.mock.calls.length, 0);
 });
 
-test("the all-skills list reads its filters from the query string", async () => {
+test("the all-skills list reads its filters, page and order from the query string", async () => {
   const app = createTestApp();
   const response = await app.request(
-    `${admin}/skills?q=pdf&standing=held&featured=true&verified=false&claimed=true&flagged=false&reported=true&cursor=abc&limit=20`,
+    `${admin}/skills?q=pdf&standing=held&featured=true&verified=false&claimed=true&flagged=false&reported=true&page=2&pageSize=50&sort=installs&order=asc`,
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { items: [], nextCursor: null });
+  assert.deepEqual(await response.json(), emptyPage);
   assert.deepEqual(mocks.listAdminSkills.mock.calls[0], [
     {
       q: "pdf",
@@ -148,19 +152,25 @@ test("the all-skills list reads its filters from the query string", async () => 
       claimed: true,
       flagged: false,
       reported: true,
-      cursor: "abc",
-      limit: 20,
+      page: 2,
+      pageSize: 50,
+      sort: "installs",
+      order: "asc",
     },
   ]);
-  // Defaults: every filter absent, a page of 50.
+  // Defaults: every filter absent, the first 20, newest change first.
   await app.request(`${admin}/skills`);
-  assert.deepEqual(mocks.listAdminSkills.mock.calls[1], [{ limit: 50 }]);
+  assert.deepEqual(mocks.listAdminSkills.mock.calls[1], [
+    { page: 1, pageSize: 20, sort: "updatedAt", order: "desc" },
+  ]);
 
   for (const query of [
     "standing=gone",
     "featured=yes",
-    "limit=0",
-    "limit=101",
+    "page=0",
+    "pageSize=7",
+    "sort=slug",
+    "order=up",
   ]) {
     assert.equal(
       (await app.request(`${admin}/skills?${query}`)).status,
@@ -168,6 +178,7 @@ test("the all-skills list reads its filters from the query string", async () => 
       query,
     );
   }
+  assert.equal(mocks.listAdminSkills.mock.calls.length, 2);
 });
 
 test("a skill's events and the global feed", async () => {
@@ -181,13 +192,18 @@ test("a skill's events and the global feed", async () => {
   mocks.listSkillEvents.mockResolvedValue(null);
   assert.equal((await app.request(`${admin}/skills/nope/events`)).status, 404);
 
-  const feed = await app.request(`${admin}/events?cursor=c1&limit=10`);
+  const feed = await app.request(`${admin}/events?page=3&pageSize=50`);
   assert.equal(feed.status, 200);
-  assert.deepEqual(await feed.json(), { items: [event], nextCursor: "c2" });
+  assert.deepEqual(await feed.json(), {
+    items: [event],
+    total: 101,
+    page: 3,
+    pageSize: 50,
+  });
   assert.deepEqual(mocks.listRecentEvents.mock.calls[0], [
-    { cursor: "c1", limit: 10 },
+    { page: 3, pageSize: 50 },
   ]);
-  assert.equal((await app.request(`${admin}/events?limit=500`)).status, 400);
+  assert.equal((await app.request(`${admin}/events?pageSize=500`)).status, 400);
 });
 
 test("re-inferring categories: one skill answers its standing, the bulk pass its counts", async () => {

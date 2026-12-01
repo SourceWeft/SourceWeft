@@ -4782,21 +4782,11 @@
       "status": "狀態",
       "verification": "電子郵件驗證",
       "plan": "方案",
-      "all": "全部",
       "active": "正常",
       "suspended": "已停用",
       "verified": "已驗證",
       "unverified": "未驗證",
       "reset": "重設"
-    },
-    "pagination": {
-      "range": "{from}–{to}，共 {total} 位使用者",
-      "rowsPerPage": "每頁顯示",
-      "pageOf": "第 {page} / {pages} 頁",
-      "firstPage": "第一頁",
-      "previousPage": "上一頁",
-      "nextPage": "下一頁",
-      "lastPage": "最後一頁"
     },
     "detail": {
       "back": "返回註冊使用者",
@@ -4960,6 +4950,16 @@
       },
       "blogDrafts": "{count} 個草稿版本",
       "blogPublished": "{count} 個已發布版本"
+    },
+    "filterAll": "全部",
+    "pagination": {
+      "range": "{from}–{to}，共 {total} 筆",
+      "rowsPerPage": "每頁顯示",
+      "pageOf": "第 {page} / {pages} 頁",
+      "firstPage": "第一頁",
+      "previousPage": "上一頁",
+      "nextPage": "下一頁",
+      "lastPage": "最後一頁"
     }
   },
   "dashboardObservability": {
@@ -6381,13 +6381,11 @@
   "dashboardSkillsMarketAdmin": {
     "all": {
       "title": "全部社群技能",
-      "description": "所有社群技能，無論其上架狀態。最近變更的排在最前。",
+      "description": "所有社群技能，無論其上架狀態。",
       "searchLabel": "搜尋技能",
       "searchPlaceholder": "名稱、slug 或 owner/repo",
-      "search": "搜尋",
       "standingLabel": "上架狀態",
       "standing": {
-        "any": "任意狀態",
         "public": "公開",
         "restricted": "未上架",
         "held": "被管理員下架",
@@ -6401,7 +6399,6 @@
         "reported": "有待處理檢舉"
       },
       "tri": {
-        "any": "不限",
         "yes": "是",
         "no": "否"
       },
@@ -6422,13 +6419,14 @@
       "noRating": "—",
       "rating": "{avg}（{count}）",
       "empty": "沒有符合篩選條件的技能。",
-      "loadMore": "載入更多",
       "loading": "正在載入…",
       "failed": "無法載入技能。",
       "reinfer": "重新推斷分類（僅自動分類）",
       "reinferConfirm": "要為所有分類由系統推斷的技能重新推斷分類嗎？管理員手動選擇的分類不受影響。",
       "reinferDone": "已重新推斷 {considered} 個技能，其中 {changed} 個有變化。",
-      "reinferFailed": "無法重新推斷分類。"
+      "reinferFailed": "無法重新推斷分類。",
+      "reset": "重設",
+      "retry": "重試"
     },
     "events": {
       "feedTitle": "最近的市場事件",
@@ -6436,7 +6434,6 @@
       "hide": "隱藏",
       "skillTitle": "市場事件記錄",
       "empty": "暫無記錄。",
-      "loadMore": "載入更多",
       "failed": "無法載入市場事件。",
       "reinfer": "重新推斷分類",
       "reinferDone": "目前分類：{slugs}。",

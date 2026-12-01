@@ -4782,21 +4782,11 @@
       "status": "Status",
       "verification": "Email verification",
       "plan": "Plan",
-      "all": "All",
       "active": "Active",
       "suspended": "Suspended",
       "verified": "Verified",
       "unverified": "Not verified",
       "reset": "Reset"
-    },
-    "pagination": {
-      "range": "{from}–{to} of {total}",
-      "rowsPerPage": "Rows per page",
-      "pageOf": "Page {page} of {pages}",
-      "firstPage": "First page",
-      "previousPage": "Previous page",
-      "nextPage": "Next page",
-      "lastPage": "Last page"
     },
     "detail": {
       "back": "Back to users",
@@ -4960,6 +4950,16 @@
       },
       "blogDrafts": "{count, plural, one {# draft version} other {# draft versions}}",
       "blogPublished": "{count, plural, one {# published version} other {# published versions}}"
+    },
+    "filterAll": "All",
+    "pagination": {
+      "range": "{from}–{to} of {total}",
+      "rowsPerPage": "Rows per page",
+      "pageOf": "Page {page} of {pages}",
+      "firstPage": "First page",
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
+      "lastPage": "Last page"
     }
   },
   "dashboardObservability": {
@@ -6381,13 +6381,11 @@
   "dashboardSkillsMarketAdmin": {
     "all": {
       "title": "All community skills",
-      "description": "Every community skill, whatever its standing. Newest change first.",
+      "description": "Every community skill, whatever its standing.",
       "searchLabel": "Search skills",
       "searchPlaceholder": "Name, slug or owner/repo",
-      "search": "Search",
       "standingLabel": "Standing",
       "standing": {
-        "any": "Any standing",
         "public": "Public",
         "restricted": "Not listed",
         "held": "Withdrawn by an admin",
@@ -6401,7 +6399,6 @@
         "reported": "Has open reports"
       },
       "tri": {
-        "any": "Any",
         "yes": "Yes",
         "no": "No"
       },
@@ -6422,13 +6419,14 @@
       "noRating": "—",
       "rating": "{avg} ({count})",
       "empty": "No skills match these filters.",
-      "loadMore": "Load more",
       "loading": "Loading…",
       "failed": "Could not load the skills.",
       "reinfer": "Re-infer categories (auto only)",
       "reinferConfirm": "Re-infer the categories of every skill whose categories were inferred? Categories an admin picked are left alone.",
       "reinferDone": "Re-inferred {considered, plural, one {# skill} other {# skills}}; {changed} changed.",
-      "reinferFailed": "Could not re-infer categories."
+      "reinferFailed": "Could not re-infer categories.",
+      "reset": "Reset",
+      "retry": "Try again"
     },
     "events": {
       "feedTitle": "Recent market events",
@@ -6436,7 +6434,6 @@
       "hide": "Hide",
       "skillTitle": "Market history",
       "empty": "Nothing recorded yet.",
-      "loadMore": "Load more",
       "failed": "Could not load the market events.",
       "reinfer": "Re-infer categories",
       "reinferDone": "Categories now: {slugs}.",

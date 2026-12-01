@@ -1,23 +1,52 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
-import { errorStatus, skillMarketAdminSkillsQuery } from "./skill-market-audit";
+import { DEFAULT_SKILLS_VIEW } from "./admin-skills-query";
+import {
+  errorStatus,
+  listSkillMarketAdminSkills,
+  listSkillMarketEvents,
+} from "./skill-market-audit";
 
-test("the all-skills query carries only the filters that are set", () => {
-  expect(skillMarketAdminSkillsQuery({})).toBe("");
-  expect(
-    skillMarketAdminSkillsQuery(
-      {
-        q: "  pdf tools ",
-        standing: "owner_held",
-        featured: false,
-        reported: true,
-      },
-      { cursor: "abc", limit: 20 },
-    ),
-  ).toBe(
-    "?q=pdf+tools&standing=owner_held&featured=false&reported=true&cursor=abc&limit=20",
+afterEach(() => vi.unstubAllGlobals());
+
+function stubFetch() {
+  const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", fetch);
+  return () => {
+    const [url] = fetch.mock.calls.at(-1) as unknown as [string];
+    return url.slice(url.indexOf("/v1/"));
+  };
+}
+
+const BASE = "/v1/skills/registry/admin";
+
+test("the all-skills request pages, sorts and carries only the set filters", async () => {
+  const url = stubFetch();
+
+  await listSkillMarketAdminSkills(DEFAULT_SKILLS_VIEW);
+  expect(url()).toBe(
+    `${BASE}/skills?page=1&pageSize=20&sort=updatedAt&order=desc`,
   );
-  expect(skillMarketAdminSkillsQuery({ q: "   " })).toBe("");
+
+  await listSkillMarketAdminSkills({
+    page: 2,
+    pageSize: 50,
+    sort: "name",
+    order: "asc",
+    query: "  pdf tools ",
+    standing: "owner_held",
+    featured: "false",
+    reported: "true",
+  });
+  expect(url()).toBe(
+    `${BASE}/skills?page=2&pageSize=50&sort=name&order=asc&q=pdf+tools&standing=owner_held&featured=false&reported=true`,
+  );
+});
+
+test("the events request asks for one page", async () => {
+  const url = stubFetch();
+  await listSkillMarketEvents({ page: 3, pageSize: 100 });
+  expect(url()).toBe(`${BASE}/events?page=3&pageSize=100`);
 });
 
 test("errorStatus reads the HTTP status off a failed call", () => {

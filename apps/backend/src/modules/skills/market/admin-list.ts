@@ -1,5 +1,7 @@
 import {
   and,
+  asc,
+  count,
   desc,
   eq,
   isNotNull,
@@ -9,62 +11,18 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type {
+  ListSkillMarketAdminSkillsInput,
   ListSkillMarketAdminSkillsResponse,
+  SkillMarketAdminSkillSort,
   SkillMarketAdminStandingFilter,
 } from "@sourceweft/contracts";
 import { db, skillDefinitions } from "@sourceweft/db";
-import { ContentError } from "../../content/errors";
 
 /**
  * Every community skill, for the market admin's "all skills" screen — not only
- * the ones a queue is waiting on. Newest change first, keyset-paged on
- * (`updated_at`, `id`), so a skill an admin just acted on comes to the top.
+ * the ones a queue is waiting on. A page at a time with the total; newest
+ * change first by default, so a skill an admin just acted on comes to the top.
  */
-
-export type SkillMarketAdminListFilters = {
-  q?: string;
-  standing?: SkillMarketAdminStandingFilter;
-  featured?: boolean;
-  verified?: boolean;
-  claimed?: boolean;
-  flagged?: boolean;
-  reported?: boolean;
-};
-
-/**
- * Keyset position. The timestamp travels as Postgres's own text for it: a JS
- * Date keeps milliseconds, `updated_at` may carry microseconds (`now()`), and
- * a truncated key would skip rows.
- */
-type AdminListCursor = { updatedAt: string; id: string };
-
-function encodeCursor(cursor: AdminListCursor): string {
-  return Buffer.from(
-    JSON.stringify({ u: cursor.updatedAt, i: cursor.id }),
-  ).toString("base64url");
-}
-
-/** Null for anything that is not a cursor this module issued. */
-export function decodeSkillMarketAdminCursor(
-  value: string,
-): AdminListCursor | null {
-  try {
-    const parsed = JSON.parse(
-      Buffer.from(value, "base64url").toString("utf8"),
-    ) as { u?: unknown; i?: unknown };
-    if (
-      typeof parsed.u !== "string" ||
-      typeof parsed.i !== "string" ||
-      !parsed.i ||
-      Number.isNaN(Date.parse(parsed.u))
-    ) {
-      return null;
-    }
-    return { updatedAt: parsed.u, id: parsed.i };
-  } catch {
-    return null;
-  }
-}
 
 // Written with explicit table names: in a single-table select Drizzle leaves
 // the outer table's columns unqualified, and inside a correlated subquery an
@@ -104,87 +62,98 @@ function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
+const SORT_COLUMNS: Record<SkillMarketAdminSkillSort, SQL> = {
+  updatedAt: sql`${skillDefinitions.updatedAt}`,
+  name: sql`lower(${skillDefinitions.displayName})`,
+  installs: sql`${skillDefinitions.installCount}`,
+  rating: sql`${skillDefinitions.ratingAvg}`,
+};
+
+/** The chosen column, then `id`, so a row is on one page only. */
+function orderBy(
+  sort: SkillMarketAdminSkillSort,
+  order: "asc" | "desc",
+): SQL[] {
+  const direction = order === "asc" ? asc : desc;
+  const column = direction(SORT_COLUMNS[sort]);
+  return [
+    // Unrated skills come last whichever way ratings are sorted.
+    sort === "rating" ? sql`${column} nulls last` : column,
+    direction(skillDefinitions.id),
+  ];
+}
+
 export async function listSkillMarketAdminSkills(
-  input: SkillMarketAdminListFilters & {
-    cursor?: string | null;
-    limit: number;
-  },
+  input: ListSkillMarketAdminSkillsInput,
 ): Promise<ListSkillMarketAdminSkillsResponse> {
-  const cursor = input.cursor
-    ? decodeSkillMarketAdminCursor(input.cursor)
-    : null;
-  if (input.cursor && !cursor) {
-    throw new ContentError(400, "VALIDATION_ERROR", "Invalid cursor");
-  }
+  const { page, pageSize } = input;
   const q = input.q?.trim();
   const pattern = q ? `%${escapeLike(q.toLowerCase())}%` : null;
-  const rows = await db
-    .select({
-      id: skillDefinitions.id,
-      slug: skillDefinitions.slug,
-      displayName: skillDefinitions.displayName,
-      repoOwner: skillDefinitions.repoOwner,
-      repoName: skillDefinitions.repoName,
-      visibility: skillDefinitions.visibility,
-      listingHold: skillDefinitions.listingHold,
-      listingHoldBy: skillDefinitions.listingHoldBy,
-      featured: skillDefinitions.featured,
-      verified: skillDefinitions.verified,
-      claimedAt: skillDefinitions.claimedAt,
-      installCount: skillDefinitions.installCount,
-      ratingAvg: skillDefinitions.ratingAvg,
-      ratingCount: skillDefinitions.ratingCount,
-      updatedAt: skillDefinitions.updatedAt,
-      cursorAt: sql<string>`${skillDefinitions.updatedAt}::text`,
-      flagCount: flagCount.mapWith(Number),
-      openReportCount: openReportCount.mapWith(Number),
-    })
-    .from(skillDefinitions)
-    .where(
-      and(
-        eq(skillDefinitions.sourceType, "registry_github"),
-        eq(skillDefinitions.status, "active"),
-        pattern
-          ? or(
-              sql`lower(${skillDefinitions.slug}) like ${pattern}`,
-              sql`lower(${skillDefinitions.displayName}) like ${pattern}`,
-              sql`(${skillDefinitions.repoOwner} || '/' || ${skillDefinitions.repoName}) like ${pattern}`,
-            )
-          : undefined,
-        input.standing ? standingFilter(input.standing) : undefined,
-        yesNo(
-          input.featured,
-          eq(skillDefinitions.featured, true),
-          eq(skillDefinitions.featured, false),
-        ),
-        yesNo(
-          input.verified,
-          eq(skillDefinitions.verified, true),
-          eq(skillDefinitions.verified, false),
-        ),
-        yesNo(
-          input.claimed,
-          isNotNull(skillDefinitions.claimedAt),
-          isNull(skillDefinitions.claimedAt),
-        ),
-        yesNo(input.flagged, sql`${flagCount} > 0`, sql`${flagCount} = 0`),
-        yesNo(
-          input.reported,
-          sql`${openReportCount} > 0`,
-          sql`${openReportCount} = 0`,
-        ),
-        cursor
-          ? sql`(${skillDefinitions.updatedAt}, ${skillDefinitions.id}) < (${cursor.updatedAt}::timestamptz, ${cursor.id})`
-          : undefined,
-      ),
-    )
-    .orderBy(desc(skillDefinitions.updatedAt), desc(skillDefinitions.id))
-    .limit(input.limit + 1);
+  const where = and(
+    eq(skillDefinitions.sourceType, "registry_github"),
+    eq(skillDefinitions.status, "active"),
+    pattern
+      ? or(
+          sql`lower(${skillDefinitions.slug}) like ${pattern}`,
+          sql`lower(${skillDefinitions.displayName}) like ${pattern}`,
+          sql`(${skillDefinitions.repoOwner} || '/' || ${skillDefinitions.repoName}) like ${pattern}`,
+        )
+      : undefined,
+    input.standing ? standingFilter(input.standing) : undefined,
+    yesNo(
+      input.featured,
+      eq(skillDefinitions.featured, true),
+      eq(skillDefinitions.featured, false),
+    ),
+    yesNo(
+      input.verified,
+      eq(skillDefinitions.verified, true),
+      eq(skillDefinitions.verified, false),
+    ),
+    yesNo(
+      input.claimed,
+      isNotNull(skillDefinitions.claimedAt),
+      isNull(skillDefinitions.claimedAt),
+    ),
+    yesNo(input.flagged, sql`${flagCount} > 0`, sql`${flagCount} = 0`),
+    yesNo(
+      input.reported,
+      sql`${openReportCount} > 0`,
+      sql`${openReportCount} = 0`,
+    ),
+  );
 
-  const page = rows.slice(0, input.limit);
-  const last = page.at(-1);
+  const [counted, rows] = await Promise.all([
+    db.select({ total: count() }).from(skillDefinitions).where(where),
+    db
+      .select({
+        id: skillDefinitions.id,
+        slug: skillDefinitions.slug,
+        displayName: skillDefinitions.displayName,
+        repoOwner: skillDefinitions.repoOwner,
+        repoName: skillDefinitions.repoName,
+        visibility: skillDefinitions.visibility,
+        listingHold: skillDefinitions.listingHold,
+        listingHoldBy: skillDefinitions.listingHoldBy,
+        featured: skillDefinitions.featured,
+        verified: skillDefinitions.verified,
+        claimedAt: skillDefinitions.claimedAt,
+        installCount: skillDefinitions.installCount,
+        ratingAvg: skillDefinitions.ratingAvg,
+        ratingCount: skillDefinitions.ratingCount,
+        updatedAt: skillDefinitions.updatedAt,
+        flagCount: flagCount.mapWith(Number),
+        openReportCount: openReportCount.mapWith(Number),
+      })
+      .from(skillDefinitions)
+      .where(where)
+      .orderBy(...orderBy(input.sort, input.order))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
+
   return {
-    items: page.map((row) => ({
+    items: rows.map((row) => ({
       id: row.id,
       slug: row.slug,
       displayName: row.displayName,
@@ -206,9 +175,8 @@ export async function listSkillMarketAdminSkills(
       ratingCount: row.ratingCount,
       updatedAt: row.updatedAt.toISOString(),
     })),
-    nextCursor:
-      rows.length > input.limit && last
-        ? encodeCursor({ updatedAt: last.cursorAt, id: last.id })
-        : null,
+    total: counted[0]?.total ?? 0,
+    page,
+    pageSize,
   };
 }

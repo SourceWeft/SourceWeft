@@ -8,7 +8,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { ChevronUp } from "lucide-react";
-import { ADMIN_USER_PAGE_SIZES } from "@sourceweft/contracts";
+import type { AdminPageSize } from "@sourceweft/contracts";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { Skeleton } from "@sourceweft/ui-web/components/ui/skeleton";
 import {
@@ -21,7 +21,7 @@ import {
 } from "@sourceweft/ui-web/components/ui/table";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 
-import { OrganizationTablePagination } from "../../../_components/auth/organization/organization-table-pagination";
+import { AdminPagination } from "./admin-pagination";
 
 export type AdminColumn<Row> = {
   id: string;
@@ -53,7 +53,6 @@ export function AdminDataTable<Row extends object>({
   onPageSize,
   busy,
   empty,
-  paginationLabels,
 }: {
   columns: AdminColumn<Row>[];
   /** Null until the first answer. */
@@ -66,13 +65,10 @@ export function AdminDataTable<Row extends object>({
   order: "asc" | "desc";
   onSort: (id: string) => void;
   onPage: (page: number) => void;
-  onPageSize: (size: number) => void;
+  onPageSize: (size: AdminPageSize) => void;
   /** A new page is on its way; the rows shown are the previous ones. */
   busy: boolean;
   empty: string;
-  paginationLabels: React.ComponentProps<
-    typeof OrganizationTablePagination
-  >["localization"];
 }) {
   const columnDefs = React.useMemo(
     () => columns.map(({ id }) => ({ id })),
@@ -93,7 +89,6 @@ export function AdminDataTable<Row extends object>({
     },
   });
   const visibleRows = table.getRowModel().rows;
-  const pageCount = table.getPageCount();
 
   return (
     <div className="space-y-4">
@@ -185,21 +180,13 @@ export function AdminDataTable<Row extends object>({
         </Table>
       </div>
 
-      <OrganizationTablePagination
-        canNextPage={page < pageCount}
-        canPreviousPage={page > 1}
-        disabled={busy}
-        localization={paginationLabels}
-        onFirstPage={() => onPage(1)}
-        onLastPage={() => onPage(pageCount)}
-        onNextPage={() => onPage(page + 1)}
-        onPageSizeChange={onPageSize}
-        onPreviousPage={() => onPage(page - 1)}
-        pageCount={pageCount}
-        pageIndex={page - 1}
+      <AdminPagination
+        busy={busy}
+        onPage={onPage}
+        onPageSize={onPageSize}
+        page={page}
         pageSize={pageSize}
-        pageSizeOptions={ADMIN_USER_PAGE_SIZES}
-        rowCount={total}
+        total={total}
         visibleRowCount={visibleRows.length}
       />
     </div>

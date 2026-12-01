@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminPageQueryShape, adminPageResponseSchema } from "./admin-paging";
 import { planFamilySchema } from "./billing";
 
 /**
@@ -20,8 +21,6 @@ export const adminUserSummarySchema = z.object({
 });
 export type AdminUserSummary = z.infer<typeof adminUserSummarySchema>;
 
-export const ADMIN_USER_PAGE_SIZES = [20, 50, 100] as const;
-
 export const adminUserSortSchema = z.enum(["createdAt", "email", "lastSeenAt"]);
 export type AdminUserSort = z.infer<typeof adminUserSortSchema>;
 
@@ -32,11 +31,7 @@ export const adminUserListItemSchema = adminUserSummarySchema.extend({
 export type AdminUserListItem = z.infer<typeof adminUserListItemSchema>;
 
 export const adminUserListQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-  pageSize: z.coerce
-    .number()
-    .pipe(z.union([z.literal(20), z.literal(50), z.literal(100)]))
-    .default(20),
+  ...adminPageQueryShape,
   sort: adminUserSortSchema.default("createdAt"),
   order: z.enum(["asc", "desc"]).default("desc"),
   query: z.string().trim().max(200).optional(),
@@ -47,12 +42,9 @@ export const adminUserListQuerySchema = z.object({
 });
 export type AdminUserListQuery = z.infer<typeof adminUserListQuerySchema>;
 
-export const adminUserListResponseSchema = z.object({
-  items: z.array(adminUserListItemSchema),
-  /** Users matching the filters, across all pages. */
-  total: z.number().int().nonnegative(),
-  page: z.number().int().positive(),
-  pageSize: z.number().int().positive(),
+export const adminUserListResponseSchema = adminPageResponseSchema(
+  adminUserListItemSchema,
+).extend({
   /** False when the deployment has no billing; the plan filter is then unusable. */
   billingAvailable: z.boolean(),
 });

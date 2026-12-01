@@ -664,46 +664,48 @@ describe.skipIf(!skillDatabaseEnabled)(
           verified,
           actorUserId: admin,
         });
-      const first = await events.listRecentSkillMarketEvents({ limit: 2 });
-      expect(first.items).toHaveLength(2);
-      expect(first.nextCursor).toEqual(expect.any(String));
-      const second = await events.listRecentSkillMarketEvents({
-        cursor: first.nextCursor,
-        limit: 2,
-      });
-      const last = first.items.at(-1)!;
-      for (const item of second.items) {
-        expect(item.id).not.toBe(last.id);
-        expect(Date.parse(item.createdAt)).toBeLessThanOrEqual(
-          Date.parse(last.createdAt),
-        );
-      }
-      // Walking the feed finds this skill's three events in order, once each.
-      const mine: string[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < 50 && mine.length < 3; page += 1) {
+      // Walking the pages finds this skill's three events, newest first, once
+      // each. Other suites write events meanwhile, which pushes rows onto the
+      // next page, so a row seen twice is counted once.
+      const mine = new Map<string, string>();
+      let total = 0;
+      for (let page = 1; page <= 50 && mine.size < 3; page += 1) {
         const result = await events.listRecentSkillMarketEvents({
-          cursor,
-          limit: 25,
+          page,
+          pageSize: 20,
         });
+        expect(result).toMatchObject({ page, pageSize: 20 });
+        total = result.total;
         for (const item of result.items)
           if (item.skillId === skill.skillId)
-            mine.push(String((item.detail.verified as { to: boolean }).to));
-        cursor = result.nextCursor;
-        if (!cursor) break;
+            mine.set(
+              item.id,
+              String((item.detail.verified as { to: boolean }).to),
+            );
+        if (result.items.length < 20) break;
       }
-      expect(mine).toEqual(["true", "false", "true"]);
-      await expect(
-        events.listRecentSkillMarketEvents({ cursor: "garbage", limit: 2 }),
-      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      expect([...mine.values()]).toEqual(["true", "false", "true"]);
+      expect(total).toBeGreaterThanOrEqual(3);
     });
 
     test("the all-skills list filters by standing and marks, and pages", async () => {
-      const q = `madmin-${token}`;
-      const plain = await registrySkill();
-      const flagged = await registrySkill({ flags: ["binary:executable"] });
-      const featured = await registrySkill();
-      const withdrawn = await registrySkill();
+      // A repository of this case's own, so `q` finds its four skills alone.
+      const own = newRepo();
+      const q = own.label;
+      const plain = await registrySkill({ repo: own, displayName: "delta" });
+      const flagged = await registrySkill({
+        repo: own,
+        displayName: "Bravo",
+        flags: ["binary:executable"],
+      });
+      const featured = await registrySkill({
+        repo: own,
+        displayName: "charlie",
+      });
+      const withdrawn = await registrySkill({
+        repo: own,
+        displayName: "alpha",
+      });
       await listing.setSkillFeatured({
         skillId: featured.skillId,
         featured: true,
@@ -728,45 +730,54 @@ describe.skipIf(!skillDatabaseEnabled)(
         reason: "spam",
         reporterUserId: admin,
       });
-      // Earlier cases' skills share the token; only this case's count here.
-      const mine = new Set(
-        [plain, flagged, featured, withdrawn].map((skill) => skill.skillId),
+      type Input = Parameters<typeof adminList.listSkillMarketAdminSkills>[0];
+      const all: Input = {
+        q,
+        page: 1,
+        pageSize: 20,
+        sort: "updatedAt",
+        order: "desc",
+      };
+      const list = (input: Partial<Input> = {}) =>
+        adminList.listSkillMarketAdminSkills({ ...all, ...input });
+      const ids = async (input: Partial<Input> = {}) =>
+        (await list(input)).items.map((item) => item.id);
+      const fixtures = [plain, flagged, featured, withdrawn].map(
+        (skill) => skill.skillId,
       );
-      const ids = async (
-        filters: Parameters<typeof adminList.listSkillMarketAdminSkills>[0],
-      ) =>
-        (await adminList.listSkillMarketAdminSkills(filters)).items
-          .map((item) => item.id)
-          .filter((id) => mine.has(id));
-      const all = { q, limit: 100 };
 
-      expect(new Set(await ids(all))).toEqual(
-        new Set([
-          plain.skillId,
-          flagged.skillId,
-          featured.skillId,
-          withdrawn.skillId,
-        ]),
-      );
-      expect(await ids({ ...all, standing: "public" })).toEqual([
-        plain.skillId,
-      ]);
-      expect(await ids({ ...all, standing: "held" })).toEqual([
-        withdrawn.skillId,
-      ]);
-      expect(await ids({ ...all, featured: true })).toEqual([featured.skillId]);
-      expect(await ids({ ...all, verified: true })).toEqual([featured.skillId]);
-      expect(await ids({ ...all, flagged: true })).toEqual([flagged.skillId]);
-      expect(await ids({ ...all, reported: true })).toEqual([flagged.skillId]);
-      expect(await ids({ ...all, claimed: true })).toEqual([]);
-      expect(new Set(await ids({ ...all, standing: "restricted" }))).toEqual(
+      expect(new Set(await ids())).toEqual(new Set(fixtures));
+      expect(await list()).toMatchObject({
+        total: 4,
+        page: 1,
+        pageSize: 20,
+      });
+      expect(await list({ page: 2 })).toMatchObject({
+        items: [],
+        total: 4,
+        page: 2,
+      });
+      expect(await ids({ standing: "public" })).toEqual([plain.skillId]);
+      expect(await ids({ standing: "held" })).toEqual([withdrawn.skillId]);
+      expect(await ids({ featured: true })).toEqual([featured.skillId]);
+      expect(await ids({ verified: true })).toEqual([featured.skillId]);
+      expect(await ids({ flagged: true })).toEqual([flagged.skillId]);
+      expect(await ids({ reported: true })).toEqual([flagged.skillId]);
+      expect(await ids({ claimed: true })).toEqual([]);
+      expect(new Set(await ids({ standing: "restricted" }))).toEqual(
         new Set([flagged.skillId, featured.skillId]),
       );
-      expect(await ids({ q: "no-such-skill-anywhere", limit: 10 })).toEqual([]);
+      expect(await list({ q: "no-such-skill-anywhere" })).toMatchObject({
+        items: [],
+        total: 0,
+      });
+      // A wildcard in the search is a letter like any other. Unescaped, the
+      // second search would find all four.
+      const wildcard = await ids({ q: "%", pageSize: 100 });
+      expect(wildcard.filter((id) => fixtures.includes(id))).toEqual([]);
+      expect(await list({ q: `${own.owner}%` })).toMatchObject({ total: 0 });
 
-      const [row] = (
-        await adminList.listSkillMarketAdminSkills({ ...all, reported: true })
-      ).items;
+      const [row] = (await list({ reported: true })).items;
       expect(row).toMatchObject({
         id: flagged.skillId,
         slug: flagged.slug,
@@ -784,24 +795,64 @@ describe.skipIf(!skillDatabaseEnabled)(
         ratingCount: 0,
       });
 
-      // Newest change first; one at a time, every row exactly once.
-      const everyone = await ids(all);
+      // Newest change first; one at a time, every row exactly once. The
+      // schema only offers 20, 50 and 100, so the service is called directly.
+      const everyone = await ids();
       expect(everyone[0]).toBe(withdrawn.skillId);
       const paged: string[] = [];
-      let cursor: string | null = null;
-      do {
-        const page = await adminList.listSkillMarketAdminSkills({
-          q,
-          limit: 1,
-          cursor,
-        });
-        paged.push(...page.items.map((item) => item.id));
-        cursor = page.nextCursor;
-      } while (cursor);
-      expect(paged.filter((id) => mine.has(id))).toEqual(everyone);
-      await expect(
-        adminList.listSkillMarketAdminSkills({ limit: 1, cursor: "nope" }),
-      ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      for (let page = 1; page <= fixtures.length; page += 1)
+        paged.push(...(await ids({ page, pageSize: 1 as 20 })));
+      expect(paged).toEqual(everyone);
+
+      for (const sort of ["updatedAt", "name", "installs", "rating"] as const)
+        for (const order of ["asc", "desc"] as const) {
+          const sorted = await ids({ sort, order });
+          expect(sorted, `${sort} ${order}`).toHaveLength(4);
+          expect(new Set(sorted), `${sort} ${order}`).toEqual(
+            new Set(fixtures),
+          );
+        }
+      // By name, whatever the case it is written in.
+      const byName = [withdrawn, flagged, featured, plain].map(
+        (skill) => skill.skillId,
+      );
+      expect(await ids({ sort: "name", order: "asc" })).toEqual(byName);
+      expect(await ids({ sort: "name", order: "desc" })).toEqual(
+        [...byName].reverse(),
+      );
+
+      // Equal installs, one rating: the rated one is first either way, and the
+      // unrated ones follow by id.
+      await data.db
+        .update(data.skillDefinitions)
+        .set({ installCount: 7 })
+        .where(
+          inArray(data.skillDefinitions.id, [plain.skillId, flagged.skillId]),
+        );
+      await data.db
+        .update(data.skillDefinitions)
+        .set({ ratingAvg: 4, ratingCount: 1 })
+        .where(eq(data.skillDefinitions.id, flagged.skillId));
+      const tied = [plain.skillId, flagged.skillId].sort();
+      expect((await ids({ sort: "installs", order: "asc" })).slice(2)).toEqual(
+        tied,
+      );
+      expect(
+        (await ids({ sort: "installs", order: "desc" })).slice(0, 2),
+      ).toEqual([...tied].reverse());
+      const unrated = [
+        plain.skillId,
+        featured.skillId,
+        withdrawn.skillId,
+      ].sort();
+      expect(await ids({ sort: "rating", order: "asc" })).toEqual([
+        flagged.skillId,
+        ...unrated,
+      ]);
+      expect(await ids({ sort: "rating", order: "desc" })).toEqual([
+        flagged.skillId,
+        ...unrated.reverse(),
+      ]);
     });
 
     test("GitHub's rate limit stops an upkeep step for the pass without failing it", async () => {
