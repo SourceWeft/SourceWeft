@@ -82,6 +82,7 @@ import {
   shouldRenderWebToolResultsFallback,
 } from "../web-tool-results-state";
 import { normalizeAssetUrl } from "./message-assets";
+import { MessageWebPageCard } from "./message-web-page-card";
 import { CitationAwareMessageResponse } from "./message-response";
 import {
   AssistantActivityPlaceholder,
@@ -152,6 +153,7 @@ import type {
   ToolConfirmationResolution,
   VersionedMessageGroup,
 } from "./types";
+import type { ChatMessageWebPagePart } from "@sourceweft/sdk";
 import type { ActiveThreadRun } from "../../[threadId]/chat-stream-runner-control";
 
 type Translate = ReturnType<typeof useTranslations>;
@@ -436,12 +438,14 @@ function UserMessageContent({
 function UserMessageReferences({
   images,
   sources,
+  webPages,
 }: {
   images: ChatMessageImagePart[];
   sources: SourceItem[];
+  webPages: ChatMessageWebPagePart[];
 }) {
   const t = useTranslations("dashboardChatCanvas");
-  if (sources.length === 0 && images.length === 0) {
+  if (sources.length === 0 && images.length === 0 && webPages.length === 0) {
     return null;
   }
 
@@ -490,6 +494,9 @@ function UserMessageReferences({
           <UserMessageImageReference image={image} key={image.id} />
         ))}
       </Attachments>
+      {webPages.map((page) => (
+        <MessageWebPageCard key={page.id} page={page} />
+      ))}
     </div>
   );
 }
@@ -1393,66 +1400,69 @@ const MessageGroupItem = memo(function MessageGroupItem({
                 <UserMessageReferences
                   images={renderState.imageParts}
                   sources={referencedSources}
+                  webPages={renderState.webPageParts}
                 />
               ) : null}
-              <Message from={group.role}>
-                <MessageContent
-                  className={
-                    isAssistant
-                      ? "max-w-none"
-                      : "w-fit max-w-full rounded-3xl bg-secondary px-4 py-3 text-foreground shadow-sm"
-                  }
-                >
-                  {!isAssistant ? (
-                    <div className="whitespace-pre-wrap break-words leading-6">
-                      <UserMessageContent
-                        content={messageText}
-                        onSourcePreview={onSourcePreview}
-                        sourceById={sourceById}
-                        sources={mentionSources}
-                      />
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <AssistantTimeline
-                        artifactStatuses={artifactStatuses}
-                        onArtifactPreview={onArtifactPreview}
-                        onCitationClick={onCitationClick}
-                        onWorkfileClick={onWorkfileClick}
-                        renderState={renderState}
-                        resolvedConfirmations={resolvedConfirmations}
-                        workspaceId={workspaceId}
-                      />
-                      {runProgress ? (
-                        <AgentRunProgressNotice progress={runProgress} />
-                      ) : null}
-                      {stepStop ? (
-                        <AgentRunStopNotice
-                          stop={stepStop}
-                          disabled={
-                            continuationDisabled ||
-                            isStreaming ||
-                            Boolean(activeThreadRun)
-                          }
-                          onContinue={onContinueAgentRun}
+              {isAssistant || messageText.trim() ? (
+                <Message from={group.role}>
+                  <MessageContent
+                    className={
+                      isAssistant
+                        ? "max-w-none"
+                        : "w-fit max-w-full rounded-3xl bg-secondary px-4 py-3 text-foreground shadow-sm"
+                    }
+                  >
+                    {!isAssistant ? (
+                      <div className="whitespace-pre-wrap break-words leading-6">
+                        <UserMessageContent
+                          content={messageText}
+                          onSourcePreview={onSourcePreview}
+                          sourceById={sourceById}
+                          sources={mentionSources}
                         />
-                      ) : null}
-                      {showRunErrorBanner && renderState.error ? (
-                        <ChatErrorNotice
-                          code={renderState.error.code}
-                          message={
-                            sanitizeClientErrorMessage(
-                              renderState.error.message,
-                              t,
-                            ) ?? t("messageList.modelError")
-                          }
-                          title={t("messageList.messageFailed")}
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <AssistantTimeline
+                          artifactStatuses={artifactStatuses}
+                          onArtifactPreview={onArtifactPreview}
+                          onCitationClick={onCitationClick}
+                          onWorkfileClick={onWorkfileClick}
+                          renderState={renderState}
+                          resolvedConfirmations={resolvedConfirmations}
+                          workspaceId={workspaceId}
                         />
-                      ) : null}
-                    </div>
-                  )}
-                </MessageContent>
-              </Message>
+                        {runProgress ? (
+                          <AgentRunProgressNotice progress={runProgress} />
+                        ) : null}
+                        {stepStop ? (
+                          <AgentRunStopNotice
+                            stop={stepStop}
+                            disabled={
+                              continuationDisabled ||
+                              isStreaming ||
+                              Boolean(activeThreadRun)
+                            }
+                            onContinue={onContinueAgentRun}
+                          />
+                        ) : null}
+                        {showRunErrorBanner && renderState.error ? (
+                          <ChatErrorNotice
+                            code={renderState.error.code}
+                            message={
+                              sanitizeClientErrorMessage(
+                                renderState.error.message,
+                                t,
+                              ) ?? t("messageList.modelError")
+                            }
+                            title={t("messageList.messageFailed")}
+                          />
+                        ) : null}
+                      </div>
+                    )}
+                  </MessageContent>
+                </Message>
+              ) : null}
 
               <MessageToolbar
                 className={cn(

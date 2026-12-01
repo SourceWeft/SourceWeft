@@ -495,3 +495,69 @@ test("host refresh retains the original message fork and requests trusted same-h
   assert.equal(input.agentMode, "fork");
   assert.deepEqual(input.agentBaseCheckpoint, beforeInput);
 });
+
+const storedWebPage = {
+  type: "web_page",
+  id: "page-1",
+  url: "https://example.com/a",
+  title: "A page",
+  text: "PAGE-SENTINEL",
+  kind: "page",
+  truncated: false,
+};
+
+function setThreadWithWebPage() {
+  setThreadMessages([
+    message("user", {
+      id: "user-1",
+      content: "",
+      contentJson: { version: 1, parts: [storedWebPage] },
+    }),
+    message("assistant", {
+      id: "assistant-1",
+      metadata: {
+        userMessageId: "user-1",
+        agentCheckpoint: {
+          final: {
+            threadId: "agent-thread-1",
+            checkpointId: "checkpoint-1",
+          },
+        },
+      },
+    }),
+  ]);
+}
+
+const target = {
+  workspaceId: "workspace-1",
+  threadId: "thread-1",
+  userId: "user-1",
+};
+
+test("edit without webPages keeps the stored ones", async () => {
+  setThreadWithWebPage();
+  const input = await resolveEditThreadStreamInput({
+    ...target,
+    content: "edited",
+  });
+  assert.deepEqual(input.existingWebPageParts, [storedWebPage]);
+  assert.equal(input.webPages, undefined);
+});
+
+test("edit with an empty list removes the web pages", async () => {
+  setThreadWithWebPage();
+  const input = await resolveEditThreadStreamInput({
+    ...target,
+    content: "edited",
+    webPagesProvided: true,
+    webPages: [],
+  });
+  assert.deepEqual(input.webPages, []);
+  assert.equal(input.existingWebPageParts, undefined);
+});
+
+test("refresh reuses the stored web pages", async () => {
+  setThreadWithWebPage();
+  const input = await resolveRefreshThreadStreamInput(target);
+  assert.deepEqual(input.existingWebPageParts, [storedWebPage]);
+});

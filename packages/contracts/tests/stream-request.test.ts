@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { streamThreadRequestSchema } from "../src/stream";
+import {
+  editThreadRequestSchema,
+  startThreadTurnRequestSchema,
+  streamThreadRequestSchema,
+} from "../src/stream";
 
 /**
  * Tool keys are open-ended by design: `buildRuntimeTools` treats every
@@ -83,4 +87,54 @@ test("streamThreadRequestSchema keeps catchall support for dynamic MCP tool keys
   assert.deepEqual(result.data.tools?.mcp__github__create_issue, {
     enabled: true,
   });
+});
+
+const webPage = (overrides: Record<string, unknown> = {}) => ({
+  url: "https://example.com/a?token=1",
+  title: "A page",
+  text: "body",
+  kind: "page",
+  truncated: false,
+  ...overrides,
+});
+
+test("stream, start-turn and edit requests accept web pages", () => {
+  const webPages = [webPage(), webPage({ kind: "selection", title: "" })];
+  for (const schema of [
+    streamThreadRequestSchema,
+    startThreadTurnRequestSchema,
+    editThreadRequestSchema,
+  ]) {
+    const result = schema.safeParse({
+      content: "hi",
+      webPages,
+      idempotencyKey: "key-1",
+      title: "t",
+    });
+    assert.equal(result.success, true);
+    assert.deepEqual(
+      result.success ? (result.data as { webPages?: unknown }).webPages : null,
+      webPages,
+    );
+  }
+});
+
+test("web pages are limited in count and total length", () => {
+  const parse = (webPages: unknown[]) =>
+    streamThreadRequestSchema.safeParse({ webPages }).success;
+  assert.equal(parse([webPage(), webPage(), webPage(), webPage()]), false);
+  const half = webPage({ text: "x".repeat(30_001) });
+  assert.equal(parse([half, half]), false);
+  assert.equal(parse([webPage({ text: "x".repeat(60_000) })]), true);
+});
+
+test("web pages must come from http or https", () => {
+  for (const url of ["file:///etc/passwd", "chrome://settings", "nonsense"]) {
+    assert.equal(
+      streamThreadRequestSchema.safeParse({ webPages: [webPage({ url })] })
+        .success,
+      false,
+      url,
+    );
+  }
 });

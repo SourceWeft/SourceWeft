@@ -15,6 +15,7 @@ export type ExportLabels = {
   imageUnavailable: string;
   stopped: string;
   file: string;
+  webPage: string;
   artifactKinds: Record<ArtifactType, string>;
 };
 
@@ -28,6 +29,7 @@ const LABELS: Record<ExportThreadLocale, ExportLabels> = {
     imageUnavailable: "Image unavailable",
     stopped: "Stopped",
     file: "File",
+    webPage: "Web page",
     artifactKinds: {
       file: "File",
       html: "Page",
@@ -54,6 +56,7 @@ const LABELS: Record<ExportThreadLocale, ExportLabels> = {
     imageUnavailable: "图片无法获取",
     stopped: "已停止",
     file: "文件",
+    webPage: "网页",
     artifactKinds: {
       file: "文件",
       html: "网页",
@@ -80,6 +83,7 @@ const LABELS: Record<ExportThreadLocale, ExportLabels> = {
     imageUnavailable: "無法取得圖片",
     stopped: "已停止",
     file: "檔案",
+    webPage: "網頁",
     artifactKinds: {
       file: "檔案",
       html: "網頁",

@@ -2,6 +2,7 @@ import { toObjectRecord } from "../../../shared/records";
 import type { MessageRecord } from "../../content/types";
 import { collapseSupersededMessages } from "../turn/superseded-messages";
 import { extractImagePartsFromContentJson } from "../turn/message-image-parts";
+import { webPageLinksFromContentJson } from "../turn/message-web-page-parts";
 
 function readArtifactIdFromOutput(output: unknown): string | null {
   let value: unknown = output;
@@ -53,6 +54,7 @@ function hasExportableContent(message: MessageRecord) {
   return (
     message.content.trim().length > 0 ||
     extractImagePartsFromContentJson(message.contentJson).length > 0 ||
+    webPageLinksFromContentJson(message.contentJson).length > 0 ||
     (message.role === "assistant" &&
       collectMessageArtifactIds(message.metadata).length > 0)
   );

@@ -458,11 +458,12 @@ export function registerThreadRoutes(app: Hono) {
 
     const content = parsed.data.content?.trim() ?? "";
     const images = parsed.data.images ?? [];
-    if (!content && images.length === 0) {
+    const webPages = parsed.data.webPages ?? [];
+    if (!content && images.length === 0 && webPages.length === 0) {
       throw new ApiError(
         400,
         "VALIDATION_ERROR",
-        "content or images is required",
+        "content, images or webPages is required",
       );
     }
 
@@ -496,6 +497,7 @@ export function registerThreadRoutes(app: Hono) {
       chatPreferences: parsed.data.chatPreferences,
       content,
       images,
+      webPages: parsed.data.webPages,
       mentionedSourceIds: parsed.data.mentionedSourceIds,
       sourceIds: parsed.data.sourceIds,
       sourceSelectionRevision: parsed.data.sourceSelectionRevision,
@@ -1129,6 +1131,9 @@ export function registerThreadRoutes(app: Hono) {
     const mode = parsed.data.mode ?? "send";
     const imagesProvided = Object.hasOwn(body, "images");
     const images = parsed.data.images ?? [];
+    const webPagesProvided = Object.hasOwn(body, "webPages");
+    // Left undefined when absent: an edit keeps the stored pages then.
+    const webPages = parsed.data.webPages;
 
     if (parsed.data.toolApprovalResume && mode !== "resume") {
       throw new ApiError(
@@ -1142,12 +1147,13 @@ export function registerThreadRoutes(app: Hono) {
       !existingDurableRun &&
       (mode === "send" || mode === "edit") &&
       !parsed.data.content &&
-      images.length === 0
+      images.length === 0 &&
+      !webPages?.length
     ) {
       throw new ApiError(
         400,
         "VALIDATION_ERROR",
-        "content or images is required for send/edit mode",
+        "content, images or webPages is required for send/edit mode",
       );
     }
 
@@ -1229,6 +1235,8 @@ export function registerThreadRoutes(app: Hono) {
                   content: parsed.data.content ?? "",
                   imagesProvided,
                   images,
+                  webPagesProvided,
+                  webPages,
                   mentionedSourceIds: parsed.data.mentionedSourceIds,
                   sourceIds: parsed.data.sourceIds,
                   sourceSelectionRevision: parsed.data.sourceSelectionRevision,
@@ -1252,6 +1260,7 @@ export function registerThreadRoutes(app: Hono) {
                   localCaller,
                   content: parsed.data.content ?? "",
                   images,
+                  webPages,
                   mentionedSourceIds: parsed.data.mentionedSourceIds,
                   sourceIds: parsed.data.sourceIds,
                   sourceSelectionRevision: parsed.data.sourceSelectionRevision,
@@ -1352,6 +1361,8 @@ export function registerThreadRoutes(app: Hono) {
                     content: parsed.data.content ?? "",
                     imagesProvided,
                     images,
+                    webPagesProvided,
+                    webPages,
                     mentionedSourceIds: parsed.data.mentionedSourceIds,
                     sourceIds: parsed.data.sourceIds,
                     sourceSelectionRevision:
@@ -1379,6 +1390,7 @@ export function registerThreadRoutes(app: Hono) {
                     localCaller,
                     content: parsed.data.content ?? "",
                     images,
+                    webPages,
                     mentionedSourceIds: parsed.data.mentionedSourceIds,
                     sourceIds: parsed.data.sourceIds,
                     sourceSelectionRevision:
@@ -1446,6 +1458,8 @@ export function registerThreadRoutes(app: Hono) {
                   content: parsed.data.content ?? "",
                   imagesProvided,
                   images,
+                  webPagesProvided,
+                  webPages,
                   mentionedSourceIds: parsed.data.mentionedSourceIds,
                   sourceIds: parsed.data.sourceIds,
                   sourceSelectionRevision: parsed.data.sourceSelectionRevision,
@@ -1472,6 +1486,7 @@ export function registerThreadRoutes(app: Hono) {
                   localCaller,
                   content: parsed.data.content ?? "",
                   images,
+                  webPages,
                   mentionedSourceIds: parsed.data.mentionedSourceIds,
                   sourceIds: parsed.data.sourceIds,
                   sourceSelectionRevision: parsed.data.sourceSelectionRevision,

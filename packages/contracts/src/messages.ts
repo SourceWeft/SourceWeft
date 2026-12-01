@@ -24,9 +24,20 @@ export const chatMessageImagePartSchema = z.object({
   visionProfileAlias: z.string().optional(),
 });
 
+export const chatMessageWebPagePartSchema = z.object({
+  type: z.literal("web_page"),
+  id: z.string(),
+  url: z.string(),
+  title: z.string(),
+  text: z.string(),
+  kind: z.enum(["page", "selection"]),
+  truncated: z.boolean(),
+});
+
 export const chatMessagePartSchema = z.discriminatedUnion("type", [
   chatMessageTextPartSchema,
   chatMessageImagePartSchema,
+  chatMessageWebPagePartSchema,
 ]);
 
 export const messageContentJsonSchema = z
@@ -54,6 +65,9 @@ export const messageSchema = z.object({
 
 export type ChatMessageTextPart = z.infer<typeof chatMessageTextPartSchema>;
 export type ChatMessageImagePart = z.infer<typeof chatMessageImagePartSchema>;
+export type ChatMessageWebPagePart = z.infer<
+  typeof chatMessageWebPagePartSchema
+>;
 export type ChatMessagePart = z.infer<typeof chatMessagePartSchema>;
 export type MessageContentJson = z.infer<typeof messageContentJsonSchema>;
 export type Message = z.infer<typeof messageSchema>;

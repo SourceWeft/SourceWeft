@@ -11,6 +11,7 @@ function message(overrides: Partial<RenderableMessage>): RenderableMessage {
     stopped: false,
     citations: [],
     attachments: [],
+    webPages: [],
     generatedImages: [],
     artifactLinks: [],
     ...overrides,
@@ -207,4 +208,19 @@ test("footnotes follow the message that first cites them and keep numbering", ()
   });
   assert.match(markdown, /A\[\^1\]\n\n\[\^1\]: One\n\n## /);
   assert.match(markdown, /B\[\^2\] again\[\^1\]\n\n\[\^2\]: Two\n$/);
+});
+
+test("web page attachments are listed as links", () => {
+  const markdown = renderChatMarkdown({
+    ...base,
+    messages: [
+      message({
+        content: "",
+        webPages: [{ title: "A [page]", url: "https://example.com/doc" }],
+      }),
+    ],
+  });
+  assert.ok(
+    markdown.includes("[Web page: A \\[page\\]](https://example.com/doc)"),
+  );
 });
