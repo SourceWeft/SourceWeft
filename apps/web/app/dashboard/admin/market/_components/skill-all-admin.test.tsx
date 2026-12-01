@@ -464,7 +464,7 @@ test("choosing the page size already shown keeps the feed's page", async () => {
     page: 2,
     pageSize: 20,
   });
-}, 60_000); // Radix menus are slow in jsdom.
+});
 
 test("an empty events feed says so", async () => {
   audit.listSkillMarketAdminSkills.mockResolvedValue(response([skill]));
