@@ -23,6 +23,7 @@ service interface via its `index.ts` barrel export.
 | `blog` | Notion-powered blog sync |
 | `citations` | Citation storage and retrieval |
 | `agent-confirmations` | Tool approval confirmation flow |
+| `memory` | Long-term per-user memory; `evaluateMemoryEligibility` is the one gate deciding whether it applies to a chat turn |
 | `onboarding` | Organization provisioning and personal team setup |
 
 ## Infrastructure modules

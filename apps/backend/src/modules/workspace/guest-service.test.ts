@@ -59,6 +59,9 @@ vi.mock("./service", () => ({
   },
 }));
 vi.mock("../team-audit", () => ({ teamAuditService: { record: vi.fn() } }));
+vi.mock("./member-memory-cleanup", () => ({
+  deleteMemoriesAfterWorkspaceRemoval: vi.fn(),
+}));
 vi.mock("../../shared/config", () => ({
   config: { auth: { webBaseUrl: "https://app.test" } },
 }));

@@ -10,6 +10,7 @@ export * from "./http-client";
 export * from "./jobs-client";
 export * from "./llm-observability-client";
 export * from "./local-devices-client";
+export * from "./memory-client";
 export * from "./user-settings-client";
 export * from "./workspace-client";
 export type {

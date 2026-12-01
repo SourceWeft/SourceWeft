@@ -37,6 +37,19 @@ vi.mock("..", async (importOriginal) => ({
   }),
 }));
 
+// Long-term memory is read from the database. The prompt block plays no part
+// here; eligibility and the tools are stubbed so an attended turn is offered
+// them and an unattended one is not.
+vi.mock("../../../memory", () => ({
+  loadRuntimeMemories: async () => [],
+  evaluateMemoryEligibility: async (input: { unattended?: boolean }) =>
+    input.unattended ? { ok: false, reason: "unattended" } : { ok: true },
+  createMemoryAgentTools: () => [
+    { name: "memory_save" },
+    { name: "memory_forget" },
+  ],
+}));
+
 const {
   buildRuntimePromptContext,
   buildSandboxRuntimeForPreparedTurn,
@@ -137,6 +150,15 @@ test("an attended turn is offered write tools, connector actions and gated MCP t
     "send_gmail_message",
   ]);
   assert.notEqual(agent.unattended, true);
+  // A memory-eligible attended turn is offered the memory tools, and they are
+  // root-only, so no sub-agent inherits them.
+  assert.ok(tools.includes("memory_save"));
+  assert.ok(tools.includes("memory_forget"));
+  for (const child of agent.subagents) {
+    for (const name of ["memory_save", "memory_forget"]) {
+      assert.equal(names(child.tools).includes(name), false, child.name);
+    }
+  }
 });
 
 test("an unattended turn binds read-class tools only and has no approval path at all", async () => {
@@ -150,6 +172,9 @@ test("an unattended turn binds read-class tools only and has no approval path at
     "web_fetch",
     "web_search",
   ]);
+  // An unattended turn is never offered the memory tools.
+  assert.equal(names(agent.tools).includes("memory_save"), false);
+  assert.equal(names(agent.tools).includes("memory_forget"), false);
   // Nothing is gated, so nothing can be approved: by a person, by a trust
   // rule, or by anything else.
   assert.equal("interruptOn" in agent, false);

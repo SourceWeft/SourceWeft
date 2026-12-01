@@ -13,7 +13,8 @@ export type AgentToolDomain =
   | "artifact"
   | "connector"
   | "sandbox"
-  | "interaction";
+  | "interaction"
+  | "memory";
 
 export type AgentToolCapability =
   | "artifact"

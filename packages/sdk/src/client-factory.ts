@@ -8,6 +8,7 @@ import { DashboardClient } from "./dashboard-client";
 import { HttpClient } from "./http-client";
 import { JobsClient } from "./jobs-client";
 import { LocalDevicesClient } from "./local-devices-client";
+import { MemoryClient } from "./memory-client";
 import { NotificationsClient } from "./notifications-client";
 import { LlmObservabilityClient } from "./llm-observability-client";
 import { UserSettingsClient } from "./user-settings-client";
@@ -25,6 +26,7 @@ export type SourceweftClient = {
   readonly jobs: JobsClient;
   readonly llmObservability: LlmObservabilityClient;
   readonly localDevices: LocalDevicesClient;
+  readonly memory: MemoryClient;
   readonly notifications: NotificationsClient;
   readonly userSettings: UserSettingsClient;
   readonly workspace: WorkspaceClient;
@@ -55,6 +57,7 @@ export function createSourceweftClient(baseUrl: string): SourceweftClient {
     jobs: new JobsClient(http),
     llmObservability: new LlmObservabilityClient(http),
     localDevices: new LocalDevicesClient(http),
+    memory: new MemoryClient(http),
     notifications: new NotificationsClient(http),
     userSettings: new UserSettingsClient(http),
     workspace: new WorkspaceClient(http),

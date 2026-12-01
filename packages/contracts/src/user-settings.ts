@@ -16,6 +16,7 @@ export const DEFAULT_USER_LANGUAGE = "system" as const;
 
 export const DEFAULT_USER_SETTINGS = {
   appearance: { theme: DEFAULT_USER_THEME, language: DEFAULT_USER_LANGUAGE },
+  memory: { enabled: true, autoExtract: true },
 } as const;
 
 export const userSettingsSchema = z
@@ -27,6 +28,15 @@ export const userSettingsSchema = z
       })
       .strip()
       .default(DEFAULT_USER_SETTINGS.appearance),
+    memory: z
+      .object({
+        enabled: z.boolean().default(DEFAULT_USER_SETTINGS.memory.enabled),
+        autoExtract: z
+          .boolean()
+          .default(DEFAULT_USER_SETTINGS.memory.autoExtract),
+      })
+      .strip()
+      .default(DEFAULT_USER_SETTINGS.memory),
   })
   .strip();
 
@@ -43,12 +53,21 @@ export const updateUserSettingsRequestSchema = z
       })
       .strict()
       .optional(),
+    memory: z
+      .object({
+        enabled: z.boolean().optional(),
+        autoExtract: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine(
     (value) =>
       value.appearance?.theme !== undefined ||
-      value.appearance?.language !== undefined,
+      value.appearance?.language !== undefined ||
+      value.memory?.enabled !== undefined ||
+      value.memory?.autoExtract !== undefined,
     {
       message: "At least one user setting must be provided",
     },

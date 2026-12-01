@@ -1,3 +1,7 @@
+import {
+  redactMemoryToolResult,
+  redactPrivatePromptBlocks,
+} from "../../shared/model-gateway/private-prompt-blocks";
 import { toJsonSafe } from "./serializers";
 
 const SENSITIVE_KEYS = new Set([
@@ -31,18 +35,34 @@ export function isSensitiveKey(key: string) {
   return SENSITIVE_KEYS.has(key.trim().toLowerCase());
 }
 
+/** A chat memory tool result carries a member's private memory text. */
+function isMemoryToolResult(value: Record<string, unknown>) {
+  return value.type === "memory_tool_result";
+}
+
 function redactInternal(value: unknown, parentKey?: string): unknown {
   if (parentKey && isSensitiveKey(parentKey)) {
     return REDACTED_VALUE;
   }
 
   const safe = toJsonSafe(value);
+  // Every payload and metadata record passes here before it is serialized,
+  // hashed or cut to a preview.
+  if (typeof safe === "string") {
+    return redactMemoryToolResult(redactPrivatePromptBlocks(safe));
+  }
   if (!safe || typeof safe !== "object") {
     return safe;
   }
 
   if (Array.isArray(safe)) {
     return safe.map((item) => redactInternal(item));
+  }
+
+  // A memory tool result (stored object, not only a tool-message string) is
+  // replaced whole so its memory text never reaches an admin-readable record.
+  if (isMemoryToolResult(safe as Record<string, unknown>)) {
+    return { type: "memory_tool_result", redacted: true };
   }
 
   return Object.fromEntries(

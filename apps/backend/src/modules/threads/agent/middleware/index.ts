@@ -22,7 +22,10 @@ import {
   createSourceWeftSummarizationMiddleware,
 } from "./context-compression";
 import { createKnowledgeFilesystemToolDescriptionMiddleware } from "./filesystem-descriptions";
-import { createSourceWeftImageHistorySanitizerMiddleware } from "./history-sanitizer";
+import {
+  createSourceWeftImageHistorySanitizerMiddleware,
+  createSourceWeftMemoryHistoryScrubMiddleware,
+} from "./history-sanitizer";
 import { createSourceWeftUnansweredToolCallsMiddleware } from "./unanswered-tool-calls";
 import {
   createSourceWeftToolObservabilityMiddleware,
@@ -76,6 +79,12 @@ export type SourceWeftAgentMiddlewareStackInput = {
   interruptOn?: Parameters<typeof humanInTheLoopMiddleware>[0]["interruptOn"];
   /** False leaves the `askUser` tool out (an unattended turn). Default true. */
   askUser?: boolean;
+  /**
+   * Whether long-term memory applies to this turn (computed at assembly). When
+   * false, memory tool arguments and results are scrubbed from the model and
+   * summarizer input so a non-creator or a shared thread never sees them.
+   */
+  memoryEligible?: boolean;
   /** False leaves `write_todos` and its prompt out (a Router). Default true. */
   todoList?: boolean;
   contextCompressionReportKey?: string;
@@ -178,6 +187,9 @@ export function createSourceWeftSubagentMiddlewareStack(
       tools: RETRYABLE_READ_TOOL_NAMES,
       onFailure: "error",
     }),
+    // Sub-agents are never memory-eligible; always scrub. Placed outside the
+    // summarization middleware so the summarizer reads scrubbed history too.
+    createSourceWeftMemoryHistoryScrubMiddleware({ memoryEligible: false }),
     createSourceWeftSummarizationMiddleware({
       userMessageId: input.toolObservabilityContext?.userMessageId,
       backend: input.backend,
@@ -276,6 +288,13 @@ export async function createSourceWeftAgentMiddlewareStack(
       tools: RETRYABLE_READ_TOOL_NAMES,
       onFailure: "error",
     }),
+    // A turn that long-term memory does not apply to must not send the
+    // creator's memory to the model or let the summarizer copy it into a new
+    // summary. Outside the summarization middleware so it reads scrubbed history
+    // too; it only rewrites the model request, never the checkpoint.
+    createSourceWeftMemoryHistoryScrubMiddleware({
+      memoryEligible: input.memoryEligible === true,
+    }),
     // Deep Agents merges same-named middleware by replacement. This takes the
     // place of its generic SummarizationMiddleware while retaining native
     // checkpoint/history offloading semantics.
@@ -331,7 +350,9 @@ export {
 export { createKnowledgeFilesystemToolDescriptionMiddleware } from "./filesystem-descriptions";
 export {
   createSourceWeftImageHistorySanitizerMiddleware,
+  createSourceWeftMemoryHistoryScrubMiddleware,
   sanitizeMessagesForHistory,
+  scrubMemoryToolHistory,
 } from "./history-sanitizer";
 export {
   createSourceWeftToolErrorMiddleware,

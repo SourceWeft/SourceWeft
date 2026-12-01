@@ -39,6 +39,7 @@ import type { WorkspaceMember, WorkspaceRole } from "@sourceweft/contracts";
 import { authClient } from "../../../../lib/auth-client";
 import { workspaceClient } from "../../../../lib/sdk";
 import { useDashboardChatState } from "../dashboard-chat-state";
+import { WorkspaceMemoryAdminSwitch } from "./memory-panel";
 import { WorkspaceGuestsSection } from "./workspace-guests-section";
 
 type RoleKey = "admin" | "editor" | "viewer";
@@ -151,6 +152,12 @@ export function WorkspaceMembersPanel() {
     workspaces.find((entry) => entry.id === managedWorkspaceId)?.name ?? null;
 
   const [members, setMembers] = React.useState<WorkspaceMember[]>([]);
+  // Which workspace the loaded roster belongs to, so controls derived from it
+  // (the admin-only memory switch) never reflect the previous workspace's
+  // members while the new roster is loading.
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = React.useState<
+    string | null
+  >(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [pendingUserId, setPendingUserId] = React.useState<string | null>(null);
@@ -168,6 +175,7 @@ export function WorkspaceMembersPanel() {
       const result =
         await workspaceClient.listWorkspaceMembers(managedWorkspaceId);
       setMembers(result.items);
+      setLoadedWorkspaceId(managedWorkspaceId);
     } catch {
       setLoadError(t("members.loadError"));
     } finally {
@@ -259,8 +267,7 @@ export function WorkspaceMembersPanel() {
       });
       toast.success(
         t("members.memberAdded", {
-          name:
-            candidate.name || candidate.email || t("common.memberFallback"),
+          name: candidate.name || candidate.email || t("common.memberFallback"),
           role: roleLabel(addRole),
         }),
       );
@@ -315,8 +322,7 @@ export function WorkspaceMembersPanel() {
         >
           <SelectTrigger className="h-8 w-60 text-xs">
             <SelectValue placeholder={t("members.selectWorkspacePlaceholder")}>
-              {managedWorkspaceName ??
-                t("members.selectWorkspacePlaceholder")}
+              {managedWorkspaceName ?? t("members.selectWorkspacePlaceholder")}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -466,6 +472,13 @@ export function WorkspaceMembersPanel() {
         canManage={canManage}
         workspaceId={managedWorkspaceId}
       />
+
+      {canManage && loadedWorkspaceId === managedWorkspaceId ? (
+        <WorkspaceMemoryAdminSwitch
+          key={managedWorkspaceId}
+          workspaceId={managedWorkspaceId}
+        />
+      ) : null}
 
       <Dialog
         open={Boolean(removeTarget)}

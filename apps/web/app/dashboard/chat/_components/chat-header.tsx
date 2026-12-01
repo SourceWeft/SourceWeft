@@ -5,9 +5,11 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import {
   Bot,
+  Brain,
   ChevronDown,
   ChevronLeft,
   ExternalLink,
+  MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -68,6 +70,14 @@ type Props = Omit<
   parentThread?: { id: string; title: string } | null;
   /** The sub-agent conversations nested under this thread. */
   subagentChildren?: { id: string; title: string }[];
+  /**
+   * The per-chat memory switch, present only on the creator's own, non
+   * host-owned chats. When set, the header offers a toggle labeled by state.
+   */
+  threadMemory?: {
+    enabled: boolean;
+    onToggle: () => void | Promise<void>;
+  } | null;
 };
 
 /** New and existing conversations use the same header and execution status. */
@@ -89,6 +99,7 @@ export function ChatHeader({
   onOpenParentThread,
   onOpenSubagent,
   parentThread,
+  threadMemory,
   subagentChildren = [],
   ...models
 }: Props) {
@@ -265,6 +276,37 @@ export function ChatHeader({
           iconOnly={width < 640}
           isLoading={isModelCatalogLoading}
         />
+        {threadMemory && !embedMode ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                className="size-8 shrink-0"
+                size="icon-sm"
+                title={t("header.moreActions")}
+                type="button"
+                variant="ghost"
+              >
+                <MoreHorizontal className="size-4" />
+                <span className="sr-only">{t("header.moreActions")}</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault();
+                  void threadMemory.onToggle();
+                }}
+              >
+                <Brain className="size-4" />
+                <span>
+                  {threadMemory.enabled
+                    ? t("header.memoryOff")
+                    : t("header.memoryOn")}
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
         {embedMode ? null : (
           <Button
             data-hub-toggle

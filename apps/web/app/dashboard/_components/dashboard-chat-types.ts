@@ -18,6 +18,14 @@ export type ChatItem = {
     "user" | "subagent" | "scheduled" | "assistant_router" | "assistant_ticket";
   /** The persona driving the thread; null for an ordinary chat. */
   personaId?: string | null;
+  /**
+   * Who created the thread; null for legacy or system threads. The per-chat
+   * memory toggle is offered only to the creator, so the sidebar compares this
+   * against the signed-in user.
+   */
+  createdBy?: string | null;
+  /** Whether long-term memory is on for this chat. Labels the per-chat toggle. */
+  memoryEnabled?: boolean;
   /** One visible level: the sub-agent conversations nested under this chat. */
   children?: ChatItem[];
 };

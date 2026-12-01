@@ -36,6 +36,12 @@ vi.mock("./index", async (importOriginal) => ({
   }),
 }));
 
+// Long-term memory is read from the database and plays no part here.
+vi.mock("../../memory", () => ({
+  loadRuntimeMemories: async () => [],
+  evaluateMemoryEligibility: async () => ({ ok: false, reason: "user_off" }),
+}));
+
 const {
   buildRuntimePromptContext,
   buildThreadAgentAssembly,

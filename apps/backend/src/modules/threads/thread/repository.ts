@@ -32,6 +32,7 @@ type RawThreadRow = {
   parent_thread_id: string | null;
   persona_id: string | null;
   origin: ThreadRecord["origin"];
+  memory_enabled: boolean;
   created_by: string | null;
   // pg queries decode timestamps to Date; Drizzle raw transaction queries
   // intentionally return timestamp strings instead.
@@ -52,6 +53,7 @@ const THREAD_RETURNING_SQL = `
   parent_thread_id,
   persona_id,
   origin,
+  memory_enabled,
   created_by,
   created_at,
   updated_at,
@@ -98,6 +100,7 @@ function mapRawThread(row: RawThreadRow, sourceCount = 0): ThreadRecord {
     parentThreadId: row.parent_thread_id,
     personaId: row.persona_id,
     origin: row.origin,
+    memoryEnabled: row.memory_enabled,
     createdBy: row.created_by,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
@@ -479,6 +482,37 @@ export async function renameThreadRecord(input: {
       input.workspaceId,
       input.viewerUserId,
       input.title,
+    ],
+  );
+
+  return result.rows.length > 0;
+}
+
+/** Flips a chat's memory switch; matches only a chat the user created. */
+export async function setThreadMemoryEnabledRecord(input: {
+  threadId: string;
+  teamId: string;
+  workspaceId: string;
+  creatorUserId: string;
+  enabled: boolean;
+}) {
+  const result = await database.query<{ id: string }>(
+    `
+      update threads
+      set memory_enabled = $5,
+          updated_at = now()
+      where id = $1
+        and team_id = $2
+        and workspace_id = $3
+        and created_by = $4
+      returning id
+    `,
+    [
+      input.threadId,
+      input.teamId,
+      input.workspaceId,
+      input.creatorUserId,
+      input.enabled,
     ],
   );
 

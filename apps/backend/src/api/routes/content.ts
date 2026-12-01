@@ -12,6 +12,7 @@ import { registerCapabilityRoutes } from "./content/capabilities";
 import { registerConnectorRoutes } from "./content/connectors";
 import { registerDictationRoutes } from "./content/dictation";
 import { registerWorkspaceLlmObservabilityRoutes } from "./llm-observability";
+import { registerMemoryRoutes } from "./content/memories";
 import { registerModelGatewayRoutes } from "./content/model-gateway";
 import {
   registerMcpOAuthCallbackRoutes,
@@ -37,6 +38,7 @@ export function registerContentRoutes(app: Hono) {
   registerAgentTaskRoutes(workspaceRoutes);
   registerAssistantRoutes(workspaceRoutes);
   registerNotificationRoutes(workspaceRoutes);
+  registerMemoryRoutes(workspaceRoutes);
   registerArtifactRoutes(workspaceRoutes);
   registerArtifactRecordRoutes(workspaceRoutes);
   registerArtifactNavigationRoutes(workspaceRoutes);

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   acceptGuestInvitationRequestSchema,
   inviteGuestRequestSchema,
+  setMemoryEnabledRequestSchema,
 } from "@sourceweft/contracts";
 import { guestService, workspaceService } from "../../modules/workspace";
 import type {
@@ -183,6 +184,38 @@ export function registerWorkspaceRoutes(app: Hono) {
     return ApiResponse.success(c, result);
   });
 
+  app.put("/v1/workspaces/:workspaceId/memory-settings", async (c) => {
+    const session = await requireSession(c);
+    if (!session) {
+      throw ApiError.unauthorized();
+    }
+
+    const parsed = setMemoryEnabledRequestSchema.safeParse(
+      ensureObjectBody(await c.req.json().catch(() => null)),
+    );
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+
+    const result = await workspaceService.setMemoryEnabled({
+      workspaceId: c.req.param("workspaceId"),
+      userId: getSessionUserId(session),
+      enabled: parsed.data.enabled,
+    });
+
+    if (!result) {
+      throw new ApiError(404, "WORKSPACE_NOT_FOUND", "Workspace not found");
+    }
+
+    if (result === "forbidden") {
+      throw ApiError.forbidden();
+    }
+
+    return ApiResponse.success(c, result);
+  });
+
   app.get("/v1/workspaces/:workspaceId/members", async (c) => {
     const session = await requireSession(c);
     if (!session) {
@@ -272,27 +305,24 @@ export function registerWorkspaceRoutes(app: Hono) {
   // Break-glass: a container admin (org owner/admin) appoints a content admin
   // on a private workspace that has been left with none. Guarded in the service
   // to only fire when the workspace is genuinely orphaned.
-  app.post(
-    "/v1/workspaces/:workspaceId/content-admins/:userId",
-    async (c) => {
-      const session = await requireSession(c);
-      if (!session) {
-        throw ApiError.unauthorized();
-      }
+  app.post("/v1/workspaces/:workspaceId/content-admins/:userId", async (c) => {
+    const session = await requireSession(c);
+    if (!session) {
+      throw ApiError.unauthorized();
+    }
 
-      const result = await workspaceService.appointWorkspaceContentAdmin({
-        workspaceId: c.req.param("workspaceId"),
-        actorUserId: getSessionUserId(session),
-        userId: c.req.param("userId"),
-      });
+    const result = await workspaceService.appointWorkspaceContentAdmin({
+      workspaceId: c.req.param("workspaceId"),
+      actorUserId: getSessionUserId(session),
+      userId: c.req.param("userId"),
+    });
 
-      if (!result.ok) {
-        throwMemberMutationError(result);
-      }
+    if (!result.ok) {
+      throwMemberMutationError(result);
+    }
 
-      return ApiResponse.success(c, { ok: true });
-    },
-  );
+    return ApiResponse.success(c, { ok: true });
+  });
 
   app.get("/v1/teams/:teamId/audit-logs", async (c) => {
     const session = await requireSession(c);

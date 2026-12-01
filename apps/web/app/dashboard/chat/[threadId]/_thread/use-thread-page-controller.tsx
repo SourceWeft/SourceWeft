@@ -94,6 +94,10 @@ import { mergeSourceIds, shouldResetThreadLocalState } from "./thread-utils";
 import { resolveChatUiState } from "../../_components/chat-ui-state";
 import { findChatItem } from "../../../_components/dashboard-chat-items";
 import { isHostOwnedChat } from "../../../_components/host-owned-chat";
+import {
+  canToggleThreadMemory,
+  resolveThreadMemoryEnabled,
+} from "../../../_components/thread-memory";
 import { useUnlistedHostOwnedThread } from "./host-owned-thread";
 import {
   isEmbedMode,
@@ -134,6 +138,8 @@ export function useThreadPageController({
     toggleSourcesVisible,
     updateChatTitle,
     updateChatSourceCount,
+    setThreadMemoryEnabled,
+    memoryOverrides,
     rememberChatPreferences,
     workspaceId,
     workspaceName,
@@ -664,6 +670,27 @@ export function useThreadPageController({
     currentUserId,
     sessionPending: isChatSessionPending,
   });
+
+  // The per-chat memory toggle in the header shares both its state and its
+  // write with the sidebar menu: the label resolves through the same overrides
+  // map, and the toggle goes through the one shared action (one write in flight
+  // per thread), so the two surfaces can never disagree.
+  const threadMemoryEligible =
+    Boolean(listedChatItem) &&
+    canToggleThreadMemory(listedChatItem!, currentUserId);
+  const threadMemoryEnabled = listedChatItem
+    ? resolveThreadMemoryEnabled(listedChatItem, memoryOverrides)
+    : true;
+  const toggleThreadMemory = useCallback(async () => {
+    try {
+      await setThreadMemoryEnabled(threadId, !threadMemoryEnabled);
+    } catch {
+      toast.error(t("thread.memoryError"));
+    }
+  }, [setThreadMemoryEnabled, threadId, threadMemoryEnabled, t]);
+  const threadMemory = threadMemoryEligible
+    ? { enabled: threadMemoryEnabled, onToggle: toggleThreadMemory }
+    : null;
 
   // Presence + typing state, fed by the room SSE below (opens no stream itself).
   const { presentViewers, typingViewers, onPresence, onTyping, notifyTyping } =
@@ -1530,6 +1557,7 @@ export function useThreadPageController({
     isScheduledRun,
     hostOwnedOrigin,
     parentThread,
+    threadMemory,
     openParentThread,
     openThreadInNewWindow,
     embedMode,

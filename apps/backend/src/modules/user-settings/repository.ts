@@ -20,6 +20,11 @@ export class UserSettingsRepository {
     return result.rows[0]?.settings;
   }
 
+  /**
+   * Merges each section named in the patch (`appearance`, `memory`) key by key
+   * into the stored one. A section the patch leaves out is bound as SQL NULL
+   * and stays exactly as stored, or absent on a first write.
+   */
   async patchAppearance(
     userId: string,
     patch: UpdateUserSettingsRequest,
@@ -29,15 +34,28 @@ export class UserSettingsRepository {
     const result = await database.query<{ settings: unknown }>(
       `
       insert into user_settings (user_id, settings)
-      values ($1, jsonb_build_object('appearance', $2::jsonb))
+      values ($1, jsonb_strip_nulls(
+        jsonb_build_object('appearance', $2::jsonb, 'memory', $3::jsonb)))
       on conflict (user_id) do update set
-        settings = jsonb_set(user_settings.settings, '{appearance}',
-          (case when jsonb_typeof(user_settings.settings->'appearance') = 'object'
-            then user_settings.settings->'appearance' else '{}'::jsonb end) || $2::jsonb),
+        settings = user_settings.settings
+          || (case when $2::jsonb is null then '{}'::jsonb
+            else jsonb_build_object('appearance',
+              (case when jsonb_typeof(user_settings.settings->'appearance') = 'object'
+                then user_settings.settings->'appearance' else '{}'::jsonb end) || $2::jsonb)
+            end)
+          || (case when $3::jsonb is null then '{}'::jsonb
+            else jsonb_build_object('memory',
+              (case when jsonb_typeof(user_settings.settings->'memory') = 'object'
+                then user_settings.settings->'memory' else '{}'::jsonb end) || $3::jsonb)
+            end),
         updated_at = now()
       returning settings
     `,
-      [userId, JSON.stringify(parsed.appearance)],
+      [
+        userId,
+        parsed.appearance ? JSON.stringify(parsed.appearance) : null,
+        parsed.memory ? JSON.stringify(parsed.memory) : null,
+      ],
     );
     return result.rows[0]!.settings;
   }

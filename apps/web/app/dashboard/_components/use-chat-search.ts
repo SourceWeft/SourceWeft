@@ -14,6 +14,13 @@ export type ChatSearchState = {
   results: ThreadSearchResult[];
   /** Drops one chat from the shown results (after it is deleted). */
   removeResult: (threadId: string) => void;
+  /**
+   * Sets a shown result's memory flag after a successful per-chat toggle, so a
+   * search row (built from the server snapshot) shows the new value once the
+   * write confirms — the chat-state override is in-flight only, so the snapshot
+   * itself has to carry the confirmed value.
+   */
+  updateResultMemory: (threadId: string, enabled: boolean) => void;
 };
 
 type SearchFn = (q: string) => Promise<{ items: ThreadSearchResult[] }>;
@@ -64,7 +71,12 @@ export function useChatSearch(
         },
         () => {
           if (requestRef.current !== request) return;
-          setAnswer({ query: trimmed, source: search, results: [], failed: true });
+          setAnswer({
+            query: trimmed,
+            source: search,
+            results: [],
+            failed: true,
+          });
         },
       );
     }, debounceMs);
@@ -85,6 +97,18 @@ export function useChatSearch(
         ...value,
         results: value.results.filter(
           (result) => result.thread.id !== threadId,
+        ),
+      })),
+    updateResultMemory: (threadId, enabled) =>
+      setAnswer((value) => ({
+        ...value,
+        results: value.results.map((result) =>
+          result.thread.id === threadId
+            ? {
+                ...result,
+                thread: { ...result.thread, memoryEnabled: enabled },
+              }
+            : result,
         ),
       })),
   };

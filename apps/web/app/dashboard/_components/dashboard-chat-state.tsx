@@ -160,6 +160,23 @@ export type DashboardChatState = {
     id: string,
     visibility: "private" | "workspace",
   ) => Promise<void>;
+  /**
+   * Turns a chat's long-term memory on or off. The single shared action behind
+   * the sidebar menu, the sidebar search results and the chat header: it holds
+   * one write in flight per thread and records the value in `memoryOverrides`,
+   * so every surface reads the same value and a toggle can never race or roll
+   * back out of order. Resolves `true` when it wrote, `false` when the in-flight
+   * guard skipped it, and rejects (after rolling back) on a server error.
+   */
+  setThreadMemoryEnabled: (id: string, enabled: boolean) => Promise<boolean>;
+  /**
+   * The in-flight memory value for a thread whose toggle is still being written,
+   * by thread id. Every surface displays
+   * `memoryOverrides[id] ?? item.memoryEnabled ?? true`, so a toggle shows on all
+   * surfaces at once; the entry is removed as soon as the write settles, so it
+   * never masks a value changed later on the server or another device.
+   */
+  memoryOverrides: Record<string, boolean>;
   clearPrivateChats: () => Promise<void>;
   clearArchivedChats: () => Promise<void>;
 };
@@ -932,6 +949,61 @@ export function DashboardChatStateProvider({
     [activeChatId],
   );
 
+  // While a memory write is in flight its target value is held here, so every
+  // surface (the sidebar menu, the sidebar search results and the chat header)
+  // shows it at once — including a search row built from a stale snapshot or a
+  // chat in no loaded list. The override is dropped the moment the write
+  // settles: on success once the confirmed value has been written into the
+  // shared lists (and the sidebar patches its own search results), on failure
+  // outright. So it never masks a value changed later on the server or another
+  // device; a reload, refresh or new search answer simply wins.
+  const [memoryOverrides, setMemoryOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const memoryOverridesRef = useRef(memoryOverrides);
+  // One write in flight per thread, shared across surfaces, so overlapping
+  // toggles cannot race.
+  const memoryWriteInFlight = useRef<Set<string>>(new Set());
+  const setThreadMemoryEnabled = useCallback(
+    async (id: string, enabled: boolean): Promise<boolean> => {
+      if (!workspaceId) return false;
+      // A call the guard skips reports false, so its caller does not toast
+      // success for work it did not do.
+      if (memoryWriteInFlight.current.has(id)) return false;
+      memoryWriteInFlight.current.add(id);
+
+      const setOverride = (value: boolean | undefined) => {
+        const next = { ...memoryOverridesRef.current };
+        if (value === undefined) delete next[id];
+        else next[id] = value;
+        memoryOverridesRef.current = next;
+        setMemoryOverrides(next);
+      };
+
+      setOverride(enabled);
+      try {
+        await contentClient.setThreadMemory(workspaceId, id, enabled);
+        // Confirmed: write the value into the shared lists, then drop the
+        // override so a later server value is never masked.
+        const updateItem = (item: ChatItem) =>
+          item.id === id ? { ...item, memoryEnabled: enabled } : item;
+        setPrivateChats((value) => mapChatItems(value, updateItem));
+        setSharedChats((value) => mapChatItems(value, updateItem));
+        setArchivedChats((value) => mapChatItems(value, updateItem));
+        setOverride(undefined);
+        return true;
+      } catch (error) {
+        // Drop the override; the list / snapshot value, untouched in flight, is
+        // restored, and nothing is pinned.
+        setOverride(undefined);
+        throw error;
+      } finally {
+        memoryWriteInFlight.current.delete(id);
+      }
+    },
+    [workspaceId],
+  );
+
   const refreshChatThread = useCallback(
     async (id: string) => {
       if (!workspaceId) {
@@ -1510,6 +1582,8 @@ export function DashboardChatStateProvider({
       unpinChat,
       deleteChat,
       setChatVisibility,
+      setThreadMemoryEnabled,
+      memoryOverrides,
       clearPrivateChats,
       clearArchivedChats,
     }),
@@ -1560,6 +1634,8 @@ export function DashboardChatStateProvider({
       unpinChat,
       deleteChat,
       setChatVisibility,
+      setThreadMemoryEnabled,
+      memoryOverrides,
       clearPrivateChats,
       clearArchivedChats,
       startNewChat,

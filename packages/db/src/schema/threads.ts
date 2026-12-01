@@ -122,6 +122,7 @@ export const threads = pgTable(
     personaId: text("persona_id"),
     origin: text("origin").$type<ThreadOrigin>().notNull().default("user"),
     archived: boolean("archived").notNull().default(false),
+    memoryEnabled: boolean("memory_enabled").notNull().default(true),
     createdBy: text("created_by"),
     lastMessageAt: timestamp("last_message_at", {
       withTimezone: true,

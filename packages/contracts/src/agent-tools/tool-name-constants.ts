@@ -18,6 +18,10 @@ export const EDIT_FILE_TOOL_NAME = "edit_file" as const;
 export const WEB_FETCH_TOOL_NAME = "web_fetch" as const;
 export const WEB_SEARCH_TOOL_NAME = "web_search" as const;
 
+/** Memory */
+export const MEMORY_SAVE_TOOL_NAME = "memory_save" as const;
+export const MEMORY_FORGET_TOOL_NAME = "memory_forget" as const;
+
 /** Retrieval */
 export const SEARCH_SOURCES_TOOL_NAME = "search_sources" as const;
 

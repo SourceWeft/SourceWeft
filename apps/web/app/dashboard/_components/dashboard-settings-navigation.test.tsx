@@ -97,6 +97,9 @@ vi.mock("./dashboard-settings-center/usage-panel", () => ({
 vi.mock("./dashboard-settings-center/trust-rules-panel", () => ({
   TrustRulesPanel: () => null,
 }));
+vi.mock("./dashboard-settings-center/memory-panel", () => ({
+  MemoryPanel: () => null,
+}));
 vi.mock("./dashboard-settings-center-modal", async () => ({
   DashboardSettingsCenterModal: (
     await import("./dashboard-settings-center/settings-center-shell")

@@ -25,6 +25,7 @@ import {
   updateThreadShareRequestSchema,
   updateThreadVisibilityRequestSchema,
   listSavedNotesRequestSchema,
+  setMemoryEnabledRequestSchema,
 } from "@sourceweft/contracts";
 import {
   contentThreadService,
@@ -678,6 +679,30 @@ export function registerThreadRoutes(app: Hono) {
       return ApiResponse.success(c, result);
     });
   }
+
+  app.put("/threads/:id/memory", async (c) => {
+    const session = await requireSession(c);
+    if (!session) {
+      throw ApiError.unauthorized();
+    }
+
+    const body = ensureObjectBody(await c.req.json().catch(() => null));
+    const parsed = setMemoryEnabledRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+
+    const result = await contentThreadService.setThreadMemoryEnabled({
+      workspaceId: requireRouteParam(c, "workspaceId"),
+      threadId: requireRouteParam(c, "id"),
+      userId: getSessionUserId(session),
+      enabled: parsed.data.enabled,
+    });
+
+    return ApiResponse.success(c, result);
+  });
 
   app.patch("/threads/:id/visibility", async (c) => {
     const session = await requireSession(c);

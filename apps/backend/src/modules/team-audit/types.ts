@@ -6,6 +6,7 @@ export type TeamAuditAction =
   | "skill.version_changed"
   | "workspace.created"
   | "workspace.renamed"
+  | "workspace.memory_settings_changed"
   | "workspace.member_added"
   | "workspace.member_role_changed"
   | "workspace.member_removed"

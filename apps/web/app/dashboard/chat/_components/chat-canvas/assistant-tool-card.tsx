@@ -75,6 +75,7 @@ import { isDelegateToolName } from "./delegate-tool-card-state";
 import { getToolConfirmationOutput } from "./tool-confirmation-state";
 import { isUserQuestionTool } from "./user-question-display";
 import { UserQuestionToolCard } from "./user-question-tool-card";
+import { isMemoryToolCard, MemoryToolCard } from "./memory-tool-card";
 import type {
   ThinkingStepRecord,
   ToolCallRecord,
@@ -299,6 +300,14 @@ export type AssistantToolCardProps = {
 };
 
 export function AssistantToolCard(props: AssistantToolCardProps) {
+  if (isMemoryToolCard(props.toolCall.tool)) {
+    return (
+      <MemoryToolCard
+        toolCall={props.toolCall}
+        workspaceId={props.workspaceId}
+      />
+    );
+  }
   if (isUserQuestionTool(props.toolCall.tool)) {
     return <UserQuestionToolCard {...props} />;
   }

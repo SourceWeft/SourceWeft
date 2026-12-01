@@ -36,6 +36,18 @@ import {
   runWithSourceWeftToolInvocationSignal,
 } from "../middleware";
 import { agentSandboxService } from "../sandbox-service/service";
+import {
+  registerOriginTurnProvider,
+  unregisterOriginTurnProvider,
+} from "../origin-providers";
+
+// Long-term memory is read from the database; the tests say what it returns.
+const loadRuntimeMemories = vi.hoisted(() => vi.fn());
+vi.mock("../../../memory", () => ({ loadRuntimeMemories }));
+beforeEach(() => {
+  loadRuntimeMemories.mockReset();
+  loadRuntimeMemories.mockResolvedValue([]);
+});
 
 const SANDBOX_PATH_POLICY_STUB = {
   workspaceRoot: "/workspace",
@@ -1285,4 +1297,71 @@ test("PC assembly omits the DB Files route and exposes a durable physical mount"
   await backend.write(`${root}/note.txt`, "local");
   await backend.write("/files/note.txt", "old path");
   assert.equal(dbWrite.mock.calls.length, 0);
+});
+
+describe("long-term memory in the runtime prompt", () => {
+  const remembered = {
+    id: "mem_1",
+    scope: "user",
+    content: "Prefers short answers",
+  };
+
+  test("reads as the prepared turn's user and adds the block", async () => {
+    loadRuntimeMemories.mockResolvedValue([remembered]);
+
+    const { prompt } = await promptFor(createPreparedThreadTurn());
+
+    assert.match(prompt, /<user_memory>[\s\S]*Prefers short answers/);
+    assert.deepEqual(loadRuntimeMemories.mock.calls, [
+      [
+        {
+          userId: "user_test",
+          teamId: "team_test",
+          workspaceId: "workspace_test",
+          threadId: "thread_test",
+          unattended: false,
+        },
+      ],
+    ]);
+  });
+
+  test("takes unattended from the prepared turn", async () => {
+    const { prompt } = await promptFor(
+      createPreparedThreadTurn({ unattended: true }),
+    );
+
+    assert.equal(loadRuntimeMemories.mock.calls[0]?.[0].unattended, true);
+    assert.equal(prompt.includes("<user_memory>"), false);
+  });
+
+  test("a replace-tools origin never reads memories", async () => {
+    loadRuntimeMemories.mockResolvedValue([remembered]);
+    registerOriginTurnProvider("assistant_router", {
+      replaceTools: true,
+      tools: async () => [],
+      prompt: async () => "<router/>",
+    });
+    try {
+      const { prompt } = await promptFor(
+        createPreparedThreadTurn({
+          thread: { id: "thread_test", origin: "assistant_router" },
+          threadRunId: "thread_run_test",
+        }),
+      );
+
+      assert.equal(loadRuntimeMemories.mock.calls.length, 0);
+      assert.equal(prompt.includes("<user_memory>"), false);
+    } finally {
+      unregisterOriginTurnProvider("assistant_router");
+    }
+  });
+
+  test("a failed memory read fails the turn", async () => {
+    loadRuntimeMemories.mockRejectedValue(new Error("memory store down"));
+
+    await assert.rejects(
+      promptFor(createPreparedThreadTurn()),
+      /memory store down/,
+    );
+  });
 });

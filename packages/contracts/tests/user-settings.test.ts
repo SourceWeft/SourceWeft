@@ -6,19 +6,25 @@ import {
   userSettingsSchema,
 } from "../src/user-settings";
 
-test("user settings are appearance-only and drop a legacy preview key", () => {
+test("user settings drop a legacy preview key", () => {
   assert.deepEqual(
     userSettingsSchema.parse({
       appearance: { theme: "dark", language: "en" },
       preview: { gmail: true },
     }),
-    { appearance: { theme: "dark", language: "en" } },
+    {
+      appearance: { theme: "dark", language: "en" },
+      memory: DEFAULT_USER_SETTINGS.memory,
+    },
   );
   assert.deepEqual(
     getUserSettingsResponseSchema.parse({
       settings: { preview: { gmail: false } },
     }),
-    { settings: { appearance: DEFAULT_USER_SETTINGS.appearance } },
+    { settings: DEFAULT_USER_SETTINGS },
   );
-  assert.deepEqual(Object.keys(DEFAULT_USER_SETTINGS), ["appearance"]);
+  assert.deepEqual(Object.keys(DEFAULT_USER_SETTINGS), [
+    "appearance",
+    "memory",
+  ]);
 });

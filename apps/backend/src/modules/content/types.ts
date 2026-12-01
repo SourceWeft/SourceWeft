@@ -212,6 +212,7 @@ export type ThreadRecord = {
   /** Persona driving the thread; null for an ordinary chat. */
   personaId: string | null;
   origin: ThreadOrigin;
+  memoryEnabled: boolean;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

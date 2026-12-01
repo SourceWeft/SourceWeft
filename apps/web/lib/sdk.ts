@@ -10,6 +10,7 @@ import {
   JobsClient,
   LocalDevicesClient,
   LlmObservabilityClient,
+  MemoryClient,
   NotificationsClient,
   UserSettingsClient,
   WorkspaceClient,
@@ -38,3 +39,4 @@ export const llmObservabilityClient = new LlmObservabilityClient(httpClient);
 export const agentTasksClient = new AgentTasksClient(httpClient);
 export const assistantClient = new AssistantClient(httpClient);
 export const notificationsClient = new NotificationsClient(httpClient);
+export const memoryClient = new MemoryClient(httpClient);

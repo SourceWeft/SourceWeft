@@ -2,8 +2,16 @@ import { compactToolCallOutputsForClient } from "@sourceweft/contracts";
 import type { MessageRecord } from "../content/types";
 import { toObjectRecord } from "../../shared/records";
 import { sanitizeThreadMessageMetadataForClient } from "./agent/turn/output-normalizer";
+import { redactMemoryFromAssistantMetadata } from "./memory-tool-redaction";
 import { reasoningSegmentsWithoutText } from "./turn/trace-metadata";
 import { normalizeMcpDisplay } from "./turn/trace-parts";
+
+/**
+ * Read-time options. `redactMemory` is set when the viewer is not the thread's
+ * creator: a shared thread may hold memory tool calls whose arguments and
+ * results are the creator's private memory, which no other person may read.
+ */
+export type ProjectThreadMessageOptions = { redactMemory?: boolean };
 
 /**
  * The `/messages` view of a stored message. Storage is not changed: this is
@@ -28,17 +36,17 @@ import { normalizeMcpDisplay } from "./turn/trace-parts";
  */
 export function projectThreadMessageForClient(
   message: MessageRecord,
+  options: ProjectThreadMessageOptions = {},
 ): MessageRecord {
   const metadata = sanitizeThreadMessageMetadataForClient(message.metadata);
-  return {
-    ...message,
-    metadata:
-      message.role === "assistant"
-        ? compactToolCallOutputsForClient(
-            projectAssistantMetadataForClient(metadata),
-          )
-        : metadata,
-  };
+  if (message.role !== "assistant") {
+    return { ...message, metadata };
+  }
+  const projected = projectAssistantMetadataForClient(metadata);
+  const viewed = options.redactMemory
+    ? redactMemoryFromAssistantMetadata(projected)
+    : projected;
+  return { ...message, metadata: compactToolCallOutputsForClient(viewed) };
 }
 
 function projectAssistantMetadataForClient(

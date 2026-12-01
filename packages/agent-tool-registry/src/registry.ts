@@ -28,7 +28,11 @@ import { videoPresentationAgentToolDefs } from "@sourceweft/builtin-tool-video-p
 import { pptDeckAgentToolDefs } from "@sourceweft/builtin-skill-ppt-deck/agent-tool-defs";
 import { tableAgentToolDefs } from "@sourceweft/builtin-tool-table/agent-tool-defs";
 import { studyAgentToolDefs } from "@sourceweft/builtin-tool-study/agent-tool-defs";
-import { defineAgentTool } from "@sourceweft/contracts/agent-tools";
+import {
+  defineAgentTool,
+  MEMORY_FORGET_TOOL_NAME,
+  MEMORY_SAVE_TOOL_NAME,
+} from "@sourceweft/contracts/agent-tools";
 
 /**
  * Proactive clarifying-question tool. It interrupts from inside its own tool
@@ -54,8 +58,50 @@ export const askUserAgentTool = defineAgentTool({
   riskLevel: "low",
 });
 
+/**
+ * The chat long-term memory tools. Their definitions live here, but their
+ * runnable instances are built per turn with the caller's identity closed over
+ * (`modules/memory/agent-tools.ts`): nothing in the schema carries who the
+ * memory belongs to. `root_only` keeps them off every sub-agent, and they are
+ * bound only on a memory-eligible attended turn — never by the default-enabling
+ * path, hence `default: "off"`.
+ */
+export const memorySaveAgentTool = defineAgentTool({
+  id: "memorySave",
+  name: MEMORY_SAVE_TOOL_NAME,
+  domain: "memory",
+  capabilities: [],
+  activation: {
+    default: "off",
+    userControl: "none",
+    skill: { declarable: false, activates: false },
+  },
+  defaultPermission: "allow",
+  riskLevel: "low",
+  executionScope: "root_only",
+});
+
+export const memoryForgetAgentTool = defineAgentTool({
+  id: "memoryForget",
+  name: MEMORY_FORGET_TOOL_NAME,
+  domain: "memory",
+  capabilities: [],
+  activation: {
+    default: "off",
+    userControl: "none",
+    skill: { declarable: false, activates: false },
+  },
+  defaultPermission: "allow",
+  riskLevel: "low",
+  executionScope: "root_only",
+});
+
 /** Tools implemented by the host agent stack rather than a capability package. */
-export const LOCAL_AGENT_TOOLS = [askUserAgentTool] as const;
+export const LOCAL_AGENT_TOOLS = [
+  askUserAgentTool,
+  memorySaveAgentTool,
+  memoryForgetAgentTool,
+] as const;
 
 export const AGENT_TOOLS = [
   ...filesystemAgentToolDefs,
