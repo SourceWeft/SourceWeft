@@ -2015,6 +2015,7 @@
       "unavailableBody": "此对话可能已被删除、移动，或你已无权访问。",
       "messageNotStarted": "消息未能开始",
       "retryFirstMessage": "重试第一条消息",
+      "webPagesSaved": "已保存 {count} 个附加网页",
       "imagesSaved": "已保存 {count} 张附加图片",
       "queuePaused": "电脑不可用期间，排队的消息已暂停。",
       "resumeQueued": "恢复排队消息",

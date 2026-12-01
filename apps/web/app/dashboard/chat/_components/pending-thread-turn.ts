@@ -24,6 +24,8 @@ export type PendingThreadTurn = {
   workspaceId?: string;
   content: string;
   images?: ChatSendInput["images"];
+  /** Kept here, not in the image draft: the retry sends what this turn holds. */
+  webPages?: ChatSendInput["webPages"];
   mentionedSourceIds?: string[];
   sourceIds: string[];
   skillIds?: string[];

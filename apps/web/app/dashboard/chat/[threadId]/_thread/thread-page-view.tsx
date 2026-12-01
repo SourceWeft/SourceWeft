@@ -328,6 +328,13 @@ export function DashboardChatThreadPageView({
                   })}
                 </p>
               )}
+              {!!firstTurn.recovery.turn.webPages?.length && (
+                <p>
+                  {t("thread.webPagesSaved", {
+                    count: firstTurn.recovery.turn.webPages.length,
+                  })}
+                </p>
+              )}
               <button
                 type="button"
                 className="mt-2 underline"

@@ -2024,6 +2024,7 @@
       "unavailableBody": "此對話可能已被刪除、移動，或你已無權存取。",
       "messageNotStarted": "訊息未能開始",
       "retryFirstMessage": "重試第一條訊息",
+      "webPagesSaved": "已儲存 {count} 個附加網頁",
       "imagesSaved": "已儲存 {count} 張附加圖片",
       "queuePaused": "電腦不可用期間，排隊的訊息已暫停。",
       "resumeQueued": "恢復排隊訊息",

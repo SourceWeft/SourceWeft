@@ -1,6 +1,7 @@
 "use client";
 import { clearChatDraft, readChatDraft } from "../../../../lib/chat-drafts";
 import { webPagesKey } from "../../../../lib/pending-web-pages";
+import { releaseWebPages } from "../[threadId]/_thread/web-page-send";
 import { localRequest } from "../../../../lib/local-execution";
 import { ChatHeader } from "./chat-header";
 import {
@@ -1019,7 +1020,8 @@ export function DashboardChatPageClient() {
 
       const text = input.content.trim();
       const images = input.images ?? [];
-      if (!text && images.length === 0) return;
+      const webPages = input.webPages ?? [];
+      if (!text && images.length === 0 && webPages.length === 0) return;
       const sourceIds = mergeSourceIds(activeSourceIds);
       const mentionedSourceIds = mergeSourceIds(input.mentionedSourceIds);
       const selectedSkillIds = input.skillIds ?? effectiveActiveSkillIds;
@@ -1085,6 +1087,7 @@ export function DashboardChatPageClient() {
           target: creationContext.target,
           text,
           images,
+          webPages,
           modelSettings: resolvedThreadModelSettings,
         });
         const context =
@@ -1127,6 +1130,7 @@ export function DashboardChatPageClient() {
           workspaceId,
           content: text,
           images,
+          webPages: input.webPages,
           mentionedSourceIds,
           sourceIds,
           skillIds: selectedSkillIds,
@@ -1154,6 +1158,8 @@ export function DashboardChatPageClient() {
         }
         setPendingThreadTurn(result.thread.id, pendingTurn);
         writePendingThreadTurnFallback(result.thread.id, pendingTurn);
+        // The pending turn holds the pages from here on, until it is accepted.
+        releaseWebPages(input);
         if (
           !pendingTurn.imageDraftKey &&
           creationContext.userId &&

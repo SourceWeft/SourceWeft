@@ -2024,6 +2024,7 @@
       "unavailableBody": "This chat may have been deleted, moved, or you may no longer have access to it.",
       "messageNotStarted": "Message could not be started",
       "retryFirstMessage": "Retry first message",
+      "webPagesSaved": "{count, plural, one {# attached web page saved} other {# attached web pages saved}}",
       "imagesSaved": "{count} attached images saved",
       "queuePaused": "Queued messages were paused while the computer was unavailable.",
       "resumeQueued": "Resume queued messages",

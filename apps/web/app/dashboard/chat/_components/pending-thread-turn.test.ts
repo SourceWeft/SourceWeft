@@ -177,3 +177,43 @@ test("missing saved attachments fail instead of silently sending text only", asy
     mod.hydratePendingThreadTurn({ ...pendingTurn, imageDraftKey: "missing" }),
   ).rejects.toThrow("saved attachments are unavailable");
 });
+
+test("web pages survive a reload and hydration, with and without images", async () => {
+  const first = await loadPendingTurnModule();
+  const webPages = [
+    {
+      id: "p1",
+      url: "https://example.com/a",
+      title: "A",
+      text: "body",
+      kind: "page" as const,
+      truncated: false,
+    },
+  ];
+  first.writePendingThreadTurnFallback("pages-only", {
+    ...pendingTurn,
+    webPages,
+  });
+  first.writePendingThreadTurnFallback("with-images", {
+    ...pendingTurn,
+    imageDraftKey: "retained-draft",
+    webPages,
+  });
+  const second = await loadPendingTurnModule();
+  drafts.read.mockResolvedValue({
+    text: "",
+    files: [
+      {
+        id: "image",
+        mediaType: "image/png",
+        blob: new Blob(["bytes"], { type: "image/png" }),
+      },
+    ],
+  });
+  for (const threadId of ["pages-only", "with-images"]) {
+    const restored = await second.hydratePendingThreadTurn(
+      second.readPendingThreadTurn(threadId)!,
+    );
+    expect(restored.webPages).toEqual(webPages);
+  }
+});
