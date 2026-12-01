@@ -2057,6 +2057,7 @@
       "untitled": "未命名"
     },
     "queue": {
+      "webPagesPreview": "{count} 个网页",
       "imagesPreview": "{count} 张图片",
       "messagePreview": "排队的消息"
     },

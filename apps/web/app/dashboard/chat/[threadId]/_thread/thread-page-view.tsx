@@ -26,6 +26,7 @@ import {
   useRegisterChatHub,
   type ChatHubRegistration,
 } from "../../_components/chat-hub-context";
+import { webPagesKey } from "../../../../../lib/pending-web-pages";
 
 function ModelCatalogErrorState() {
   const t = useTranslations("dashboardChat");
@@ -369,6 +370,11 @@ export function DashboardChatThreadPageView({
           ) : (
             <ChatCanvas
               messageRecoveryKey={threadId}
+              webPagesKey={
+                workspaceId
+                  ? webPagesKey({ threadId, workspaceId })
+                  : undefined
+              }
               activeVersionByGroup={activeVersionByGroup}
               assistantVersionById={assistantVersionById}
               activeThreadRun={activeThreadRun}

@@ -68,6 +68,7 @@ import {
   resolveMessageEffectiveSourceIds,
   resolveMessageSourceIds,
 } from "./message-groups";
+import { restoreWebPages } from "./web-page-send";
 import {
   resolveAttachOnlyAssistantMessage,
   resolveClientTimezone,
@@ -89,6 +90,8 @@ export type ThreadStreamActionInput = {
   skillIds?: string[];
   tools?: ChatSendInput["tools"];
   images?: ChatSendInput["images"];
+  webPages?: ChatSendInput["webPages"];
+  webPagesKey?: ChatSendInput["webPagesKey"];
   command?: ChatSendInput["command"];
   invocation?: ChatSendInput["invocation"];
   userMessageId?: string | null;
@@ -287,6 +290,12 @@ export function useThreadStreamAction({
           height: image.height ?? null,
           url: image.dataUrl,
         })) ?? [];
+      const temporaryWebPageParts =
+        input.webPages?.map((page, index) => ({
+          ...page,
+          type: "web_page" as const,
+          id: `temp-web-page-${now}-${index}`,
+        })) ?? [];
 
       if (
         !input.attachOnly &&
@@ -308,6 +317,7 @@ export function useThreadStreamAction({
                 ? [{ type: "text" as const, text: input.content }]
                 : []),
               ...temporaryImageParts,
+              ...temporaryWebPageParts,
             ],
           },
           parentMessageId:
@@ -800,6 +810,7 @@ export function useThreadStreamAction({
           getStreamingAssistantMessage: () => streamingAssistantMessage,
           getStreamingAssistantMessageId: () => streamingAssistantMessageId,
           images: input.images,
+          webPages: input.webPages,
           assistantMessageId: input.assistantMessageId,
           isCompletedArtifactToolCall,
           isCompletedWorkfileWriteToolCall,
@@ -1084,6 +1095,13 @@ export function useThreadStreamAction({
               return withoutFailedTemporaryMessages;
             });
             setStreamingAssistantSnapshot(null);
+            if (
+              (!isRunAlreadyActive || !input.onRunAlreadyActive) &&
+              !input.attachOnly &&
+              input.mode === "send"
+            ) {
+              restoreWebPages(input);
+            }
             if (
               // Only a queued replay (onRunAlreadyActive set) suppresses the
               // restore — the controller re-queues it. A normal send that raced

@@ -2066,6 +2066,7 @@
       "untitled": "未命名"
     },
     "queue": {
+      "webPagesPreview": "{count} 個網頁",
       "imagesPreview": "{count} 張圖片",
       "messagePreview": "排隊的訊息"
     },

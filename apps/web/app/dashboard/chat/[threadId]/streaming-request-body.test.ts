@@ -267,3 +267,37 @@ test("request body keeps image and vision BYOK execution separate from global pr
     providerModel: "provider-vision-model",
   });
 });
+
+test("a send carries web pages without their local id, and only when it has any", () => {
+  const base = {
+    catalogKindEnabled: { image: false, llm: false, vision: false },
+    content: "",
+    durableRunKey: "k",
+    mode: "send" as const,
+    searchEnabled: false,
+    selectedByokModels: {},
+    selectedModels,
+    streamWithSelectedLlm: false,
+    thinkingSettings,
+    timezone: "UTC",
+  };
+  const page = {
+    id: "local",
+    url: "https://example.com/a",
+    title: "A",
+    text: "body",
+    kind: "page" as const,
+    truncated: false,
+  };
+  const { id: _id, ...wire } = page;
+
+  assert.deepEqual(
+    buildStreamingThreadRequestBody({ ...base, webPages: [page] }).webPages,
+    [wire],
+  );
+  assert.equal(
+    "webPages" in buildStreamingThreadRequestBody({ ...base, webPages: [] }),
+    false,
+  );
+  assert.equal("webPages" in buildStreamingThreadRequestBody(base), false);
+});

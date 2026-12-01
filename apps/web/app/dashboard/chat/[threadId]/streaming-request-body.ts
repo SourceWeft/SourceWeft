@@ -4,6 +4,7 @@ import {
   type PromptThinkingSettings,
 } from "../_components/chat-canvas";
 import type { ToolApprovalResume } from "@sourceweft/sdk";
+import { wireWebPages } from "./_thread/web-page-send";
 import {
   isDefaultCatalogModel,
   type ModelItem,
@@ -28,6 +29,7 @@ type BuildStreamingRequestBodyInput = {
   command?: ChatSendInput["command"];
   invocation?: ChatSendInput["invocation"];
   durableRunKey: string;
+  webPages?: ChatSendInput["webPages"];
   images?: ChatSendInput["images"];
   mentionedSourceIds?: string[];
   mode: "send" | "refresh" | "edit" | "resume";
@@ -158,6 +160,9 @@ export function buildStreamingThreadRequestBody(
     requestBody.content = input.content ?? "";
     if (input.mode === "edit" || (input.images && input.images.length > 0)) {
       requestBody.images = input.images;
+    }
+    if (input.webPages?.length) {
+      requestBody.webPages = wireWebPages(input.webPages);
     }
   }
 

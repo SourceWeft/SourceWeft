@@ -3,11 +3,18 @@
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
+  getPendingWebPages,
   type PendingWebPage,
   removePendingWebPage,
   usePendingWebPages,
 } from "../../../../../lib/pending-web-pages";
 import { MessageWebPageCard } from "./message-web-page-card";
+
+/** The `ChatSendInput` fields for what waits in the composer, if anything. */
+export function waitingWebPages(webPagesKey: string | undefined) {
+  const pages = webPagesKey ? getPendingWebPages(webPagesKey) : [];
+  return pages.length ? { webPages: [...pages], webPagesKey } : {};
+}
 
 /** The pages waiting in the composer: preview, remove, or keep as a source. */
 export function ComposerWebPageCards({

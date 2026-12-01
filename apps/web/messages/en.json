@@ -2066,6 +2066,7 @@
       "untitled": "Untitled"
     },
     "queue": {
+      "webPagesPreview": "{count, plural, one {# web page} other {# web pages}}",
       "imagesPreview": "{count, plural, one {# image} other {# images}}",
       "messagePreview": "Queued message"
     },

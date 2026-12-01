@@ -21,6 +21,7 @@ import {
   shouldQueueSend,
   type QueuedSend,
 } from "./chat-send-queue";
+import { releaseWebPages } from "./web-page-send";
 import type { useDashboardChatState } from "../../../_components/dashboard-chat-state";
 import {
   DASHBOARD_WORKSPACE_SHORTCUT_LIMIT,
@@ -1036,7 +1037,11 @@ export function useThreadPageController({
           : undefined;
       const text = input.content.trim();
       const images = input.images ?? [];
-      if ((!text && images.length === 0) || hasActivelyRunningToolWorkState) {
+      const webPages = input.webPages ?? [];
+      if (
+        (!text && images.length === 0 && webPages.length === 0) ||
+        hasActivelyRunningToolWorkState
+      ) {
         return;
       }
       // A run is streaming (ours or another member's) — queue instead of
@@ -1057,6 +1062,7 @@ export function useThreadPageController({
         };
         pendingSendsRef.current = [...pendingSendsRef.current, queued];
         setQueuedSends(pendingSendsRef.current);
+        releaseWebPages(input);
         toast(t("toasts.queuedWillSend"));
         return;
       }
@@ -1096,6 +1102,9 @@ export function useThreadPageController({
       const tools = selectedMcp
         ? { ...(input.tools ?? {}), mcp: selectedMcp }
         : input.tools;
+
+      // Every precondition passed, so the message goes out from here on.
+      releaseWebPages(input);
 
       if (editingMessageId) {
         const editingAssistantGroup = editingAssistantMessageId
@@ -1174,6 +1183,8 @@ export function useThreadPageController({
         mode: "send",
         content: text,
         images,
+        webPages: input.webPages,
+        webPagesKey: input.webPagesKey,
         mentionedSourceIds,
         sourceIds: sendSourceIds,
         sourceSelectionRevision,
@@ -1454,6 +1465,9 @@ export function useThreadPageController({
         const imageCount = queued.input.images?.length ?? 0;
         if (imageCount > 0)
           return t("queue.imagesPreview", { count: imageCount });
+        const pageCount = queued.input.webPages?.length ?? 0;
+        if (pageCount > 0)
+          return t("queue.webPagesPreview", { count: pageCount });
         return t("queue.messagePreview");
       })(),
     })),

@@ -20,6 +20,7 @@ import {
 } from "../../../../../lib/analytics-events";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
+import { waitingWebPages } from "./composer-web-pages";
 import { EmptyState } from "./empty-state";
 import {
   coerceSkillIdsSelection,
@@ -197,6 +198,7 @@ export function ChatCanvas({
   searchEnabled,
   onSearchEnabledChange,
   workspaceId,
+  webPagesKey,
   thinkingCapabilities,
   thinkingSettings,
   toolConfirmationInterventionSignal = null,
@@ -304,6 +306,8 @@ export function ChatCanvas({
   searchEnabled?: boolean;
   onSearchEnabledChange?: (enabled: boolean) => void;
   workspaceId?: string | null;
+  /** Where this conversation's web page attachments wait. */
+  webPagesKey?: string;
   thinkingCapabilities?: PromptThinkingCapabilities;
   thinkingSettings?: PromptThinkingSettings;
   toolConfirmationInterventionSignal?: ToolConfirmationInterventionSignal | null;
@@ -725,6 +729,7 @@ export function ChatCanvas({
   if (mode === "new") {
     return (
       <EmptyState
+        webPagesKey={webPagesKey}
         workingFolderSlot={workingFolderSlot}
         composerDraftKey={composerDraftKey}
         workspaceId={workspaceId}
@@ -1012,6 +1017,7 @@ export function ChatCanvas({
               onRegisterContinuationInput={registerContinuationInput}
               draftKey={composerDraftKey}
               dictationWorkspaceId={workspaceId}
+              webPagesKey={webPagesKey}
               placeholder={
                 localStatus.blocked
                   ? `${localStatus.message ?? t("chatRoot.computerUnavailable")} ${t("chatRoot.keepWritingDraft")}`
@@ -1043,6 +1049,7 @@ export function ChatCanvas({
                 handleSendMessage({
                   content: content ?? message.text.trim(),
                   images: promptFilesToImages(message.files),
+                  ...waitingWebPages(webPagesKey),
                   mentionedSourceIds: message.mentionedSourceIds,
                   skillIds,
                   tools,

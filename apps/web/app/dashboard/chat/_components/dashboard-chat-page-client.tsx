@@ -1,5 +1,6 @@
 "use client";
 import { clearChatDraft, readChatDraft } from "../../../../lib/chat-drafts";
+import { webPagesKey } from "../../../../lib/pending-web-pages";
 import { localRequest } from "../../../../lib/local-execution";
 import { ChatHeader } from "./chat-header";
 import {
@@ -1312,6 +1313,9 @@ export function DashboardChatPageClient() {
               }
             >
               <ChatCanvas
+                webPagesKey={
+                  workspaceId ? webPagesKey({ workspaceId }) : undefined
+                }
                 composerDraftKey={`${creationContext.userId}:${workspaceId}:${creationContext.draftId}:${contextKey}`}
                 workingFolderSlot={
                   <WorkingFolderPicker

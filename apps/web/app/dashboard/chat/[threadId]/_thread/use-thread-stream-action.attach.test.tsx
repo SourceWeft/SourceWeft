@@ -5,6 +5,10 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, test, vi } from "vitest";
 import { mountWithIntl, unmountAll } from "@/test/react";
 import type { ChatMessageItem } from "../streaming-assistant-state";
+import {
+  getPendingWebPages,
+  setPendingWebPages,
+} from "../../../../../lib/pending-web-pages";
 import { throwStreamRequestError } from "./message-normalizers";
 import {
   useThreadStreamAction,
@@ -330,4 +334,40 @@ test("a user-initiated send failure keeps its existing behaviour", async () => {
     messages.map((message) => message.id),
     [assistantMessage.id],
   );
+});
+
+test("a failed send shows its web page and gives it back", async () => {
+  const key = "thread:t1";
+  const page = {
+    id: "p1",
+    url: "https://example.com/a",
+    title: "A",
+    text: "body",
+    kind: "page" as const,
+    truncated: false,
+  };
+  let optimistic: unknown;
+  mocks.runChatStream.mockImplementation(async () => {
+    optimistic = messages.find((message) => message.role === "user")
+      ?.contentJson;
+    throw new TypeError("network error");
+  });
+
+  await run({
+    mode: "send",
+    content: "",
+    webPages: [page],
+    webPagesKey: key,
+  });
+
+  const [part, ...others] = (optimistic as { parts: { id: string }[] }).parts;
+  assert.equal(others.length, 0);
+  assert.match(part!.id, /^temp-web-page-\d+-0$/);
+  assert.deepEqual(part, { ...page, type: "web_page", id: part!.id });
+  assert.deepEqual(getPendingWebPages(key), [page]);
+  assert.deepEqual(
+    mocks.runChatStream.mock.calls.at(-1)?.[0].webPages,
+    [page],
+  );
+  setPendingWebPages(key, []);
 });
