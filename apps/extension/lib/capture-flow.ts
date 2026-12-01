@@ -76,10 +76,14 @@ export async function runCapture(
   try {
     // The page must still be the one the person asked about.
     const check = async (): Promise<
-      { url: string; title: string } | { error: "no_access" | "page_changed" }
+      | { url: string; title: string }
+      | { error: "no_access" | "page_changed" | "unsupported" }
     > => {
       const tab = await deps.tab(request.tabId);
-      if (!tab.url) return { error: "no_access" };
+      // With all-sites access, only a restricted page still hides its address.
+      if (!tab.url) {
+        return { error: request.fromToolbar ? "unsupported" : "no_access" };
+      }
       if (!tab.active || tab.url !== request.pageUrl) {
         return { error: "page_changed" };
       }

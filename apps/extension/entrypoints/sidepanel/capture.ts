@@ -212,6 +212,7 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
       tabId: tab.id,
       windowId,
       pageUrl: tab.url ?? "",
+      fromToolbar: true,
       at: Date.now(),
     });
   };

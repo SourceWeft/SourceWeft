@@ -7,6 +7,8 @@ export type CaptureRequest = {
   windowId: number;
   /** The tab's address when asked: a different one later is not read. */
   pageUrl: string;
+  /** Asked from the panel, which then already holds the all-sites access. */
+  fromToolbar?: boolean;
   linkUrl?: string;
   linkText?: string;
   at: number;

@@ -24,6 +24,7 @@ import { CaptureListener } from "./_components/capture/capture-listener";
 import { SaveSourceHost } from "./_components/capture/save-source-dialog";
 import { isEmbedMode } from "../../lib/thread-embed-params";
 import { setMobileSessionHint } from "../../lib/mobile-app-shell";
+import { claimPendingWebPages } from "../../lib/pending-web-pages";
 import { useVisibleViewportHeight } from "../../lib/visible-viewport";
 import { useIsHydrated } from "../_components/auth/use-is-hydrated";
 
@@ -114,6 +115,7 @@ export function DashboardLayoutClient({
           .action("logout")
           .catch((error) => toast.error(error.message));
     }
+    if (accountId) claimPendingWebPages(accountId);
     if (!isPending) previousAccountId.current = accountId;
   }, [data?.user?.id, isPending, isAuxiliaryWindow]);
   const hasSession = hasActiveSession(data as SessionData | undefined);

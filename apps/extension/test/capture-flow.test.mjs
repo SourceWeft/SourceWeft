@@ -180,3 +180,11 @@ test("an injection that fails is reported", async () => {
   };
   assert.deepEqual(await runCapture(request(), deps), { error: "failed" });
 });
+
+test("from the toolbar, a page with no visible address is a restricted one", async () => {
+  const { deps } = harness({ tab: { title: "", active: true } });
+  assert.deepEqual(
+    await runCapture(request({ pageUrl: "", fromToolbar: true }), deps),
+    { error: "unsupported" },
+  );
+});

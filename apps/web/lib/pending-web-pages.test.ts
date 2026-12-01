@@ -7,6 +7,10 @@ function memoryStorage() {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => void values.set(key, value),
     removeItem: (key: string) => void values.delete(key),
+    key: (index: number) => [...values.keys()][index] ?? null,
+    get length() {
+      return values.size;
+    },
   };
 }
 
@@ -113,4 +117,18 @@ test("removing sent pages keeps the ones added since", async () => {
   expect(storage.values.size).toBe(0);
   setPendingWebPages("thread:t", [left!]);
   expect(getPendingWebPages("thread:t")).toEqual([left]);
+});
+
+test("another account in the same tab starts with nothing waiting", async () => {
+  const store = await load();
+  store.claimPendingWebPages("user-1");
+  store.addPendingWebPage("new:w", page("private"));
+  store.claimPendingWebPages("user-1");
+  expect(store.getPendingWebPages("new:w")).toHaveLength(1);
+
+  vi.resetModules();
+  const reloaded = await load();
+  reloaded.claimPendingWebPages("user-2");
+  expect(reloaded.getPendingWebPages("new:w")).toEqual([]);
+  expect([...storage.values.values()].join()).not.toContain("private");
 });

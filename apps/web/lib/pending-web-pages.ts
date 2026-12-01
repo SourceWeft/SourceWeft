@@ -15,6 +15,7 @@ import {
 export type PendingWebPage = ChatInputWebPage & { id: string };
 
 const STORAGE_PREFIX = "sourceweft.pending-web-pages.v1:";
+const OWNER_KEY = "sourceweft.pending-web-pages.owner";
 const EMPTY: readonly PendingWebPage[] = [];
 
 const cache = new Map<string, readonly PendingWebPage[]>();
@@ -122,6 +123,27 @@ export function removeSentWebPages(key: string, ids: readonly string[]): void {
 
 export function removePendingWebPage(key: string, id: string): void {
   removeSentWebPages(key, [id]);
+}
+
+/**
+ * Waiting pages belong to the account that attached them. A different account
+ * in the same tab starts with none: it may share the workspace, not the pages.
+ */
+export function claimPendingWebPages(userId: string): void {
+  try {
+    if (sessionStorage.getItem(OWNER_KEY) === userId) return;
+    const stored: string[] = [];
+    for (let index = 0; index < sessionStorage.length; index += 1) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(STORAGE_PREFIX)) stored.push(key);
+    }
+    for (const key of stored) sessionStorage.removeItem(key);
+    sessionStorage.setItem(OWNER_KEY, userId);
+  } catch {
+    // Without storage nothing outlives the document anyway.
+  }
+  cache.clear();
+  for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
