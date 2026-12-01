@@ -16,9 +16,13 @@
   },
   "devDependencies": {
     "@rolldown/binding-darwin-arm64": "1.0.0-rc.11",
+    "@sourceweft/contracts": "workspace:*",
     "@types/chrome": "^0.1.43",
+    "@types/node": "^22.20.1",
     "typescript": "5.9.2",
-    "wxt": "^0.21.3",
-    "@types/node": "^22.20.1"
+    "wxt": "^0.21.3"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0"
   }
 }
