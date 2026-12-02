@@ -1,7 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { AgentCitation } from "../citation-registry";
-import { normalizeAssistantCitations } from "./citations";
+import { normalizeAssistantCitations, stripCitationMarkers } from "./citations";
+
+test("stripCitationMarkers removes canonical and variant markers and the space before them", () => {
+  assert.equal(
+    stripCitationMarkers("The plan shipped [citation:c1] on time."),
+    "The plan shipped on time.",
+  );
+  // Full-width brackets and a multi-key marker are variants a model emits.
+  assert.equal(
+    stripCitationMarkers("Done 【citation:c1, c2】 and dusted."),
+    "Done and dusted.",
+  );
+  // A zero-width space inside the marker is still stripped.
+  assert.equal(
+    stripCitationMarkers("Result [​citation:c9​] here."),
+    "Result here.",
+  );
+});
+
+test("stripCitationMarkers leaves text without markers untouched and never empties it", () => {
+  assert.equal(stripCitationMarkers("No markers here."), "No markers here.");
+  // Stripping that would leave nothing falls back to the original text.
+  assert.equal(stripCitationMarkers("[citation:only]"), "[citation:only]");
+});
 
 function citation(key: string, chunkId = `chunk-${key}`): AgentCitation {
   return {

@@ -30,6 +30,8 @@ import { tableAgentToolDefs } from "@sourceweft/builtin-tool-table/agent-tool-de
 import { studyAgentToolDefs } from "@sourceweft/builtin-tool-study/agent-tool-defs";
 import {
   defineAgentTool,
+  CHAT_READ_TOOL_NAME,
+  CHAT_SEARCH_TOOL_NAME,
   MEMORY_FORGET_TOOL_NAME,
   MEMORY_SAVE_TOOL_NAME,
 } from "@sourceweft/contracts/agent-tools";
@@ -96,11 +98,52 @@ export const memoryForgetAgentTool = defineAgentTool({
   executionScope: "root_only",
 });
 
+/**
+ * The chat history tools. Like the memory tools, their definitions live here
+ * but their runnable instances are built per turn with the caller's identity
+ * closed over (`modules/threads/agent/chat-history-tools.ts`): nothing in the
+ * schema carries who the chats belong to, which workspace, or the current
+ * thread. `root_only` keeps them off every sub-agent, and they are bound only
+ * on a memory-eligible attended turn — the same gate as the memory tools —
+ * never by the default-enabling path, hence `default: "off"`.
+ */
+export const chatSearchAgentTool = defineAgentTool({
+  id: "chatSearch",
+  name: CHAT_SEARCH_TOOL_NAME,
+  domain: "history",
+  capabilities: [],
+  activation: {
+    default: "off",
+    userControl: "none",
+    skill: { declarable: false, activates: false },
+  },
+  defaultPermission: "allow",
+  riskLevel: "low",
+  executionScope: "root_only",
+});
+
+export const chatReadAgentTool = defineAgentTool({
+  id: "chatRead",
+  name: CHAT_READ_TOOL_NAME,
+  domain: "history",
+  capabilities: [],
+  activation: {
+    default: "off",
+    userControl: "none",
+    skill: { declarable: false, activates: false },
+  },
+  defaultPermission: "allow",
+  riskLevel: "low",
+  executionScope: "root_only",
+});
+
 /** Tools implemented by the host agent stack rather than a capability package. */
 export const LOCAL_AGENT_TOOLS = [
   askUserAgentTool,
   memorySaveAgentTool,
   memoryForgetAgentTool,
+  chatSearchAgentTool,
+  chatReadAgentTool,
 ] as const;
 
 export const AGENT_TOOLS = [

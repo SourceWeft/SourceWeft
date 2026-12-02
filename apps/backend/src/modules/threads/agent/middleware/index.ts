@@ -48,6 +48,9 @@ const RETRYABLE_READ_TOOL_NAMES = [
   AGENT_TOOL_NAMES.glob,
   AGENT_TOOL_NAMES.grep,
   AGENT_TOOL_NAMES.readFile,
+  // Read-only history tools: a transient read failure is safe to retry.
+  AGENT_TOOL_NAMES.chatSearch,
+  AGENT_TOOL_NAMES.chatRead,
 ];
 
 // Per-turn ceiling on proactive questions so an over-eager model can't stall a
