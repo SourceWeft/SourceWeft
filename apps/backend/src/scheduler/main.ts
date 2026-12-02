@@ -32,6 +32,10 @@ import { scheduleMarketFederation } from "./schedules/market-federation";
 import { scheduleMcpOverviews } from "./schedules/mcp-overview";
 import { scheduleMcpSummaryTranslations } from "./schedules/mcp-summary-translation";
 import {
+  MEMORY_EXTRACTION_SCHEDULE_INTERVAL_MS,
+  runMemoryExtractionTick,
+} from "./schedules/memory-extraction";
+import {
   MCP_README_SCHEDULE_INTERVAL_MS,
   scheduleMcpReadmeFetches,
 } from "./schedules/mcp-readme";
@@ -249,6 +253,13 @@ async function indexNowTick() {
   }
 }
 
+// Automatic memory extraction: queue idle threads with new user messages, then
+// purge old soft-deleted memories and call records. Steps isolate their own
+// failures; the worker does the model call.
+async function memoryExtractionTick() {
+  await runMemoryExtractionTick();
+}
+
 void tick();
 const timer = setInterval(() => {
   void tick();
@@ -267,6 +278,11 @@ void mcpReadmeTick();
 const mcpReadmeTimer = setInterval(() => {
   void mcpReadmeTick();
 }, MCP_README_SCHEDULE_INTERVAL_MS);
+
+void memoryExtractionTick();
+const memoryExtractionTimer = setInterval(() => {
+  void memoryExtractionTick();
+}, MEMORY_EXTRACTION_SCHEDULE_INTERVAL_MS);
 
 void mcpOverviewTick();
 const mcpOverviewTimer = setInterval(() => {
@@ -336,6 +352,7 @@ async function shutdown() {
   clearInterval(modelPricingSyncTimer);
   clearInterval(marketFederationTimer);
   clearInterval(mcpReadmeTimer);
+  clearInterval(memoryExtractionTimer);
   clearInterval(mcpOverviewTimer);
   clearInterval(mcpStdioValidationTimer);
   clearInterval(skillMarketTimer);
