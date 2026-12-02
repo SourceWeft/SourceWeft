@@ -820,6 +820,15 @@ export async function updateThreadVisibilityRecord(input: {
     const result = await tx.execute<RawThreadRow>(sql`
       update threads
       set visibility = ${input.visibility},
+          -- Returning to private moves the extraction floor so anything said
+          -- while the chat was shared (another member's turns included) is never
+          -- read into the owner's memory. The bare visibility below is the old
+          -- row value, before this SET takes effect.
+          memory_extract_after = case
+            when ${input.visibility} = 'private' and visibility <> 'private'
+              then now()
+            else memory_extract_after
+          end,
           updated_at = now()
       where id = ${input.threadId}
         and team_id = ${input.teamId}

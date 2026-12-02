@@ -207,85 +207,96 @@ export async function runMemoryExtraction(
     return { status: "deferred", reason: "not_due" };
   }
 
-  const batch = await d.buildBatch(threadId);
-  if (!batch) {
-    // The sweep's SQL and the batch builder disagree about this thread; a short
-    // park stops it being queued again on every sweep.
-    await d.deferCursor({
-      threadId,
-      userId: context.userId,
-      nextAttemptAt: new Date(now.getTime() + IDLE_RECHECK_MS),
-    });
-    return { status: "skipped", reason: "no_messages" };
-  }
-
   const actor: MemoryActor = {
     userId: context.userId,
     teamId: context.teamId,
     workspaceId: context.workspaceId,
   };
-  const advance = (reason: string) =>
-    d
-      .advanceCursor({
+
+  // The WHOLE run from here is wrapped in the backoff path: a throw in building
+  // the batch, checking eligibility, loading context, reserving the cap, the
+  // model call or the apply transaction all back off and retry (and advance
+  // past the batch after the third try) rather than leaving the cursor untouched
+  // so the sweep re-queues the thread on every tick.
+  let batch: ExtractionBatch | null = null;
+  try {
+    batch = await d.buildBatch(threadId);
+    if (!batch) {
+      // The sweep's SQL and the batch builder disagree about this thread; a
+      // short park stops it being queued again on every sweep.
+      await d.deferCursor({
         threadId,
         userId: context.userId,
-        last: batch.last,
-      })
-      .then<RunMemoryExtractionResult>(() => ({ status: "skipped", reason }));
+        nextAttemptAt: new Date(now.getTime() + IDLE_RECHECK_MS),
+      });
+      return { status: "skipped", reason: "no_messages" };
+    }
+    const built = batch;
+    const advance = async (
+      reason: string,
+    ): Promise<RunMemoryExtractionResult> => {
+      await d.advanceCursor({
+        threadId,
+        userId: context.userId,
+        last: built.last,
+      });
+      return { status: "skipped", reason };
+    };
 
-  const eligibility = await d.checkEligibility({
-    userId: context.userId,
-    workspaceId: context.workspaceId,
-    threadId,
-  });
-  if (!eligibility.ok) return advance(eligibility.reason);
-
-  if (await d.isUserSuspended(context.userId)) return advance("suspended");
-  if (!(await d.isAutoExtractEnabled(context.userId))) {
-    return advance("auto_extract_off");
-  }
-  if (batch.byok) return advance("byok");
-  if (batch.userMessages.length === 0) return advance("no_user_content");
-
-  // Count-and-record are one atomic step under the per-user lock, so the cap
-  // cannot be beaten by two runs racing.
-  const reservation = await d.reserveDailyCall({
-    userId: context.userId,
-    threadId,
-    since: new Date(now.getTime() - DAY_MS),
-    limit: DAILY_CALL_LIMIT,
-  });
-  if (!reservation.allowed) {
-    const base = toValidDate(reservation.oldest) ?? now;
-    await d.deferCursor({
-      threadId,
+    const eligibility = await d.checkEligibility({
       userId: context.userId,
-      nextAttemptAt: new Date(base.getTime() + DAY_MS),
+      workspaceId: context.workspaceId,
+      threadId,
     });
-    return { status: "deferred", reason: "daily_cap" };
-  }
+    if (!eligibility.ok) return await advance(eligibility.reason);
 
-  const memoryContext = await d.loadMemoryContext(actor);
-  const existingMemories = selectModelInputMemories(memoryContext.live);
-  const recentlyDeleted = selectModelInputMemories(memoryContext.deleted);
-  const inputMemoryIds = new Set(existingMemories.map((memory) => memory.id));
+    if (await d.isUserSuspended(context.userId))
+      return await advance("suspended");
+    if (!(await d.isAutoExtractEnabled(context.userId))) {
+      return await advance("auto_extract_off");
+    }
+    if (built.byok) return await advance("byok");
+    if (built.foreignAuthor) return await advance("foreign_author");
+    if (built.userMessages.length === 0)
+      return await advance("no_user_content");
 
-  const idempotencyKey = `memory-extract_${threadId}_${batch.last.id}`;
-  const applyBatch: ApplyBatch = {
-    threadId,
-    userMessages: batch.userMessages.map((message) => ({
-      id: message.id,
-      text: message.text,
-    })),
-    last: batch.last,
-    cursorBefore: batch.cursorBefore,
-    inputMemoryIds,
-  };
+    const memoryContext = await d.loadMemoryContext(actor);
+    const existingMemories = selectModelInputMemories(memoryContext.live);
+    const recentlyDeleted = selectModelInputMemories(memoryContext.deleted);
+    const inputMemoryIds = new Set(existingMemories.map((memory) => memory.id));
 
-  // The model call AND the apply transaction share one failure path: a throw in
-  // either backs off and retries, and advances past the batch after the third
-  // try, so a persistently failing chat cannot be re-sent every tick.
-  try {
+    // Reserve the cap right before the model call: count-and-record are one
+    // atomic step under the per-user lock (so two racing runs cannot both slip
+    // past the cap), and nothing between here and the call can throw and burn a
+    // reservation without a call.
+    const reservation = await d.reserveDailyCall({
+      userId: context.userId,
+      threadId,
+      since: new Date(now.getTime() - DAY_MS),
+      limit: DAILY_CALL_LIMIT,
+    });
+    if (!reservation.allowed) {
+      const base = toValidDate(reservation.oldest) ?? now;
+      await d.deferCursor({
+        threadId,
+        userId: context.userId,
+        nextAttemptAt: new Date(base.getTime() + DAY_MS),
+      });
+      return { status: "deferred", reason: "daily_cap" };
+    }
+
+    const idempotencyKey = `memory-extract_${threadId}_${built.last.id}`;
+    const applyBatch: ApplyBatch = {
+      threadId,
+      userMessages: built.userMessages.map((message) => ({
+        id: message.id,
+        text: message.text,
+      })),
+      last: built.last,
+      cursorBefore: built.cursorBefore,
+      inputMemoryIds,
+    };
+
     const operations = await d.extract({
       profile,
       actor,
@@ -293,8 +304,8 @@ export async function runMemoryExtraction(
       traceId: idempotencyKey,
       referenceId: `memory-extraction:${threadId}`,
       idempotencyKey,
-      userMessages: batch.userMessages,
-      assistantExcerpts: batch.assistantExcerpts,
+      userMessages: built.userMessages,
+      assistantExcerpts: built.assistantExcerpts,
       existingMemories,
       recentlyDeleted,
     });
@@ -310,12 +321,24 @@ export async function runMemoryExtraction(
       attempt: String(attempts),
     });
     if (attempts >= MAX_FAILURE_ATTEMPTS) {
-      await d.advanceCursor({
-        threadId,
-        userId: context.userId,
-        last: batch.last,
-        lastErrorCode: code,
-      });
+      if (batch) {
+        // Give up on this batch and move past it so a chat that keeps failing
+        // is not re-sent forever.
+        await d.advanceCursor({
+          threadId,
+          userId: context.userId,
+          last: batch.last,
+          lastErrorCode: code,
+        });
+      } else {
+        // The failure was before a batch could be built, so there is nothing to
+        // skip past; park the thread instead of advancing or looping.
+        await d.deferCursor({
+          threadId,
+          userId: context.userId,
+          nextAttemptAt: new Date(now.getTime() + IDLE_RECHECK_MS),
+        });
+      }
       return { status: "skipped", reason: "model_failed" };
     }
     await d.retryCursor({

@@ -42,6 +42,7 @@ function makeBatch(overrides: Partial<ExtractionBatch> = {}): ExtractionBatch {
     assistantExcerpts: [],
     last: { id: "m1", createdAt: NOW },
     byok: false,
+    foreignAuthor: false,
     cursorBefore: null,
     ...overrides,
   };
@@ -214,6 +215,51 @@ test("a BYOK batch is never sent to the platform model or reserved", async () =>
   assert.equal(
     (deps.advanceCursor as ReturnType<typeof vi.fn>).mock.calls.length,
     1,
+  );
+});
+
+test("a foreign-authored batch is skipped and advanced, never sent or reserved", async () => {
+  const deps = makeDeps({
+    buildBatch: vi.fn(async () => makeBatch({ foreignAuthor: true })),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.deepEqual(result, { status: "skipped", reason: "foreign_author" });
+  assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 0);
+  assert.equal(
+    (deps.reserveDailyCall as ReturnType<typeof vi.fn>).mock.calls.length,
+    0,
+  );
+  assert.equal(
+    (deps.advanceCursor as ReturnType<typeof vi.fn>).mock.calls.length,
+    1,
+  );
+});
+
+test("a throw before the batch is built backs off instead of leaving the cursor untouched", async () => {
+  const { deps, retryCursor } = failureDeps({
+    buildBatch: vi.fn(async () => {
+      throw new Error("db read failed");
+    }),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.equal(result.status, "retry");
+  assert.equal(retryCursor.mock.calls.length, 1);
+});
+
+test("loadMemoryContext throwing does not reserve a call", async () => {
+  // The reservation now happens right before the model call, so a throw loading
+  // context cannot burn a day's cap without a call being made.
+  const deps = makeDeps({
+    loadMemoryContext: vi.fn(async () => {
+      throw new Error("context read failed");
+    }),
+    readCursorState: vi.fn(async () => ({ attempts: 0, nextAttemptAt: null })),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.equal(result.status, "retry");
+  assert.equal(
+    (deps.reserveDailyCall as ReturnType<typeof vi.fn>).mock.calls.length,
+    0,
   );
 });
 
@@ -440,6 +486,7 @@ function rawMessage(
   return {
     parentMessageId: null,
     content: "",
+    createdBy: "user",
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, 0)).toISOString(),
     metadata: {},
     ...over,
@@ -459,6 +506,7 @@ function runFromMessages(
           loadMemoryExtractAfter: async () => null,
           loadCursor: async () => null,
           loadActiveAssistantMessageId: async () => null,
+          loadThreadOwnerId: async () => "user",
         }),
       extract,
     }),

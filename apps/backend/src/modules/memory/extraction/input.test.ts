@@ -54,6 +54,9 @@ function select(messages: MessageRecord[], extra?: Record<string, unknown>) {
     memoryExtractAfter: null,
     cursor: null,
     activeAssistantMessageId: null,
+    // The `message()` helper authors every message as "user", so that is the
+    // default thread owner; foreign-author tests override it.
+    threadOwnerUserId: "user",
     ...extra,
   });
 }
@@ -122,7 +125,12 @@ test("drops error turns and empty placeholders but still advances past them", ()
 
 test("drops a user turn marked as an error", () => {
   const batch = select([
-    message({ id: "u1", role: "user", content: "bad", metadata: { isError: true } }),
+    message({
+      id: "u1",
+      role: "user",
+      content: "bad",
+      metadata: { isError: true },
+    }),
     user("u2", "good"),
   ]);
   assert.ok(batch);
@@ -309,10 +317,112 @@ test("buildExtractionBatch wires injected loaders", async () => {
     loadMemoryExtractAfter: async () => null,
     loadCursor: async () => null,
     loadActiveAssistantMessageId: async () => null,
+    loadThreadOwnerId: async () => "user",
   });
   assert.ok(batch);
   assert.deepEqual(
     batch.userMessages.map((m) => m.text),
     ["hello"],
   );
+});
+
+test("buildExtractionBatch passes the read-from boundary to the loader", async () => {
+  const floor = new Date("2026-06-01T00:00:00.000Z");
+  const cursorAt = new Date("2026-06-02T00:00:00.000Z");
+  let seen: Date | null | undefined;
+  await buildExtractionBatch("thread", {
+    loadMessages: async (_threadId, readFrom) => {
+      seen = readFrom;
+      return [];
+    },
+    loadMemoryExtractAfter: async () => floor,
+    loadCursor: async () => ({ messageId: "u1", createdAt: cursorAt }),
+    loadActiveAssistantMessageId: async () => null,
+    loadThreadOwnerId: async () => "user",
+  });
+  // The loader is told to read from the later of the floor and the cursor.
+  assert.equal(seen?.getTime(), cursorAt.getTime());
+});
+
+test("a user turn authored by someone other than the owner taints the batch", () => {
+  const owner = user("u1", "my own note");
+  const foreign = message({
+    id: "u2",
+    role: "user",
+    content: "posted by a colleague while shared",
+    createdBy: "colleague",
+    metadata: { llmExecutionMode: "GLOBAL" },
+  });
+  const batch = select([owner, foreign], { threadOwnerUserId: "user" });
+  assert.ok(batch);
+  assert.equal(batch.foreignAuthor, true);
+  // Isolated from BYOK: the foreign turn ran on the platform, yet is still tainted.
+  assert.equal(batch.byok, false);
+});
+
+test("a null author counts as foreign", () => {
+  const batch = select(
+    [
+      message({
+        id: "u1",
+        role: "user",
+        content: "no author",
+        createdBy: null,
+      }),
+    ],
+    { threadOwnerUserId: "user" },
+  );
+  assert.ok(batch);
+  assert.equal(batch.foreignAuthor, true);
+});
+
+test("a reply governed by a foreign user turn taints a batch of only the reply", () => {
+  // The foreign user turn sits before the cursor; only its reply is in the
+  // window, but the reply must not be sent on the owner's behalf.
+  const foreignUser = message({
+    id: "u1",
+    role: "user",
+    content: "colleague question",
+    createdBy: "colleague",
+    metadata: { llmExecutionMode: "GLOBAL" },
+  });
+  const reply = assistant("a1", "the answer");
+  const batch = select([foreignUser, reply], {
+    threadOwnerUserId: "user",
+    cursor: { messageId: "u1", createdAt: new Date(foreignUser.createdAt) },
+  });
+  assert.ok(batch);
+  assert.equal(batch.foreignAuthor, true);
+});
+
+test("the owner's own turns are not foreign", () => {
+  const batch = select(
+    [user("u1", "my note"), assistant("a1", "ok"), user("u2", "another note")],
+    { threadOwnerUserId: "user" },
+  );
+  assert.ok(batch);
+  assert.equal(batch.foreignAuthor, false);
+});
+
+test("a user turn and its same-timestamp reply keep the user governing the reply", () => {
+  // The reply shares the user turn's timestamp and has an id that sorts first;
+  // the governance order must still place the user before the reply so a BYOK
+  // user turn taints its reply.
+  const ts = new Date(Date.UTC(2026, 0, 1, 0, 0, 5)).toISOString();
+  const byokUser = message({
+    id: "zzz-user",
+    role: "user",
+    content: "byok ask",
+    createdAt: ts,
+    metadata: { llmExecutionMode: "BYOK" },
+  });
+  const reply = message({
+    id: "aaa-reply",
+    role: "assistant",
+    content: "byok answer",
+    createdAt: ts,
+  });
+  const batch = select([byokUser, reply]);
+  assert.ok(batch);
+  assert.equal(batch.byok, true);
 });

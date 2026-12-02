@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, threads } from "@sourceweft/db";
 
 type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -13,9 +13,14 @@ export type MemoryExtractAfterWhere = {
 
 /**
  * Moves `threads.memory_extract_after` to now for the matching chats, so
- * automatic extraction never reads what was said while memory was off. Call it
- * whenever a memory switch goes from off to on, and after clearing memories.
- * At least one filter is required: an empty one would touch every chat.
+ * automatic extraction never reads what was said while memory was off, while a
+ * chat was shared, or before memories were cleared. Call it whenever a memory
+ * switch goes from off to on, when a chat returns to private, when a share link
+ * is revoked, and after clearing memories. At least one filter is required: an
+ * empty one would touch every chat.
+ *
+ * The timestamp is the database clock (`now()`), the same clock the column
+ * default and the thread toggles use, so every floor is set on one clock.
  */
 export async function bumpMemoryExtractAfter(
   where: MemoryExtractAfterWhere,
@@ -35,6 +40,6 @@ export async function bumpMemoryExtractAfter(
   }
   await executor
     .update(threads)
-    .set({ memoryExtractAfter: new Date() })
+    .set({ memoryExtractAfter: sql`now()` })
     .where(and(...filters));
 }

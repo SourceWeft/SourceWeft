@@ -19,13 +19,17 @@
  *   before the cursor, before `memory_extract_after`, or was itself dropped. The
  *   whole batch is then skipped (the safer reading: never send a single tainted
  *   line to the platform);
+ * - foreign authorship taints the batch the same way: a user turn authored by
+ *   anyone other than the thread's owner (a member who posted while the chat was
+ *   shared) — or an assistant reply governed by such a turn — must never become
+ *   the owner's memory, so the whole batch is skipped;
  * - user text is capped at 4000 characters and assistant excerpts at 500, with
  *   citation markers stripped.
  *
  * The selection is a pure function (`selectExtractionBatch`) so every rule is
  * unit-testable without a database.
  */
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import {
   chatThreadRuns,
   db,
@@ -33,10 +37,7 @@ import {
   messages,
   threads,
 } from "@sourceweft/db";
-import {
-  type LlmExecutionMode,
-  readLlmExecutionMode,
-} from "../execution-mode";
+import { type LlmExecutionMode, readLlmExecutionMode } from "../execution-mode";
 
 /** At most this many messages after the cursor feed one extraction call. */
 export const MAX_BATCH_MESSAGES = 30;
@@ -78,6 +79,8 @@ export type BatchMessage = {
   parentMessageId: string | null;
   role: string;
   content: string;
+  /** The author of this message; compared to the thread owner to spot foreign text. */
+  createdBy: string | null;
   createdAt: string;
   metadata: Record<string, unknown>;
 };
@@ -107,6 +110,12 @@ export type ExtractionBatch = {
    * the run skips it and advances the cursor.
    */
   byok: boolean;
+  /**
+   * True when the window holds a user turn authored by someone other than the
+   * thread owner, or an assistant reply governed by such a turn. Skipped and
+   * advanced like a BYOK batch — foreign text must not become the owner's memory.
+   */
+  foreignAuthor: boolean;
   /** The cursor the batch was built against, for the apply transaction's guard. */
   cursorBefore: ExtractionCursor | null;
 };
@@ -151,16 +160,36 @@ function collapseSuperseded<
   const superseded = new Set(
     items
       .map((item) => item.parentMessageId)
-      .filter((value): value is string => typeof value === "string" && value.length > 0),
+      .filter(
+        (value): value is string =>
+          typeof value === "string" && value.length > 0,
+      ),
   );
   return items.filter((item) => !superseded.has(item.id));
 }
 
-/** Order two messages by `(createdAt, id)` — the thread's stable total order. */
-function compareMessages(a: BatchMessage, b: BatchMessage): number {
+/** Order two messages by `(createdAt, id)` — the cursor's and the DB's total order. */
+function compareByCreatedAtId(a: BatchMessage, b: BatchMessage): number {
   const at = Date.parse(a.createdAt);
   const bt = Date.parse(b.createdAt);
   if (at !== bt) return at - bt;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Order messages for the governance walk: by `createdAt`, then a user turn
+ * before a same-timestamp assistant, then by id. An assistant placeholder is
+ * created with its user turn's timestamp, so breaking a tie by the random id
+ * could sort a reply before its own user turn and mis-assign which turn governs
+ * it — the BYOK/foreign rule depends on each reply seeing its real user turn.
+ */
+function compareForGovernance(a: BatchMessage, b: BatchMessage): number {
+  const at = Date.parse(a.createdAt);
+  const bt = Date.parse(b.createdAt);
+  if (at !== bt) return at - bt;
+  const ar = a.role === "user" ? 0 : 1;
+  const br = b.role === "user" ? 0 : 1;
+  if (ar !== br) return ar - br;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -177,25 +206,47 @@ function isAfterCursor(
 }
 
 /**
- * For each assistant message, whether its governing user turn (the nearest
- * preceding user message in the FULL ordered list) is BYOK, unmarked, or
- * absent. Built over every message, including those before the cursor, before
- * `memory_extract_after`, or dropped as errors — a BYOK user turn taints its
- * reply no matter where it sits.
+ * Whether a user turn was authored by someone other than the thread owner. A
+ * message with no author, or any author other than the owner, is foreign; when
+ * the owner itself is unknown (null), every user turn is treated as foreign.
  */
-function assistantsGovernedByByok(ordered: BatchMessage[]): Set<string> {
-  const governed = new Set<string>();
+function isForeignUser(
+  message: BatchMessage,
+  threadOwnerUserId: string | null,
+): boolean {
+  if (message.role !== "user") return false;
+  return threadOwnerUserId === null || message.createdBy !== threadOwnerUserId;
+}
+
+/**
+ * For each assistant message, whether its governing user turn (the nearest
+ * preceding user message in the FULL ordered list) is BYOK/unmarked/absent, and
+ * whether it is foreign-authored. Built over every message, including those
+ * before the cursor, before `memory_extract_after`, or dropped as errors — a
+ * tainted user turn taints its reply no matter where it sits.
+ */
+function assistantGovernance(
+  ordered: BatchMessage[],
+  threadOwnerUserId: string | null,
+): { byok: Set<string>; foreign: Set<string> } {
+  const byok = new Set<string>();
+  const foreign = new Set<string>();
   let lastUserMode: LlmExecutionMode | null = null;
+  let lastUserForeign = false;
+  let sawUser = false;
   for (const message of ordered) {
     if (message.role === "user") {
       lastUserMode = readLlmExecutionMode(message.metadata);
+      lastUserForeign = isForeignUser(message, threadOwnerUserId);
+      sawUser = true;
     } else if (message.role === "assistant") {
-      if (lastUserMode === null || lastUserMode === "BYOK") {
-        governed.add(message.id);
-      }
+      // No preceding user turn at all is already covered by the BYOK rule
+      // (`!sawUser`), so the foreign set only needs a real foreign user turn.
+      if (!sawUser || lastUserMode === "BYOK") byok.add(message.id);
+      if (sawUser && lastUserForeign) foreign.add(message.id);
     }
   }
-  return governed;
+  return { byok, foreign };
 }
 
 /**
@@ -209,9 +260,13 @@ export function selectExtractionBatch(input: {
   memoryExtractAfter: Date | null;
   cursor: ExtractionCursor | null;
   activeAssistantMessageId: string | null;
+  /** The thread's creator; a user turn by anyone else taints the batch. */
+  threadOwnerUserId: string | null;
 }): ExtractionBatch | null {
-  const ordered = collapseSuperseded(input.messages).slice().sort(compareMessages);
-  const byokGovernedAssistants = assistantsGovernedByByok(ordered);
+  const ordered = collapseSuperseded(input.messages)
+    .slice()
+    .sort(compareForGovernance);
+  const governed = assistantGovernance(ordered, input.threadOwnerUserId);
 
   // Cut off the reply that is still being written and everything after it, so
   // the cursor never passes a half-written turn. The triggering user message
@@ -253,7 +308,13 @@ export function selectExtractionBatch(input: {
 
   if (window.length === 0) return null;
 
-  const lastMessage = window[window.length - 1]!;
+  // The cursor advances to the window's `(createdAt, id)` maximum, which the
+  // cursor filter and the DB order agree on, even though the governance sort
+  // may place a same-timestamp user turn after its reply.
+  let lastMessage = window[0]!;
+  for (const message of window) {
+    if (compareByCreatedAtId(message, lastMessage) > 0) lastMessage = message;
+  }
 
   // BYOK taints the batch per turn: a BYOK (or unmarked) user turn in the
   // window, or an assistant reply whose governing user turn is BYOK — so a
@@ -262,7 +323,14 @@ export function selectExtractionBatch(input: {
     (message) =>
       (message.role === "user" &&
         readLlmExecutionMode(message.metadata) === "BYOK") ||
-      (message.role === "assistant" && byokGovernedAssistants.has(message.id)),
+      (message.role === "assistant" && governed.byok.has(message.id)),
+  );
+  // Foreign authorship taints the batch the same way, per turn.
+  const foreignAuthor = window.some(
+    (message) =>
+      (message.role === "user" &&
+        isForeignUser(message, input.threadOwnerUserId)) ||
+      (message.role === "assistant" && governed.foreign.has(message.id)),
   );
 
   const userMessages: ExtractionUserMessage[] = [];
@@ -293,72 +361,165 @@ export function selectExtractionBatch(input: {
     assistantExcerpts,
     last: { id: lastMessage.id, createdAt: new Date(lastMessage.createdAt) },
     byok,
+    foreignAuthor,
     cursorBefore: input.cursor,
   };
 }
 
 export type BuildExtractionBatchDeps = {
-  loadMessages: (threadId: string) => Promise<BatchMessage[]>;
+  /**
+   * Load the messages batch selection needs: everything at or after `readFrom`
+   * plus the single nearest user turn before it (for governance). `readFrom` is
+   * the greater of the cursor position and `memory_extract_after`; a null means
+   * load the whole thread.
+   */
+  loadMessages: (
+    threadId: string,
+    readFrom: Date | null,
+  ) => Promise<BatchMessage[]>;
   loadMemoryExtractAfter: (threadId: string) => Promise<Date | null>;
   loadCursor: (threadId: string) => Promise<ExtractionCursor | null>;
   loadActiveAssistantMessageId: (threadId: string) => Promise<string | null>;
+  loadThreadOwnerId: (threadId: string) => Promise<string | null>;
 };
 
 export { type LlmExecutionMode };
 
 /**
- * Load a thread's messages, boundaries and active reply, then build the batch.
- * The database access is injectable so the selection can be unit-tested with
- * fabricated messages.
+ * The point before which batch selection never looks: the later of the cursor
+ * position and the extraction floor. Messages at or after it are loaded in
+ * full; everything before is irrelevant except the one nearest user turn.
+ */
+export function batchReadFrom(
+  memoryExtractAfter: Date | null,
+  cursor: ExtractionCursor | null,
+): Date | null {
+  const times = [
+    memoryExtractAfter?.getTime(),
+    cursor?.createdAt.getTime(),
+  ].filter((value): value is number => value !== undefined);
+  return times.length === 0 ? null : new Date(Math.max(...times));
+}
+
+/**
+ * Load a thread's boundaries, owner and the needed slice of messages, then build
+ * the batch. The database access is injectable so the selection can be
+ * unit-tested with fabricated messages.
  */
 export async function buildExtractionBatch(
   threadId: string,
   deps: BuildExtractionBatchDeps = defaultBuildBatchDeps,
 ): Promise<ExtractionBatch | null> {
-  const [messageRecords, memoryExtractAfter, cursor, activeAssistantMessageId] =
-    await Promise.all([
-      deps.loadMessages(threadId),
-      deps.loadMemoryExtractAfter(threadId),
-      deps.loadCursor(threadId),
-      deps.loadActiveAssistantMessageId(threadId),
-    ]);
+  const [
+    memoryExtractAfter,
+    cursor,
+    activeAssistantMessageId,
+    threadOwnerUserId,
+  ] = await Promise.all([
+    deps.loadMemoryExtractAfter(threadId),
+    deps.loadCursor(threadId),
+    deps.loadActiveAssistantMessageId(threadId),
+    deps.loadThreadOwnerId(threadId),
+  ]);
+  const messageRecords = await deps.loadMessages(
+    threadId,
+    batchReadFrom(memoryExtractAfter, cursor),
+  );
   return selectExtractionBatch({
     messages: messageRecords,
     memoryExtractAfter,
     cursor,
     activeAssistantMessageId,
+    threadOwnerUserId,
   });
 }
 
-async function loadMessagesFromDb(threadId: string): Promise<BatchMessage[]> {
-  // Only the columns batch selection reads: never `content_json`, and only the
-  // two metadata flags rather than the whole blob.
-  const rows = await db
-    .select({
-      id: messages.id,
-      parentMessageId: messages.parentMessageId,
-      role: messages.role,
-      content: messages.content,
-      createdAt: messages.createdAt,
-      isError: sql<boolean>`(${messages.metadata} ->> 'isError') = 'true'`,
-      executionMode: sql<
-        string | null
-      >`${messages.metadata} ->> 'llmExecutionMode'`,
-    })
-    .from(messages)
-    .where(eq(messages.threadId, threadId))
-    .orderBy(asc(messages.createdAt));
-  return rows.map((row) => ({
+function toBatchMessage(row: {
+  id: string;
+  parentMessageId: string | null;
+  role: string;
+  content: string;
+  createdBy: string | null;
+  createdAt: Date;
+  isError: boolean;
+  executionMode: string | null;
+}): BatchMessage {
+  return {
     id: row.id,
     parentMessageId: row.parentMessageId,
     role: row.role,
     content: row.content,
+    createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     metadata: {
       ...(row.isError ? { isError: true } : {}),
       ...(row.executionMode ? { llmExecutionMode: row.executionMode } : {}),
     },
-  }));
+  };
+}
+
+const BATCH_MESSAGE_COLUMNS = {
+  id: messages.id,
+  parentMessageId: messages.parentMessageId,
+  role: messages.role,
+  content: messages.content,
+  createdBy: messages.createdBy,
+  createdAt: messages.createdAt,
+  // Only the two metadata flags, never `content_json` or the whole blob.
+  isError: sql<boolean>`(${messages.metadata} ->> 'isError') = 'true'`,
+  executionMode: sql<
+    string | null
+  >`${messages.metadata} ->> 'llmExecutionMode'`,
+} as const;
+
+async function loadMessagesFromDb(
+  threadId: string,
+  readFrom: Date | null,
+): Promise<BatchMessage[]> {
+  // Nothing before `readFrom` can be a candidate, so only the window plus the
+  // single nearest preceding user turn (which governs the first window reply
+  // under the per-turn BYOK/foreign rule) is loaded — never the whole thread.
+  if (!readFrom) {
+    const rows = await db
+      .select(BATCH_MESSAGE_COLUMNS)
+      .from(messages)
+      .where(eq(messages.threadId, threadId))
+      .orderBy(asc(messages.createdAt));
+    return rows.map(toBatchMessage);
+  }
+  const [windowRows, precedingUser] = await Promise.all([
+    db
+      .select(BATCH_MESSAGE_COLUMNS)
+      .from(messages)
+      .where(
+        and(eq(messages.threadId, threadId), gte(messages.createdAt, readFrom)),
+      )
+      .orderBy(asc(messages.createdAt)),
+    db
+      .select(BATCH_MESSAGE_COLUMNS)
+      .from(messages)
+      .where(
+        and(
+          eq(messages.threadId, threadId),
+          eq(messages.role, "user"),
+          lt(messages.createdAt, readFrom),
+        ),
+      )
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(1),
+  ]);
+  return [...precedingUser, ...windowRows].map(toBatchMessage);
+}
+
+async function loadThreadOwnerIdFromDb(
+  threadId: string,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ createdBy: threads.createdBy })
+    .from(threads)
+    .where(eq(threads.id, threadId))
+    .limit(1);
+  return row?.createdBy ?? null;
 }
 
 async function loadMemoryExtractAfterFromDb(
@@ -407,4 +568,5 @@ const defaultBuildBatchDeps: BuildExtractionBatchDeps = {
   loadMemoryExtractAfter: loadMemoryExtractAfterFromDb,
   loadCursor: loadCursorFromDb,
   loadActiveAssistantMessageId: loadActiveAssistantMessageIdFromDb,
+  loadThreadOwnerId: loadThreadOwnerIdFromDb,
 };
