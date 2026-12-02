@@ -269,20 +269,21 @@ test("deleting a user's memories also removes their cursors and call records", a
   });
 });
 
-test("deleting a team's memories also removes the extraction records in its chats", async () => {
+test("deleting a team's memories removes its cursors but keeps the call records", async () => {
   const actor = freshActor();
   const inside = await chatFor(actor);
   const outside = await chatFor({ ...freshActor(), userId: actor.userId });
 
   await cleanup.deleteTeamMemories(actor.teamId);
 
+  // Cursors go; the daily-cap call records stay (the account is not deleted).
   expect(await extractionRows([inside, outside])).toEqual({
     cursors: [outside],
-    calls: [outside],
+    calls: [inside, outside].sort(),
   });
 });
 
-test("deleting a member's memories removes only their records in that team or workspace", async () => {
+test("deleting a member's memories removes only their cursors, keeping call records", async () => {
   const actor = freshActor();
   const sibling = { ...actor, workspaceId: randomUUID() };
   const colleague = { ...actor, userId: randomUUID() };
@@ -297,7 +298,7 @@ test("deleting a member's memories removes only their records in that team or wo
   });
   expect(await extractionRows([mine, siblingChat, theirs])).toEqual({
     cursors: [siblingChat, theirs].sort(),
-    calls: [siblingChat, theirs].sort(),
+    calls: [mine, siblingChat, theirs].sort(),
   });
 
   await cleanup.deleteMemberMemories({
@@ -306,8 +307,30 @@ test("deleting a member's memories removes only their records in that team or wo
   });
   expect(await extractionRows([siblingChat, theirs])).toEqual({
     cursors: [theirs],
-    calls: [theirs],
+    calls: [siblingChat, theirs].sort(),
   });
+});
+
+test("deleting a member's memories moves the extraction floor for their chats", async () => {
+  const actor = freshActor();
+  const old = new Date("2020-01-01T00:00:00Z");
+  const chat = await chatFor(actor);
+  await schema.db
+    .update(schema.threads)
+    .set({ memoryExtractAfter: old })
+    .where(eq(schema.threads.id, chat));
+
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+  });
+
+  const [row] = await schema.db
+    .select({ at: schema.threads.memoryExtractAfter })
+    .from(schema.threads)
+    .where(eq(schema.threads.id, chat));
+  expect(row!.at.getTime()).toBeGreaterThan(old.getTime());
 });
 
 test("deleting a chat removes its cursor and keeps the call record without the link", async () => {
