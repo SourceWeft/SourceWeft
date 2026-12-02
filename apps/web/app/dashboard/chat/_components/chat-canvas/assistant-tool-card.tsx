@@ -10,6 +10,7 @@ import {
   FileSearch,
   FolderOpen,
   Globe,
+  History,
   ImageIcon,
   Loader2,
   ScrollText,
@@ -76,6 +77,10 @@ import { getToolConfirmationOutput } from "./tool-confirmation-state";
 import { isUserQuestionTool } from "./user-question-display";
 import { UserQuestionToolCard } from "./user-question-tool-card";
 import { isMemoryToolCard, MemoryToolCard } from "./memory-tool-card";
+import {
+  ChatHistoryToolCard,
+  isChatHistoryToolCard,
+} from "./chat-history-tool-card";
 import type {
   ThinkingStepRecord,
   ToolCallRecord,
@@ -164,6 +169,9 @@ function ToolTypeIcon({ toolName }: { toolName: string }) {
     case "web_fetch":
     case "web_search":
       return <Globe className="size-3.5 text-muted-foreground/75" />;
+    case "chat_search":
+    case "chat_read":
+      return <History className="size-3.5 text-muted-foreground/75" />;
     case "generate_image":
       return <ImageIcon className="size-3.5 text-muted-foreground/75" />;
     default:
@@ -307,6 +315,9 @@ export function AssistantToolCard(props: AssistantToolCardProps) {
         workspaceId={props.workspaceId}
       />
     );
+  }
+  if (isChatHistoryToolCard(props.toolCall.tool)) {
+    return <ChatHistoryToolCard toolCall={props.toolCall} />;
   }
   if (isUserQuestionTool(props.toolCall.tool)) {
     return <UserQuestionToolCard {...props} />;

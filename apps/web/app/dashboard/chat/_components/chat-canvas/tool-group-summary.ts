@@ -1,5 +1,9 @@
 import type { useTranslations } from "next-intl";
 import {
+  CHAT_READ_TOOL_NAME,
+  CHAT_SEARCH_TOOL_NAME,
+} from "@sourceweft/contracts/agent-tools";
+import {
   getAgentToolConnectorType,
   isAgentToolDomain,
 } from "@sourceweft/agent-tool-registry";
@@ -35,6 +39,8 @@ export type ToolActivityCategory =
   | { key: "skill"; kind: "skill" }
   | { key: "web"; kind: "web" }
   | { key: "sources"; kind: "sources" }
+  | { key: "chat-search"; kind: "chat-search" }
+  | { key: "chat-read"; kind: "chat-read" }
   | { key: string; kind: "connector"; name: string }
   | { key: string; kind: "tool"; name: string };
 
@@ -79,6 +85,12 @@ export function getToolActivityCategory(
   }
   if (SEARCH_FILE_TOOLS.has(tool)) {
     return { key: "search-files", kind: "search-files" };
+  }
+  if (tool === CHAT_SEARCH_TOOL_NAME) {
+    return { key: "chat-search", kind: "chat-search" };
+  }
+  if (tool === CHAT_READ_TOOL_NAME) {
+    return { key: "chat-read", kind: "chat-read" };
   }
   if (isAgentToolDomain(tool, "web")) {
     return { key: "web", kind: "web" };
@@ -125,6 +137,10 @@ function formatCategory(tally: CategoryTally, t: Translate) {
       return t("toolGroup.web");
     case "sources":
       return t("toolGroup.sources");
+    case "chat-search":
+      return t("toolGroup.chatSearch");
+    case "chat-read":
+      return t("toolGroup.chatRead");
     case "connector":
     case "tool":
       return t("toolGroup.used", { name: category.name });

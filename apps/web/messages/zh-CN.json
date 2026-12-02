@@ -2418,6 +2418,22 @@
       "undone": "已撤销",
       "undoFailed": "无法撤销，请重试。"
     },
+    "chatHistory": {
+      "searched": "搜索了历史对话",
+      "read": "读取了一个历史对话",
+      "query": "“{query}”",
+      "openChat": "打开历史对话：{title}",
+      "untitled": "未命名对话",
+      "matched": "匹配 {count} 个关键词",
+      "noResults": "没有匹配的历史对话",
+      "messages": "{count} 条消息",
+      "shortened": "部分消息已截断",
+      "hasMore": "该对话还有更多消息",
+      "failed": "无法搜索历史对话",
+      "failedRead": "无法读取该历史对话",
+      "notFound": "找不到该历史对话",
+      "invalidCursor": "该历史对话的这一页已失效"
+    },
     "toolCard": {
       "status": {
         "running": "运行中",
@@ -2452,6 +2468,8 @@
       }
     },
     "toolGroup": {
+      "chatSearch": "搜索了历史对话",
+      "chatRead": "读取了一个历史对话",
       "command": "运行了 {count} 条命令",
       "read": "{count, plural, =0 {读取了文件} other {读取了 # 个文件}}",
       "edit": "{count, plural, =0 {编辑了文件} other {编辑了 # 个文件}}",
