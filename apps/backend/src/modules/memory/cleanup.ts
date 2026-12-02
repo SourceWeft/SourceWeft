@@ -28,6 +28,14 @@ async function deleteExtractionRecords(
   executor: MemoryExecutor,
   filter: { userId?: string; teamId?: string; workspaceId?: string },
 ): Promise<void> {
+  // Without a user or a team filter the deletes below would have no WHERE and
+  // wipe every cursor and call record in the table. A `workspaceId` on its own
+  // only narrows the team's chats, so it is not enough on its own.
+  if (filter.userId === undefined && filter.teamId === undefined) {
+    throw new Error(
+      "deleteExtractionRecords needs a userId or teamId filter; refusing to delete all extraction records",
+    );
+  }
   const chats =
     filter.teamId !== undefined
       ? executor

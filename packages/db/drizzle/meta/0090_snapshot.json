@@ -1,5 +1,5 @@
 {
-  "id": "b21e4fe6-9892-4bf5-a28d-bb245cd7523c",
+  "id": "86a97304-77ca-4ebc-b87e-40e3be337908",
   "prevId": "7be48e31-76f2-4c06-a391-d6282281a758",
   "version": "7",
   "dialect": "postgresql",
@@ -24298,6 +24298,21 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "memory_extraction_calls_thread_idx": {
+          "name": "memory_extraction_calls_thread_idx",
+          "columns": [
+            {
+              "expression": "thread_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -142,5 +142,8 @@ export const memoryExtractionCalls = pgTable(
       table.userId,
       table.createdAt,
     ),
+    // Cleanup deletes a thread's call records by thread id (account, team and
+    // member removal), so that filter gets its own index.
+    index("memory_extraction_calls_thread_idx").on(table.threadId),
   ],
 );

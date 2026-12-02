@@ -9,7 +9,7 @@ import type {
 } from "@sourceweft/model-gateway";
 import { db, llmGenerations } from "@sourceweft/db";
 import { endGeneration, recordGenerationError, startGeneration } from ".";
-import type { AuditPayloadMode } from "./types";
+import { payloadModeForFeature } from "./metadata-only-features";
 import { logger } from "../../shared/logger";
 import { workspaceService } from "../workspace";
 import {
@@ -247,18 +247,6 @@ async function resolveGenerationCost(
   }
 }
 
-// Features whose generation payloads must never be stored, even in preview.
-// Dictation transcripts are the spoken words of the person dictating: only
-// their duration, model and ids may be recorded, never the text itself.
-const METADATA_ONLY_FEATURES = new Set<string>(["chat.dictation"]);
-
-function payloadModeForFeature(
-  feature: string | null | undefined,
-): AuditPayloadMode | undefined {
-  return feature && METADATA_ONLY_FEATURES.has(feature)
-    ? "metadata_only"
-    : undefined;
-}
 
 export function createLlmObservabilitySink(options?: {
   resolveCost?: GenerationCostResolver;
