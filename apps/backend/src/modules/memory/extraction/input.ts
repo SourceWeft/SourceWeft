@@ -13,13 +13,19 @@
  *   message and anything after it are cut off, so the cursor cannot pass a
  *   half-written turn);
  * - error turns and empty placeholders are dropped;
+ * - BYOK is decided per TURN, not per window: a user turn on the member's own
+ *   provider (or one with no marker) taints the batch, and so does any assistant
+ *   reply whose governing user turn is BYOK — including when that user turn sits
+ *   before the cursor, before `memory_extract_after`, or was itself dropped. The
+ *   whole batch is then skipped (the safer reading: never send a single tainted
+ *   line to the platform);
  * - user text is capped at 4000 characters and assistant excerpts at 500, with
  *   citation markers stripped.
  *
  * The selection is a pure function (`selectExtractionBatch`) so every rule is
  * unit-testable without a database.
  */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   chatThreadRuns,
   db,
@@ -27,8 +33,6 @@ import {
   messages,
   threads,
 } from "@sourceweft/db";
-import type { MessageRecord } from "../../content/types";
-import { collapseSupersededMessages } from "../../threads/turn/superseded-messages";
 import {
   type LlmExecutionMode,
   readLlmExecutionMode,
@@ -57,6 +61,21 @@ const ACTIVE_RUN_STATUSES = [
 const CITATION_MARKER_PATTERN =
   /\s*[[【]citation:\s*[\w:-]+(?:\s*,\s*[\w:-]+)*\s*[\]】]/g;
 
+/**
+ * The only message fields batch selection needs. Deliberately minimal: the DB
+ * loader selects just these columns (never `content_json` or the full
+ * `metadata` blob), and `metadata` here carries only the two flags that are
+ * read — `isError` and `llmExecutionMode`.
+ */
+export type BatchMessage = {
+  id: string;
+  parentMessageId: string | null;
+  role: string;
+  content: string;
+  createdAt: string;
+  metadata: Record<string, unknown>;
+};
+
 export type ExtractionCursor = { messageId: string; createdAt: Date };
 
 export type ExtractionUserMessage = {
@@ -67,6 +86,7 @@ export type ExtractionUserMessage = {
 
 export type ExtractionAssistantExcerpt = {
   id: string;
+  createdAt: string;
   text: string;
 };
 
@@ -76,9 +96,9 @@ export type ExtractionBatch = {
   /** The last message the batch covers; the cursor advances to here. */
   last: { id: string; createdAt: Date };
   /**
-   * True when any user turn in the window used a member's own provider (BYOK)
-   * or carries no execution marker. Such a batch is never sent to the platform
-   * model; the run skips it and advances the cursor.
+   * True when the window holds a BYOK (or unmarked) user turn, or an assistant
+   * reply governed by one. Such a batch is never sent to the platform model;
+   * the run skips it and advances the cursor.
    */
   byok: boolean;
   /** The cursor the batch was built against, for the apply transaction's guard. */
@@ -94,12 +114,28 @@ function stripCitationMarkers(text: string): string {
   return text.replace(CITATION_MARKER_PATTERN, "");
 }
 
-function isErrorMessage(message: MessageRecord): boolean {
+function isErrorMessage(message: BatchMessage): boolean {
   return message.metadata.isError === true;
 }
 
+/**
+ * Keep the newest version of every message: a message named as another's
+ * `parentMessageId` has been superseded. Generic so it runs over the minimal
+ * batch shape without loading the full message record.
+ */
+function collapseSuperseded<
+  T extends { id: string; parentMessageId: string | null },
+>(items: T[]): T[] {
+  const superseded = new Set(
+    items
+      .map((item) => item.parentMessageId)
+      .filter((value): value is string => typeof value === "string" && value.length > 0),
+  );
+  return items.filter((item) => !superseded.has(item.id));
+}
+
 /** Order two messages by `(createdAt, id)` — the thread's stable total order. */
-function compareMessages(a: MessageRecord, b: MessageRecord): number {
+function compareMessages(a: BatchMessage, b: BatchMessage): number {
   const at = Date.parse(a.createdAt);
   const bt = Date.parse(b.createdAt);
   if (at !== bt) return at - bt;
@@ -108,7 +144,7 @@ function compareMessages(a: MessageRecord, b: MessageRecord): number {
 
 /** Whether `message` sorts strictly after the cursor position. */
 function isAfterCursor(
-  message: MessageRecord,
+  message: BatchMessage,
   cursor: ExtractionCursor | null,
 ): boolean {
   if (!cursor) return true;
@@ -119,20 +155,41 @@ function isAfterCursor(
 }
 
 /**
+ * For each assistant message, whether its governing user turn (the nearest
+ * preceding user message in the FULL ordered list) is BYOK, unmarked, or
+ * absent. Built over every message, including those before the cursor, before
+ * `memory_extract_after`, or dropped as errors — a BYOK user turn taints its
+ * reply no matter where it sits.
+ */
+function assistantsGovernedByByok(ordered: BatchMessage[]): Set<string> {
+  const governed = new Set<string>();
+  let lastUserMode: LlmExecutionMode | null = null;
+  for (const message of ordered) {
+    if (message.role === "user") {
+      lastUserMode = readLlmExecutionMode(message.metadata);
+    } else if (message.role === "assistant") {
+      if (lastUserMode === null || lastUserMode === "BYOK") {
+        governed.add(message.id);
+      }
+    }
+  }
+  return governed;
+}
+
+/**
  * The pure core of batch building: given a thread's messages and the three
  * boundaries (how far memory extraction may look back, how far it has already
  * read, and which reply is still being written), produce the batch or `null`
  * when nothing new lies after the cursor.
  */
 export function selectExtractionBatch(input: {
-  messages: MessageRecord[];
+  messages: BatchMessage[];
   memoryExtractAfter: Date | null;
   cursor: ExtractionCursor | null;
   activeAssistantMessageId: string | null;
 }): ExtractionBatch | null {
-  const ordered = collapseSupersededMessages(input.messages)
-    .slice()
-    .sort(compareMessages);
+  const ordered = collapseSuperseded(input.messages).slice().sort(compareMessages);
+  const byokGovernedAssistants = assistantsGovernedByByok(ordered);
 
   // Cut off the reply that is still being written and everything after it, so
   // the cursor never passes a half-written turn. The triggering user message
@@ -160,12 +217,14 @@ export function selectExtractionBatch(input: {
 
   const lastMessage = window[window.length - 1]!;
 
-  // BYOK is judged over every user turn in the window, dropped or not: one
-  // turn on a member's own provider taints the whole batch.
+  // BYOK taints the batch per turn: a BYOK (or unmarked) user turn in the
+  // window, or an assistant reply whose governing user turn is BYOK — so a
+  // BYOK-regenerated reply cannot slip in behind a GLOBAL user message.
   const byok = window.some(
     (message) =>
-      message.role === "user" &&
-      readLlmExecutionMode(message.metadata) === "BYOK",
+      (message.role === "user" &&
+        readLlmExecutionMode(message.metadata) === "BYOK") ||
+      (message.role === "assistant" && byokGovernedAssistants.has(message.id)),
   );
 
   const userMessages: ExtractionUserMessage[] = [];
@@ -185,6 +244,7 @@ export function selectExtractionBatch(input: {
       if (stripped.length === 0) continue;
       assistantExcerpts.push({
         id: message.id,
+        createdAt: message.createdAt,
         text: truncate(stripped, ASSISTANT_EXCERPT_MAX_CHARS),
       });
     }
@@ -200,7 +260,7 @@ export function selectExtractionBatch(input: {
 }
 
 export type BuildExtractionBatchDeps = {
-  loadMessages: (threadId: string) => Promise<MessageRecord[]>;
+  loadMessages: (threadId: string) => Promise<BatchMessage[]>;
   loadMemoryExtractAfter: (threadId: string) => Promise<Date | null>;
   loadCursor: (threadId: string) => Promise<ExtractionCursor | null>;
   loadActiveAssistantMessageId: (threadId: string) => Promise<string | null>;
@@ -232,26 +292,34 @@ export async function buildExtractionBatch(
   });
 }
 
-async function loadMessagesFromDb(threadId: string): Promise<MessageRecord[]> {
+async function loadMessagesFromDb(threadId: string): Promise<BatchMessage[]> {
+  // Only the columns batch selection reads: never `content_json`, and only the
+  // two metadata flags rather than the whole blob.
   const rows = await db
-    .select()
+    .select({
+      id: messages.id,
+      parentMessageId: messages.parentMessageId,
+      role: messages.role,
+      content: messages.content,
+      createdAt: messages.createdAt,
+      isError: sql<boolean>`(${messages.metadata} ->> 'isError') = 'true'`,
+      executionMode: sql<
+        string | null
+      >`${messages.metadata} ->> 'llmExecutionMode'`,
+    })
     .from(messages)
     .where(eq(messages.threadId, threadId))
     .orderBy(asc(messages.createdAt));
   return rows.map((row) => ({
     id: row.id,
-    teamId: row.teamId,
-    workspaceId: row.workspaceId,
-    threadId: row.threadId,
     parentMessageId: row.parentMessageId,
     role: row.role,
     content: row.content,
-    createdBy: row.createdBy,
-    model: row.model,
-    creditsConsumed: row.creditsConsumed,
-    contentJson: row.contentJson,
-    metadata: row.metadata,
     createdAt: row.createdAt.toISOString(),
+    metadata: {
+      ...(row.isError ? { isError: true } : {}),
+      ...(row.executionMode ? { llmExecutionMode: row.executionMode } : {}),
+    },
   }));
 }
 

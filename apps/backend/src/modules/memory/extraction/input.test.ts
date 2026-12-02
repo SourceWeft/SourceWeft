@@ -211,6 +211,47 @@ test("a missing execution marker counts as BYOK", () => {
   assert.equal(batch.byok, true);
 });
 
+test("a BYOK-governed assistant reply after the cursor taints a GLOBAL batch", () => {
+  // u0 (BYOK) is before the cursor; its regenerated reply a1 and a later GLOBAL
+  // user message u2 are after it. The reply must not be sent to the platform.
+  const u0 = user("u0", "byok turn", { llmExecutionMode: "BYOK" });
+  const a1 = assistant("a1", "byok-generated answer");
+  const u2 = user("u2", "a global follow-up", { llmExecutionMode: "GLOBAL" });
+  const batch = select([u0, a1, u2], {
+    cursor: { messageId: "u0", createdAt: new Date(u0.createdAt) },
+  });
+  assert.ok(batch);
+  assert.equal(batch.byok, true);
+});
+
+test("the reply opening a new batch after a BYOK user turn is still BYOK", () => {
+  // Batch 1 ended on a BYOK user turn; batch 2 opens with that turn's reply,
+  // whose governing user turn sits before the cursor.
+  const u2 = user("u2", "byok question", { llmExecutionMode: "BYOK" });
+  const a2 = assistant("a2", "its answer");
+  const u3 = user("u3", "global question", { llmExecutionMode: "GLOBAL" });
+  const batch = select([u2, a2, u3], {
+    cursor: { messageId: "u2", createdAt: new Date(u2.createdAt) },
+  });
+  assert.ok(batch);
+  assert.equal(batch.byok, true);
+});
+
+test("memory-extract-after between a BYOK user turn and its reply still taints", () => {
+  const u1 = user("u1", "byok question", { llmExecutionMode: "BYOK" });
+  const a1 = assistant("a1", "its answer");
+  // The boundary falls after the BYOK user turn but before its reply, so only
+  // the reply is in the window — yet it is still governed by a BYOK turn.
+  const boundary = new Date(u1.createdAt);
+  const batch = select([u1, a1], { memoryExtractAfter: boundary });
+  assert.ok(batch);
+  assert.deepEqual(
+    batch.userMessages.map((m) => m.id),
+    [],
+  );
+  assert.equal(batch.byok, true);
+});
+
 test("honours the cursor and the memory-extract-after boundary", () => {
   const m1 = user("u1", "before cursor");
   const m2 = user("u2", "after cursor");

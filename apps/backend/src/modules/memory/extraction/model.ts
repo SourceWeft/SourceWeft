@@ -186,13 +186,54 @@ const SYSTEM_PROMPT = [
   "nothing over recording something uncertain.",
 ].join("\n");
 
+/** Total characters of conversation text one prompt may carry. */
+export const MAX_PROMPT_CONVERSATION_CHARS = 24000;
+/** Total characters of listed memories (existing + removed) one prompt may carry. */
+export const MAX_PROMPT_MEMORY_CHARS = 8000;
+
 /** Escape the angle brackets and ampersands that delimit the prompt sections. */
-function escapeForPrompt(text: string): string {
+export function escapeForPrompt(text: string): string {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 }
+
+/** Reverse {@link escapeForPrompt}, so a model's quote can be matched to source. */
+export function unescapeFromPrompt(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * The prefix of `items` whose cumulative size stays within `budget`. At least
+ * the first item is always kept (each is already length-capped upstream), so a
+ * huge input is bounded rather than dropped whole.
+ */
+function takeWithinBudget<T>(
+  items: T[],
+  budget: number,
+  sizeOf: (item: T) => number,
+): T[] {
+  const kept: T[] = [];
+  let used = 0;
+  for (const item of items) {
+    const size = sizeOf(item);
+    if (kept.length > 0 && used + size > budget) break;
+    kept.push(item);
+    used += size;
+  }
+  return kept;
+}
+
+type ConversationEntry = {
+  role: "user" | "assistant";
+  id: string;
+  createdAt: string;
+  text: string;
+};
 
 export function buildExtractionUserPrompt(input: {
   userMessages: ExtractionUserMessage[];
@@ -200,39 +241,65 @@ export function buildExtractionUserPrompt(input: {
   existingMemories: MemoryRef[];
   recentlyDeleted: MemoryRef[];
 }): string {
-  const existing = input.existingMemories.length
-    ? input.existingMemories
-        .map((memory) => `- id ${memory.id}: ${escapeForPrompt(memory.content)}`)
-        .join("\n")
-    : "- (none)";
-  const removed = input.recentlyDeleted.length
-    ? input.recentlyDeleted
-        .map((memory) => `- ${escapeForPrompt(memory.content)}`)
-        .join("\n")
-    : "- (none)";
-
-  // The model only cites user messages; assistant excerpts are context. User
-  // turns are labelled with their id so the model can reference them in evidence.
-  const conversationLines = input.userMessages.map(
-    (message) =>
-      `<user id="${escapeForPrompt(message.id)}">${escapeForPrompt(
-        message.text,
-      )}</user>`,
+  // Memories across both lists share one budget; existing come first.
+  const memoryEntries = [
+    ...input.existingMemories.map((ref) => ({ kind: "existing" as const, ref })),
+    ...input.recentlyDeleted.map((ref) => ({ kind: "removed" as const, ref })),
+  ];
+  const keptMemories = takeWithinBudget(
+    memoryEntries,
+    MAX_PROMPT_MEMORY_CHARS,
+    (entry) => entry.ref.content.length,
   );
-  const assistantLines = input.assistantExcerpts.map(
-    (excerpt) => `<assistant>${escapeForPrompt(excerpt.text)}</assistant>`,
+  const existingLines = keptMemories
+    .filter((entry) => entry.kind === "existing")
+    .map((entry) => `- id ${entry.ref.id}: ${escapeForPrompt(entry.ref.content)}`);
+  const removedLines = keptMemories
+    .filter((entry) => entry.kind === "removed")
+    .map((entry) => `- ${escapeForPrompt(entry.ref.content)}`);
+
+  // User and assistant turns interleaved in chronological order; user turns
+  // carry their id so the model can cite them in evidence.
+  const conversation: ConversationEntry[] = [
+    ...input.userMessages.map((message) => ({
+      role: "user" as const,
+      id: message.id,
+      createdAt: message.createdAt,
+      text: message.text,
+    })),
+    ...input.assistantExcerpts.map((excerpt) => ({
+      role: "assistant" as const,
+      id: excerpt.id,
+      createdAt: excerpt.createdAt,
+      text: excerpt.text,
+    })),
+  ].sort((a, b) => {
+    const at = Date.parse(a.createdAt);
+    const bt = Date.parse(b.createdAt);
+    if (at !== bt) return at - bt;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  const conversationLines = takeWithinBudget(
+    conversation,
+    MAX_PROMPT_CONVERSATION_CHARS,
+    (entry) => entry.text.length,
+  ).map((entry) =>
+    entry.role === "user"
+      ? `<user id="${escapeForPrompt(entry.id)}">${escapeForPrompt(
+          entry.text,
+        )}</user>`
+      : `<assistant>${escapeForPrompt(entry.text)}</assistant>`,
   );
 
   return [
-    "<memories kind=\"existing\">",
-    existing,
+    '<memories kind="existing">',
+    existingLines.length ? existingLines.join("\n") : "- (none)",
     "</memories>",
-    "<memories kind=\"recently-removed\">",
-    removed,
+    '<memories kind="recently-removed">',
+    removedLines.length ? removedLines.join("\n") : "- (none)",
     "</memories>",
     "<conversation>",
     ...conversationLines,
-    ...assistantLines,
     "</conversation>",
   ].join("\n");
 }

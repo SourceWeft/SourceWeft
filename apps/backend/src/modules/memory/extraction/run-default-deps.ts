@@ -6,15 +6,10 @@
  * dependencies) never pull the billing and model-gateway graph — or its
  * required environment — into the test process.
  */
-import { and, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
-import {
-  db,
-  memoryExtractionCalls,
-  threads,
-  userMemories,
-} from "@sourceweft/db";
-import { randomUUID } from "node:crypto";
+import { and, eq, gte, isNotNull, isNull } from "drizzle-orm";
+import { db, threads, userMemories } from "@sourceweft/db";
 import { billingRuntime } from "../../../billing-host/bindings";
+import { logger } from "../../../shared/logger";
 import { isUserSuspended } from "../../user-suspension/store";
 import { userSettingsService } from "../../user-settings";
 import { evaluateMemoryEligibility } from "../eligibility";
@@ -23,6 +18,7 @@ import { resolveMemoryProfile } from "./profile";
 import { buildExtractionBatch } from "./input";
 import { applyMemoryOperations } from "./apply";
 import { extractMemoryOperations } from "./model";
+import { reserveExtractionCall } from "./calls";
 import {
   advanceCursor,
   deferCursor,
@@ -58,6 +54,11 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
         workspaceId: row.workspaceId,
       };
     },
+    readCursorState: async (threadId) => {
+      const row = await readCursor(db, threadId);
+      if (!row) return null;
+      return { attempts: row.attempts, nextAttemptAt: row.nextAttemptAt };
+    },
     buildBatch: (threadId) => buildExtractionBatch(threadId),
     checkEligibility: (input) =>
       evaluateMemoryEligibility({ ...input, unattended: false }),
@@ -66,21 +67,7 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
       const { settings } = await userSettingsService.getUserSettings({ userId });
       return settings.memory.autoExtract;
     },
-    countCallsInWindow: async (userId, since) => {
-      const [row] = await db
-        .select({
-          count: sql<number>`count(*)::int`,
-          oldest: sql<Date | null>`min(${memoryExtractionCalls.createdAt})`,
-        })
-        .from(memoryExtractionCalls)
-        .where(
-          and(
-            eq(memoryExtractionCalls.userId, userId),
-            gte(memoryExtractionCalls.createdAt, since),
-          ),
-        );
-      return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
-    },
+    reserveDailyCall: (input) => reserveExtractionCall(input),
     loadMemoryContext: async (actor) => {
       const cutoff = new Date(Date.now() - DELETED_RETENTION_MS);
       const [liveRows, deletedRows] = await Promise.all([
@@ -111,11 +98,6 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
       ]);
       return { live: liveRows, deleted: deletedRows };
     },
-    recordCall: async ({ userId, threadId }) => {
-      await db
-        .insert(memoryExtractionCalls)
-        .values({ id: randomUUID(), userId, threadId });
-    },
     extract: (input) =>
       extractMemoryOperations({
         profile: input.profile,
@@ -134,12 +116,9 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
       }),
     apply: (actor, batch, operations) =>
       applyMemoryOperations(actor, batch, operations),
-    readAttempts: async (threadId) => {
-      const row = await readCursor(db, threadId);
-      return row?.attempts ?? 0;
-    },
     advanceCursor: (input) => advanceCursor(db, input),
     deferCursor: (input) => deferCursor(db, input),
     retryCursor: (input) => holdCursor(db, input),
+    log: (message, fields) => logger.warn(message, fields),
   };
 }

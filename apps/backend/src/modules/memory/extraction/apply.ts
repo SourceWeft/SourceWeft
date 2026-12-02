@@ -12,9 +12,13 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { containsSensitiveContent } from "../sensitive";
-import { evaluateMemoryLimit, memoryContentLength } from "../limits";
+import {
+  evaluateMemoryLimit,
+  exceedsMemoryContentMax,
+  memoryContentLength,
+} from "../limits";
 import { normalizeMemoryContent } from "../normalize";
-import type { MemoryOperation } from "./model";
+import { type MemoryOperation, unescapeFromPrompt } from "./model";
 import {
   db,
   findLiveById,
@@ -49,24 +53,34 @@ export type ApplyResult = {
   advanced: boolean;
 };
 
-const MIN_QUOTE_CHARS = 4;
+const MIN_QUOTE_NON_WHITESPACE_CHARS = 4;
 
 /**
- * Whether `quote` is at least four characters and an exact substring of the
- * user message named by `messageId` in this batch. An assistant id, a message
- * from another thread, or a fabricated quote all fail.
+ * Whether the quote carries at least four non-whitespace characters and is an
+ * exact substring of the user message named by `messageId` in this batch. The
+ * quote is first unescaped (the prompt escapes `<`, `>` and `&`, so the model's
+ * copy may carry the escaped forms) before matching against the source text. An
+ * assistant id, a message from another thread, or a fabricated quote all fail.
  */
 export function evidenceSupports(
   operation: MemoryOperation,
   userMessages: { id: string; text: string }[],
 ): boolean {
-  const quote = operation.evidence.quote;
-  if ([...quote].length < MIN_QUOTE_CHARS) return false;
+  const quote = unescapeFromPrompt(operation.evidence.quote);
+  const nonWhitespace = [...quote].filter(
+    (character) => !/\s/.test(character),
+  ).length;
+  if (nonWhitespace < MIN_QUOTE_NON_WHITESPACE_CHARS) return false;
   const source = userMessages.find(
     (message) => message.id === operation.evidence.messageId,
   );
   if (!source) return false;
   return source.text.includes(quote);
+}
+
+/** Trim and strip NUL (`\u0000`) — Postgres text cannot store a NUL byte. */
+function sanitizeAutoContent(raw: string): string {
+  return raw.split("\u0000").join("").trim();
 }
 
 function cursorsEqual(
@@ -122,9 +136,13 @@ export async function applyMemoryOperations(
 
     for (const operation of operations) {
       if (!evidenceSupports(operation, batch.userMessages)) continue;
-      if (containsSensitiveContent(operation.content)) continue;
-      const normalized = normalizeMemoryContent(operation.content);
+      // Auto-written content is trimmed, NUL-stripped, dropped when empty after
+      // normalization, and capped at the per-item character limit (500).
+      const content = sanitizeAutoContent(operation.content);
+      const normalized = normalizeMemoryContent(content);
       if (normalized.length === 0) continue;
+      if (exceedsMemoryContentMax(content)) continue;
+      if (containsSensitiveContent(content)) continue;
 
       if (operation.op === "add") {
         // A fact already stored or recently removed (in any provenance) is not
@@ -136,7 +154,7 @@ export async function applyMemoryOperations(
           existingLengths: liveRows.map((row) =>
             memoryContentLength(row.content),
           ),
-          newLength: memoryContentLength(operation.content),
+          newLength: memoryContentLength(content),
         });
         if (!decision.ok) continue;
 
@@ -146,7 +164,7 @@ export async function applyMemoryOperations(
           scope: "workspace",
           teamId: actor.teamId,
           workspaceId: actor.workspaceId,
-          content: operation.content,
+          content,
           origin: "auto",
           locked: false,
           fromByok: false,
@@ -165,6 +183,9 @@ export async function applyMemoryOperations(
       if (target.scope !== "workspace") continue; // auto manages workspace only
       if (target.locked) continue; // auto cannot rewrite a hand-owned memory
       if (normalizeMemoryContent(target.content) === normalized) continue; // no change
+      // The new content must not duplicate another live or recently-removed
+      // entry: an update may not revive deleted text or collide with a sibling.
+      if (existingContents.has(normalized)) continue;
 
       // `liveRowsInScope` already excludes the row being edited.
       const liveRows = await liveRowsInScope(tx, actor, "workspace", target.id);
@@ -173,7 +194,7 @@ export async function applyMemoryOperations(
         existingLengths: liveRows.map((row) =>
           memoryContentLength(row.content),
         ),
-        newLength: memoryContentLength(operation.content),
+        newLength: memoryContentLength(content),
       });
       if (!decision.ok) continue;
 
@@ -184,7 +205,7 @@ export async function applyMemoryOperations(
       });
       await tx
         .update(userMemories)
-        .set({ content: operation.content, updatedAt: new Date() })
+        .set({ content, updatedAt: new Date() })
         .where(
           and(eq(userMemories.id, target.id), isNull(userMemories.deletedAt)),
         );

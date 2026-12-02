@@ -11,6 +11,7 @@ let isolated:
   | undefined;
 let schema: typeof import("@sourceweft/db");
 let apply: typeof import("./apply");
+let cursor: typeof import("./cursor");
 const originalUrl = process.env.DATABASE_URL;
 
 beforeAll(async () => {
@@ -18,6 +19,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = isolated.url;
   schema = await import("@sourceweft/db");
   apply = await import("./apply");
+  cursor = await import("./cursor");
 }, 120_000);
 
 afterAll(async () => {
@@ -125,6 +127,38 @@ test("a quote under four characters is dropped", async () => {
     batch(threadId, { userMessages: [{ id: "m1", text: "I love it" }] }),
     [addOp("Loves it", "I")],
   );
+  expect(result.added).toBe(0);
+});
+
+test("content over the 500-character cap is dropped", async () => {
+  const { actor, threadId } = await freshScope();
+  const result = await apply.applyMemoryOperations(
+    actor,
+    batch(threadId, {
+      userMessages: [{ id: "m1", text: "I love hiking so very much indeed" }],
+    }),
+    [addOp("x".repeat(501), "love hiking")],
+  );
+  expect(result.added).toBe(0);
+  expect(await liveWorkspace(actor)).toHaveLength(0);
+});
+
+test("content is trimmed and NUL characters are stripped before storing", async () => {
+  const { actor, threadId } = await freshScope();
+  await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("  Loves hiking\u0000 in the mountains  ", "love hiking"),
+  ]);
+  const rows = await liveWorkspace(actor);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.content).toBe("Loves hiking in the mountains");
+  expect(rows[0]!.content.includes("\u0000")).toBe(false);
+});
+
+test("content that is blank after normalization is dropped", async () => {
+  const { actor, threadId } = await freshScope();
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("   \u0000  ", "love hiking"),
+  ]);
   expect(result.added).toBe(0);
 });
 
@@ -251,6 +285,75 @@ test("an update of a locked memory is dropped", async () => {
   expect(row!.content).toBe("Hand-written fact");
 });
 
+test("an update that duplicates another live memory is dropped", async () => {
+  const { actor, threadId } = await freshScope();
+  for (const content of ["Uses Postgres", "Uses MySQL"]) {
+    await schema.db.insert(schema.userMemories).values({
+      id: randomUUID(),
+      userId: actor.userId,
+      scope: "workspace",
+      teamId: actor.teamId,
+      workspaceId: actor.workspaceId,
+      content,
+      origin: "auto",
+    });
+  }
+  const [mysql] = await schema.db
+    .select()
+    .from(schema.userMemories)
+    .where(eq(schema.userMemories.content, "Uses MySQL"));
+  const result = await apply.applyMemoryOperations(
+    actor,
+    batch(threadId, { inputMemoryIds: new Set([mysql!.id]) }),
+    [
+      {
+        op: "update",
+        id: mysql!.id,
+        content: "Uses Postgres",
+        evidence: { messageId: "m1", quote: "love hiking" },
+      },
+    ],
+  );
+  expect(result.updated).toBe(0);
+});
+
+test("an update to the text of a soft-deleted memory is dropped", async () => {
+  const { actor, threadId } = await freshScope();
+  const liveId = randomUUID();
+  await schema.db.insert(schema.userMemories).values({
+    id: liveId,
+    userId: actor.userId,
+    scope: "workspace",
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+    content: "Uses MySQL",
+    origin: "auto",
+  });
+  await schema.db.insert(schema.userMemories).values({
+    id: randomUUID(),
+    userId: actor.userId,
+    scope: "workspace",
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+    content: "Removed fact worth not reviving",
+    origin: "auto",
+    deletedAt: new Date(),
+  });
+  const result = await apply.applyMemoryOperations(
+    actor,
+    batch(threadId, { inputMemoryIds: new Set([liveId]) }),
+    [
+      {
+        op: "update",
+        id: liveId,
+        content: "Removed fact worth not reviving",
+        evidence: { messageId: "m1", quote: "love hiking" },
+      },
+    ],
+  );
+  expect(result.updated).toBe(0);
+});
+
 test("an update of an id not shown to the model is dropped", async () => {
   const { actor, threadId } = await freshScope();
   const id = randomUUID();
@@ -304,4 +407,28 @@ test("a concurrent cursor advance aborts the apply without writing", async () =>
   expect(result.advanced).toBe(false);
   expect(result.added).toBe(0);
   expect(await liveWorkspace(actor)).toHaveLength(before.length);
+});
+
+test("advanceCursor only ever moves forward, never backward", async () => {
+  const { actor, threadId } = await freshScope();
+  const userId = actor.userId;
+  const later = new Date("2026-06-01T00:00:05.000Z");
+  const earlier = new Date("2026-06-01T00:00:01.000Z");
+  await cursor.advanceCursor(schema.db, {
+    threadId,
+    userId,
+    last: { id: "m5", createdAt: later },
+  });
+  // A stale skip-advance for an older position must not move the cursor back.
+  await cursor.advanceCursor(schema.db, {
+    threadId,
+    userId,
+    last: { id: "m2", createdAt: earlier },
+  });
+  const [row] = await schema.db
+    .select()
+    .from(schema.memoryExtractionCursors)
+    .where(eq(schema.memoryExtractionCursors.threadId, threadId));
+  expect(row!.processedMessageId).toBe("m5");
+  expect(row!.processedMessageCreatedAt.getTime()).toBe(later.getTime());
 });

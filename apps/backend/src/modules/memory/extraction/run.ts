@@ -5,6 +5,8 @@
  * the platform model:
  *
  * - no `memory-default` profile → off, cursor untouched;
+ * - the cursor's backoff is not yet due → deferred, nothing touched (so any
+ *   caller is safe even if it did not pre-filter on `nextAttemptAt`);
  * - the turn is not an attended, private, owned, memory-on chat → skip and
  *   advance past these messages;
  * - the account is suspended, or the member turned auto-extract off → skip and
@@ -12,8 +14,8 @@
  * - any turn in the window ran on the member's own provider (BYOK) → skip and
  *   advance, never sending it to the platform;
  * - the member is over the daily call cap → defer, do not advance;
- * - the model call or its parse fails → back off and retry up to three times,
- *   then advance past the batch.
+ * - the model call, its parse, or the apply transaction fails → back off and
+ *   retry up to three times, then advance past the batch.
  *
  * Every effect is an injected dependency so the whole machine is unit-testable
  * without a database or a model.
@@ -68,10 +70,13 @@ export type ExtractModelInput = {
   recentlyDeleted: MemoryRef[];
 };
 
+export type CursorState = { attempts: number; nextAttemptAt: Date | null };
+
 export type RunMemoryExtractionDeps = {
   now: () => Date;
   resolveProfile: () => Promise<RuntimeModelGatewayProfile | null>;
   loadContext: (threadId: string) => Promise<ExtractionContext | null>;
+  readCursorState: (threadId: string) => Promise<CursorState | null>;
   buildBatch: (threadId: string) => Promise<ExtractionBatch | null>;
   checkEligibility: (input: {
     userId: string;
@@ -80,21 +85,27 @@ export type RunMemoryExtractionDeps = {
   }) => Promise<MemoryEligibility>;
   isUserSuspended: (userId: string) => Promise<boolean>;
   isAutoExtractEnabled: (userId: string) => Promise<boolean>;
-  countCallsInWindow: (
-    userId: string,
-    since: Date,
-  ) => Promise<{ count: number; oldest: Date | null }>;
+  /**
+   * Atomically count the member's calls in `[since, now]` and, when under
+   * `limit`, record one more — under the per-user lock, so two runs cannot both
+   * slip past the cap. `oldest` is the earliest counted call (for the defer
+   * time) when the cap is reached.
+   */
+  reserveDailyCall: (input: {
+    userId: string;
+    threadId: string;
+    since: Date;
+    limit: number;
+  }) => Promise<{ allowed: boolean; oldest: Date | null }>;
   loadMemoryContext: (
     actor: MemoryActor,
   ) => Promise<{ live: MemoryContextRow[]; deleted: MemoryContextRow[] }>;
-  recordCall: (input: { userId: string; threadId: string }) => Promise<void>;
   extract: (input: ExtractModelInput) => Promise<MemoryOperation[]>;
   apply: (
     actor: MemoryActor,
     batch: ApplyBatch,
     operations: MemoryOperation[],
   ) => Promise<ApplyResult>;
-  readAttempts: (threadId: string) => Promise<number>;
   advanceCursor: (input: {
     threadId: string;
     userId: string;
@@ -112,11 +123,30 @@ export type RunMemoryExtractionDeps = {
     attempts: number;
     nextAttemptAt: Date;
   }) => Promise<void>;
+  /** Failure logging; name/code only, never message text. */
+  log?: (message: string, fields: Record<string, string>) => void;
 };
 
 /** Backoff for the nth failed attempt: 5m, 10m, 20m, … */
 export function backoffDelayMs(attempts: number): number {
   return BASE_BACKOFF_MS * 2 ** (attempts - 1);
+}
+
+/**
+ * A short, safe error code for `last_error_code` and logs: the gateway error's
+ * own `code` when it is a fixed token, else the error name — never any message
+ * text, which could carry chat content.
+ */
+export function toErrorCode(error: unknown): string {
+  if (error && typeof error === "object") {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Z_]{3,40}$/.test(code)) return code;
+    const name = (error as { name?: unknown }).name;
+    if (typeof name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)) {
+      return name;
+    }
+  }
+  return "EXTRACTION_FAILED";
 }
 
 /** The memories shown to the model: workspace-scope rows that are not BYOK. */
@@ -140,6 +170,15 @@ export async function runMemoryExtraction(
 
   const context = await d.loadContext(threadId);
   if (!context) return { status: "skipped", reason: "thread_missing" };
+
+  const now = d.now();
+
+  // Honour the cursor's backoff ourselves, so a caller that did not pre-filter
+  // on `nextAttemptAt` still cannot re-run a thread before it is due.
+  const cursorState = await d.readCursorState(threadId);
+  if (cursorState?.nextAttemptAt && cursorState.nextAttemptAt > now) {
+    return { status: "deferred", reason: "not_due" };
+  }
 
   const batch = await d.buildBatch(threadId);
   if (!batch) return { status: "skipped", reason: "no_messages" };
@@ -172,13 +211,16 @@ export async function runMemoryExtraction(
   if (batch.byok) return advance("byok");
   if (batch.userMessages.length === 0) return advance("no_user_content");
 
-  const now = d.now();
-  const { count, oldest } = await d.countCallsInWindow(
-    context.userId,
-    new Date(now.getTime() - DAY_MS),
-  );
-  if (count >= DAILY_CALL_LIMIT) {
-    const base = oldest ?? now;
+  // Count-and-record are one atomic step under the per-user lock, so the cap
+  // cannot be beaten by two runs racing.
+  const reservation = await d.reserveDailyCall({
+    userId: context.userId,
+    threadId,
+    since: new Date(now.getTime() - DAY_MS),
+    limit: DAILY_CALL_LIMIT,
+  });
+  if (!reservation.allowed) {
+    const base = reservation.oldest ?? now;
     await d.deferCursor({
       threadId,
       userId: context.userId,
@@ -193,12 +235,22 @@ export async function runMemoryExtraction(
   const inputMemoryIds = new Set(existingMemories.map((memory) => memory.id));
 
   const idempotencyKey = `memory-extract_${threadId}_${batch.last.id}`;
+  const applyBatch: ApplyBatch = {
+    threadId,
+    userMessages: batch.userMessages.map((message) => ({
+      id: message.id,
+      text: message.text,
+    })),
+    last: batch.last,
+    cursorBefore: batch.cursorBefore,
+    inputMemoryIds,
+  };
 
-  await d.recordCall({ userId: context.userId, threadId });
-
-  let operations: MemoryOperation[];
+  // The model call AND the apply transaction share one failure path: a throw in
+  // either backs off and retries, and advances past the batch after the third
+  // try, so a persistently failing chat cannot be re-sent every tick.
   try {
-    operations = await d.extract({
+    const operations = await d.extract({
       profile,
       actor,
       threadId,
@@ -210,16 +262,23 @@ export async function runMemoryExtraction(
       existingMemories,
       recentlyDeleted,
     });
+    const result = await d.apply(actor, applyBatch, operations);
+    if (!result.advanced) return { status: "skipped", reason: "superseded" };
+    return { status: "applied" };
   } catch (error) {
-    const attempts = (await d.readAttempts(threadId)) + 1;
-    const lastErrorCode =
-      error instanceof Error ? error.name : "extraction_failed";
+    const code = toErrorCode(error);
+    const attempts = (cursorState?.attempts ?? 0) + 1;
+    d.log?.("memory extraction attempt failed", {
+      threadId,
+      code,
+      attempt: String(attempts),
+    });
     if (attempts >= MAX_FAILURE_ATTEMPTS) {
       await d.advanceCursor({
         threadId,
         userId: context.userId,
         last: batch.last,
-        lastErrorCode,
+        lastErrorCode: code,
       });
       return { status: "skipped", reason: "model_failed" };
     }
@@ -229,20 +288,6 @@ export async function runMemoryExtraction(
       attempts,
       nextAttemptAt: new Date(now.getTime() + backoffDelayMs(attempts)),
     });
-    return { status: "retry", reason: lastErrorCode };
+    return { status: "retry", reason: code };
   }
-
-  const applyBatch: ApplyBatch = {
-    threadId,
-    userMessages: batch.userMessages.map((message) => ({
-      id: message.id,
-      text: message.text,
-    })),
-    last: batch.last,
-    cursorBefore: batch.cursorBefore,
-    inputMemoryIds,
-  };
-  const result = await d.apply(actor, applyBatch, operations);
-  if (!result.advanced) return { status: "skipped", reason: "superseded" };
-  return { status: "applied" };
 }

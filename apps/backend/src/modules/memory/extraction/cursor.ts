@@ -7,7 +7,7 @@
  * record backoff bookkeeping for a brand-new thread without pretending it
  * processed a message it did not.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { memoryExtractionCursors } from "@sourceweft/db";
 import type { MemoryExecutor } from "../repository";
 import type { ExtractionCursor } from "./input";
@@ -45,7 +45,12 @@ export async function readCursorPosition(
   };
 }
 
-/** Move the cursor forward to `last` and clear every failure/backoff field. */
+/**
+ * Move the cursor forward to `last` and clear every failure/backoff field. The
+ * move is forward-only: if a concurrent run already advanced the cursor to or
+ * past `last`, the update is skipped so the cursor never jumps backward over a
+ * newer applied batch.
+ */
 export async function advanceCursor(
   executor: MemoryExecutor,
   input: {
@@ -78,6 +83,9 @@ export async function advanceCursor(
         lastErrorCode: values.lastErrorCode,
         updatedAt: values.updatedAt,
       },
+      // Only overwrite when the new position is strictly ahead of the stored
+      // one — `(createdAt, id)` is the thread's total order.
+      setWhere: sql`(${memoryExtractionCursors.processedMessageCreatedAt}, ${memoryExtractionCursors.processedMessageId}) < (${input.last.createdAt}, ${input.last.id})`,
     });
 }
 

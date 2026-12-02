@@ -3,12 +3,16 @@ import { test } from "vitest";
 import type { RuntimeModelGatewayProfile } from "../../../shared/model-gateway";
 import { payloadModeForFeature } from "../../llm-observability/metadata-only-features";
 import {
+  buildExtractionUserPrompt,
+  escapeForPrompt,
   extractMemoryOperations,
+  MAX_PROMPT_CONVERSATION_CHARS,
   MEMORY_EXTRACTION_FEATURE,
   MEMORY_EXTRACTION_MAX_TOKENS,
   MEMORY_EXTRACTION_SYSTEM_PROMPT,
   MemoryExtractionParseError,
   parseMemoryOperations,
+  unescapeFromPrompt,
 } from "./model";
 
 const profile: RuntimeModelGatewayProfile = {
@@ -38,7 +42,9 @@ function baseInput() {
     referenceId: "memory-extraction:thread-1",
     idempotencyKey: "memory-extract_thread-1_msg-9",
     userMessages: [{ id: "m1", createdAt: "2026-01-01T00:00:00.000Z", text: "I use Postgres" }],
-    assistantExcerpts: [{ id: "a1", text: "Good choice." }],
+    assistantExcerpts: [
+      { id: "a1", createdAt: "2026-01-01T00:00:01.000Z", text: "Good choice." },
+    ],
     existingMemories: [{ id: "mem-1", content: "Prefers TypeScript" }],
     recentlyDeleted: [{ id: "mem-2", content: "Was learning Rust" }],
   };
@@ -148,6 +154,47 @@ test("maps add and update, dropping an update with no id", () => {
       evidence: { messageId: "m1", quote: "strict" },
     },
   ]);
+});
+
+test("the prompt interleaves user and assistant turns in time order", () => {
+  const prompt = buildExtractionUserPrompt({
+    userMessages: [
+      { id: "m1", createdAt: "2026-01-01T00:00:01.000Z", text: "first ask" },
+      { id: "m3", createdAt: "2026-01-01T00:00:03.000Z", text: "second ask" },
+    ],
+    assistantExcerpts: [
+      { id: "a2", createdAt: "2026-01-01T00:00:02.000Z", text: "first answer" },
+    ],
+    existingMemories: [],
+    recentlyDeleted: [],
+  });
+  const order = ["first ask", "first answer", "second ask"].map((text) =>
+    prompt.indexOf(text),
+  );
+  assert.ok(order[0]! < order[1]! && order[1]! < order[2]!);
+});
+
+test("escape and unescape round-trip, so a quote can be matched to source", () => {
+  const raw = 'I use <Tag> & "quotes"';
+  assert.equal(unescapeFromPrompt(escapeForPrompt(raw)), raw);
+  assert.ok(!escapeForPrompt(raw).includes("<"));
+});
+
+test("the conversation is bounded by a total character budget", () => {
+  const userMessages = Array.from({ length: 40 }, (_unused, i) => ({
+    id: `m${i}`,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i)).toISOString(),
+    text: "z".repeat(1000),
+  }));
+  const prompt = buildExtractionUserPrompt({
+    userMessages,
+    assistantExcerpts: [],
+    existingMemories: [],
+    recentlyDeleted: [],
+  });
+  const rendered = (prompt.match(/<user /g) ?? []).length;
+  assert.ok(rendered < 40);
+  assert.ok(rendered <= Math.ceil(MAX_PROMPT_CONVERSATION_CHARS / 1000) + 1);
 });
 
 test("throws on an unparseable structured output", () => {

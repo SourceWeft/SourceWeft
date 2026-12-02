@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import type { RuntimeModelGatewayProfile } from "../../../shared/model-gateway";
-import type { ExtractionBatch } from "./input";
+import {
+  type BatchMessage,
+  buildExtractionBatch,
+  type ExtractionBatch,
+} from "./input";
 import type { ApplyResult } from "./apply";
 import {
   backoffDelayMs,
@@ -60,16 +64,15 @@ function makeDeps(
       teamId: "org",
       workspaceId: "ws",
     })),
+    readCursorState: vi.fn(async () => null),
     buildBatch: vi.fn(async () => makeBatch()),
     checkEligibility: vi.fn(async () => ({ ok: true }) as const),
     isUserSuspended: vi.fn(async () => false),
     isAutoExtractEnabled: vi.fn(async () => true),
-    countCallsInWindow: vi.fn(async () => ({ count: 0, oldest: null })),
+    reserveDailyCall: vi.fn(async () => ({ allowed: true, oldest: null })),
     loadMemoryContext: vi.fn(async () => ({ live: [], deleted: [] })),
-    recordCall: vi.fn(async () => {}),
     extract: vi.fn(async () => []),
     apply: vi.fn(async () => okApply),
-    readAttempts: vi.fn(async () => 0),
     advanceCursor: vi.fn(async () => {}),
     deferCursor: vi.fn(async () => {}),
     retryCursor: vi.fn(async () => {}),
@@ -87,13 +90,41 @@ test("no profile means extraction is off and the cursor is untouched", async () 
 
 test("the happy path calls the model once and applies, regardless of credits", async () => {
   // Covered mode runs even for a member with no credits: there is no credit
-  // gate in the run loop at all.
+  // gate in the run loop at all. The call is reserved (counted + recorded)
+  // atomically before the model is reached.
   const deps = makeDeps();
   const result = await runMemoryExtraction("t", deps);
   assert.deepEqual(result, { status: "applied" });
   assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 1);
-  assert.equal((deps.recordCall as ReturnType<typeof vi.fn>).mock.calls.length, 1);
+  assert.equal(
+    (deps.reserveDailyCall as ReturnType<typeof vi.fn>).mock.calls.length,
+    1,
+  );
   assert.equal((deps.apply as ReturnType<typeof vi.fn>).mock.calls.length, 1);
+});
+
+test("a not-yet-due backoff defers without touching the batch", async () => {
+  const deps = makeDeps({
+    readCursorState: vi.fn(async () => ({
+      attempts: 1,
+      nextAttemptAt: new Date(NOW.getTime() + 60_000),
+    })),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.deepEqual(result, { status: "deferred", reason: "not_due" });
+  assert.equal((deps.buildBatch as ReturnType<typeof vi.fn>).mock.calls.length, 0);
+  assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 0);
+});
+
+test("a due backoff (nextAttemptAt in the past) proceeds", async () => {
+  const deps = makeDeps({
+    readCursorState: vi.fn(async () => ({
+      attempts: 1,
+      nextAttemptAt: new Date(NOW.getTime() - 60_000),
+    })),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.deepEqual(result, { status: "applied" });
 });
 
 test("an ineligible chat is skipped and the cursor advances", async () => {
@@ -121,12 +152,15 @@ test("auto-extract off is skipped and advanced", async () => {
   assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 0);
 });
 
-test("a BYOK batch is never sent to the platform model", async () => {
+test("a BYOK batch is never sent to the platform model or reserved", async () => {
   const deps = makeDeps({ buildBatch: vi.fn(async () => makeBatch({ byok: true })) });
   const result = await runMemoryExtraction("t", deps);
   assert.deepEqual(result, { status: "skipped", reason: "byok" });
   assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 0);
-  assert.equal((deps.recordCall as ReturnType<typeof vi.fn>).mock.calls.length, 0);
+  assert.equal(
+    (deps.reserveDailyCall as ReturnType<typeof vi.fn>).mock.calls.length,
+    0,
+  );
   assert.equal((deps.advanceCursor as ReturnType<typeof vi.fn>).mock.calls.length, 1);
 });
 
@@ -140,7 +174,7 @@ test("the 21st call in a day defers without advancing", async () => {
     }) => {},
   );
   const deps = makeDeps({
-    countCallsInWindow: vi.fn(async () => ({ count: 20, oldest })),
+    reserveDailyCall: vi.fn(async () => ({ allowed: false, oldest })),
     deferCursor,
   });
   const result = await runMemoryExtraction("t", deps);
@@ -203,7 +237,13 @@ test("a superseded cursor aborts the apply as skipped", async () => {
   assert.deepEqual(result, { status: "skipped", reason: "superseded" });
 });
 
-test("a failed model call retries with backoff, then advances after three tries", async () => {
+function failureDeps(
+  fail: Partial<RunMemoryExtractionDeps>,
+): {
+  deps: RunMemoryExtractionDeps;
+  retryCursor: ReturnType<typeof vi.fn>;
+  advanceCursor: ReturnType<typeof vi.fn>;
+} {
   let attempts = 0;
   const retryCursor = vi.fn(
     async (input: {
@@ -224,12 +264,19 @@ test("a failed model call retries with backoff, then advances after three tries"
     }) => {},
   );
   const deps = makeDeps({
+    readCursorState: vi.fn(async () => ({ attempts, nextAttemptAt: null })),
+    retryCursor,
+    advanceCursor,
+    ...fail,
+  });
+  return { deps, retryCursor, advanceCursor };
+}
+
+test("a failed model call retries with backoff, then advances after three tries", async () => {
+  const { deps, retryCursor, advanceCursor } = failureDeps({
     extract: vi.fn(async () => {
       throw new Error("provider down");
     }),
-    readAttempts: vi.fn(async () => attempts),
-    retryCursor,
-    advanceCursor,
   });
 
   const first = await runMemoryExtraction("t", deps);
@@ -245,10 +292,35 @@ test("a failed model call retries with backoff, then advances after three tries"
 
   assert.equal(retryCursor.mock.calls.length, 2);
   assert.equal(advanceCursor.mock.calls.length, 1);
-  assert.equal(
-    advanceCursor.mock.calls[0]![0].lastErrorCode,
-    "Error",
-  );
+  assert.equal(advanceCursor.mock.calls[0]![0].lastErrorCode, "Error");
+});
+
+test("a throwing apply transaction goes through the same retry/backoff path", async () => {
+  const { deps, retryCursor } = failureDeps({
+    apply: vi.fn(async () => {
+      throw new Error("deadlock");
+    }),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.equal(result.status, "retry");
+  assert.equal(retryCursor.mock.calls.length, 1);
+  // The model WAS reached, but the write failed, so this counts as an attempt.
+  assert.equal((deps.extract as ReturnType<typeof vi.fn>).mock.calls.length, 1);
+});
+
+test("toErrorCode prefers a fixed-token gateway code, else the error name", async () => {
+  const { deps, advanceCursor } = failureDeps({
+    extract: vi.fn(async () => {
+      throw Object.assign(new Error("boom: secret chat text"), {
+        code: "CONFIGURATION",
+      });
+    }),
+    readCursorState: vi.fn(async () => ({ attempts: 2, nextAttemptAt: null })),
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.deepEqual(result, { status: "skipped", reason: "model_failed" });
+  // The code is the fixed token, never the message text.
+  assert.equal(advanceCursor.mock.calls[0]![0].lastErrorCode, "CONFIGURATION");
 });
 
 test("selectModelInputMemories drops BYOK rows and strips the flag", () => {
@@ -265,4 +337,101 @@ test("backoff doubles each attempt", () => {
   assert.equal(backoffDelayMs(1), 5 * 60 * 1000);
   assert.equal(backoffDelayMs(2), 10 * 60 * 1000);
   assert.equal(backoffDelayMs(3), 20 * 60 * 1000);
+});
+
+// --- end to end: raw messages through run() to the actual model input ---
+
+function rawMessage(
+  over: Partial<BatchMessage> & Pick<BatchMessage, "id" | "role">,
+): BatchMessage {
+  return {
+    parentMessageId: null,
+    content: "",
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, 0)).toISOString(),
+    metadata: {},
+    ...over,
+  };
+}
+
+function runFromMessages(
+  messages: BatchMessage[],
+  extract: RunMemoryExtractionDeps["extract"],
+) {
+  return runMemoryExtraction(
+    "t",
+    makeDeps({
+      buildBatch: (threadId) =>
+        buildExtractionBatch(threadId, {
+          loadMessages: async () => messages,
+          loadMemoryExtractAfter: async () => null,
+          loadCursor: async () => null,
+          loadActiveAssistantMessageId: async () => null,
+        }),
+      extract,
+    }),
+  );
+}
+
+test("end to end: a GLOBAL conversation reaches the model without tool content", async () => {
+  const extract = vi.fn(
+    async (_input: ExtractModelInput) => [] as MemoryOperation[],
+  );
+  await runFromMessages(
+    [
+      rawMessage({
+        id: "u1",
+        role: "user",
+        content: "I deploy to Fly.io",
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 1)).toISOString(),
+        metadata: { llmExecutionMode: "GLOBAL" },
+      }),
+      rawMessage({
+        id: "t1",
+        role: "tool",
+        content: "SECRET_TOOL_RESULT rows=42",
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 2)).toISOString(),
+      }),
+      rawMessage({
+        id: "a1",
+        role: "assistant",
+        content: "Noted, Fly.io it is.",
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 3)).toISOString(),
+      }),
+    ],
+    extract,
+  );
+  assert.equal(extract.mock.calls.length, 1);
+  const input = extract.mock.calls[0]![0];
+  assert.deepEqual(
+    input.userMessages.map((m) => m.text),
+    ["I deploy to Fly.io"],
+  );
+  assert.ok(!JSON.stringify(input).includes("SECRET_TOOL_RESULT"));
+});
+
+test("end to end: a BYOK turn in raw messages is never sent", async () => {
+  const extract = vi.fn(async () => [] as MemoryOperation[]);
+  const result = await runFromMessages(
+    [
+      rawMessage({
+        id: "u1",
+        role: "user",
+        content: "byok fact",
+        metadata: { llmExecutionMode: "BYOK" },
+      }),
+    ],
+    extract,
+  );
+  assert.deepEqual(result, { status: "skipped", reason: "byok" });
+  assert.equal(extract.mock.calls.length, 0);
+});
+
+test("end to end: a user turn with no marker is treated as BYOK", async () => {
+  const extract = vi.fn(async () => [] as MemoryOperation[]);
+  const result = await runFromMessages(
+    [rawMessage({ id: "u1", role: "user", content: "unmarked fact", metadata: {} })],
+    extract,
+  );
+  assert.deepEqual(result, { status: "skipped", reason: "byok" });
+  assert.equal(extract.mock.calls.length, 0);
 });
