@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type {
   CreateSkillCollectionRequest,
+  ListSkillCollectionsAdminInput,
+  ListSkillCollectionsAdminResponse,
   SkillCollectionAdmin,
   UpdateSkillCollectionRequest,
 } from "@sourceweft/contracts";
@@ -186,15 +188,28 @@ function adminCollection(
   };
 }
 
-export async function listSkillCollectionsForAdmin(): Promise<
-  SkillCollectionAdmin[]
-> {
-  const rows = await db
-    .select()
-    .from(skillCollections)
-    .orderBy(...orderCollections);
+/** One page of every collection; skills are read for that page's only. */
+export async function listSkillCollectionsForAdmin({
+  page,
+  pageSize,
+}: ListSkillCollectionsAdminInput): Promise<ListSkillCollectionsAdminResponse> {
+  const [counted, rows] = await Promise.all([
+    db.select({ total: count() }).from(skillCollections),
+    db
+      .select()
+      .from(skillCollections)
+      // Ends on the id, so a collection is on one page only.
+      .orderBy(...orderCollections)
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
   const items = await adminItems(rows.map((row) => row.id));
-  return rows.map((row) => adminCollection(row, items.get(row.id) ?? []));
+  return {
+    items: rows.map((row) => adminCollection(row, items.get(row.id) ?? [])),
+    total: counted[0]?.total ?? 0,
+    page,
+    pageSize,
+  };
 }
 
 export async function getSkillCollectionForAdmin(

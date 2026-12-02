@@ -2,11 +2,13 @@ import type { Context, Hono } from "hono";
 import type { z } from "zod";
 import {
   importBlogMarkdownRequestSchema,
+  listBlogAdminPostsQuerySchema,
+  listBlogAdminPostsResponseSchema,
   setBlogAdminPostStatusRequestSchema,
+  type BlogAdminArticle,
   type BlogAdminPost,
   type BlogAdminPostDetail,
   type ImportBlogMarkdownResponse,
-  type ListBlogAdminPostsResponse,
 } from "@sourceweft/contracts";
 import {
   MarkdownImportError,
@@ -14,17 +16,18 @@ import {
   writeMarkdownPosts,
 } from "../../modules/blog/import-markdown";
 import {
+  getBlogArticleForAdmin,
   getBlogPostForAdmin,
-  listBlogPostsForAdmin,
+  listBlogArticlesForAdmin,
   setBlogPostStatus,
 } from "../../modules/blog/repository";
 import { ApiError, ApiResponse } from "../response/api-response";
 import { requireSkillMarketAdmin } from "./skills-market-admin";
 
 /**
- * The admin's blog screen: list every post, preview one, import Markdown
- * articles, and publish or unpublish. Admins are the market admins for now;
- * every route checks on its own.
+ * The admin's blog screen: page through the articles, read one, preview a
+ * version, import Markdown articles, and publish or unpublish. Admins are the
+ * market admins for now; every route checks on its own.
  */
 
 const BASE = "/v1/blog/admin";
@@ -66,6 +69,17 @@ function toPost(row: Omit<PostRow, "contentHtml">): BlogAdminPost {
   };
 }
 
+type ArticleRow = NonNullable<
+  Awaited<ReturnType<typeof getBlogArticleForAdmin>>
+>;
+
+function toArticle(article: ArticleRow): BlogAdminArticle {
+  return {
+    articleId: article.articleId,
+    versions: article.versions.map(toPost),
+  };
+}
+
 function toDetail(row: PostRow): BlogAdminPostDetail {
   return { ...toPost(row), contentHtml: row.contentHtml ?? "" };
 }
@@ -77,10 +91,29 @@ function postId(c: Context) {
 export function registerBlogAdminRoutes(app: Hono) {
   app.get(`${BASE}/posts`, async (c) => {
     await requireSkillMarketAdmin(c);
-    const rows = await listBlogPostsForAdmin();
-    return ApiResponse.success<ListBlogAdminPostsResponse>(c, {
-      items: rows.map(toPost),
-    });
+    const parsed = listBlogAdminPostsQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+    const { items, total } = await listBlogArticlesForAdmin(parsed.data);
+    return ApiResponse.success(
+      c,
+      listBlogAdminPostsResponseSchema.parse({
+        items: items.map(toArticle),
+        total,
+        page: parsed.data.page,
+        pageSize: parsed.data.pageSize,
+      }),
+    );
+  });
+
+  app.get(`${BASE}/articles/:articleId`, async (c) => {
+    await requireSkillMarketAdmin(c);
+    const article = await getBlogArticleForAdmin(c.req.param("articleId"));
+    if (!article) throw ApiError.notFound("Article not found");
+    return ApiResponse.success(c, toArticle(article));
   });
 
   app.get(`${BASE}/posts/:id`, async (c) => {

@@ -3,34 +3,8 @@ import { expect, test } from "vitest";
 import {
   blogArticleAdminHref,
   blogPostPublicPath,
-  filterBlogGroups,
-  groupBlogPosts,
   visibilityOf,
 } from "./blog-posts";
-import { blogPosts as posts } from "./blog-posts.fixture";
-
-test("groups versions by article, in a fixed language order, newest first", () => {
-  const groups = groupBlogPosts(posts);
-  expect(groups.map((group) => group.articleId)).toEqual([
-    "mcp-server-directories-compared",
-    "what-is-mcp",
-  ]);
-  expect(groups[1]?.versions.map((version) => version.locale)).toEqual([
-    "en",
-    "zh-CN",
-    "zh-TW",
-  ]);
-  expect(groups[1]?.title).toBe("What is MCP?");
-});
-
-test("search matches id, title and slug; the status filter matches any version", () => {
-  const groups = groupBlogPosts(posts);
-  expect(filterBlogGroups(groups, "什么是", "all").map((g) => g.articleId)).toEqual(["what-is-mcp"]);
-  expect(filterBlogGroups(groups, "zh-tw", "all").map((g) => g.articleId)).toEqual(["what-is-mcp"]);
-  expect(filterBlogGroups(groups, "", "draft").map((g) => g.articleId)).toEqual(["what-is-mcp"]);
-  expect(filterBlogGroups(groups, "", "published")).toHaveLength(2);
-  expect(filterBlogGroups(groups, "nothing", "all")).toHaveLength(0);
-});
 
 test("visibility and public address", () => {
   expect(visibilityOf({ status: "published", syncEnabled: true })).toBe("published");

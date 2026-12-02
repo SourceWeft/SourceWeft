@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { adminPageQueryShape, adminPageResponseSchema } from "./admin-paging";
 
 /**
- * The admin's blog screen: every article in every language with its status,
- * one article's rendered body for preview, importing Markdown files, and
- * publishing or unpublishing. All routes are under `/v1/blog/admin` and answer
- * 403 to anyone who is not an admin.
+ * The admin's blog screen: a page of articles, each with all its language
+ * versions and their status, one article on its own, one version's rendered
+ * body for preview, importing Markdown files, and publishing or unpublishing.
+ * All routes are under `/v1/blog/admin` and answer 403 to anyone who is not
+ * an admin.
  */
 
 export const blogAdminPostStatusSchema = z.enum([
@@ -34,10 +36,38 @@ export const blogAdminPostSchema = z.object({
 });
 export type BlogAdminPost = z.infer<typeof blogAdminPostSchema>;
 
-// GET /v1/blog/admin/posts
-export const listBlogAdminPostsResponseSchema = z.object({
-  items: z.array(blogAdminPostSchema),
+// What a version is to readers: `hidden` is a published post with sync off.
+export const blogAdminVisibilitySchema = z.enum([
+  "published",
+  "draft",
+  "archived",
+  "hidden",
+]);
+export type BlogAdminVisibility = z.infer<typeof blogAdminVisibilitySchema>;
+
+export const listBlogAdminPostsQuerySchema = z.object({
+  // Part of the article id, or of any version's title or slug.
+  q: z.string().trim().max(200).optional(),
+  // Articles with some version in this state.
+  status: blogAdminVisibilitySchema.optional(),
+  ...adminPageQueryShape,
 });
+export type ListBlogAdminPostsInput = z.output<
+  typeof listBlogAdminPostsQuerySchema
+>;
+
+// One article and every language version it has.
+export const blogAdminArticleSchema = z.object({
+  articleId: z.string(),
+  versions: z.array(blogAdminPostSchema).min(1),
+});
+export type BlogAdminArticle = z.infer<typeof blogAdminArticleSchema>;
+
+// GET /v1/blog/admin/posts: a page of articles, most recently written first.
+// GET /v1/blog/admin/articles/:articleId answers one `BlogAdminArticle`.
+export const listBlogAdminPostsResponseSchema = adminPageResponseSchema(
+  blogAdminArticleSchema,
+);
 export type ListBlogAdminPostsResponse = z.infer<
   typeof listBlogAdminPostsResponseSchema
 >;

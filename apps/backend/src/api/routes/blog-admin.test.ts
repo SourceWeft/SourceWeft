@@ -7,7 +7,8 @@ import { createRouteTestApp, readJson } from "../../test/hono";
 const mocks = vi.hoisted(() => ({
   admin: true,
   signedIn: true,
-  listBlogPostsForAdmin: vi.fn(),
+  listBlogArticlesForAdmin: vi.fn(),
+  getBlogArticleForAdmin: vi.fn(),
   getBlogPostForAdmin: vi.fn(),
   setBlogPostStatus: vi.fn(),
   getBlogPostStates: vi.fn(),
@@ -26,7 +27,8 @@ vi.mock("../../modules/blog/repository", () => ({
     `post_${articleId}_${locale}`,
   getBlogPostForAdmin: mocks.getBlogPostForAdmin,
   getBlogPostStates: mocks.getBlogPostStates,
-  listBlogPostsForAdmin: mocks.listBlogPostsForAdmin,
+  getBlogArticleForAdmin: mocks.getBlogArticleForAdmin,
+  listBlogArticlesForAdmin: mocks.listBlogArticlesForAdmin,
   setBlogPostStatus: mocks.setBlogPostStatus,
   upsertBlogPost: mocks.upsertBlogPost,
 }));
@@ -71,7 +73,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.admin = true;
   mocks.signedIn = true;
-  mocks.listBlogPostsForAdmin.mockResolvedValue([row]);
+  mocks.listBlogArticlesForAdmin.mockResolvedValue({
+    items: [{ articleId: row.articleId, versions: [row] }],
+    total: 1,
+  });
+  mocks.getBlogArticleForAdmin.mockResolvedValue({
+    articleId: row.articleId,
+    versions: [row],
+  });
   mocks.getBlogPostForAdmin.mockResolvedValue({ ...row, contentHtml: "<p>Body.</p>" });
   mocks.setBlogPostStatus.mockResolvedValue({
     ...row,
@@ -86,6 +95,7 @@ test("every route is 401 signed out and 403 for a non-admin", async () => {
   const requests: Array<[string, RequestInit?]> = [
     [`${base}/posts`],
     [`${base}/posts/post_1`],
+    [`${base}/articles/what-is-mcp`],
     [`${base}/posts/post_1/status`, json({ status: "published" })],
     [`${base}/import`, json({ files: [english] })],
   ];
@@ -101,15 +111,70 @@ test("every route is 401 signed out and 403 for a non-admin", async () => {
   }
   assert.equal(mocks.upsertBlogPost.mock.calls.length, 0);
   assert.equal(mocks.setBlogPostStatus.mock.calls.length, 0);
+  assert.equal(mocks.listBlogArticlesForAdmin.mock.calls.length, 0);
+  assert.equal(mocks.getBlogArticleForAdmin.mock.calls.length, 0);
 });
 
-test("lists every post with dates as ISO strings and its source", async () => {
+const isoRow = { ...row, syncedAt: "2026-11-15T01:00:00.000Z" };
+
+test("lists a page of articles with their versions' dates as ISO strings", async () => {
   const response = await createTestApp().request(`${base}/posts`);
   assert.equal(response.status, 200);
+  assert.deepEqual(await readJson(response), {
+    items: [{ articleId: row.articleId, versions: [isoRow] }],
+    total: 1,
+    page: 1,
+    pageSize: 20,
+  });
+  assert.deepEqual(mocks.listBlogArticlesForAdmin.mock.calls[0]?.[0], {
+    page: 1,
+    pageSize: 20,
+  });
+});
+
+test("passes the page, search and status on to the list", async () => {
+  const response = await createTestApp().request(
+    `${base}/posts?page=3&pageSize=50&q=mcp&status=hidden`,
+  );
+  assert.equal(response.status, 200);
   const body = await readJson(response);
-  assert.deepEqual(body.items, [
-    { ...row, syncedAt: "2026-11-15T01:00:00.000Z" },
-  ]);
+  assert.equal(body.page, 3);
+  assert.equal(body.pageSize, 50);
+  assert.deepEqual(mocks.listBlogArticlesForAdmin.mock.calls[0]?.[0], {
+    page: 3,
+    pageSize: 50,
+    q: "mcp",
+    status: "hidden",
+  });
+});
+
+test("a bad page, page size or status is 400", async () => {
+  for (const query of ["pageSize=30", "page=0", "status=nope"]) {
+    const response = await createTestApp().request(`${base}/posts?${query}`);
+    assert.equal(response.status, 400, query);
+  }
+  assert.equal(mocks.listBlogArticlesForAdmin.mock.calls.length, 0);
+});
+
+test("reads one article with its versions; an article with no post is 404", async () => {
+  const found = await createTestApp().request(
+    `${base}/articles/${row.articleId}`,
+  );
+  assert.equal(found.status, 200);
+  assert.deepEqual(await readJson(found), {
+    articleId: row.articleId,
+    versions: [isoRow],
+  });
+  assert.equal(
+    mocks.getBlogArticleForAdmin.mock.calls[0]?.[0],
+    row.articleId,
+  );
+
+  mocks.getBlogArticleForAdmin.mockResolvedValueOnce(null);
+  assert.equal(
+    (await createTestApp().request(`${base}/articles/missing`)).status,
+    404,
+  );
 });
 
 test("reads one post with its rendered body; an unknown id is 404", async () => {
