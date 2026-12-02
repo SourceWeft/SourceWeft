@@ -1,3 +1,7 @@
+import {
+  withLlmExecutionMode,
+  type LlmExecutionMode,
+} from "../../memory/execution-mode";
 import { readAgentRunStop } from "@sourceweft/contracts";
 import { loadThreadSourceSelection } from "../source-selection-service";
 import {
@@ -2024,6 +2028,8 @@ export async function prepareThreadTurn(
   // and zero-output cancellations which never create an assistant checkpoint.
   // The projection reads and appends under the repository's existing row lock.
   let recordedUser: typeof userMessageWithTraceId | null = null;
+  const turnExecutionMode: LlmExecutionMode =
+    input.llm?.executionMode === "BYOK" ? "BYOK" : "GLOBAL";
   await persistMessageProjection({
     teamId: workspace.organizationId,
     workspaceId: workspace.id,
@@ -2043,8 +2049,15 @@ export async function prepareThreadTurn(
             ? [thread.id]
             : []),
       });
-      recordedUser = { ...current, metadata };
-      return { metadata };
+      // Which kind of model answered this turn, for memory extraction. It is
+      // sticky, and an existing message with no marker predates it (BYOK).
+      const marked = withLlmExecutionMode(
+        metadata,
+        turnExecutionMode,
+        Boolean(existingUserMessage),
+      );
+      recordedUser = { ...current, metadata: marked };
+      return { metadata: marked };
     },
   });
   if (!recordedUser)

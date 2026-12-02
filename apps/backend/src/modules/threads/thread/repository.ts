@@ -500,6 +500,12 @@ export async function setThreadMemoryEnabledRecord(input: {
     `
       update threads
       set memory_enabled = $5,
+          -- Off to on moves the extraction floor so what was said while memory
+          -- was off is never read. The old value is the one in the row here.
+          memory_extract_after = case
+            when $5 and not memory_enabled then now()
+            else memory_extract_after
+          end,
           updated_at = now()
       where id = $1
         and team_id = $2

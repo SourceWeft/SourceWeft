@@ -5,8 +5,64 @@
  * with their memory through the database cascade. Each returns the number of
  * memories removed.
  */
-import { and, eq } from "drizzle-orm";
-import { db, lockUserForWrite, userMemories } from "./repository";
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  memoryExtractionCalls,
+  memoryExtractionCursors,
+  threads,
+} from "@sourceweft/db";
+import {
+  db,
+  lockUserForWrite,
+  type MemoryExecutor,
+  userMemories,
+} from "./repository";
+
+/**
+ * Extraction bookkeeping goes with the memories: the cursors that mark how far
+ * a chat was read and the call records behind the daily cap. A team (and
+ * optionally one workspace) limits the removal to the chats inside it; with
+ * only a user it removes everything that person has.
+ */
+async function deleteExtractionRecords(
+  executor: MemoryExecutor,
+  filter: { userId?: string; teamId?: string; workspaceId?: string },
+): Promise<void> {
+  const chats =
+    filter.teamId !== undefined
+      ? executor
+          .select({ id: threads.id })
+          .from(threads)
+          .where(
+            and(
+              eq(threads.teamId, filter.teamId),
+              filter.workspaceId !== undefined
+                ? eq(threads.workspaceId, filter.workspaceId)
+                : undefined,
+            ),
+          )
+      : undefined;
+  await executor
+    .delete(memoryExtractionCursors)
+    .where(
+      and(
+        filter.userId !== undefined
+          ? eq(memoryExtractionCursors.userId, filter.userId)
+          : undefined,
+        chats ? inArray(memoryExtractionCursors.threadId, chats) : undefined,
+      ),
+    );
+  await executor
+    .delete(memoryExtractionCalls)
+    .where(
+      and(
+        filter.userId !== undefined
+          ? eq(memoryExtractionCalls.userId, filter.userId)
+          : undefined,
+        chats ? inArray(memoryExtractionCalls.threadId, chats) : undefined,
+      ),
+    );
+}
 
 /** Every memory a person owns, in both scopes, for account deletion. */
 export async function deleteUserMemories(userId: string): Promise<number> {
@@ -17,6 +73,7 @@ export async function deleteUserMemories(userId: string): Promise<number> {
       .delete(userMemories)
       .where(eq(userMemories.userId, userId))
       .returning({ id: userMemories.id });
+    await deleteExtractionRecords(tx, { userId });
     return rows.length;
   });
 }
@@ -26,11 +83,14 @@ export async function deleteUserMemories(userId: string): Promise<number> {
  * memories carry no team and follow their owner.
  */
 export async function deleteTeamMemories(teamId: string): Promise<number> {
-  const rows = await db
-    .delete(userMemories)
-    .where(eq(userMemories.teamId, teamId))
-    .returning({ id: userMemories.id });
-  return rows.length;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(userMemories)
+      .where(eq(userMemories.teamId, teamId))
+      .returning({ id: userMemories.id });
+    await deleteExtractionRecords(tx, { teamId });
+    return rows.length;
+  });
 }
 
 /**
@@ -58,6 +118,11 @@ export async function deleteMemberMemories(input: {
         ),
       )
       .returning({ id: userMemories.id });
+    await deleteExtractionRecords(tx, {
+      userId: input.userId,
+      teamId: input.teamId,
+      workspaceId: input.workspaceId,
+    });
     return rows.length;
   });
 }

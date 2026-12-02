@@ -123,6 +123,15 @@ export const threads = pgTable(
     origin: text("origin").$type<ThreadOrigin>().notNull().default("user"),
     archived: boolean("archived").notNull().default(false),
     memoryEnabled: boolean("memory_enabled").notNull().default(true),
+    // Automatic memory extraction ignores messages from before this moment.
+    // Turning a memory switch on again moves it forward, so what was said
+    // while memory was off is never read afterwards.
+    memoryExtractAfter: timestamp("memory_extract_after", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
     createdBy: text("created_by"),
     lastMessageAt: timestamp("last_message_at", {
       withTimezone: true,
