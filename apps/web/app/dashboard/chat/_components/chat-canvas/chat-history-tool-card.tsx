@@ -82,6 +82,19 @@ function parseOutput(output: unknown): Record<string, unknown> | null {
   return typeof content === "string" ? parseJsonRecord(content) : null;
 }
 
+/**
+ * The server escapes titles and snippets with `escapeTagText` (& < >) for the
+ * model's benefit. Undo exactly those three entities for display, `&amp;`
+ * last so a literal "&lt;" the user typed is not collapsed. Plain text only:
+ * React escapes the result again.
+ */
+export function decodeEscapedTagText(text: string) {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
 function readHit(value: unknown): ChatHistoryHitDisplay | null {
   const hit = toObjectRecord(value);
   if (!hit || typeof hit.threadId !== "string") {
@@ -92,10 +105,11 @@ function readHit(value: unknown): ChatHistoryHitDisplay | null {
   }
   return {
     threadId: hit.threadId,
-    title: typeof hit.title === "string" ? hit.title : "",
+    title: typeof hit.title === "string" ? decodeEscapedTagText(hit.title) : "",
     lastMessageAt:
       typeof hit.lastMessageAt === "string" ? hit.lastMessageAt : null,
-    snippet: typeof hit.snippet === "string" ? hit.snippet : "",
+    snippet:
+      typeof hit.snippet === "string" ? decodeEscapedTagText(hit.snippet) : "",
     matchedTerms:
       typeof hit.matchedTerms === "number" && Number.isFinite(hit.matchedTerms)
         ? hit.matchedTerms
@@ -109,7 +123,7 @@ export function readChatHistoryCardDisplay(
   const record = parseOutput(toolCall.output);
   if (!record || record.type !== CHAT_HISTORY_TOOL_RESULT_TYPE) {
     return toolCall.status === "error"
-      ? { state: "error", code: "error" }
+      ? { state: "error", code: "ERROR" }
       : null;
   }
   if (record.redacted === true) {
@@ -118,7 +132,8 @@ export function readChatHistoryCardDisplay(
   if (record.ok !== true) {
     return {
       state: "error",
-      code: typeof record.code === "string" ? record.code : "error",
+      code:
+        typeof record.code === "string" ? record.code.toUpperCase() : "ERROR",
     };
   }
   if (record.kind === "search") {
@@ -136,13 +151,16 @@ export function readChatHistoryCardDisplay(
       typeof record.threadId !== "string" ||
       !SAFE_THREAD_ID.test(record.threadId)
     ) {
-      return { state: "error", code: "error" };
+      return { state: "error", code: "ERROR" };
     }
     const messages = Array.isArray(record.messages) ? record.messages : [];
     return {
       state: "read",
       threadId: record.threadId,
-      title: typeof record.title === "string" ? record.title : "",
+      title:
+        typeof record.title === "string"
+          ? decodeEscapedTagText(record.title)
+          : "",
       messageCount: messages.length,
       truncated: messages.some(
         (message) => toObjectRecord(message)?.truncated === true,
@@ -178,9 +196,9 @@ export function ChatHistoryToolCard({
       : t("chatHistory.searched");
   const errorDetail =
     display.state === "error"
-      ? display.code === "not_found"
+      ? display.code === "NOT_FOUND"
         ? t("chatHistory.notFound")
-        : display.code === "invalid_cursor"
+        : display.code === "INVALID_CURSOR"
           ? t("chatHistory.invalidCursor")
           : null
       : null;

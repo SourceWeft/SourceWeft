@@ -104,6 +104,42 @@ function render(toolCall: ToolCallRecord, locale?: "en" | "zh-CN") {
   );
 }
 
+// Mirror of apps/backend/src/shared/strings.ts escapeTagText, which the
+// backend applies to hit titles, snippets and the read title.
+function escapeTagText(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+test("server-escaped titles and snippets render as the original text", () => {
+  const title = "Q&A <draft> & a literal &lt; here";
+  const snippet = "use a<b && c>d, not &gt;";
+  const search = render(
+    normalized("chat_search", {
+      ...searchResult,
+      results: [
+        {
+          ...searchResult.results[0],
+          title: escapeTagText(title),
+          snippet: escapeTagText(snippet),
+        },
+      ],
+    }),
+  );
+  const text = (value: string) =>
+    value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  assert.ok(search.includes(text(title)), search);
+  assert.ok(search.includes(text(snippet)), search);
+  assert.doesNotMatch(search, /&amp;amp;/);
+  const read = render(
+    normalized("chat_read", { ...readResult, title: escapeTagText(title) }),
+  );
+  assert.ok(read.includes(text(title)), read);
+  assert.doesNotMatch(read, /&amp;amp;/);
+});
+
 test("only the two chat history tools own the card", () => {
   assert.equal(isChatHistoryToolCard("chat_search"), true);
   assert.equal(isChatHistoryToolCard("chat_read"), true);
@@ -166,9 +202,12 @@ test("a redacted call renders only a neutral line", () => {
 
 test("error results render a short localized message", () => {
   for (const [code, pattern] of [
-    ["not_found", /could not be found/i],
+    // The codes chat-history-tools.ts really emits (uppercase), plus a
+    // lowercase variant to prove the match is case-insensitive.
+    ["NOT_FOUND", /could not be found/i],
+    ["INVALID_CURSOR", /no longer valid/i],
     ["invalid_cursor", /no longer valid/i],
-    ["whatever", /could not be read/i],
+    ["ERROR", /could not be read/i],
   ] as const) {
     const html = render(
       normalized("chat_read", {
@@ -187,7 +226,7 @@ test("error results render a short localized message", () => {
       type: TYPE,
       kind: "search",
       ok: false,
-      code: "x",
+      code: "ERROR",
       message: "m",
     }),
     "zh-CN",
