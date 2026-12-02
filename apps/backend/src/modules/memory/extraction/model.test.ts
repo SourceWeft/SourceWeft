@@ -41,7 +41,13 @@ function baseInput() {
     traceId: "trace-1",
     referenceId: "memory-extraction:thread-1",
     idempotencyKey: "memory-extract_thread-1_msg-9",
-    userMessages: [{ id: "m1", createdAt: "2026-01-01T00:00:00.000Z", text: "I use Postgres" }],
+    userMessages: [
+      {
+        id: "m1",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        text: "I use Postgres",
+      },
+    ],
     assistantExcerpts: [
       { id: "a1", createdAt: "2026-01-01T00:00:01.000Z", text: "Good choice." },
     ],
@@ -51,7 +57,8 @@ function baseInput() {
 }
 
 function captureGateway(structuredOutput: unknown) {
-  const captured: { context?: unknown; input?: unknown; options?: unknown } = {};
+  const captured: { context?: unknown; input?: unknown; options?: unknown } =
+    {};
   const runGateway = (async (gatewayInput: never, run: never) => {
     const gateway = {
       chat: {
@@ -195,6 +202,27 @@ test("the conversation is bounded by a total character budget", () => {
   const rendered = (prompt.match(/<user /g) ?? []).length;
   assert.ok(rendered < 40);
   assert.ok(rendered <= Math.ceil(MAX_PROMPT_CONVERSATION_CHARS / 1000) + 1);
+});
+
+test("the conversation budget counts code points, not UTF-16 units", () => {
+  // Each emoji is two UTF-16 units but one code point. Counting UTF-16 would
+  // keep about half as many messages as counting code points does.
+  const userMessages = Array.from({ length: 40 }, (_unused, i) => ({
+    id: `m${i}`,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, i)).toISOString(),
+    text: "\u{1f600}".repeat(1000),
+  }));
+  const prompt = buildExtractionUserPrompt({
+    userMessages,
+    assistantExcerpts: [],
+    existingMemories: [],
+    recentlyDeleted: [],
+  });
+  const rendered = (prompt.match(/<user /g) ?? []).length;
+  const byUtf16 = Math.floor(MAX_PROMPT_CONVERSATION_CHARS / 2000);
+  const byCodePoints = Math.floor(MAX_PROMPT_CONVERSATION_CHARS / 1000);
+  assert.ok(rendered > byUtf16);
+  assert.ok(rendered >= byCodePoints - 1);
 });
 
 test("throws on an unparseable structured output", () => {

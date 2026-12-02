@@ -11,6 +11,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
+import { threads, userSettings, workspaces } from "@sourceweft/db";
+import { normalizeUserSettings } from "../../user-settings/settings";
 import { containsSensitiveContent } from "../sensitive";
 import {
   evaluateMemoryLimit,
@@ -88,7 +90,52 @@ function cursorsEqual(
   b: ExtractionCursor | null,
 ): boolean {
   if (a === null || b === null) return a === b;
-  return a.messageId === b.messageId && a.createdAt.getTime() === b.createdAt.getTime();
+  return (
+    a.messageId === b.messageId &&
+    a.createdAt.getTime() === b.createdAt.getTime()
+  );
+}
+
+/**
+ * Re-check, inside the write transaction, that this batch may still be written:
+ * the extraction floor has not moved past the batch's last message (a share
+ * revoke or a visibility flip moves it), and the user, workspace and thread
+ * switches plus auto-extract are all still on. The model call ran outside the
+ * lock, so any of these can have changed since the batch was built; if so the
+ * writes are dropped. Mirrors the eligibility switches, read from `tx`.
+ */
+async function extractionStillAllowed(
+  tx: MemoryTx,
+  actor: MemoryActor,
+  batch: ApplyBatch,
+): Promise<boolean> {
+  const [threadRow] = await tx
+    .select({
+      memoryEnabled: threads.memoryEnabled,
+      memoryExtractAfter: threads.memoryExtractAfter,
+      workspaceMemoryEnabled: workspaces.memoryEnabled,
+    })
+    .from(threads)
+    .innerJoin(workspaces, eq(workspaces.id, threads.workspaceId))
+    .where(eq(threads.id, batch.threadId))
+    .limit(1);
+  if (!threadRow) return false;
+  if (!threadRow.memoryEnabled || !threadRow.workspaceMemoryEnabled) {
+    return false;
+  }
+  if (
+    threadRow.memoryExtractAfter !== null &&
+    threadRow.memoryExtractAfter.getTime() > batch.last.createdAt.getTime()
+  ) {
+    return false;
+  }
+  const [settingsRow] = await tx
+    .select({ settings: userSettings.settings })
+    .from(userSettings)
+    .where(eq(userSettings.userId, actor.userId))
+    .limit(1);
+  const memory = normalizeUserSettings(settingsRow?.settings).memory;
+  return memory.enabled && memory.autoExtract;
 }
 
 /** All workspace-scope contents for this actor, live and soft-deleted, normalized. */
@@ -127,7 +174,23 @@ export async function applyMemoryOperations(
     // batch was built, abort without writing or advancing.
     const current = await readCursorPosition(tx, batch.threadId);
     if (!cursorsEqual(current, batch.cursorBefore)) {
-      return { added: 0, updated: 0, dropped: operations.length, advanced: false };
+      return {
+        added: 0,
+        updated: 0,
+        dropped: operations.length,
+        advanced: false,
+      };
+    }
+
+    // The model call ran outside the lock; re-check the floor and the switches
+    // in the transaction, and drop the writes if the chat is no longer eligible.
+    if (!(await extractionStillAllowed(tx, actor, batch))) {
+      return {
+        added: 0,
+        updated: 0,
+        dropped: operations.length,
+        advanced: false,
+      };
     }
 
     const existingContents = await normalizedWorkspaceContents(tx, actor);

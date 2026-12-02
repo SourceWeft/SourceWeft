@@ -7,8 +7,7 @@ import type { ApplyBatch } from "./apply";
 import type { MemoryOperation } from "./model";
 
 let isolated:
-  | Awaited<ReturnType<typeof createIsolatedTestDatabase>>
-  | undefined;
+  Awaited<ReturnType<typeof createIsolatedTestDatabase>> | undefined;
 let schema: typeof import("@sourceweft/db");
 let apply: typeof import("./apply");
 let cursor: typeof import("./cursor");
@@ -40,9 +39,15 @@ async function freshScope() {
     slug: workspaceId,
   });
   const threadId = randomUUID();
-  await schema.db
-    .insert(schema.threads)
-    .values({ id: threadId, teamId, workspaceId, title: "Apply test" });
+  await schema.db.insert(schema.threads).values({
+    id: threadId,
+    teamId,
+    workspaceId,
+    title: "Apply test",
+    // An early floor so the in-transaction re-check (floor must not be past the
+    // batch's last message) does not drop the test batches, which are in 2026-06.
+    memoryExtractAfter: new Date(0),
+  });
   const actor: MemoryActor = { userId: randomUUID(), teamId, workspaceId };
   return { actor, threadId };
 }
@@ -63,7 +68,11 @@ function batch(
   };
 }
 
-function addOp(content: string, quote: string, messageId = "m1"): MemoryOperation {
+function addOp(
+  content: string,
+  quote: string,
+  messageId = "m1",
+): MemoryOperation {
   return { op: "add", content, evidence: { messageId, quote } };
 }
 
@@ -167,9 +176,16 @@ test("a credential in the content is dropped", async () => {
   const result = await apply.applyMemoryOperations(
     actor,
     batch(threadId, {
-      userMessages: [{ id: "m1", text: "my key is sk-abcdefghijklmnopqrstuvwx" }],
+      userMessages: [
+        { id: "m1", text: "my key is sk-abcdefghijklmnopqrstuvwx" },
+      ],
     }),
-    [addOp("API key is sk-abcdefghijklmnopqrstuvwx", "sk-abcdefghijklmnopqrstuvwx")],
+    [
+      addOp(
+        "API key is sk-abcdefghijklmnopqrstuvwx",
+        "sk-abcdefghijklmnopqrstuvwx",
+      ),
+    ],
   );
   expect(result.added).toBe(0);
   expect(await liveWorkspace(actor)).toHaveLength(0);
@@ -407,6 +423,47 @@ test("a concurrent cursor advance aborts the apply without writing", async () =>
   expect(result.advanced).toBe(false);
   expect(result.added).toBe(0);
   expect(await liveWorkspace(actor)).toHaveLength(before.length);
+});
+
+test("the floor moving past the batch drops the writes in the transaction", async () => {
+  const { actor, threadId } = await freshScope();
+  // A share revoke (say) moved the floor to after the batch's last message.
+  await schema.db
+    .update(schema.threads)
+    .set({ memoryExtractAfter: new Date("2026-07-01T00:00:00.000Z") })
+    .where(eq(schema.threads.id, threadId));
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("Loves hiking in the mountains", "love hiking"),
+  ]);
+  expect(result.advanced).toBe(false);
+  expect(result.added).toBe(0);
+  expect(await liveWorkspace(actor)).toHaveLength(0);
+});
+
+test("a thread switched off between build and apply drops the writes", async () => {
+  const { actor, threadId } = await freshScope();
+  await schema.db
+    .update(schema.threads)
+    .set({ memoryEnabled: false })
+    .where(eq(schema.threads.id, threadId));
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("Loves hiking in the mountains", "love hiking"),
+  ]);
+  expect(result.advanced).toBe(false);
+  expect(result.added).toBe(0);
+});
+
+test("auto-extract switched off between build and apply drops the writes", async () => {
+  const { actor, threadId } = await freshScope();
+  await schema.db.insert(schema.userSettings).values({
+    userId: actor.userId,
+    settings: { memory: { enabled: true, autoExtract: false } },
+  });
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("Loves hiking in the mountains", "love hiking"),
+  ]);
+  expect(result.advanced).toBe(false);
+  expect(result.added).toBe(0);
 });
 
 test("advanceCursor only ever moves forward, never backward", async () => {

@@ -207,10 +207,16 @@ export function unescapeFromPrompt(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** Length in Unicode code points, matching how the batch window is budgeted. */
+function codePointLength(text: string): number {
+  return [...text].length;
+}
+
 /**
  * The prefix of `items` whose cumulative size stays within `budget`. At least
  * the first item is always kept (each is already length-capped upstream), so a
- * huge input is bounded rather than dropped whole.
+ * huge input is bounded rather than dropped whole. Sizes are counted in code
+ * points, the same unit the batch window uses, so the two budgets agree.
  */
 function takeWithinBudget<T>(
   items: T[],
@@ -243,17 +249,22 @@ export function buildExtractionUserPrompt(input: {
 }): string {
   // Memories across both lists share one budget; existing come first.
   const memoryEntries = [
-    ...input.existingMemories.map((ref) => ({ kind: "existing" as const, ref })),
+    ...input.existingMemories.map((ref) => ({
+      kind: "existing" as const,
+      ref,
+    })),
     ...input.recentlyDeleted.map((ref) => ({ kind: "removed" as const, ref })),
   ];
   const keptMemories = takeWithinBudget(
     memoryEntries,
     MAX_PROMPT_MEMORY_CHARS,
-    (entry) => entry.ref.content.length,
+    (entry) => codePointLength(entry.ref.content),
   );
   const existingLines = keptMemories
     .filter((entry) => entry.kind === "existing")
-    .map((entry) => `- id ${entry.ref.id}: ${escapeForPrompt(entry.ref.content)}`);
+    .map(
+      (entry) => `- id ${entry.ref.id}: ${escapeForPrompt(entry.ref.content)}`,
+    );
   const removedLines = keptMemories
     .filter((entry) => entry.kind === "removed")
     .map((entry) => `- ${escapeForPrompt(entry.ref.content)}`);
@@ -282,7 +293,7 @@ export function buildExtractionUserPrompt(input: {
   const conversationLines = takeWithinBudget(
     conversation,
     MAX_PROMPT_CONVERSATION_CHARS,
-    (entry) => entry.text.length,
+    (entry) => codePointLength(entry.text),
   ).map((entry) =>
     entry.role === "user"
       ? `<user id="${escapeForPrompt(entry.id)}">${escapeForPrompt(

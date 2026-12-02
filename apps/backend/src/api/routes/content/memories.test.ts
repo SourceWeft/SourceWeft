@@ -278,6 +278,17 @@ test("autoExtractAvailable is true once a ready memory profile resolves", async 
   assert.equal((await readJson(response)).autoExtractAvailable, true);
 });
 
+test("a profile readiness failure reports unavailable instead of failing the list", async () => {
+  memory.resolveMemoryProfile.mockRejectedValue(
+    new Error("gateway config read failed"),
+  );
+  const response = await send("GET", "/memories");
+  assert.equal(response.status, 200);
+  const body = await readJson(response);
+  assert.equal(body.autoExtractAvailable, false);
+  assert.deepEqual(body.user, [item]);
+});
+
 test("a personal memory is listed from another workspace too", async () => {
   workspaces.findWorkspaceByIdForMember.mockResolvedValue({
     id: "ws_2",

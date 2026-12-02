@@ -78,7 +78,9 @@ export function registerMemoryRoutes(app: Hono) {
     const [memories, workspaceEnabled, memoryProfile] = await Promise.all([
       listMemories(actor),
       workspaceService.isMemoryEnabled(actor.workspaceId),
-      resolveMemoryProfile(),
+      // A failure resolving the profile/route readiness must not fail the list;
+      // it only means automatic extraction is reported as unavailable.
+      resolveMemoryProfile().catch(() => null),
     ]);
     return ApiResponse.success(c, {
       ...memories,

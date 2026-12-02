@@ -250,7 +250,10 @@ Model gateway catalog sync:
   `modelAlias` must equal `memory-default`, it must not be the default chat
   profile, and it must not route to a BYOK gateway (a BYOK gateway records $0
   cost for a call the platform pays for); any other shape fails config loading.
-  Example:
+  Route it to a cheap model with structured-output support — a DeepSeek Flash
+  style model through the same provider as `chat-default` is the suggested
+  choice. Fill in your own gateway, provider and target model; the example keeps
+  those generic rather than claiming any one provider accepts the request shape:
 
   ```json
   {
@@ -258,10 +261,10 @@ Model gateway catalog sync:
     "profileAlias": "memory-default",
     "modelAlias": "memory-default",
     "kind": "chat",
-    "gatewaySlug": "openrouter-default",
-    "providerName": "openrouter",
-    "targetModel": "openai/gpt-5-mini",
-    "pricing": { "litellmKey": "openai/gpt-5-mini" },
+    "gatewaySlug": "<your-chat-gateway>",
+    "providerName": "<your-provider>",
+    "targetModel": "deepseek/deepseek-chat",
+    "pricing": { "litellmKey": "deepseek/deepseek-chat" },
     "isActive": true
   }
   ```

@@ -67,6 +67,10 @@ export async function selectDueMemoryThreads(
         sql`${threads.createdBy} is not null`,
         lt(threads.lastMessageAt, idleBefore),
         sql`(${memoryExtractionCursors.nextAttemptAt} is null or ${memoryExtractionCursors.nextAttemptAt} <= ${now})`,
+        // Cheap prefilter: a thread whose newest message is not after the
+        // read-from point has nothing new, so skip the per-thread messages
+        // probe below entirely.
+        sql`${threads.lastMessageAt} > ${readFrom}`,
         sql`exists (select 1 from messages m where m.thread_id = ${threads.id} and m.role = 'user' and m.created_at > ${readFrom})`,
         sql`not exists (select 1 from chat_thread_runs r where r.thread_id = ${threads.id} and r.status in ('queued', 'running', 'cancel_requested', 'waiting_for_approval'))`,
       ),
