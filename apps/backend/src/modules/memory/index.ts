@@ -5,6 +5,7 @@ export {
   type MemoryAgentToolContext,
 } from "./agent-tools";
 export { containsSensitiveContent } from "./sensitive";
+export { resolveMemoryProfile } from "./extraction/profile";
 export { loadRuntimeMemories, type RuntimeMemory } from "./runtime-block";
 export { normalizeMemoryContent } from "./normalize";
 export {

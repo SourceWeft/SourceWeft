@@ -163,6 +163,34 @@ export async function createAgentChatModel(input: {
   });
 }
 
+/**
+ * Whether a profile alias can actually run on GLOBAL credentials right now: the
+ * alias has a route whose active config version holds at least one target whose
+ * provider is `globalReady` (enabled and credential-complete).
+ *
+ * `resolveModelGatewayProfile` returns a profile row whenever the alias exists,
+ * even when every provider behind it is disabled or keyless (the call would then
+ * fail at request time with CONFIGURATION). Memory extraction uses this readiness
+ * check so an absent-or-unready profile reads as "feature off" instead of an
+ * error at extraction time. Runtime `modelRoutes` are keyed by profile alias.
+ */
+export async function isGatewayProfileAliasGlobalReady(
+  profileAlias: string,
+  snapshot?: RoutedGatewayConfig,
+): Promise<boolean> {
+  const routedConfig = snapshot ?? (await loadRoutedGatewayConfig());
+  if (!routedConfig) {
+    return false;
+  }
+  const route = routedConfig.modelRoutes[profileAlias];
+  if (!route) {
+    return false;
+  }
+  return route.targets.some(
+    (target) => routedConfig.providers[target.provider]?.globalReady === true,
+  );
+}
+
 export async function requireDefaultModelGatewayProfile(
   kind: ModelGatewayProfileKind,
 ) {

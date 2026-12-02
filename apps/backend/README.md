@@ -240,6 +240,32 @@ Model gateway catalog sync:
   }
   ```
 
+- A `chat` profile whose `profileAlias` is `memory-default` turns on automatic
+  memory extraction. The profile is internal and platform-paid: it is never
+  listed in a model selector, never selectable as a thread, persona or
+  scheduled-task model, and a user turn or deliverable job may never run on it.
+  Extraction is routed only through this profile, never the default `chat`
+  profile, so the feature stays off until the profile is added — there is no
+  environment variable and no fallback. The shipped config declares none.
+  `modelAlias` must equal `memory-default`, it must not be the default chat
+  profile, and it must not route to a BYOK gateway (a BYOK gateway records $0
+  cost for a call the platform pays for); any other shape fails config loading.
+  Example:
+
+  ```json
+  {
+    "profileId": "global:chat:memory-default",
+    "profileAlias": "memory-default",
+    "modelAlias": "memory-default",
+    "kind": "chat",
+    "gatewaySlug": "openrouter-default",
+    "providerName": "openrouter",
+    "targetModel": "openai/gpt-5-mini",
+    "pricing": { "litellmKey": "openai/gpt-5-mini" },
+    "isActive": true
+  }
+  ```
+
 - Hand-written profiles in the JSON remain available when catalog sync is
   disabled. Global dynamic catalog import skips models that cannot be matched
   to LiteLLM pricing/capabilities; BYOK still allows manual unknown models.

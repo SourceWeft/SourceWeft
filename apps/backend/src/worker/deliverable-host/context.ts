@@ -322,6 +322,20 @@ export function createDefaultDeliverableRuntimeResolver(input: {
     }> | null = null;
     const resolveModelDeps = () => {
       modelDeps ??= (async () => {
+        // Defense in depth: the preparer already blocks the reserved
+        // memory-extraction alias from reaching a GLOBAL deliverable job, but a
+        // job's llm aliases are resolved here directly, so a GLOBAL job naming
+        // the reserved profile is refused rather than run on the platform-paid
+        // extraction model. BYOK jobs resolve their own saved model.
+        if (
+          job.llm?.executionMode !== "BYOK" &&
+          (modelGateway.isReservedMemoryProfileAlias(job.llm?.profileAlias) ||
+            modelGateway.isReservedMemoryProfileAlias(job.llm?.modelAlias))
+        ) {
+          throw new Error(
+            `Model profile alias '${modelGateway.MEMORY_PROFILE_ALIAS}' is not available for chat`,
+          );
+        }
         const [chatProfile, ttsProfile] = await Promise.all([
           modelGateway.resolveModelGatewayProfile({
             kind: "chat",

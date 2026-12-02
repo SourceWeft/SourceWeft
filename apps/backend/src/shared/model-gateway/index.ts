@@ -15,9 +15,14 @@ export {
  */
 export {
   ensureModelConfigAvailable,
+  isGatewayProfileAliasGlobalReady,
   requireDefaultModelGatewayProfile,
   resolveModelGatewayProfile,
 } from "./client";
+export {
+  MEMORY_PROFILE_ALIAS,
+  isReservedMemoryProfileAlias,
+} from "./memory-profile";
 export {
   openBilledModelGateway,
   withBilledModelGateway,

@@ -35,6 +35,10 @@ import type {
   MeteredModelCallTrace,
 } from "../../../shared/model-gateway";
 import type { MeterUsageFn } from "../../../shared/model-gateway/billing/settle";
+import {
+  isReservedMemoryProfileAlias,
+  MEMORY_PROFILE_ALIAS,
+} from "../../../shared/model-gateway/memory-profile";
 import { ContentError } from "../../content/errors";
 import { contentByokService } from "../../byok";
 import { dedupeSourceIds } from "../../sources/source-ids";
@@ -1112,6 +1116,7 @@ function buildVisionFallbackPreflightBilling(input: {
 }
 
 export const testExports = {
+  assertRequestedChatProfileAllowed,
   buildMessageContentJson,
   resolveTurnWebPageParts,
   shouldRejectEmptyThreadMessage,
@@ -1292,6 +1297,36 @@ async function resolvePreparedLlmConfig(input: {
   };
 }
 
+/**
+ * Rejects a GLOBAL turn that names the reserved memory-extraction profile.
+ *
+ * `resolveThreadChatProfile` already hides the alias when resolving, but on the
+ * GLOBAL path `resolvePreparedLlmConfig` keeps the client's raw
+ * `profileAlias`/`modelAlias`, and the deliverable worker resolves those values
+ * directly — so a client asking for `memory-default` on GLOBAL would otherwise
+ * run the platform-paid extraction model on a user turn. BYOK turns resolve a
+ * saved BYOK model and never touch the global profile, so they are left alone.
+ */
+function assertRequestedChatProfileAllowed(input: {
+  executionMode?: string | null;
+  profileAlias?: string | null;
+  modelAlias?: string | null;
+}): void {
+  if (input.executionMode === "BYOK") {
+    return;
+  }
+  if (
+    isReservedMemoryProfileAlias(input.profileAlias) ||
+    isReservedMemoryProfileAlias(input.modelAlias)
+  ) {
+    throw new ContentError(
+      400,
+      "MODEL_PROFILE_ALIAS_INVALID",
+      `Model profile alias '${MEMORY_PROFILE_ALIAS}' is not available for chat`,
+    );
+  }
+}
+
 export async function prepareThreadTurn(
   input: StreamThreadEventInput,
   dependencies: {
@@ -1361,6 +1396,12 @@ export async function prepareThreadTurn(
       ? input.llm.modelAlias.trim()
       : "";
   const requestedExecutionMode = input.llm?.executionMode;
+
+  assertRequestedChatProfileAllowed({
+    executionMode: requestedExecutionMode,
+    profileAlias: requestedProfileAlias,
+    modelAlias: requestedModelAlias,
+  });
 
   const resolvedChatModel = await resolveThreadChatProfile({
     threadModelSettings: persistedThreadSettings,

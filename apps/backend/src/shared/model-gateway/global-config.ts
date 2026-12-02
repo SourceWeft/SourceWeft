@@ -16,6 +16,7 @@ import type {
   ModelGatewayProviderKind,
   ModelGatewayRoutingStrategy,
 } from "@sourceweft/db";
+import { MEMORY_PROFILE_ALIAS } from "./memory-profile";
 
 export type GlobalGatewayEntry = {
   slug: string;
@@ -1471,6 +1472,67 @@ function assertSingleDefault<
   }
 }
 
+/**
+ * Enforces the reservation of {@link MEMORY_PROFILE_ALIAS} for automatic memory
+ * extraction. The alias is platform-paid and internal, so a config that declares
+ * it must declare it as a non-default chat profile whose modelAlias equals the
+ * alias and whose gateway is not BYOK — a BYOK gateway would record $0 cost for
+ * a call the platform is meant to pay for. Any other shape fails config loading.
+ */
+function assertReservedMemoryProfile(input: {
+  gateways: GlobalGatewayEntry[];
+  profilesByKind: Array<
+    [
+      string,
+      Array<{
+        profileAlias: string;
+        modelAlias: string;
+        isDefault: boolean;
+        targets: GlobalProfileTarget[];
+      }>,
+    ]
+  >;
+}) {
+  const gatewayBySlug = new Map(
+    input.gateways.map((gateway) => [gateway.slug, gateway]),
+  );
+  for (const [kind, profiles] of input.profilesByKind) {
+    for (const profile of profiles) {
+      const usesReservedAlias =
+        profile.profileAlias === MEMORY_PROFILE_ALIAS ||
+        profile.modelAlias === MEMORY_PROFILE_ALIAS;
+      if (!usesReservedAlias) {
+        continue;
+      }
+      if (kind !== "chat") {
+        throw new Error(
+          `Global model gateway config reserves profile alias '${MEMORY_PROFILE_ALIAS}' for chat memory extraction, but it is declared as a ${kind} profile`,
+        );
+      }
+      if (
+        profile.profileAlias !== MEMORY_PROFILE_ALIAS ||
+        profile.modelAlias !== MEMORY_PROFILE_ALIAS
+      ) {
+        throw new Error(
+          `Global model gateway config profile '${MEMORY_PROFILE_ALIAS}' must set both profileAlias and modelAlias to '${MEMORY_PROFILE_ALIAS}'`,
+        );
+      }
+      if (profile.isDefault) {
+        throw new Error(
+          `Global model gateway config profile '${MEMORY_PROFILE_ALIAS}' must not be the default chat profile`,
+        );
+      }
+      for (const target of profile.targets) {
+        if (gatewayBySlug.get(target.gatewaySlug)?.isBYOK) {
+          throw new Error(
+            `Global model gateway config profile '${MEMORY_PROFILE_ALIAS}' must not route to a BYOK gateway ('${target.gatewaySlug}'): memory extraction is platform-paid and a BYOK gateway records $0 cost`,
+          );
+        }
+      }
+    }
+  }
+}
+
 function assertSingleGatewayDefault(
   gateways: GlobalGatewayEntry[],
   field: string,
@@ -1661,6 +1723,19 @@ function parseGlobalModelGatewayConfig(
     assertSingleDefault(ttsProfiles, "ttsProfiles");
   }
   assertSingleDefault(embeddingProfiles, "embeddingProfiles");
+
+  assertReservedMemoryProfile({
+    gateways,
+    profilesByKind: [
+      ["chat", chatProfiles],
+      ["image", imageProfiles],
+      ["vision", visionProfiles],
+      ["rerank", rerankProfiles],
+      ["asr", asrProfiles],
+      ["tts", ttsProfiles],
+      ["embedding", embeddingProfiles],
+    ],
+  });
 
   // Deployment override rules only; the shipped defaults are merged at runtime
   // (runtime.ts) so a code-DB change applies on redeploy without a re-sync.
