@@ -258,7 +258,7 @@ patchedDependency(dotenvx, "systeminformation", "5.33.16");
 // every consumer is held to the reviewed releases. minimatch 11 must keep the
 // named export that eslint and typescript-estree call from CommonJS.
 for (const consumer of [minimatch10, eslintMinimatch, mocha]) {
-  const { minimatch } = patchedDependency(consumer, "minimatch", "11.0.3");
+  const { minimatch } = patchedDependency(consumer, "minimatch", "11.0.10");
   assert.equal(minimatch("src/a/b.ts", "src/**/*.ts"), true);
   assert.equal(minimatch("src/a/b.js", "src/**/*.ts"), false);
 }
