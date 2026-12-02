@@ -13,6 +13,7 @@ import {
   type RunMemoryExtractionDeps,
   runMemoryExtraction,
   selectModelInputMemories,
+  toValidDate,
 } from "./run";
 import type { MemoryOperation } from "./model";
 
@@ -184,6 +185,45 @@ test("the 21st call in a day defers without advancing", async () => {
   assert.equal(deferCursor.mock.calls.length, 1);
   const nextAttemptAt = deferCursor.mock.calls[0]![0].nextAttemptAt as Date;
   assert.equal(nextAttemptAt.getTime(), oldest.getTime() + 24 * 60 * 60 * 1000);
+});
+
+test("a string `oldest` from the driver still defers to a valid date", async () => {
+  // node-postgres can hand back `min(timestamptz)` as a string; the run must
+  // not throw computing the defer time.
+  const oldestIso = new Date(NOW.getTime() - 20 * 60 * 60 * 1000).toISOString();
+  const deferCursor = vi.fn(
+    async (_input: {
+      threadId: string;
+      userId: string;
+      nextAttemptAt: Date;
+    }) => {},
+  );
+  const deps = makeDeps({
+    reserveDailyCall: vi.fn(async () => ({
+      allowed: false,
+      oldest: oldestIso as unknown as Date,
+    })),
+    deferCursor,
+  });
+  const result = await runMemoryExtraction("t", deps);
+  assert.deepEqual(result, { status: "deferred", reason: "daily_cap" });
+  const nextAttemptAt = deferCursor.mock.calls[0]![0].nextAttemptAt;
+  assert.ok(!Number.isNaN(nextAttemptAt.getTime()));
+  assert.equal(
+    nextAttemptAt.getTime(),
+    Date.parse(oldestIso) + 24 * 60 * 60 * 1000,
+  );
+});
+
+test("toValidDate accepts a Date or string and rejects an invalid value", () => {
+  const date = new Date("2026-06-01T00:00:00.000Z");
+  assert.equal(toValidDate(date)!.getTime(), date.getTime());
+  assert.equal(
+    toValidDate("2026-06-01T00:00:00.000Z")!.getTime(),
+    date.getTime(),
+  );
+  assert.equal(toValidDate(null), null);
+  assert.equal(toValidDate("not a date"), null);
 });
 
 test("fromByok memories are kept out of the model input", async () => {

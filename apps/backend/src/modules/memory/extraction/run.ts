@@ -133,6 +133,18 @@ export function backoffDelayMs(attempts: number): number {
 }
 
 /**
+ * Coerce a timestamp that may arrive as a Date, a driver string, or an invalid
+ * value into a Date, or null. The daily-cap `oldest` is a `min(timestamptz)`
+ * aggregate, which the node-postgres driver can hand back as a string; guarding
+ * here keeps `.getTime()` from throwing at the defer site.
+ */
+export function toValidDate(value: Date | string | null | undefined): Date | null {
+  if (value === null || value === undefined) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
  * A short, safe error code for `last_error_code` and logs: the gateway error's
  * own `code` when it is a fixed token, else the error name — never any message
  * text, which could carry chat content.
@@ -220,7 +232,7 @@ export async function runMemoryExtraction(
     limit: DAILY_CALL_LIMIT,
   });
   if (!reservation.allowed) {
-    const base = reservation.oldest ?? now;
+    const base = toValidDate(reservation.oldest) ?? now;
     await d.deferCursor({
       threadId,
       userId: context.userId,

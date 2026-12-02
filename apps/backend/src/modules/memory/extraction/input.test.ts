@@ -4,6 +4,7 @@ import type { MessageRecord } from "../../content/types";
 import {
   ASSISTANT_EXCERPT_MAX_CHARS,
   buildExtractionBatch,
+  MAX_BATCH_CONVERSATION_CHARS,
   MAX_BATCH_MESSAGES,
   selectExtractionBatch,
   USER_MESSAGE_MAX_CHARS,
@@ -280,6 +281,25 @@ test("caps the window at 30 messages", () => {
   assert.ok(batch);
   assert.equal(batch.userMessages.length, MAX_BATCH_MESSAGES);
   assert.equal(batch.last.id, "u29");
+});
+
+test("the character budget stops the window, and the cursor stops with it", () => {
+  const size = 3000;
+  const fit = Math.floor(MAX_BATCH_CONVERSATION_CHARS / size); // 8
+  const many: MessageRecord[] = [];
+  for (let i = 0; i < fit + 4; i++) many.push(user(`u${i}`, "x".repeat(size)));
+
+  const first = select(many);
+  assert.ok(first);
+  assert.equal(first.userMessages.length, fit);
+  assert.equal(first.last.id, `u${fit - 1}`);
+
+  // The next batch resumes from the first message the budget excluded.
+  const second = select(many, {
+    cursor: { messageId: first.last.id, createdAt: first.last.createdAt },
+  });
+  assert.ok(second);
+  assert.equal(second.userMessages[0]!.id, `u${fit}`);
 });
 
 test("buildExtractionBatch wires injected loaders", async () => {

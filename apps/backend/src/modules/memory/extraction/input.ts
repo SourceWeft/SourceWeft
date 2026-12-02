@@ -40,6 +40,12 @@ import {
 
 /** At most this many messages after the cursor feed one extraction call. */
 export const MAX_BATCH_MESSAGES = 30;
+/**
+ * At most this many characters of conversation text per batch. The window stops
+ * at this budget AND the cursor's `last` stops with it, so a long chat is split
+ * across batches rather than quietly dropping messages the cursor has passed.
+ */
+export const MAX_BATCH_CONVERSATION_CHARS = 24000;
 /** User messages are truncated to this many code points. */
 export const USER_MESSAGE_MAX_CHARS = 4000;
 /** Assistant excerpts are truncated to this many code points. */
@@ -116,6 +122,22 @@ function stripCitationMarkers(text: string): string {
 
 function isErrorMessage(message: BatchMessage): boolean {
   return message.metadata.isError === true;
+}
+
+/** How many characters a message contributes to the model prompt (0 when dropped). */
+function modelTextLength(message: BatchMessage): number {
+  if (isErrorMessage(message)) return 0;
+  if (message.role === "user") {
+    const trimmed = message.content.trim();
+    if (trimmed.length === 0) return 0;
+    return [...truncate(message.content, USER_MESSAGE_MAX_CHARS)].length;
+  }
+  if (message.role === "assistant") {
+    const stripped = stripCitationMarkers(message.content).trim();
+    if (stripped.length === 0) return 0;
+    return [...truncate(stripped, ASSISTANT_EXCERPT_MAX_CHARS)].length;
+  }
+  return 0;
 }
 
 /**
@@ -205,13 +227,29 @@ export function selectExtractionBatch(input: {
   }
 
   const extractAfter = input.memoryExtractAfter?.getTime() ?? null;
-  const window = bounded
-    .filter(
-      (message) =>
-        isAfterCursor(message, input.cursor) &&
-        (extractAfter === null || Date.parse(message.createdAt) > extractAfter),
-    )
-    .slice(0, MAX_BATCH_MESSAGES);
+  const candidates = bounded.filter(
+    (message) =>
+      isAfterCursor(message, input.cursor) &&
+      (extractAfter === null || Date.parse(message.createdAt) > extractAfter),
+  );
+
+  // Bound the window by both message count and total prompt characters. `last`
+  // is the final included message, so the cursor advances only over what was
+  // sent and the next batch resumes from the first message the budget excluded.
+  const window: BatchMessage[] = [];
+  let usedChars = 0;
+  for (const message of candidates) {
+    if (window.length >= MAX_BATCH_MESSAGES) break;
+    const contribution = modelTextLength(message);
+    if (
+      window.length > 0 &&
+      usedChars + contribution > MAX_BATCH_CONVERSATION_CHARS
+    ) {
+      break;
+    }
+    window.push(message);
+    usedChars += contribution;
+  }
 
   if (window.length === 0) return null;
 

@@ -34,7 +34,12 @@ export async function reserveExtractionCall(
     const [row] = await tx
       .select({
         count: sql<number>`count(*)::int`,
-        oldest: sql<Date | null>`min(${memoryExtractionCalls.createdAt})`,
+        // `.mapWith` applies the column's driver mapper, so the aggregate comes
+        // back as a Date — node-postgres returns a raw `min(timestamptz)` as a
+        // string, which would make `oldest.getTime()` throw at the call site.
+        oldest: sql`min(${memoryExtractionCalls.createdAt})`.mapWith(
+          memoryExtractionCalls.createdAt,
+        ),
       })
       .from(memoryExtractionCalls)
       .where(
