@@ -26,8 +26,22 @@ import { toObjectRecord } from "../../shared/records";
  * tool's result wears; callers decide *whether* to strip (the viewer is not the
  * thread's creator) and apply it at their own choke point (the stored-message
  * projection, the run event replay). Each tool keeps its own result type in the
- * neutral marker so the right card still renders.
+ * neutral marker so the right card still renders. Redaction fails closed: a
+ * private tool's entry is replaced by a minimal {id, tool, status} shell plus
+ * the neutral marker, so no unknown field can carry private text through.
  */
+
+/** The memory tool names, whose results echo the person's long-term memory. */
+export const MEMORY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  MEMORY_SAVE_TOOL_NAME,
+  MEMORY_FORGET_TOOL_NAME,
+]);
+
+/** The chat-history tool names, whose results carry other private chats' text. */
+export const CHAT_HISTORY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  CHAT_SEARCH_TOOL_NAME,
+  CHAT_READ_TOOL_NAME,
+]);
 
 /** Private tool name → the neutral result type its card recognizes. */
 const PRIVATE_TOOL_RESULT_TYPE: ReadonlyMap<string, string> = new Map([
@@ -42,6 +56,9 @@ export const PRIVATE_TOOL_RESULT_MARKERS: ReadonlySet<string> = new Set(
   PRIVATE_TOOL_RESULT_TYPE.values(),
 );
 
+/** The result marker the chat-history tools stamp on their results. */
+export const CHAT_HISTORY_RESULT_MARKER = CHAT_HISTORY_TOOL_RESULT_TYPE;
+
 export function isPrivateToolName(tool: unknown): boolean {
   return typeof tool === "string" && PRIVATE_TOOL_RESULT_TYPE.has(tool);
 }
@@ -51,6 +68,33 @@ export function privateToolResultType(tool: unknown): string | undefined {
   return typeof tool === "string"
     ? PRIVATE_TOOL_RESULT_TYPE.get(tool)
     : undefined;
+}
+
+/**
+ * The marker a serialized string IS a private tool result for, by an anchored,
+ * size-independent prefix check: `{"type":"<marker>"` with a bounded amount of
+ * leading whitespace. This is what our tools' `JSON.stringify` always produces,
+ * so it recognizes a real result (even a ~12k `chat_read` page) without parsing,
+ * while a string that merely mentions a marker somewhere inside is left alone.
+ * A caller may narrow `markers` to one family (e.g. chat-history only).
+ */
+export function privateResultTypeFromText(
+  text: unknown,
+  markers: ReadonlySet<string> = PRIVATE_TOOL_RESULT_MARKERS,
+): string | undefined {
+  if (typeof text !== "string") return undefined;
+  let start = 0;
+  // Skip a bounded run of leading whitespace (our results have none, but a
+  // re-serialized copy might); never scan an unbounded whitespace prefix.
+  while (start < text.length && start < 8 && /\s/.test(text[start]!)) {
+    start += 1;
+  }
+  for (const marker of markers) {
+    if (text.startsWith(`{"type":"${marker}"`, start)) {
+      return marker;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -69,17 +113,33 @@ function redactedOutputForTool(tool: unknown): {
   };
 }
 
-/** Strip a tool-call entry's private payload, keeping its identity and status. */
-function redactToolCallEntry(item: unknown): unknown {
+/**
+ * Fail-closed redaction of one tool-call array entry (the shape shared by stored
+ * message `toolCalls`, the trace output's `toolCalls`, and an SSE event's nested
+ * `toolCall`). For a private tool the entry is rebuilt from a minimal whitelist —
+ * `id`, `tool`, `status` and the neutral marker output — so arguments, errors,
+ * latency, display data and any unknown field are dropped, not merely blanked.
+ * A non-private entry is returned unchanged.
+ */
+export function redactPrivateToolCallEntry(item: unknown): unknown {
   const call = toObjectRecord(item);
   if (!call || !isPrivateToolName(call.tool)) {
     return item;
   }
-  const { input: _input, output: _output, error: _error, ...rest } = call;
-  return { ...rest, input: {}, output: redactedOutputForTool(call.tool) };
+  const redacted: Record<string, unknown> = {
+    tool: call.tool,
+    output: redactedOutputForTool(call.tool),
+  };
+  if (typeof call.id === "string") redacted.id = call.id;
+  if (call.status !== undefined) redacted.status = call.status;
+  return redacted;
 }
 
-/** Strip a trace part's private output (its input is already dropped upstream). */
+/**
+ * Strip a trace part's private payload. A trace part's structural fields (kind,
+ * order, toolCallId, id) carry no private text and are kept so the client can
+ * still render the timeline; only the input and output are removed.
+ */
 function redactTracePart(item: unknown): unknown {
   const part = toObjectRecord(item);
   if (!part || part.kind !== "tool" || !isPrivateToolName(part.tool)) {
@@ -99,7 +159,7 @@ export function redactPrivateToolsFromAssistantMetadata(
 ): Record<string, unknown> {
   const out = { ...metadata };
   if (Array.isArray(metadata.toolCalls)) {
-    out.toolCalls = metadata.toolCalls.map(redactToolCallEntry);
+    out.toolCalls = metadata.toolCalls.map(redactPrivateToolCallEntry);
   }
   if (Array.isArray(metadata.traceParts)) {
     out.traceParts = metadata.traceParts.map(redactTracePart);
@@ -108,11 +168,21 @@ export function redactPrivateToolsFromAssistantMetadata(
 }
 
 /**
+ * Redact every private tool-call entry from a tool-call array written to an
+ * admin-readable trace (the end-trace output). Each entry is rebuilt from the
+ * fail-closed whitelist, so no argument or result text reaches the trace.
+ */
+export function redactPrivateToolsFromToolCallArray(value: unknown): unknown {
+  return Array.isArray(value) ? value.map(redactPrivateToolCallEntry) : value;
+}
+
+/**
  * Redact a single run-stream SSE payload. Every tool event carries its `tool`
- * name and its arguments/result in `input`, `output`, `data`, `error` and a
- * nested `toolCall`; for a private tool all of those are dropped and the result
- * is replaced by the neutral marker. A non-tool-event, a heartbeat, or a
- * comment line is returned unchanged.
+ * name and its arguments/result in `input`, `args`, `output`, `data`, `error`
+ * and a nested `toolCall`; for a private tool all of those are dropped and the
+ * result is replaced by the neutral marker, the nested `toolCall` being rebuilt
+ * fail-closed. A non-tool-event, a heartbeat, or a comment line is returned
+ * unchanged.
  */
 export function redactPrivateToolsFromSsePayload(payload: string): string {
   const prefix = "data: ";
@@ -133,6 +203,7 @@ export function redactPrivateToolsFromSsePayload(payload: string): string {
   }
   const {
     input: _input,
+    args: _args,
     output: _output,
     data: _data,
     error: _error,
@@ -143,22 +214,7 @@ export function redactPrivateToolsFromSsePayload(payload: string): string {
   const redacted = {
     ...rest,
     output: redactedOutputForTool(record.tool),
-    ...(nested
-      ? {
-          toolCall: (() => {
-            const {
-              input: _ni,
-              output: _no,
-              error: _ne,
-              ...nestedRest
-            } = nested;
-            return {
-              ...nestedRest,
-              output: redactedOutputForTool(record.tool),
-            };
-          })(),
-        }
-      : {}),
+    ...(nested ? { toolCall: redactPrivateToolCallEntry(nested) } : {}),
   };
   return `${prefix}${JSON.stringify(redacted)}${body.slice(body.length - trailing)}`;
 }

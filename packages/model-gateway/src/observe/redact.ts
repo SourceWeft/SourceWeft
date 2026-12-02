@@ -42,47 +42,33 @@ export function redactPrivatePromptBlocks(text: string): string {
  * `packages/contracts/src/memory.ts` and `CHAT_HISTORY_TOOL_RESULT_TYPE` in
  * `packages/contracts/src/chat-history.ts`; this package cannot import contracts.
  *
- * Only a string that actually *is* a private tool result is replaced: it must
- * parse as a JSON object whose top-level `type` is one of the markers. A message
- * that merely mentions a marker is left alone. Redaction runs on the whole value
- * before any preview or hash is taken, so the string here is the complete
- * result, never a truncated prefix.
- *
- * A memory result is small, but a `chat_read` result can run to ~12k chars (its
- * 12,000-char page content cap plus a bounded title, header and JSON overhead),
- * so the pre-parse cap sits well above that worst case — a real result is never
- * missed — while still bounding the cost of an unrelated payload that merely
- * contains a marker substring. The cheap marker check runs first, so the common
- * large payload returns at once; `JSON.parse` is linear, so this stays cheap
- * with no backtracking.
+ * Detection is an anchored, SIZE-INDEPENDENT prefix check: our tools always
+ * serialize a result with `JSON.stringify`, whose output begins exactly
+ * `{"type":"<marker>"` (a bounded run of leading whitespace is tolerated for a
+ * re-serialized copy). This recognizes a real result — even a ~12k `chat_read`
+ * page whose content is all control characters, which no fixed pre-parse cap
+ * could safely bound — without parsing, while a string that merely mentions a
+ * marker somewhere inside is left alone. No `JSON.parse`, no size cap, no
+ * backtracking regex.
  */
 const PRIVATE_TOOL_RESULT_MARKERS = [
   "memory_tool_result",
   "chat_history_result",
 ] as const;
-const PRIVATE_TOOL_RESULT_MAX_CHARS = 32_768;
 
 function privateToolResultReplacement(marker: string): string {
   return `{"type":"${marker}","redacted":true}`;
 }
 
 export function redactPrivateToolResult(text: string): string {
-  if (text.length > PRIVATE_TOOL_RESULT_MAX_CHARS) return text;
-  if (!PRIVATE_TOOL_RESULT_MARKERS.some((marker) => text.includes(marker))) {
-    return text;
+  let start = 0;
+  while (start < text.length && start < 8 && /\s/.test(text[start]!)) {
+    start += 1;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return text;
+  for (const marker of PRIVATE_TOOL_RESULT_MARKERS) {
+    if (text.startsWith(`{"type":"${marker}"`, start)) {
+      return privateToolResultReplacement(marker);
+    }
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return text;
-  }
-  const type = (parsed as { type?: unknown }).type;
-  return typeof type === "string" &&
-    (PRIVATE_TOOL_RESULT_MARKERS as readonly string[]).includes(type)
-    ? privateToolResultReplacement(type)
-    : text;
+  return text;
 }

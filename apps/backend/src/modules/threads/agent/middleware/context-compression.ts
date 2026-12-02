@@ -33,9 +33,26 @@ import {
 import { toObjectRecord } from "../../../../shared/records";
 import { readBooleanEnv } from "../../../../shared/env";
 import {
+  CHAT_HISTORY_RESULT_MARKER,
+  CHAT_HISTORY_TOOL_NAMES,
+} from "../../private-tool-redaction";
+import { scrubPrivateToolHistory } from "./history-sanitizer";
+import {
   isAgentStepFinalizing,
   getAgentStepReplayMessage,
 } from "./step-budget";
+
+/**
+ * The summarizer only ever sees chat-history tools (`chat_search` / `chat_read`)
+ * scrubbed, so other private chats' text can never be baked into a checkpoint
+ * summary — not even on an eligible turn, where the main model legitimately
+ * keeps that text in its own input. Memory is deliberately left untouched here:
+ * its own eligibility gate governs whether it reaches the summarizer.
+ */
+const SUMMARY_CHAT_HISTORY_SCRUB_SCOPE = {
+  toolNames: CHAT_HISTORY_TOOL_NAMES,
+  resultMarkers: new Set([CHAT_HISTORY_RESULT_MARKER]),
+} as const;
 
 const DEFAULT_CONTEXT_LENGTH = config.chat.agent.defaultContextLength;
 export const SOURCEWEFT_TOOL_OUTPUT_PLACEHOLDER =
@@ -510,10 +527,22 @@ export function createSourceWeftSummarizationMiddleware(input: {
         );
       }
       const originalMessages = new WeakMap<object, BaseMessage>();
-      const sanitizedMessages = request.messages.map((message) => {
+      // Build the summary from chat-history-scrubbed copies so other chats'
+      // text never reaches the summarizer (and thus never the checkpoint
+      // summary). The originals are restored for the real agent generation
+      // below, so the main model keeps that text on an eligible turn.
+      const chatScrubbed = scrubPrivateToolHistory(
+        request.messages,
+        SUMMARY_CHAT_HISTORY_SCRUB_SCOPE,
+      );
+      const forSummary = chatScrubbed.changed
+        ? chatScrubbed.messages
+        : request.messages;
+      const sanitizedMessages = forSummary.map((message, index) => {
+        const original = request.messages[index] ?? message;
         const sanitized = sanitizeSourceWeftSummaryMessage(message);
-        if (sanitized !== message) {
-          originalMessages.set(sanitized, message);
+        if (sanitized !== original) {
+          originalMessages.set(sanitized, original);
         }
         return sanitized;
       });

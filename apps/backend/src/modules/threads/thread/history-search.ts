@@ -149,6 +149,22 @@ function isAfterCursor(
 }
 
 /**
+ * Strip C0 control characters other than tab and newline (and DEL). A control
+ * character survives `escapeTagText` unchanged, but `JSON.stringify` later
+ * expands each to a six-character `\u00XX` escape — so a page measured at the
+ * 12,000-char cap could serialize to ~72k, blowing past the model's offload
+ * threshold and (before the anchored-prefix detector) the redaction cap. After
+ * stripping, the only escapes left are `"`, `\\`, `\n`, `\t` (each 2×), bounding
+ * the serialized page to ~2× its measured length.
+ */
+// eslint-disable-next-line no-control-regex -- stripping C0 controls is the point
+const CONTROL_CHARS = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
+
+export function stripControlCharacters(text: string): string {
+  return text.replace(CONTROL_CHARS, "");
+}
+
+/**
  * Cut escaped text to at most `max` UTF-16 code units without leaving behind a
  * split surrogate pair or half an HTML entity — either of which PostgreSQL's
  * jsonb would reject. Exported for unit testing the surrogate-boundary case.
@@ -345,7 +361,9 @@ export async function searchOwnThreads(input: {
   );
 
   return result.rows.map((row) => {
-    const source = stripCitationMarkers(row.hit_content ?? row.title);
+    const source = stripControlCharacters(
+      stripCitationMarkers(row.hit_content ?? row.title),
+    );
     const focus = terms.find((term) =>
       source.toLowerCase().includes(term.toLowerCase()),
     );
@@ -485,8 +503,12 @@ export async function readOwnThread(input: {
   for (let i = 0; i < after.length; i += 1) {
     if (page.length >= CHAT_READ_PAGE_MAX_MESSAGES) break;
     const row = after[i]!;
-    // Strip + escape only on-page candidates; both are linear.
-    const escaped = escapeTagText(stripCitationMarkers(row.rawContent));
+    // Strip + escape only on-page candidates; both are linear. Control chars are
+    // removed first so the page cap, measured here, also bounds the serialized
+    // size (a control char escapes to six chars in JSON, inflating the page 6×).
+    const escaped = escapeTagText(
+      stripControlCharacters(stripCitationMarkers(row.rawContent)),
+    );
     // A whole message that would overflow a non-empty page waits for next page.
     if (page.length > 0 && chars + escaped.length > CHAT_READ_PAGE_MAX_CHARS) {
       break;

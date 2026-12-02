@@ -10,6 +10,7 @@ import { REMOVE_ALL_MESSAGES } from "@langchain/langgraph";
 import { createMiddleware } from "langchain";
 import {
   isPrivateToolName,
+  privateResultTypeFromText,
   privateToolResultType,
   PRIVATE_TOOL_RESULT_MARKERS,
 } from "../../private-tool-redaction";
@@ -109,6 +110,37 @@ export function sanitizeMessagesForHistory(messages: unknown) {
 // a later eligible turn by the creator still has the real text.
 // ---------------------------------------------------------------------------
 
+/**
+ * Which private tools a scrub covers. The default (undefined) scrubs every
+ * private tool. The summarizer scrub narrows it to the chat-history tools, so
+ * that on an eligible turn the summary cannot bake other-chat text into the
+ * checkpoint while the main model's own input keeps it.
+ */
+export type PrivateToolScrubScope = {
+  toolNames?: ReadonlySet<string>;
+  resultMarkers?: ReadonlySet<string>;
+};
+
+type ResolvedScope = {
+  matchesName: (name: unknown) => boolean;
+  typeForName: (name: unknown) => string | undefined;
+  markers: ReadonlySet<string>;
+};
+
+function resolveScope(scope?: PrivateToolScrubScope): ResolvedScope {
+  const names = scope?.toolNames;
+  const matchesName = (name: unknown) =>
+    names
+      ? typeof name === "string" && names.has(name)
+      : isPrivateToolName(name);
+  return {
+    matchesName,
+    typeForName: (name) =>
+      matchesName(name) ? privateToolResultType(name) : undefined,
+    markers: scope?.resultMarkers ?? PRIVATE_TOOL_RESULT_MARKERS,
+  };
+}
+
 /** The neutral placeholder that keeps a private result's own card marker. */
 function neutralResultFor(resultType: string): string {
   return JSON.stringify({ type: resultType, redacted: true });
@@ -121,7 +153,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 /** Normalized LangChain `tool_calls`: blank a private call's args. */
-function scrubNormalizedToolCalls(value: unknown): {
+function scrubNormalizedToolCalls(
+  value: unknown,
+  scope: ResolvedScope,
+): {
   value: unknown;
   changed: boolean;
 } {
@@ -129,7 +164,7 @@ function scrubNormalizedToolCalls(value: unknown): {
   let changed = false;
   const next = value.map((call) => {
     const record = asRecord(call);
-    if (!record || !isPrivateToolName(record.name)) return call;
+    if (!record || !scope.matchesName(record.name)) return call;
     changed = true;
     return { ...record, args: {} };
   });
@@ -137,7 +172,10 @@ function scrubNormalizedToolCalls(value: unknown): {
 }
 
 /** OpenAI-style `additional_kwargs.tool_calls`: blank the JSON arguments. */
-function scrubRawToolCalls(value: unknown): {
+function scrubRawToolCalls(
+  value: unknown,
+  scope: ResolvedScope,
+): {
   value: unknown;
   changed: boolean;
 } {
@@ -146,7 +184,7 @@ function scrubRawToolCalls(value: unknown): {
   const next = value.map((call) => {
     const record = asRecord(call);
     const fn = asRecord(record?.function);
-    if (!record || !fn || !isPrivateToolName(fn.name)) return call;
+    if (!record || !fn || !scope.matchesName(fn.name)) return call;
     changed = true;
     return { ...record, function: { ...fn, arguments: "{}" } };
   });
@@ -154,7 +192,10 @@ function scrubRawToolCalls(value: unknown): {
 }
 
 /** Anthropic-style content `tool_use` blocks: blank the input. */
-function scrubContentToolUse(content: unknown): {
+function scrubContentToolUse(
+  content: unknown,
+  scope: ResolvedScope,
+): {
   content: unknown;
   changed: boolean;
 } {
@@ -165,7 +206,7 @@ function scrubContentToolUse(content: unknown): {
     if (
       !record ||
       record.type !== "tool_use" ||
-      !isPrivateToolName(record.name)
+      !scope.matchesName(record.name)
     )
       return block;
     changed = true;
@@ -174,63 +215,41 @@ function scrubContentToolUse(content: unknown): {
   return { content: changed ? next : content, changed };
 }
 
-// A `chat_read` result can run to ~12k chars (its 12,000-char page content cap
-// plus a bounded title, header and JSON overhead). This bound sits well above
-// that worst case so a real result is never missed, yet keeps the parse of an
-// unrelated payload that merely mentions a marker cheap and bounded. The marker
-// substring is checked first, so the common large payload returns at once.
-const PRIVATE_RESULT_CONTENT_MAX_CHARS = 32_768;
-
-/** The result type if a tool message's own content IS a private tool result. */
-function privateResultContentType(content: unknown): string | undefined {
-  if (
-    typeof content !== "string" ||
-    content.length > PRIVATE_RESULT_CONTENT_MAX_CHARS
-  ) {
-    return undefined;
-  }
-  let hasMarker = false;
-  for (const marker of PRIVATE_TOOL_RESULT_MARKERS) {
-    if (content.includes(marker)) {
-      hasMarker = true;
-      break;
-    }
-  }
-  if (!hasMarker) return undefined;
-  try {
-    const type = asRecord(JSON.parse(content) as unknown)?.type;
-    return typeof type === "string" && PRIVATE_TOOL_RESULT_MARKERS.has(type)
-      ? type
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
- * Replace the private text a non-eligible turn must not read with a neutral
- * marker, in every representation a provider might serialize: the normalized
- * tool calls, the raw OpenAI tool calls, the Anthropic content blocks, and the
- * tool result message (content and artifact). Messages are mapped one to one,
- * so counts, order, types and ids — and therefore pairing and the summarizer's
- * index math — are preserved. Each result keeps its own card marker.
+ * Replace the private text a scrub must remove with a neutral marker, in every
+ * representation a provider might serialize: the normalized tool calls, the raw
+ * OpenAI tool calls, the Anthropic content blocks, and the tool result message
+ * (content and artifact). Messages are mapped one to one, so counts, order,
+ * types and ids — and therefore pairing and the summarizer's index math — are
+ * preserved. Each result keeps its own card marker. A `scope` narrows which
+ * tools are scrubbed (default: every private tool).
+ *
+ * A tool result message is recognized by its `name`, by its paired tool-call id,
+ * or — for a result message that carries neither — by an anchored, size-
+ * independent prefix check on its content, so a ~12k `chat_read` page is never
+ * missed regardless of length.
  */
-export function scrubPrivateToolHistory(messages: unknown): {
+export function scrubPrivateToolHistory(
+  messages: unknown,
+  scope?: PrivateToolScrubScope,
+): {
   messages: BaseMessage[];
   changed: boolean;
 } {
   if (!Array.isArray(messages)) return { messages: [], changed: false };
 
-  // Tool-call ids that belong to a private tool, mapped to the result type to
-  // stamp, so a result message with no `name` of its own is still recognized by
-  // its pairing id and redacted with the right card marker.
+  const resolved = resolveScope(scope);
+
+  // Tool-call ids that belong to a scoped private tool, mapped to the result
+  // type to stamp, so a result message with no `name` of its own is still
+  // recognized by its pairing id and redacted with the right card marker.
   const privateCallIdToType = new Map<string, string>();
   for (const message of messages) {
     if (!AIMessage.isInstance(message)) continue;
     for (const call of Array.isArray(message.tool_calls)
       ? message.tool_calls
       : []) {
-      const type = privateToolResultType(call.name);
+      const type = resolved.typeForName(call.name);
       if (type && typeof call.id === "string") {
         privateCallIdToType.set(call.id, type);
       }
@@ -240,10 +259,10 @@ export function scrubPrivateToolHistory(messages: unknown): {
   let changed = false;
   const sanitized = messages.map((message) => {
     if (AIMessage.isInstance(message)) {
-      const normalized = scrubNormalizedToolCalls(message.tool_calls);
+      const normalized = scrubNormalizedToolCalls(message.tool_calls, resolved);
       const kwargs = asRecord(message.additional_kwargs) ?? {};
-      const raw = scrubRawToolCalls(kwargs.tool_calls);
-      const content = scrubContentToolUse(message.content);
+      const raw = scrubRawToolCalls(kwargs.tool_calls, resolved);
+      const content = scrubContentToolUse(message.content, resolved);
       if (!normalized.changed && !raw.changed && !content.changed) {
         return message;
       }
@@ -266,11 +285,11 @@ export function scrubPrivateToolHistory(messages: unknown): {
 
     if (ToolMessage.isInstance(message)) {
       const resultType =
-        privateToolResultType(message.name) ??
+        resolved.typeForName(message.name) ??
         (typeof message.tool_call_id === "string"
           ? privateCallIdToType.get(message.tool_call_id)
           : undefined) ??
-        privateResultContentType(message.content);
+        privateResultTypeFromText(message.content, resolved.markers);
       if (!resultType) return message;
       changed = true;
       return new ToolMessage({

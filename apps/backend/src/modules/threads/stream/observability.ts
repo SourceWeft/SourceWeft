@@ -10,6 +10,7 @@
 import { toAgentToolBudgetContentError } from "../agent";
 
 import { randomUUID } from "node:crypto";
+import { redactPrivateToolsFromToolCallArray } from "../private-tool-redaction";
 import { ContentError } from "../../content/errors";
 import { requireContentWorkspace } from "../../workspace/guards";
 import {
@@ -260,7 +261,7 @@ function buildReasoningSegmentObservations(
   }));
 }
 
-function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
+export function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
   return {
     content: outcome.assistantContent,
     finishReason: outcome.finishReason,
@@ -269,7 +270,11 @@ function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
     reasoningSegments: buildReasoningSegmentObservations(
       outcome.reasoningSegments,
     ),
-    toolCalls: outcome.toolCalls,
+    // The private tools (memory, chat_search/chat_read) carry a member's own
+    // memory and other private chats' text in their arguments AND results; the
+    // generic redactor only catches results by their type marker, so strip the
+    // whole private entry here before it reaches the admin-readable trace.
+    toolCalls: redactPrivateToolsFromToolCallArray(outcome.toolCalls),
     retrievalCalls: outcome.retrievalCalls,
     renderBlockCount: outcome.renderBlocks?.length ?? 0,
     meteredLlmCallCount: outcome.meteredLlmCalls?.length ?? 0,

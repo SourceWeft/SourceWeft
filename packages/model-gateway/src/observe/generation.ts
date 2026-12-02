@@ -125,28 +125,19 @@ function buildChatLifecycleAttributes(messages: ChatCompleteInput["messages"]) {
         ? "post_tool_context"
         : "initial_response";
 
-  return (
-    compactRecord({
-      generationPhase,
-      messageCount: messages.length,
-      lastMessageRole,
-      toolMessageCount: toolMessageCount > 0 ? toolMessageCount : undefined,
-      assistantToolCallCount:
-        assistantToolCallCount > 0 ? assistantToolCallCount : undefined,
-    }) ?? {}
-  );
+  return compactRecord({
+    generationPhase,
+    messageCount: messages.length,
+    lastMessageRole,
+    toolMessageCount: toolMessageCount > 0 ? toolMessageCount : undefined,
+    assistantToolCallCount:
+      assistantToolCallCount > 0 ? assistantToolCallCount : undefined,
+  }) ?? {};
 }
 
 function buildLifecycleAttributes(
   operation: GatewayOperation,
-  payload:
-    | ChatCompleteInput
-    | EmbedInput
-    | EmbedBatchInput
-    | RerankInput
-    | AsrTranscribeInput
-    | TtsSpeechInput
-    | ImageGenerateInput,
+  payload: ChatCompleteInput | EmbedInput | EmbedBatchInput | RerankInput | AsrTranscribeInput | TtsSpeechInput | ImageGenerateInput,
 ) {
   if (operation !== "chat.complete" && operation !== "chat.stream") {
     return {};
@@ -262,28 +253,18 @@ function readToolName(tool: Record<string, unknown>) {
     return tool.name;
   }
   const functionRecord = toRecord(tool.function);
-  return typeof functionRecord?.name === "string" &&
-    functionRecord.name.length > 0
+  return typeof functionRecord?.name === "string" && functionRecord.name.length > 0
     ? functionRecord.name
     : undefined;
 }
 
 function summarizeToolNames(tools: ChatCompleteInput["tools"]) {
-  const names = tools
-    ?.map(readToolName)
-    .filter((name): name is string => Boolean(name));
+  const names = tools?.map(readToolName).filter((name): name is string => Boolean(name));
   return names?.length ? names : undefined;
 }
 
 function resolveModelParameters(
-  payload:
-    | ChatCompleteInput
-    | EmbedInput
-    | EmbedBatchInput
-    | RerankInput
-    | AsrTranscribeInput
-    | TtsSpeechInput
-    | ImageGenerateInput,
+  payload: ChatCompleteInput | EmbedInput | EmbedBatchInput | RerankInput | AsrTranscribeInput | TtsSpeechInput | ImageGenerateInput,
 ) {
   return compactRecord({
     ...("temperature" in payload && payload.temperature !== undefined
@@ -334,8 +315,7 @@ function resolveModelParameters(
     ...("responseFormat" in payload && payload.responseFormat !== undefined
       ? { responseFormat: payload.responseFormat }
       : {}),
-    ...("timestampGranularities" in payload &&
-    payload.timestampGranularities !== undefined
+    ...("timestampGranularities" in payload && payload.timestampGranularities !== undefined
       ? { timestampGranularities: payload.timestampGranularities }
       : {}),
     ...("voice" in payload && payload.voice !== undefined
@@ -364,35 +344,26 @@ function resolveModelParameters(
 
 function buildInput(
   operation: GatewayOperation,
-  payload:
-    | ChatCompleteInput
-    | EmbedInput
-    | EmbedBatchInput
-    | RerankInput
-    | AsrTranscribeInput
-    | TtsSpeechInput
-    | ImageGenerateInput,
+  payload: ChatCompleteInput | EmbedInput | EmbedBatchInput | RerankInput | AsrTranscribeInput | TtsSpeechInput | ImageGenerateInput,
 ) {
   if (operation === "chat.complete" || operation === "chat.stream") {
     const chat = payload as ChatCompleteInput;
-    return (
-      compactRecord({
-        messageCount: chat.messages.length,
-        messages: chat.messages.map((message) =>
-          compactRecord({
-            role: message.role,
-            content: textSummary(message.content),
-            toolCallId: message.toolCallId,
-            toolCallCount: message.toolCalls?.length ?? 0,
-            toolCalls: summarizeToolCalls(message.toolCalls),
-          }),
-        ),
-        toolCount: chat.tools?.length ?? 0,
-        tools: summarizeToolNames(chat.tools),
-        toolChoice: chat.toolChoice,
-        stream: operation === "chat.stream" ? true : chat.stream,
-      }) ?? {}
-    );
+    return compactRecord({
+      messageCount: chat.messages.length,
+      messages: chat.messages.map((message) =>
+        compactRecord({
+          role: message.role,
+          content: textSummary(message.content),
+          toolCallId: message.toolCallId,
+          toolCallCount: message.toolCalls?.length ?? 0,
+          toolCalls: summarizeToolCalls(message.toolCalls),
+        }),
+      ),
+      toolCount: chat.tools?.length ?? 0,
+      tools: summarizeToolNames(chat.tools),
+      toolChoice: chat.toolChoice,
+      stream: operation === "chat.stream" ? true : chat.stream,
+    }) ?? {};
   }
 
   if (operation === "embeddings.embed") {
@@ -450,8 +421,7 @@ function buildInput(
       voice: tts.voice,
       responseFormat: tts.responseFormat,
       speed: tts.speed,
-      hasInstructions:
-        typeof tts.instructions === "string" && tts.instructions.length > 0,
+      hasInstructions: typeof tts.instructions === "string" && tts.instructions.length > 0,
     };
   }
 
@@ -467,14 +437,7 @@ function buildInput(
 
 export function createGenerationObservation(input: {
   operation: GatewayOperation;
-  payload:
-    | ChatCompleteInput
-    | EmbedInput
-    | EmbedBatchInput
-    | RerankInput
-    | AsrTranscribeInput
-    | TtsSpeechInput
-    | ImageGenerateInput;
+  payload: ChatCompleteInput | EmbedInput | EmbedBatchInput | RerankInput | AsrTranscribeInput | TtsSpeechInput | ImageGenerateInput;
   options?: RequestOptions;
   target: ResolvedRequestTarget;
 }) {

@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { createMiddleware } from "langchain";
 import { isGraphBubbleUp } from "@langchain/langgraph";
-import { isPrivateToolName } from "../../private-tool-redaction";
+import {
+  CHAT_HISTORY_TOOL_NAMES,
+  MEMORY_TOOL_NAMES,
+} from "../../private-tool-redaction";
 import {
   AGENT_TOOL_LOG_EVENTS,
   logAgentToolEvent,
@@ -81,12 +84,19 @@ function interpreterResultSummary(value: unknown) {
  * `chat_read` return text from the member's other private chats. Observability
  * spans are admin-readable, so the payload is replaced by a marker here, before
  * the span is written — the owner's own chat transcript keeps the real text,
- * which is a separate path.
+ * which is a separate path. Each family keeps a distinct marker.
  */
-const REDACTED_PRIVATE_TOOL_PAYLOAD = { redacted: "private_tool" } as const;
+const REDACTED_MEMORY_TOOL_PAYLOAD = { redacted: "memory" } as const;
+const REDACTED_CHAT_HISTORY_TOOL_PAYLOAD = {
+  redacted: "chat_history",
+} as const;
 
-function observabilityToolPayload(toolName: string, value: unknown) {
-  return isPrivateToolName(toolName) ? REDACTED_PRIVATE_TOOL_PAYLOAD : value;
+export function observabilityToolPayload(toolName: string, value: unknown) {
+  if (MEMORY_TOOL_NAMES.has(toolName)) return REDACTED_MEMORY_TOOL_PAYLOAD;
+  if (CHAT_HISTORY_TOOL_NAMES.has(toolName)) {
+    return REDACTED_CHAT_HISTORY_TOOL_PAYLOAD;
+  }
+  return value;
 }
 
 function safeToolError(toolName: string, error: unknown) {
