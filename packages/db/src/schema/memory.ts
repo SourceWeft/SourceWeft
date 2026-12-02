@@ -7,6 +7,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -94,5 +95,55 @@ export const userMemoryVersions = pgTable(
       "user_memory_versions_origin_check",
       sql`${table.replacedByOrigin} in (${sqlEnumList(memoryOriginSchema.options)})`,
     ),
+  ],
+);
+
+/**
+ * How far automatic extraction has read in one chat. The cursor never passes
+ * a reply that is still being written, and failures back off through
+ * `attempts` and `next_attempt_at`. Deleting the thread deletes the cursor.
+ */
+export const memoryExtractionCursors = pgTable("memory_extraction_cursors", {
+  threadId: text("thread_id")
+    .primaryKey()
+    .references(() => threads.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  processedMessageId: text("processed_message_id").notNull(),
+  processedMessageCreatedAt: timestamp("processed_message_created_at", {
+    withTimezone: true,
+    mode: "date",
+  }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", {
+    withTimezone: true,
+    mode: "date",
+  }),
+  lastErrorCode: text("last_error_code"),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .notNull()
+    .defaultNow(),
+});
+
+/** One model call made for automatic extraction, counted for the daily cap. */
+export const memoryExtractionCalls = pgTable(
+  "memory_extraction_calls",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    threadId: text("thread_id").references(() => threads.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("memory_extraction_calls_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+    // Cleanup deletes a thread's call records by thread id (account, team and
+    // member removal), so that filter gets its own index.
+    index("memory_extraction_calls_thread_idx").on(table.threadId),
   ],
 );

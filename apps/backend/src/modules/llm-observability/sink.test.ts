@@ -6,6 +6,7 @@ const mockFindWorkspaceInOrg = vi.fn();
 const mockEndGeneration = vi.fn();
 const mockStartGeneration = vi.fn();
 const mockRecordGenerationError = vi.fn();
+const mockRecordCompletedSpan = vi.fn();
 
 vi.mock("@sourceweft/db", () => ({
   db: {},
@@ -27,6 +28,10 @@ vi.mock(".", () => ({
   endGeneration: (...a: unknown[]) => mockEndGeneration(...a),
   startGeneration: (...a: unknown[]) => mockStartGeneration(...a),
   recordGenerationError: (...a: unknown[]) => mockRecordGenerationError(...a),
+}));
+
+vi.mock("./writer", () => ({
+  recordCompletedSpan: (...a: unknown[]) => mockRecordCompletedSpan(...a),
 }));
 
 const { createLlmObservabilitySink } = await import("./sink");
@@ -169,7 +174,10 @@ test("a dictation generation stores metadata only: no transcript, no raw respons
   assert.equal(call.payloadMode, "metadata_only");
   // What the outputText and providerResponse columns would hold carries no
   // transcript and no raw provider response.
-  assert.equal(storedText(call.outputText, call.payloadMode).includes(SECRET), false);
+  assert.equal(
+    storedText(call.outputText, call.payloadMode).includes(SECRET),
+    false,
+  );
   assert.equal(
     storedRecord(call.providerResponse, call.payloadMode).includes(SECRET),
     false,
@@ -206,7 +214,10 @@ test("dictation start and error also select metadata_only", async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
 
-  assert.equal(mockStartGeneration.mock.calls[0]?.[0].payloadMode, "metadata_only");
+  assert.equal(
+    mockStartGeneration.mock.calls[0]?.[0].payloadMode,
+    "metadata_only",
+  );
   assert.equal(
     mockRecordGenerationError.mock.calls[0]?.[0].payloadMode,
     "metadata_only",
@@ -216,6 +227,53 @@ test("dictation start and error also select metadata_only", async () => {
     storedRecord(startCall.input, startCall.payloadMode).includes(SECRET),
     false,
   );
+});
+
+test("a memory-extraction span selects metadata_only so its error text is dropped", async () => {
+  const sink = createLlmObservabilitySink();
+  await sink.onSpan?.({
+    spanId: "span-1",
+    traceId: "trace-1",
+    name: "memory.extraction",
+    status: "error",
+    startedAt: new Date().toISOString(),
+    endedAt: new Date().toISOString(),
+    errorCode: "PROVIDER_ERROR",
+    errorMessage: `provider rejected: ${SECRET}`,
+    attributes: {
+      teamId: "team-1",
+      workspaceId: "workspace-1",
+      feature: "memory.extraction",
+      operation: "memory.extraction",
+    },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  assert.equal(mockRecordCompletedSpan.mock.calls.length, 1);
+  const call = mockRecordCompletedSpan.mock.calls[0]?.[0];
+  assert.ok(call);
+  // The writer drops the message for this mode; the sink's job is to select it.
+  assert.equal(call.payloadMode, "metadata_only");
+});
+
+test("an ordinary span keeps its error message (no metadata-only override)", async () => {
+  const sink = createLlmObservabilitySink();
+  await sink.onSpan?.({
+    spanId: "span-2",
+    traceId: "trace-2",
+    name: "retrieval",
+    status: "error",
+    startedAt: new Date().toISOString(),
+    endedAt: new Date().toISOString(),
+    errorMessage: "boom",
+    attributes: { teamId: "team-1", workspaceId: "workspace-1" },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any);
+
+  const call = mockRecordCompletedSpan.mock.calls[0]?.[0];
+  assert.ok(call);
+  assert.equal(call.payloadMode, undefined);
+  assert.equal(call.errorMessage, "boom");
 });
 
 test("a non-dictation ASR generation is still stored as before", async () => {
@@ -239,5 +297,8 @@ test("a non-dictation ASR generation is still stored as before", async () => {
   assert.ok(call);
   // Unchanged: no metadata-only override, and the text is still captured.
   assert.equal(call.payloadMode, undefined);
-  assert.equal(storedText(call.outputText, call.payloadMode).includes(SECRET), true);
+  assert.equal(
+    storedText(call.outputText, call.payloadMode).includes(SECRET),
+    true,
+  );
 });

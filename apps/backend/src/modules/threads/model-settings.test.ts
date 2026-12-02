@@ -8,9 +8,12 @@ vi.mock("@sourceweft/db", () => ({
 
 import {
   applyResolvedThreadModelSettings,
+  ensureProfileAliasExists,
+  hasActiveProfileAlias,
   mergeThreadModelSettings,
   normalizeThreadModelSettings,
 } from "./model-settings";
+import { MEMORY_PROFILE_ALIAS } from "../../shared/model-gateway/memory-profile";
 
 test("normalizeThreadModelSettings treats default aliases as inherited defaults", () => {
   assert.deepEqual(
@@ -118,5 +121,25 @@ test("mergeThreadModelSettings clears explicit selections when patched with defa
       visionProfileAlias: null,
       visionModelAlias: null,
     },
+  );
+});
+
+test("the reserved memory-default alias is never a usable thread profile", async () => {
+  // Guarded before any DB access, so the mocked empty `db` is never touched.
+  await assert.rejects(
+    ensureProfileAliasExists({
+      profileKind: "chat",
+      profileAlias: MEMORY_PROFILE_ALIAS,
+    }),
+    (error: unknown) =>
+      error instanceof Error &&
+      (error as { code?: string }).code === "MODEL_PROFILE_ALIAS_INVALID",
+  );
+  assert.equal(
+    await hasActiveProfileAlias({
+      profileKind: "chat",
+      profileAlias: MEMORY_PROFILE_ALIAS,
+    }),
+    false,
   );
 });

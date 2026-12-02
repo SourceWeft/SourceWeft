@@ -42,7 +42,11 @@ vi.mock("../../modules/content/model-billing", () => billingMocks);
 
 vi.mock("../../shared/model-gateway", async () => {
   const billed = await import("../../shared/model-gateway/billed-client");
+  const memoryProfile =
+    await import("../../shared/model-gateway/memory-profile");
   return {
+    MEMORY_PROFILE_ALIAS: memoryProfile.MEMORY_PROFILE_ALIAS,
+    isReservedMemoryProfileAlias: memoryProfile.isReservedMemoryProfileAlias,
     openBilledModelGateway: billed.openBilledModelGateway,
     resolveModelGatewayProfile: profileMocks.resolveModelGatewayProfile,
     requireDefaultModelGatewayProfile:

@@ -7,6 +7,7 @@ import {
   clearMemories,
   forgetMemory,
   listMemories,
+  resolveMemoryProfile,
   restoreMemory,
   revertMemory,
   saveMemory,
@@ -74,14 +75,19 @@ async function jsonBody(c: Context) {
 export function registerMemoryRoutes(app: Hono) {
   app.get("/memories", async (c) => {
     const actor = await memoryActor(c);
-    const [memories, workspaceEnabled] = await Promise.all([
+    const [memories, workspaceEnabled, memoryProfile] = await Promise.all([
       listMemories(actor),
       workspaceService.isMemoryEnabled(actor.workspaceId),
+      // A failure resolving the profile/route readiness must not fail the list;
+      // it only means automatic extraction is reported as unavailable.
+      resolveMemoryProfile().catch(() => null),
     ]);
     return ApiResponse.success(c, {
       ...memories,
       workspaceEnabled,
-      autoExtractAvailable: false,
+      // Automatic extraction is available only when the deployment ships a
+      // ready `memory-default` profile; otherwise the feature stays off.
+      autoExtractAvailable: memoryProfile !== null,
     });
   });
 

@@ -5,6 +5,7 @@ import {
   modelGatewayProviderConfigs,
 } from "@sourceweft/db";
 import { requireDefaultModelGatewayProfile } from "../../../shared/model-gateway/index";
+import { isReservedMemoryProfileAlias } from "../../../shared/model-gateway/memory-profile";
 import { config } from "../../../shared/config";
 import { ContentError } from "../../content/errors";
 import {
@@ -47,7 +48,7 @@ export async function resolveThreadChatProfile(input: {
   }
 
   const threadProfileAlias = input.threadModelSettings.llmProfileAlias;
-  if (threadProfileAlias) {
+  if (threadProfileAlias && !isReservedMemoryProfileAlias(threadProfileAlias)) {
     const [row] = await db
       .select({
         profileAlias: modelGatewayProfiles.profileAlias,
@@ -92,6 +93,15 @@ async function resolveDefaultChatProfile() {
 }
 
 export async function resolveActiveChatProfileByModelAlias(modelAlias: string) {
+  // The reserved memory-extraction alias is never user-selectable; a turn that
+  // asks for it is treated as asking for a model that does not exist.
+  if (isReservedMemoryProfileAlias(modelAlias)) {
+    throw new ContentError(
+      400,
+      "MODEL_ALIAS_INVALID",
+      `Model alias '${modelAlias}' is not available for chat`,
+    );
+  }
   const [row] = await db
     .select({
       configJson: modelGatewayProfiles.configJson,
@@ -141,6 +151,11 @@ export async function resolveActiveChatProfileByAlias(profileAlias: string) {
 }
 
 async function findActiveChatProfileByAlias(profileAlias: string) {
+  // Hide the reserved memory-extraction alias: callers see it as not found, so a
+  // requested value falls back to the default and a required lookup rejects.
+  if (isReservedMemoryProfileAlias(profileAlias)) {
+    return null;
+  }
   const [row] = await db
     .select({
       configJson: modelGatewayProfiles.configJson,

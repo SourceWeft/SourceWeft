@@ -19,7 +19,9 @@ export type CoveredReason =
   /** Customer supplied their own provider key, so there is no cost to pass on. */
   | "byok"
   /** Dictation segments. Their audio seconds accrue and are charged in one settlement. */
-  | "settled_by_dictation_accrual";
+  | "settled_by_dictation_accrual"
+  /** Automatic memory extraction. The platform pays; the member is never charged. */
+  | "platform_paid_memory";
 
 export type BillingIntent =
   | { readonly mode: "billed" }

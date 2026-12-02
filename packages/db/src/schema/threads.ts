@@ -123,6 +123,15 @@ export const threads = pgTable(
     origin: text("origin").$type<ThreadOrigin>().notNull().default("user"),
     archived: boolean("archived").notNull().default(false),
     memoryEnabled: boolean("memory_enabled").notNull().default(true),
+    // Automatic memory extraction ignores messages from before this moment.
+    // Turning a memory switch on again moves it forward, so what was said
+    // while memory was off is never read afterwards.
+    memoryExtractAfter: timestamp("memory_extract_after", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
     createdBy: text("created_by"),
     // Set when a browser action first returned page content into this chat.
     browserUsedAt: timestamp("browser_used_at", {
@@ -176,6 +185,14 @@ export const threads = pgTable(
       table.workspaceId,
       desc(table.lastMessageAt),
     ),
+    // The automatic memory extraction sweep: idle, top-level, private user
+    // threads with memory on, oldest idle first. Keep the sweep's WHERE clause
+    // in step with this predicate.
+    index("threads_memory_sweep_idx")
+      .on(table.lastMessageAt)
+      .where(
+        sql`${table.origin} = 'user' and ${table.parentThreadId} is null and ${table.visibility} = 'private' and ${table.memoryEnabled} = true`,
+      ),
   ],
 );
 

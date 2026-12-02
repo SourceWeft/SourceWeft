@@ -16,6 +16,7 @@ import {
   createTraceId,
 } from "./ids";
 import { applyPayloadPolicyToRecord } from "./payload-policy";
+import { payloadModeForFeature } from "./metadata-only-features";
 import { redactHeaders, redactRecord } from "./redaction";
 import { serializeError, serializeUsage, toJsonRecord } from "./serializers";
 import type {
@@ -115,6 +116,22 @@ function policyText(value: string | null | undefined, mode?: AuditPayloadMode) {
 /** For error messages, which can quote the request that failed. */
 function safeText(value: string | null | undefined) {
   return value == null ? null : redactPrivatePromptBlocks(value);
+}
+
+/**
+ * An error message can quote the request or response that failed, so for a
+ * metadata-only feature (a private chat's memory extraction, a dictation
+ * transcript) it is dropped entirely: the row keeps the error code, never the
+ * message text. Every other feature keeps the prompt-block-stripped message.
+ */
+export function safeErrorMessage(
+  value: string | null | undefined,
+  mode?: AuditPayloadMode,
+) {
+  if (mode === "metadata_only") {
+    return null;
+  }
+  return safeText(value);
 }
 
 function metadataRecord(value: unknown) {
@@ -318,7 +335,7 @@ export async function endTrace(input: EndTraceInput) {
           latencyMs: input.latencyMs,
         }),
         errorCode: input.errorCode ?? null,
-        errorMessage: safeText(input.errorMessage),
+        errorMessage: safeErrorMessage(input.errorMessage, input.payloadMode),
         outputJson: policyRecord(input.output, input.payloadMode),
         metadataJson: mergeMetadata(existingMetadata, input.metadata),
       })
@@ -385,7 +402,7 @@ export async function endSpan(input: EndSpanInput) {
         outputJson: policyRecord(input.output, input.payloadMode),
         metadataJson: mergeMetadata(existingMetadata, input.metadata),
         errorCode: input.errorCode ?? null,
-        errorMessage: safeText(input.errorMessage),
+        errorMessage: safeErrorMessage(input.errorMessage, input.payloadMode),
       })
       .where(
         and(
@@ -644,7 +661,10 @@ export async function recordGenerationError(input: RecordGenerationErrorInput) {
             }
           : {}),
         errorCode: input.errorCode ?? serialized.code ?? null,
-        errorMessage: safeText(input.errorMessage ?? serialized.message),
+        errorMessage: safeErrorMessage(
+          input.errorMessage ?? serialized.message,
+          input.payloadMode,
+        ),
         providerResponseJson: policyRecord(
           input.providerResponse,
           input.payloadMode,
@@ -744,7 +764,10 @@ export async function recordCompletedGeneration(input: {
       routeStrategy: input.routeStrategy ?? null,
       status: input.success ? "ok" : "error",
       errorCode: input.errorCode ?? null,
-      errorMessage: safeText(input.errorMessage),
+      errorMessage: safeErrorMessage(
+        input.errorMessage,
+        payloadModeForFeature(input.feature),
+      ),
       inputTokens: input.inputTokens ?? null,
       outputTokens: input.outputTokens ?? null,
       totalTokens: input.totalTokens ?? null,
@@ -786,6 +809,8 @@ export async function recordCompletedSpan(input: {
   endedAt: Date;
   errorCode?: string | null;
   errorMessage?: string | null;
+  /** Set to `metadata_only` to drop the error message text (private features). */
+  payloadMode?: AuditPayloadMode;
   metadata?: Record<string, unknown>;
 }) {
   const id = createDatabaseId();
@@ -815,7 +840,7 @@ export async function recordCompletedSpan(input: {
         input.endedAt.getTime() - input.startedAt.getTime(),
       ),
       errorCode: input.errorCode ?? null,
-      errorMessage: safeText(input.errorMessage),
+      errorMessage: safeErrorMessage(input.errorMessage, input.payloadMode),
       metadataJson: metadataRecord(input.metadata),
       createdAt: new Date(),
     });

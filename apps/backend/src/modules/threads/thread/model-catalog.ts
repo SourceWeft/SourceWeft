@@ -8,6 +8,7 @@ import {
   modelGatewayRoutes,
 } from "@sourceweft/db";
 import { requireContentWorkspace } from "../../workspace/guards";
+import { isReservedMemoryProfileAlias } from "../../../shared/model-gateway/memory-profile";
 import {
   normalizeThreadModelSettings,
   THREAD_KIND_BY_MODEL_KIND,
@@ -182,22 +183,30 @@ async function listThreadModelCatalogForView(input: {
   });
 
   const profileKinds: CatalogModelProfileKind[] = ["chat", "image", "vision"];
-  const profileRows = await db
-    .select({
-      kind: modelGatewayProfiles.kind,
-      profileAlias: modelGatewayProfiles.profileAlias,
-      modelAlias: modelGatewayProfiles.modelAlias,
-      isDefault: modelGatewayProfiles.isDefault,
-      isActive: modelGatewayProfiles.isActive,
-      configJson: modelGatewayProfiles.configJson,
-    })
-    .from(modelGatewayProfiles)
-    .where(
-      and(
-        eq(modelGatewayProfiles.isActive, true),
-        inArray(modelGatewayProfiles.kind, profileKinds),
-      ),
-    );
+  const profileRows = (
+    await db
+      .select({
+        kind: modelGatewayProfiles.kind,
+        profileAlias: modelGatewayProfiles.profileAlias,
+        modelAlias: modelGatewayProfiles.modelAlias,
+        isDefault: modelGatewayProfiles.isDefault,
+        isActive: modelGatewayProfiles.isActive,
+        configJson: modelGatewayProfiles.configJson,
+      })
+      .from(modelGatewayProfiles)
+      .where(
+        and(
+          eq(modelGatewayProfiles.isActive, true),
+          inArray(modelGatewayProfiles.kind, profileKinds),
+        ),
+      )
+  ).filter(
+    // The memory-extraction profile is internal and never offered in any model
+    // selector, so it never enters the catalog the API and dashboard serve.
+    (row) =>
+      !isReservedMemoryProfileAlias(row.profileAlias) &&
+      !isReservedMemoryProfileAlias(row.modelAlias),
+  );
 
   const [activeVersion] = await db
     .select({ id: modelGatewayConfigVersions.id })

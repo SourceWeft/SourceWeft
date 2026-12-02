@@ -500,6 +500,12 @@ export async function setThreadMemoryEnabledRecord(input: {
     `
       update threads
       set memory_enabled = $5,
+          -- Off to on moves the extraction floor so what was said while memory
+          -- was off is never read. The old value is the one in the row here.
+          memory_extract_after = case
+            when $5 and not memory_enabled then now()
+            else memory_extract_after
+          end,
           updated_at = now()
       where id = $1
         and team_id = $2
@@ -814,6 +820,15 @@ export async function updateThreadVisibilityRecord(input: {
     const result = await tx.execute<RawThreadRow>(sql`
       update threads
       set visibility = ${input.visibility},
+          -- Returning to private moves the extraction floor so anything said
+          -- while the chat was shared (another member's turns included) is never
+          -- read into the owner's memory. The bare visibility below is the old
+          -- row value, before this SET takes effect.
+          memory_extract_after = case
+            when ${input.visibility} = 'private' and visibility <> 'private'
+              then now()
+            else memory_extract_after
+          end,
           updated_at = now()
       where id = ${input.threadId}
         and team_id = ${input.teamId}

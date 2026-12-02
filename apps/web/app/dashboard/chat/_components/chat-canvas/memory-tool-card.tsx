@@ -112,15 +112,29 @@ export type MemoryCardDisplay =
   | { ok: false }
   | null;
 
+function parseJsonRecord(value: string): Record<string, unknown> | null {
+  try {
+    return toObjectRecord(JSON.parse(value));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The result itself may arrive wrapped: the server stores and streams a
+ * serialized LangChain ToolMessage (`kwargs.content`), which the thread
+ * normalizer reduces to `{ content }`. Either way `content` holds the JSON.
+ */
 function parseOutput(output: unknown): Record<string, unknown> | null {
   if (typeof output === "string") {
-    try {
-      return toObjectRecord(JSON.parse(output));
-    } catch {
-      return null;
-    }
+    return parseJsonRecord(output);
   }
-  return toObjectRecord(output);
+  const record = toObjectRecord(output);
+  if (!record || record.type === MEMORY_TOOL_RESULT_TYPE) {
+    return record;
+  }
+  const content = toObjectRecord(record.kwargs)?.content ?? record.content;
+  return typeof content === "string" ? parseJsonRecord(content) : record;
 }
 
 export function readMemoryCardDisplay(

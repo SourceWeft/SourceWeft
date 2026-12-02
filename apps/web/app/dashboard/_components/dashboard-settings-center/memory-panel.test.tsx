@@ -309,6 +309,17 @@ test("says no memory is read or saved when the workspace has it off", async () =
   assert.match(element.textContent ?? "", /no memory is read or saved/i);
 });
 
+async function clickUndo(element: HTMLElement) {
+  const undo = element.querySelector<HTMLButtonElement>(
+    '[data-testid="memory-undo"] button',
+  );
+  assert.ok(undo, "Undo must be inside the panel");
+  await act(async () => {
+    undo.click();
+  });
+  await flush();
+}
+
 test("deleting a memory removes it and Undo restores it", async () => {
   list
     .mockResolvedValueOnce(response({ user: [mem()] }))
@@ -328,21 +339,9 @@ test("deleting a memory removes it and Undo restores it", async () => {
   await flush();
   assert.deepEqual(remove.mock.calls[0], ["ws1", "m1"]);
 
-  // Pull the Undo action off the success toast and fire it.
-  const undoCall = vi
-    .mocked(toast.success)
-    .mock.calls.find(
-      (call) =>
-        typeof call[1] === "object" && call[1] !== null && "action" in call[1],
-    );
-  assert.ok(undoCall);
-  const options = undoCall[1] as unknown as {
-    action: { onClick: () => void };
-  };
-  await act(async () => {
-    options.action.onClick();
-  });
-  await flush();
+  // The settings dialog treats a click on a toast as a click outside and
+  // closes, so Undo has to be a button inside the panel itself.
+  await clickUndo(element);
   assert.deepEqual(restore.mock.calls[0], ["ws1", "m1"]);
 });
 
@@ -377,20 +376,7 @@ test("a fast Undo is not overwritten by the delete's slower reload", async () =>
   await flush();
 
   // Fire Undo: restore resolves, the restore's (newer) reload starts.
-  const undoCall = vi
-    .mocked(toast.success)
-    .mock.calls.find(
-      (call) =>
-        typeof call[1] === "object" && call[1] !== null && "action" in call[1],
-    );
-  assert.ok(undoCall);
-  const options = undoCall[1] as unknown as {
-    action: { onClick: () => void };
-  };
-  await act(async () => {
-    options.action.onClick();
-  });
-  await flush();
+  await clickUndo(container);
 
   // Resolve out of order: the restore's reload (restored list) lands first, then
   // the delete's older reload (empty) — which must be ignored.
@@ -411,4 +397,26 @@ test("no workspace means no request and an empty state", async () => {
   );
   assert.equal(list.mock.calls.length, 0);
   assert.match(container.textContent ?? "", /Open a workspace/i);
+});
+
+test("the Undo notice goes away once the memory is restored", async () => {
+  list
+    .mockResolvedValueOnce(response({ user: [mem()] }))
+    .mockResolvedValueOnce(response({ user: [] }))
+    .mockResolvedValue(response({ user: [mem()] }));
+  remove.mockResolvedValue({ ok: true });
+  restore.mockResolvedValue({ ok: true });
+  const element = await render();
+  const deleteButton = element.querySelector<HTMLButtonElement>(
+    '[data-testid="memory-row"] button[aria-label="Delete memory"]',
+  );
+  assert.ok(deleteButton);
+  await act(async () => {
+    deleteButton.click();
+  });
+  await flush();
+  assert.ok(element.querySelector('[data-testid="memory-undo"]'));
+  await clickUndo(element);
+  assert.equal(element.querySelector('[data-testid="memory-undo"]'), null);
+  assert.equal(rows(element).length, 1);
 });
