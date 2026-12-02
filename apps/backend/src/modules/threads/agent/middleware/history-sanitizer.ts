@@ -8,7 +8,11 @@ import {
 } from "@langchain/core/messages";
 import { REMOVE_ALL_MESSAGES } from "@langchain/langgraph";
 import { createMiddleware } from "langchain";
-import { isMemoryToolName } from "../../memory-tool-redaction";
+import {
+  isPrivateToolName,
+  privateToolResultType,
+  PRIVATE_TOOL_RESULT_MARKERS,
+} from "../../private-tool-redaction";
 
 function imageBlockToHistoryText(
   block: Record<string, unknown>,
@@ -85,26 +89,30 @@ export function sanitizeMessagesForHistory(messages: unknown) {
 }
 
 // ---------------------------------------------------------------------------
-// Memory history scrubbing
+// Private-tool history scrubbing
 //
-// Long-term memory applies only to the creator's own private, attended,
-// top-level chat. When a turn is not memory-eligible — a shared or workspace
-// thread, another member, memory switched off, an unattended run, a sub-agent —
-// the model must not read the creator's memory from history that was written
-// while the thread was private. Before the messages reach the model (and before
-// the summarizer reads them, so a new summary cannot copy memory into a shared
-// thread), a `memory_save` / `memory_forget` tool call's arguments and its
-// result message are replaced by a neutral placeholder. The tool-call identity
-// and pairing are kept so the provider still sees a valid call/result pair.
+// Two chat tool families carry text that belongs to the creator alone: the
+// memory tools (`memory_save` / `memory_forget`) echo the creator's long-term
+// memory, and the chat-history tools (`chat_search` / `chat_read`) return text
+// from the creator's OTHER private chats. Both apply only to the creator's own
+// private, attended, top-level chat. When a turn is not memory-eligible — a
+// shared or workspace thread, another member, memory switched off, an
+// unattended run, a sub-agent — the model must not read that text from history
+// written while the thread was private. Before the messages reach the model
+// (and before the summarizer reads them, so a new summary cannot copy the text
+// into a shared thread), each private tool call's arguments and its result
+// message are replaced by a neutral placeholder that keeps the tool's own
+// result type. The tool-call identity and pairing are kept so the provider
+// still sees a valid call/result pair.
 //
 // This happens only in the model request; the checkpoint is never rewritten, so
-// a later eligible turn by the creator still has the real memory.
+// a later eligible turn by the creator still has the real text.
 // ---------------------------------------------------------------------------
 
-const NEUTRAL_MEMORY_RESULT = JSON.stringify({
-  type: "memory_tool_result",
-  redacted: true,
-});
+/** The neutral placeholder that keeps a private result's own card marker. */
+function neutralResultFor(resultType: string): string {
+  return JSON.stringify({ type: resultType, redacted: true });
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -112,7 +120,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Normalized LangChain `tool_calls`: blank a memory call's args. */
+/** Normalized LangChain `tool_calls`: blank a private call's args. */
 function scrubNormalizedToolCalls(value: unknown): {
   value: unknown;
   changed: boolean;
@@ -121,7 +129,7 @@ function scrubNormalizedToolCalls(value: unknown): {
   let changed = false;
   const next = value.map((call) => {
     const record = asRecord(call);
-    if (!record || !isMemoryToolName(record.name)) return call;
+    if (!record || !isPrivateToolName(record.name)) return call;
     changed = true;
     return { ...record, args: {} };
   });
@@ -138,7 +146,7 @@ function scrubRawToolCalls(value: unknown): {
   const next = value.map((call) => {
     const record = asRecord(call);
     const fn = asRecord(record?.function);
-    if (!record || !fn || !isMemoryToolName(fn.name)) return call;
+    if (!record || !fn || !isPrivateToolName(fn.name)) return call;
     changed = true;
     return { ...record, function: { ...fn, arguments: "{}" } };
   });
@@ -154,7 +162,11 @@ function scrubContentToolUse(content: unknown): {
   let changed = false;
   const next = content.map((block) => {
     const record = asRecord(block);
-    if (!record || record.type !== "tool_use" || !isMemoryToolName(record.name))
+    if (
+      !record ||
+      record.type !== "tool_use" ||
+      !isPrivateToolName(record.name)
+    )
       return block;
     changed = true;
     return { ...record, input: {} };
@@ -162,49 +174,65 @@ function scrubContentToolUse(content: unknown): {
   return { content: changed ? next : content, changed };
 }
 
-/** Whether a tool message's own content is a memory tool result. */
-function isMemoryResultContent(content: unknown): boolean {
-  // A memory result is small; a string far larger than one cannot be one, and
-  // the pairing id / tool name already catch the normal case.
+// A `chat_read` result can run to ~12k chars (its 12,000-char page content cap
+// plus a bounded title, header and JSON overhead). This bound sits well above
+// that worst case so a real result is never missed, yet keeps the parse of an
+// unrelated payload that merely mentions a marker cheap and bounded. The marker
+// substring is checked first, so the common large payload returns at once.
+const PRIVATE_RESULT_CONTENT_MAX_CHARS = 32_768;
+
+/** The result type if a tool message's own content IS a private tool result. */
+function privateResultContentType(content: unknown): string | undefined {
   if (
     typeof content !== "string" ||
-    content.length > 4096 ||
-    !content.includes("memory_tool_result")
+    content.length > PRIVATE_RESULT_CONTENT_MAX_CHARS
   ) {
-    return false;
+    return undefined;
   }
+  let hasMarker = false;
+  for (const marker of PRIVATE_TOOL_RESULT_MARKERS) {
+    if (content.includes(marker)) {
+      hasMarker = true;
+      break;
+    }
+  }
+  if (!hasMarker) return undefined;
   try {
-    const parsed = JSON.parse(content) as unknown;
-    return asRecord(parsed)?.type === "memory_tool_result";
+    const type = asRecord(JSON.parse(content) as unknown)?.type;
+    return typeof type === "string" && PRIVATE_TOOL_RESULT_MARKERS.has(type)
+      ? type
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 /**
- * Replace the memory a non-eligible turn must not read with a neutral marker,
- * in every representation a provider might serialize: the normalized tool calls,
- * the raw OpenAI tool calls, the Anthropic content blocks, and the tool result
- * message (content and artifact). Messages are mapped one to one, so counts,
- * order, types and ids — and therefore pairing and the summarizer's index math —
- * are preserved.
+ * Replace the private text a non-eligible turn must not read with a neutral
+ * marker, in every representation a provider might serialize: the normalized
+ * tool calls, the raw OpenAI tool calls, the Anthropic content blocks, and the
+ * tool result message (content and artifact). Messages are mapped one to one,
+ * so counts, order, types and ids — and therefore pairing and the summarizer's
+ * index math — are preserved. Each result keeps its own card marker.
  */
-export function scrubMemoryToolHistory(messages: unknown): {
+export function scrubPrivateToolHistory(messages: unknown): {
   messages: BaseMessage[];
   changed: boolean;
 } {
   if (!Array.isArray(messages)) return { messages: [], changed: false };
 
-  // Tool-call ids that belong to a memory tool, so a result message with no
-  // `name` of its own is still recognized by its pairing id.
-  const memoryCallIds = new Set<string>();
+  // Tool-call ids that belong to a private tool, mapped to the result type to
+  // stamp, so a result message with no `name` of its own is still recognized by
+  // its pairing id and redacted with the right card marker.
+  const privateCallIdToType = new Map<string, string>();
   for (const message of messages) {
     if (!AIMessage.isInstance(message)) continue;
     for (const call of Array.isArray(message.tool_calls)
       ? message.tool_calls
       : []) {
-      if (isMemoryToolName(call.name) && typeof call.id === "string") {
-        memoryCallIds.add(call.id);
+      const type = privateToolResultType(call.name);
+      if (type && typeof call.id === "string") {
+        privateCallIdToType.set(call.id, type);
       }
     }
   }
@@ -237,16 +265,17 @@ export function scrubMemoryToolHistory(messages: unknown): {
     }
 
     if (ToolMessage.isInstance(message)) {
-      const isMemory =
-        isMemoryToolName(message.name) ||
-        (typeof message.tool_call_id === "string" &&
-          memoryCallIds.has(message.tool_call_id)) ||
-        isMemoryResultContent(message.content);
-      if (!isMemory) return message;
+      const resultType =
+        privateToolResultType(message.name) ??
+        (typeof message.tool_call_id === "string"
+          ? privateCallIdToType.get(message.tool_call_id)
+          : undefined) ??
+        privateResultContentType(message.content);
+      if (!resultType) return message;
       changed = true;
       return new ToolMessage({
         id: message.id,
-        content: NEUTRAL_MEMORY_RESULT,
+        content: neutralResultFor(resultType),
         tool_call_id: message.tool_call_id,
         name: message.name,
         additional_kwargs: message.additional_kwargs,
@@ -262,19 +291,19 @@ export function scrubMemoryToolHistory(messages: unknown): {
 }
 
 /**
- * The model-request choke point for memory privacy. On a non-eligible turn it
- * scrubs the history before the model — and the summarizer, which reads the
- * same `request.messages` — sees it. On an eligible turn it does nothing. It
- * never writes the checkpoint, so a later eligible turn still has the memory.
+ * The model-request choke point for private-tool privacy. On a non-eligible
+ * turn it scrubs the history before the model — and the summarizer, which reads
+ * the same `request.messages` — sees it. On an eligible turn it does nothing. It
+ * never writes the checkpoint, so a later eligible turn still has the real text.
  */
-export function createSourceWeftMemoryHistoryScrubMiddleware(input: {
+export function createSourceWeftPrivateToolHistoryScrubMiddleware(input: {
   memoryEligible: boolean;
 }) {
   return createMiddleware({
-    name: "SourceWeftMemoryHistoryScrub",
+    name: "SourceWeftPrivateToolHistoryScrub",
     wrapModelCall: async (request, handler) => {
       if (input.memoryEligible) return handler(request);
-      const scrubbed = scrubMemoryToolHistory(request.messages);
+      const scrubbed = scrubPrivateToolHistory(request.messages);
       return scrubbed.changed
         ? handler({ ...request, messages: scrubbed.messages })
         : handler(request);

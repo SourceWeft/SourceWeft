@@ -121,7 +121,7 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {
@@ -233,7 +233,7 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {
@@ -336,7 +336,7 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {
@@ -514,7 +514,7 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {
@@ -610,7 +610,7 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {
@@ -703,7 +703,7 @@ exports[`a turn with no origin provider is assembled exactly as before > unatten
           "tools": [],
         },
         {
-          "name": "SourceWeftMemoryHistoryScrub",
+          "name": "SourceWeftPrivateToolHistoryScrub",
           "tools": [],
         },
         {

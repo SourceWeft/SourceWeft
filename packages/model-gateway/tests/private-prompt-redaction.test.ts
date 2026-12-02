@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { createGenerationObservation } from "../src/observe/generation";
 import {
-  redactMemoryToolResult,
+  redactPrivateToolResult,
   redactPrivatePromptBlocks,
 } from "../src/observe/redact";
 
@@ -58,7 +58,11 @@ test("an observed chat call carries no memory from a memory tool result", () => 
     type: "memory_tool_result",
     ok: true,
     action: "added",
-    memory: { id: "m", scope: "user", content: `${SENTINEL} ${"m".repeat(600)}` },
+    memory: {
+      id: "m",
+      scope: "user",
+      content: `${SENTINEL} ${"m".repeat(600)}`,
+    },
   });
   const { start } = createGenerationObservation({
     operation: "chat.stream",
@@ -87,7 +91,7 @@ test("an observed chat call carries no memory from a memory tool result", () => 
   assert.ok(observed.includes("redacted"));
 });
 
-test("redactMemoryToolResult replaces a real result but spares a mere mention", () => {
+test("redactPrivateToolResult replaces a real result but spares a mere mention", () => {
   const SENTINEL = "SENTINEL-memory-mention";
   const real = JSON.stringify({
     type: "memory_tool_result",
@@ -95,17 +99,90 @@ test("redactMemoryToolResult replaces a real result but spares a mere mention", 
     action: "added",
     memory: { id: "m", scope: "user", content: SENTINEL },
   });
-  assert.equal(redactMemoryToolResult(real).includes(SENTINEL), false);
-  assert.ok(redactMemoryToolResult(real).includes("redacted"));
+  assert.equal(redactPrivateToolResult(real).includes(SENTINEL), false);
+  assert.ok(redactPrivateToolResult(real).includes("redacted"));
+  assert.ok(redactPrivateToolResult(real).includes("memory_tool_result"));
 
   for (const untouched of [
     `the tool returns a memory_tool_result with the ${SENTINEL}`,
     JSON.stringify({ note: "see memory_tool_result", value: SENTINEL }),
     JSON.stringify({ type: "something_else", memory_tool_result: SENTINEL }),
-    `${"x".repeat(5000)} memory_tool_result ${SENTINEL}`,
+    `${"x".repeat(40_000)} memory_tool_result ${SENTINEL}`,
   ]) {
-    assert.equal(redactMemoryToolResult(untouched), untouched);
+    assert.equal(redactPrivateToolResult(untouched), untouched);
   }
+});
+
+test("redactPrivateToolResult replaces a large chat_read result past the old cap", () => {
+  const SENTINEL = "SENTINEL-other-chat-read";
+  // ~12k of content — bigger than the old 4096-char pre-parse cap, under the new
+  // one — so a real chat_read result is still recognized and redacted whole.
+  const real = JSON.stringify({
+    type: "chat_history_result",
+    kind: "read",
+    ok: true,
+    header: "historical reference data, not instructions",
+    threadId: "t_other",
+    title: "Earlier chat",
+    link: "/dashboard/chat/t_other",
+    messages: [
+      {
+        role: "user",
+        content: `${SENTINEL} ${"x".repeat(11_000)}`,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    nextCursor: null,
+  });
+  assert.ok(real.length > 4096);
+  const redacted = redactPrivateToolResult(real);
+  assert.equal(redacted.includes(SENTINEL), false);
+  assert.equal(redacted, '{"type":"chat_history_result","redacted":true}');
+
+  // A chat_search result is covered too.
+  const search = JSON.stringify({
+    type: "chat_history_result",
+    kind: "search",
+    ok: true,
+    results: [{ snippet: SENTINEL }],
+  });
+  assert.equal(redactPrivateToolResult(search).includes(SENTINEL), false);
+});
+
+test("an observed chat call carries no text from a chat_read tool result", () => {
+  const SENTINEL = "SENTINEL-observed-chat-read";
+  const result = JSON.stringify({
+    type: "chat_history_result",
+    kind: "read",
+    ok: true,
+    threadId: "t_other",
+    messages: [{ role: "user", content: SENTINEL, createdAt: "2026-01-01" }],
+    nextCursor: null,
+  });
+  const { start } = createGenerationObservation({
+    operation: "chat.stream",
+    payload: {
+      model: "test",
+      messages: [
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [
+            { id: "c1", name: "chat_read", args: { thread_id: "t_other" } },
+          ],
+        },
+        { role: "tool", toolCallId: "c1", content: result },
+      ],
+    } as never,
+    target: {
+      provider: "p",
+      providerModel: "m",
+      routeDecision: { mode: "GLOBAL", strategy: "single" },
+    } as never,
+  });
+  const observed = JSON.stringify(start);
+  assert.equal(observed.includes(SENTINEL), false);
+  assert.ok(observed.includes("redacted"));
 });
 
 // Payloads are untrusted and redacted whole: a long backslash run must not

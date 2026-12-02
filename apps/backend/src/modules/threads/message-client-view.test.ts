@@ -335,8 +335,9 @@ test("assistant client view sends each sandbox operation once and the SDK restor
 });
 
 const SENTINEL = "SENTINEL-memory-view";
+const HISTORY_SENTINEL = "SENTINEL-other-chat-view";
 
-function memoryAssistantMetadata(): Record<string, unknown> {
+function privateToolAssistantMetadata(): Record<string, unknown> {
   return {
     toolCalls: [
       {
@@ -353,12 +354,33 @@ function memoryAssistantMetadata(): Record<string, unknown> {
         sequence: 1,
       },
       {
+        id: "hist-1",
+        tool: "chat_read",
+        input: { thread_id: "t_9" },
+        output: {
+          type: "chat_history_result",
+          kind: "read",
+          ok: true,
+          threadId: "t_9",
+          messages: [
+            {
+              role: "user",
+              content: HISTORY_SENTINEL,
+              createdAt: "2026-01-01",
+            },
+          ],
+          nextCursor: null,
+        },
+        status: "completed",
+        sequence: 2,
+      },
+      {
         id: "search-1",
         tool: "search_sources",
         input: { query: "invoice" },
         output: { pages: 1 },
         status: "completed",
-        sequence: 2,
+        sequence: 3,
       },
     ],
     traceParts: [
@@ -372,38 +394,69 @@ function memoryAssistantMetadata(): Record<string, unknown> {
         input: { content: SENTINEL },
         output: { memory: { content: SENTINEL } },
       },
+      {
+        id: "hist-1",
+        kind: "tool",
+        order: 1,
+        toolCallId: "hist-1",
+        tool: "chat_read",
+        status: "completed",
+        input: { thread_id: "t_9" },
+        output: { messages: [{ content: HISTORY_SENTINEL }] },
+      },
     ],
   };
 }
 
-test("a non-creator never receives the memory tool's arguments or result", () => {
+test("a non-creator never receives a private tool's arguments or result", () => {
   const view = projectThreadMessageForClient(
-    message("assistant", memoryAssistantMetadata()),
-    { redactMemory: true },
+    message("assistant", privateToolAssistantMetadata()),
+    { redactPrivateTools: true },
   ).metadata;
-  assert.equal(JSON.stringify(view).includes(SENTINEL), false);
+  const serialized = JSON.stringify(view);
+  assert.equal(serialized.includes(SENTINEL), false);
+  assert.equal(serialized.includes(HISTORY_SENTINEL), false);
 
   const calls = view.toolCalls as Array<Record<string, unknown>>;
   const memory = calls.find((call) => call.tool === "memory_save")!;
   assert.deepEqual(memory.input, {});
-  assert.deepEqual(memory.output, { type: "memory_tool_result", redacted: true });
+  assert.deepEqual(memory.output, {
+    type: "memory_tool_result",
+    redacted: true,
+  });
   // Its identity and status survive so the card can show that a memory ran.
   assert.equal(memory.id, "mem-1");
   assert.equal(memory.status, "completed");
+  // chat_read is stripped but keeps the chat-history marker so its card renders.
+  const history = calls.find((call) => call.tool === "chat_read")!;
+  assert.deepEqual(history.input, {});
+  assert.deepEqual(history.output, {
+    type: "chat_history_result",
+    redacted: true,
+  });
   // A different tool on the same message is untouched.
   const other = calls.find((call) => call.tool === "search_sources")!;
   assert.deepEqual(other.output, { pages: 1 });
-  // The trace part's memory output is gone too.
-  const part = (view.traceParts as Array<Record<string, unknown>>)[0]!;
-  assert.deepEqual(part.output, { type: "memory_tool_result", redacted: true });
+  // The trace parts' private output is gone too.
+  const parts = view.traceParts as Array<Record<string, unknown>>;
+  assert.deepEqual(parts[0]!.output, {
+    type: "memory_tool_result",
+    redacted: true,
+  });
+  assert.deepEqual(parts[1]!.output, {
+    type: "chat_history_result",
+    redacted: true,
+  });
 });
 
-test("the thread creator's own view keeps the memory content", () => {
-  for (const options of [undefined, { redactMemory: false }]) {
+test("the thread creator's own view keeps the private tool content", () => {
+  for (const options of [undefined, { redactPrivateTools: false }]) {
     const view = projectThreadMessageForClient(
-      message("assistant", memoryAssistantMetadata()),
+      message("assistant", privateToolAssistantMetadata()),
       options,
     ).metadata;
-    assert.ok(JSON.stringify(view).includes(SENTINEL));
+    const serialized = JSON.stringify(view);
+    assert.ok(serialized.includes(SENTINEL));
+    assert.ok(serialized.includes(HISTORY_SENTINEL));
   }
 });

@@ -44,10 +44,45 @@ test("replaces a memory tool result whole, as an object and as a string", () => 
       memory: { id: "m", scope: "user", content: SENTINEL },
     },
   }) as { output: Record<string, unknown> };
-  assert.deepEqual(object.output, { type: "memory_tool_result", redacted: true });
+  assert.deepEqual(object.output, {
+    type: "memory_tool_result",
+    redacted: true,
+  });
 
   const asString = redactValue(
-    JSON.stringify({ type: "memory_tool_result", memory: { content: SENTINEL } }),
+    JSON.stringify({
+      type: "memory_tool_result",
+      memory: { content: SENTINEL },
+    }),
+  );
+  assert.equal(JSON.stringify(asString).includes(SENTINEL), false);
+});
+
+test("replaces a chat-history tool result whole, as an object and as a string", () => {
+  const SENTINEL = "SENTINEL-other-chat-7f3a";
+  const object = redactValue({
+    output: {
+      type: "chat_history_result",
+      kind: "read",
+      ok: true,
+      threadId: "t_other",
+      messages: [{ role: "user", content: SENTINEL, createdAt: "2026-01-01" }],
+      nextCursor: null,
+    },
+  }) as { output: Record<string, unknown> };
+  assert.deepEqual(object.output, {
+    type: "chat_history_result",
+    redacted: true,
+  });
+
+  // A large (~12k) chat_read result as a serialized tool-message string.
+  const asString = redactValue(
+    JSON.stringify({
+      type: "chat_history_result",
+      kind: "read",
+      ok: true,
+      messages: [{ content: `${SENTINEL} ${"x".repeat(11_000)}` }],
+    }),
   );
   assert.equal(JSON.stringify(asString).includes(SENTINEL), false);
 });

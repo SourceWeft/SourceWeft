@@ -36,7 +36,7 @@ import {
   updateChatThreadRunProgress,
 } from "./repository";
 import { chatRunStreamManager } from "./stream-manager";
-import { redactMemoryFromSsePayload } from "../memory-tool-redaction";
+import { redactPrivateToolsFromSsePayload } from "../private-tool-redaction";
 import { findThreadRecord } from "../thread/repository";
 import { assertTurnAllowedInThread } from "../thread/host-owned";
 import { SOURCEWEFT_WEB_RUN_STOP_SUFFIX } from "./constants";
@@ -723,11 +723,12 @@ export class DurableChatRunService {
   }): AsyncGenerator<string> {
     let run = await resolveViewableRun(input);
     // A follower who is not the run's initiator (so not the thread's creator)
-    // must not read the creator's memory in a replayed memory tool event.
+    // must not read the creator's private text in a replayed private tool event
+    // (memory, or `chat_search` / `chat_read`).
     const forViewer = (payload: string) =>
       input.userId === run.userId
         ? payload
-        : redactMemoryFromSsePayload(payload);
+        : redactPrivateToolsFromSsePayload(payload);
     let offset = 0;
     let lastHeartbeatAt = Date.now();
     let sawErrorEvent = false;

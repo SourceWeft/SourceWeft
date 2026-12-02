@@ -2,16 +2,18 @@ import { compactToolCallOutputsForClient } from "@sourceweft/contracts";
 import type { MessageRecord } from "../content/types";
 import { toObjectRecord } from "../../shared/records";
 import { sanitizeThreadMessageMetadataForClient } from "./agent/turn/output-normalizer";
-import { redactMemoryFromAssistantMetadata } from "./memory-tool-redaction";
+import { redactPrivateToolsFromAssistantMetadata } from "./private-tool-redaction";
 import { reasoningSegmentsWithoutText } from "./turn/trace-metadata";
 import { normalizeMcpDisplay } from "./turn/trace-parts";
 
 /**
- * Read-time options. `redactMemory` is set when the viewer is not the thread's
- * creator: a shared thread may hold memory tool calls whose arguments and
- * results are the creator's private memory, which no other person may read.
+ * Read-time options. `redactPrivateTools` is set when the viewer is not the
+ * thread's creator: a shared thread may hold private tool calls (memory, or
+ * `chat_search` / `chat_read`) whose arguments and results are the creator's
+ * private text — their long-term memory, or text from their other private
+ * chats — which no other person may read.
  */
-export type ProjectThreadMessageOptions = { redactMemory?: boolean };
+export type ProjectThreadMessageOptions = { redactPrivateTools?: boolean };
 
 /**
  * The `/messages` view of a stored message. Storage is not changed: this is
@@ -43,8 +45,8 @@ export function projectThreadMessageForClient(
     return { ...message, metadata };
   }
   const projected = projectAssistantMetadataForClient(metadata);
-  const viewed = options.redactMemory
-    ? redactMemoryFromAssistantMetadata(projected)
+  const viewed = options.redactPrivateTools
+    ? redactPrivateToolsFromAssistantMetadata(projected)
     : projected;
   return { ...message, metadata: compactToolCallOutputsForClient(viewed) };
 }

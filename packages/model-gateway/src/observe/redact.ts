@@ -32,31 +32,43 @@ export function redactPrivatePromptBlocks(text: string): string {
 }
 
 /**
- * A chat memory tool (`memory_save` / `memory_forget`) echoes the saved memory
- * in its result so the owner's chat card can show it, and that result is
- * replayed to the model as a tool message on the next turn. Observation records
- * are admin-readable, so a tool result marked as private memory is replaced
- * whole before any preview is taken. The marker literal mirrors
- * `MEMORY_TOOL_RESULT_TYPE` in `packages/contracts/src/memory.ts`; this package
- * cannot import contracts.
+ * A private chat tool echoes private text in its result so the owner's chat card
+ * can show it, and that result is replayed to the model as a tool message on the
+ * next turn: `memory_save` / `memory_forget` echo the saved memory, and
+ * `chat_search` / `chat_read` return text from the owner's other private chats.
+ * Observation records are admin-readable, so a tool result marked as private is
+ * replaced whole before any preview is taken, keeping its own type marker. The
+ * marker literals mirror `MEMORY_TOOL_RESULT_TYPE` in
+ * `packages/contracts/src/memory.ts` and `CHAT_HISTORY_TOOL_RESULT_TYPE` in
+ * `packages/contracts/src/chat-history.ts`; this package cannot import contracts.
  *
- * Only a string that actually *is* a memory tool result is replaced: it must
- * parse as a JSON object whose top-level `type` is the marker. A message that
- * merely mentions the marker is left alone. Redaction runs on the whole value
+ * Only a string that actually *is* a private tool result is replaced: it must
+ * parse as a JSON object whose top-level `type` is one of the markers. A message
+ * that merely mentions a marker is left alone. Redaction runs on the whole value
  * before any preview or hash is taken, so the string here is the complete
- * result, never a truncated prefix; a result is small (content is capped at 500
- * chars), so a string far larger than one cannot be one and is skipped without
- * parsing. `JSON.parse` is linear, so this stays cheap with no backtracking.
+ * result, never a truncated prefix.
+ *
+ * A memory result is small, but a `chat_read` result can run to ~12k chars (its
+ * 12,000-char page content cap plus a bounded title, header and JSON overhead),
+ * so the pre-parse cap sits well above that worst case — a real result is never
+ * missed — while still bounding the cost of an unrelated payload that merely
+ * contains a marker substring. The cheap marker check runs first, so the common
+ * large payload returns at once; `JSON.parse` is linear, so this stays cheap
+ * with no backtracking.
  */
-const MEMORY_TOOL_RESULT_MARKER = "memory_tool_result";
-const MEMORY_TOOL_RESULT_REDACTED = `{"type":"${MEMORY_TOOL_RESULT_MARKER}","redacted":true}`;
-const MEMORY_TOOL_RESULT_MAX_CHARS = 4096;
+const PRIVATE_TOOL_RESULT_MARKERS = [
+  "memory_tool_result",
+  "chat_history_result",
+] as const;
+const PRIVATE_TOOL_RESULT_MAX_CHARS = 32_768;
 
-export function redactMemoryToolResult(text: string): string {
-  if (
-    text.length > MEMORY_TOOL_RESULT_MAX_CHARS ||
-    !text.includes(MEMORY_TOOL_RESULT_MARKER)
-  ) {
+function privateToolResultReplacement(marker: string): string {
+  return `{"type":"${marker}","redacted":true}`;
+}
+
+export function redactPrivateToolResult(text: string): string {
+  if (text.length > PRIVATE_TOOL_RESULT_MAX_CHARS) return text;
+  if (!PRIVATE_TOOL_RESULT_MARKERS.some((marker) => text.includes(marker))) {
     return text;
   }
   let parsed: unknown;
@@ -65,10 +77,12 @@ export function redactMemoryToolResult(text: string): string {
   } catch {
     return text;
   }
-  return parsed !== null &&
-    typeof parsed === "object" &&
-    !Array.isArray(parsed) &&
-    (parsed as { type?: unknown }).type === MEMORY_TOOL_RESULT_MARKER
-    ? MEMORY_TOOL_RESULT_REDACTED
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return text;
+  }
+  const type = (parsed as { type?: unknown }).type;
+  return typeof type === "string" &&
+    (PRIVATE_TOOL_RESULT_MARKERS as readonly string[]).includes(type)
+    ? privateToolResultReplacement(type)
     : text;
 }

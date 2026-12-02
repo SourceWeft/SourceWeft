@@ -1,5 +1,8 @@
 import { eq, and } from "drizzle-orm";
-import { redactPrivatePromptBlocks } from "../../shared/model-gateway/private-prompt-blocks";
+import {
+  redactPrivatePromptBlocks,
+  redactPrivateToolResult,
+} from "../../shared/model-gateway/private-prompt-blocks";
 import {
   db,
   llmAuditAccessLogs,
@@ -115,7 +118,9 @@ function policyText(value: string | null | undefined, mode?: AuditPayloadMode) {
 
 /** For error messages, which can quote the request that failed. */
 function safeText(value: string | null | undefined) {
-  return value == null ? null : redactPrivatePromptBlocks(value);
+  return value == null
+    ? null
+    : redactPrivateToolResult(redactPrivatePromptBlocks(value));
 }
 
 /**

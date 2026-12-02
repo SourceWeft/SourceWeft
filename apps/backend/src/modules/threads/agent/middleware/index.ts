@@ -24,7 +24,7 @@ import {
 import { createKnowledgeFilesystemToolDescriptionMiddleware } from "./filesystem-descriptions";
 import {
   createSourceWeftImageHistorySanitizerMiddleware,
-  createSourceWeftMemoryHistoryScrubMiddleware,
+  createSourceWeftPrivateToolHistoryScrubMiddleware,
 } from "./history-sanitizer";
 import { createSourceWeftUnansweredToolCallsMiddleware } from "./unanswered-tool-calls";
 import {
@@ -192,7 +192,9 @@ export function createSourceWeftSubagentMiddlewareStack(
     }),
     // Sub-agents are never memory-eligible; always scrub. Placed outside the
     // summarization middleware so the summarizer reads scrubbed history too.
-    createSourceWeftMemoryHistoryScrubMiddleware({ memoryEligible: false }),
+    createSourceWeftPrivateToolHistoryScrubMiddleware({
+      memoryEligible: false,
+    }),
     createSourceWeftSummarizationMiddleware({
       userMessageId: input.toolObservabilityContext?.userMessageId,
       backend: input.backend,
@@ -292,10 +294,11 @@ export async function createSourceWeftAgentMiddlewareStack(
       onFailure: "error",
     }),
     // A turn that long-term memory does not apply to must not send the
-    // creator's memory to the model or let the summarizer copy it into a new
+    // creator's memory — or text from their other private chats (chat_search /
+    // chat_read) — to the model, or let the summarizer copy it into a new
     // summary. Outside the summarization middleware so it reads scrubbed history
     // too; it only rewrites the model request, never the checkpoint.
-    createSourceWeftMemoryHistoryScrubMiddleware({
+    createSourceWeftPrivateToolHistoryScrubMiddleware({
       memoryEligible: input.memoryEligible === true,
     }),
     // Deep Agents merges same-named middleware by replacement. This takes the
@@ -353,9 +356,9 @@ export {
 export { createKnowledgeFilesystemToolDescriptionMiddleware } from "./filesystem-descriptions";
 export {
   createSourceWeftImageHistorySanitizerMiddleware,
-  createSourceWeftMemoryHistoryScrubMiddleware,
+  createSourceWeftPrivateToolHistoryScrubMiddleware,
   sanitizeMessagesForHistory,
-  scrubMemoryToolHistory,
+  scrubPrivateToolHistory,
 } from "./history-sanitizer";
 export {
   createSourceWeftToolErrorMiddleware,
