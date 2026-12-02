@@ -5,8 +5,103 @@
  * with their memory through the database cascade. Each returns the number of
  * memories removed.
  */
-import { and, eq } from "drizzle-orm";
-import { db, lockUserForWrite, userMemories } from "./repository";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import {
+  memoryExtractionCalls,
+  memoryExtractionCursors,
+  threads,
+} from "@sourceweft/db";
+import {
+  db,
+  lockUserForWrite,
+  type MemoryExecutor,
+  userMemories,
+} from "./repository";
+
+/**
+ * Extraction bookkeeping around the memories being removed: the cursors that
+ * mark how far a chat was read, the call records behind the daily cap, and the
+ * extraction floor. A team (and optionally one workspace) limits the removal to
+ * the chats inside it; with only a user it covers everything that person has.
+ *
+ * Deleting a cursor makes the sweep re-read a chat from `memory_extract_after`,
+ * so that floor is moved to now first — otherwise old text (said while a chat
+ * was shared, say) would be re-opened. The call records are the member's daily
+ * cap for the last 24h, so they are kept unless the account itself is gone
+ * (`accountDeletion`): deleting them for a member who merely left a workspace
+ * would reset their cap everywhere else.
+ */
+async function deleteExtractionRecords(
+  executor: MemoryExecutor,
+  filter: { userId?: string; teamId?: string; workspaceId?: string },
+  options: { accountDeletion?: boolean } = {},
+): Promise<void> {
+  // Without a user or a team filter the deletes below would have no WHERE and
+  // wipe every cursor and call record in the table. A `workspaceId` on its own
+  // only narrows the team's chats, so it is not enough on its own.
+  if (filter.userId === undefined && filter.teamId === undefined) {
+    throw new Error(
+      "deleteExtractionRecords needs a userId or teamId filter; refusing to delete all extraction records",
+    );
+  }
+  // The threads whose cursors this call deletes — the same set whose floor must
+  // move. (A cursor's `userId` is its thread's creator, so filtering threads by
+  // `created_by`, team and workspace matches the cursor filter below.)
+  await executor
+    .update(threads)
+    .set({ memoryExtractAfter: sql`now()` })
+    .where(
+      and(
+        filter.userId !== undefined
+          ? eq(threads.createdBy, filter.userId)
+          : undefined,
+        filter.teamId !== undefined
+          ? eq(threads.teamId, filter.teamId)
+          : undefined,
+        filter.workspaceId !== undefined
+          ? eq(threads.workspaceId, filter.workspaceId)
+          : undefined,
+      ),
+    );
+  const chats =
+    filter.teamId !== undefined
+      ? executor
+          .select({ id: threads.id })
+          .from(threads)
+          .where(
+            and(
+              eq(threads.teamId, filter.teamId),
+              filter.workspaceId !== undefined
+                ? eq(threads.workspaceId, filter.workspaceId)
+                : undefined,
+            ),
+          )
+      : undefined;
+  await executor
+    .delete(memoryExtractionCursors)
+    .where(
+      and(
+        filter.userId !== undefined
+          ? eq(memoryExtractionCursors.userId, filter.userId)
+          : undefined,
+        chats ? inArray(memoryExtractionCursors.threadId, chats) : undefined,
+      ),
+    );
+  // Only remove the daily-cap call records when the whole account is going
+  // away; otherwise the cap would reset for the member in every other workspace.
+  if (options.accountDeletion) {
+    await executor
+      .delete(memoryExtractionCalls)
+      .where(
+        and(
+          filter.userId !== undefined
+            ? eq(memoryExtractionCalls.userId, filter.userId)
+            : undefined,
+          chats ? inArray(memoryExtractionCalls.threadId, chats) : undefined,
+        ),
+      );
+  }
+}
 
 /** Every memory a person owns, in both scopes, for account deletion. */
 export async function deleteUserMemories(userId: string): Promise<number> {
@@ -17,6 +112,8 @@ export async function deleteUserMemories(userId: string): Promise<number> {
       .delete(userMemories)
       .where(eq(userMemories.userId, userId))
       .returning({ id: userMemories.id });
+    // The account itself is gone, so the daily-cap call records go too.
+    await deleteExtractionRecords(tx, { userId }, { accountDeletion: true });
     return rows.length;
   });
 }
@@ -26,11 +123,14 @@ export async function deleteUserMemories(userId: string): Promise<number> {
  * memories carry no team and follow their owner.
  */
 export async function deleteTeamMemories(teamId: string): Promise<number> {
-  const rows = await db
-    .delete(userMemories)
-    .where(eq(userMemories.teamId, teamId))
-    .returning({ id: userMemories.id });
-  return rows.length;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .delete(userMemories)
+      .where(eq(userMemories.teamId, teamId))
+      .returning({ id: userMemories.id });
+    await deleteExtractionRecords(tx, { teamId });
+    return rows.length;
+  });
 }
 
 /**
@@ -58,6 +158,11 @@ export async function deleteMemberMemories(input: {
         ),
       )
       .returning({ id: userMemories.id });
+    await deleteExtractionRecords(tx, {
+      userId: input.userId,
+      teamId: input.teamId,
+      workspaceId: input.workspaceId,
+    });
     return rows.length;
   });
 }

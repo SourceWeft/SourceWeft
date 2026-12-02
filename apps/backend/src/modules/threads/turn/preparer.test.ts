@@ -4,6 +4,9 @@ import { normalizeInvokedSkillIds } from "./invoked-skills";
 import type { EnabledSkillDescriptor } from "../../skills/types";
 import { resolveRequestedThreadProfileAlias } from "./requested-profile-alias";
 import { testExports } from "./preparer";
+import { MEMORY_PROFILE_ALIAS } from "../../../shared/model-gateway/memory-profile";
+
+const { assertRequestedChatProfileAllowed } = testExports;
 
 function skill(input: Partial<EnabledSkillDescriptor>): EnabledSkillDescriptor {
   return {
@@ -381,4 +384,30 @@ test("a turn takes its web pages from the stored message, then the request", () 
   assert.deepEqual(resolve({ existingWebPageParts: [storedWebPage] }), [
     storedWebPage,
   ]);
+});
+
+test("assertRequestedChatProfileAllowed rejects the reserved alias on a GLOBAL turn", () => {
+  for (const key of ["profileAlias", "modelAlias"] as const) {
+    assert.throws(
+      () => assertRequestedChatProfileAllowed({ [key]: MEMORY_PROFILE_ALIAS }),
+      (error: unknown) =>
+        error instanceof Error &&
+        (error as { code?: string }).code === "MODEL_PROFILE_ALIAS_INVALID",
+      key,
+    );
+  }
+});
+
+test("assertRequestedChatProfileAllowed ignores the alias for BYOK and lets ordinary aliases pass", () => {
+  // BYOK resolves a saved model, never the global profile, so it is left alone.
+  assertRequestedChatProfileAllowed({
+    executionMode: "BYOK",
+    profileAlias: MEMORY_PROFILE_ALIAS,
+    modelAlias: MEMORY_PROFILE_ALIAS,
+  });
+  // An ordinary GLOBAL turn is unaffected.
+  assertRequestedChatProfileAllowed({
+    profileAlias: "chat-default",
+    modelAlias: "chat-default",
+  });
 });

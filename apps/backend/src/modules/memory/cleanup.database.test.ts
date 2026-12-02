@@ -204,3 +204,146 @@ test("deleting the source thread keeps the memory and drops the link", async () 
 
   expect(await sourceOf()).toEqual({ sourceThreadId: null });
 });
+
+async function chatFor(actor: MemoryActor, createdBy = actor.userId) {
+  const [workspace] = await schema.db
+    .select({ id: schema.workspaces.id })
+    .from(schema.workspaces)
+    .where(eq(schema.workspaces.id, actor.workspaceId));
+  if (!workspace) {
+    await schema.db.insert(schema.workspaces).values({
+      id: actor.workspaceId,
+      organizationId: actor.teamId,
+      name: "Extraction cleanup test",
+      slug: `extraction-cleanup-${actor.workspaceId}`,
+    });
+  }
+  const threadId = randomUUID();
+  await schema.db.insert(schema.threads).values({
+    id: threadId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+    title: "Extraction cleanup test",
+    createdBy,
+  });
+  await schema.db.insert(schema.memoryExtractionCursors).values({
+    threadId,
+    userId: createdBy,
+    processedMessageId: randomUUID(),
+    processedMessageCreatedAt: new Date(),
+  });
+  await schema.db.insert(schema.memoryExtractionCalls).values({
+    id: randomUUID(),
+    userId: createdBy,
+    threadId,
+  });
+  return threadId;
+}
+
+async function extractionRows(threadIds: string[]) {
+  const cursors = await schema.db
+    .select({ id: schema.memoryExtractionCursors.threadId })
+    .from(schema.memoryExtractionCursors)
+    .where(inArray(schema.memoryExtractionCursors.threadId, threadIds));
+  const calls = await schema.db
+    .select({ id: schema.memoryExtractionCalls.threadId })
+    .from(schema.memoryExtractionCalls)
+    .where(inArray(schema.memoryExtractionCalls.threadId, threadIds));
+  return {
+    cursors: cursors.map((row) => row.id).sort(),
+    calls: calls.map((row) => row.id).sort(),
+  };
+}
+
+test("deleting a user's memories also removes their cursors and call records", async () => {
+  const actor = freshActor();
+  const colleague = { ...actor, userId: randomUUID() };
+  const mine = await chatFor(actor);
+  const theirs = await chatFor(colleague);
+
+  await cleanup.deleteUserMemories(actor.userId);
+
+  expect(await extractionRows([mine, theirs])).toEqual({
+    cursors: [theirs],
+    calls: [theirs],
+  });
+});
+
+test("deleting a team's memories removes its cursors but keeps the call records", async () => {
+  const actor = freshActor();
+  const inside = await chatFor(actor);
+  const outside = await chatFor({ ...freshActor(), userId: actor.userId });
+
+  await cleanup.deleteTeamMemories(actor.teamId);
+
+  // Cursors go; the daily-cap call records stay (the account is not deleted).
+  expect(await extractionRows([inside, outside])).toEqual({
+    cursors: [outside],
+    calls: [inside, outside].sort(),
+  });
+});
+
+test("deleting a member's memories removes only their cursors, keeping call records", async () => {
+  const actor = freshActor();
+  const sibling = { ...actor, workspaceId: randomUUID() };
+  const colleague = { ...actor, userId: randomUUID() };
+  const mine = await chatFor(actor);
+  const siblingChat = await chatFor(sibling);
+  const theirs = await chatFor(colleague);
+
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+  });
+  expect(await extractionRows([mine, siblingChat, theirs])).toEqual({
+    cursors: [siblingChat, theirs].sort(),
+    calls: [mine, siblingChat, theirs].sort(),
+  });
+
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+  });
+  expect(await extractionRows([siblingChat, theirs])).toEqual({
+    cursors: [theirs],
+    calls: [siblingChat, theirs].sort(),
+  });
+});
+
+test("deleting a member's memories moves the extraction floor for their chats", async () => {
+  const actor = freshActor();
+  const old = new Date("2020-01-01T00:00:00Z");
+  const chat = await chatFor(actor);
+  await schema.db
+    .update(schema.threads)
+    .set({ memoryExtractAfter: old })
+    .where(eq(schema.threads.id, chat));
+
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+  });
+
+  const [row] = await schema.db
+    .select({ at: schema.threads.memoryExtractAfter })
+    .from(schema.threads)
+    .where(eq(schema.threads.id, chat));
+  expect(row!.at.getTime()).toBeGreaterThan(old.getTime());
+});
+
+test("deleting a chat removes its cursor and keeps the call record without the link", async () => {
+  const actor = freshActor();
+  const chat = await chatFor(actor);
+
+  await schema.db.delete(schema.threads).where(eq(schema.threads.id, chat));
+
+  expect(await extractionRows([chat])).toEqual({ cursors: [], calls: [] });
+  const calls = await schema.db
+    .select()
+    .from(schema.memoryExtractionCalls)
+    .where(eq(schema.memoryExtractionCalls.userId, actor.userId));
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.threadId).toBeNull();
+});

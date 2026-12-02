@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import type { BillingSummaryResponse } from "@sourceweft/contracts";
 import type { LegacyBillingTestPort as ContentBillingPort } from "../../../test/billing-runtime";
-import { billingAdmission } from "./admission";
+import { admitCoveredScope, billingAdmission } from "./admission";
 
 function billingWith(
   billingMode: string,
@@ -66,4 +66,19 @@ test("disabled mode admits even at negative credits", async () => {
   });
 
   assert.equal(decision.allowed, true);
+});
+
+// A covered scope (e.g. automatic memory extraction) is never charged, so a
+// zero-credit member still runs: this is the admission `withBilledModelGateway`
+// applies to `intent.mode === "covered"`.
+test("a covered scope admits a member with zero credits in enforced mode", async () => {
+  const decision = await admitCoveredScope(
+    billingWith("enforced", 0),
+    scope.teamId,
+    scope.userId,
+  );
+
+  assert.equal(decision.allowed, true);
+  assert.equal(decision.availableCredits, 0);
+  assert.equal(decision.billingMode, "enforced");
 });

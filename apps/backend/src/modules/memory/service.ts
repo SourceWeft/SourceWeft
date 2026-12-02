@@ -12,6 +12,7 @@ import {
 } from "./limits";
 import { normalizeMemoryContent } from "./normalize";
 import { nextFromByok } from "./byok";
+import { bumpMemoryExtractAfter } from "./extract-after";
 import { containsSensitiveContent } from "./sensitive";
 import {
   accessibleWhere,
@@ -401,6 +402,11 @@ export async function clearMemories(actor: MemoryActor): Promise<number> {
       .delete(userMemories)
       .where(accessibleWhere(actor))
       .returning({ id: userMemories.id });
+    // Chats up to now must not feed the memories back in on the next sweep.
+    await bumpMemoryExtractAfter(
+      { userId: actor.userId, workspaceId: actor.workspaceId },
+      tx,
+    );
     return result.length;
   });
 }

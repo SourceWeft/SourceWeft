@@ -17,6 +17,7 @@ import {
   downloadArtifactObject,
   downloadChatImageObject,
 } from "../../sources/storage";
+import { bumpMemoryExtractAfter } from "../../memory/extract-after";
 import { teamAuditService } from "../../team-audit";
 import { workspaceService } from "../../workspace";
 import {
@@ -335,6 +336,9 @@ export class ThreadShareService {
     }
 
     if (revoked) {
+      // A revoked share makes the chat eligible for memory again; move the
+      // extraction floor so nothing said while it was shared is read in.
+      await bumpMemoryExtractAfter({ threadId: input.threadId });
       await teamAuditService.record({
         teamId: resolved.scope.teamId,
         actorUserId: input.userId,

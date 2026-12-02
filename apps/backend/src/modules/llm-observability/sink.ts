@@ -9,7 +9,7 @@ import type {
 } from "@sourceweft/model-gateway";
 import { db, llmGenerations } from "@sourceweft/db";
 import { endGeneration, recordGenerationError, startGeneration } from ".";
-import type { AuditPayloadMode } from "./types";
+import { payloadModeForFeature } from "./metadata-only-features";
 import { logger } from "../../shared/logger";
 import { workspaceService } from "../workspace";
 import {
@@ -247,19 +247,6 @@ async function resolveGenerationCost(
   }
 }
 
-// Features whose generation payloads must never be stored, even in preview.
-// Dictation transcripts are the spoken words of the person dictating: only
-// their duration, model and ids may be recorded, never the text itself.
-const METADATA_ONLY_FEATURES = new Set<string>(["chat.dictation"]);
-
-function payloadModeForFeature(
-  feature: string | null | undefined,
-): AuditPayloadMode | undefined {
-  return feature && METADATA_ONLY_FEATURES.has(feature)
-    ? "metadata_only"
-    : undefined;
-}
-
 export function createLlmObservabilitySink(options?: {
   resolveCost?: GenerationCostResolver;
 }): ObserveSink {
@@ -424,6 +411,18 @@ export function createLlmObservabilitySink(options?: {
 
       const { recordCompletedSpan } = await import("./writer");
 
+      const spanFeature = readAttributeString(attributes, "feature");
+      const spanOperation =
+        typeof attributes.operation === "string"
+          ? attributes.operation
+          : span.name;
+      // A metadata-only feature's span error can quote the private request, so
+      // the error message is dropped. The feature may ride either attribute, so
+      // check both the feature tag and the operation.
+      const spanPayloadMode =
+        payloadModeForFeature(spanFeature) ??
+        payloadModeForFeature(spanOperation);
+
       await recordCompletedSpan({
         traceId: span.traceId ?? null,
         spanId: span.spanId,
@@ -435,10 +434,7 @@ export function createLlmObservabilitySink(options?: {
         messageId: readAttributeString(attributes, "messageId", "message_id"),
         name: span.name,
         kind: "system",
-        operation:
-          typeof attributes.operation === "string"
-            ? attributes.operation
-            : span.name,
+        operation: spanOperation,
         provider:
           typeof attributes.provider === "string" ? attributes.provider : null,
         providerModel:
@@ -458,6 +454,7 @@ export function createLlmObservabilitySink(options?: {
         endedAt: new Date(span.endedAt),
         errorCode: span.errorCode ?? null,
         errorMessage: span.errorMessage ?? null,
+        payloadMode: spanPayloadMode,
         metadata: buildEventAttributes(attributes),
       });
     },

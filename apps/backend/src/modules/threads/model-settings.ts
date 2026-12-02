@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db, modelGatewayProfiles } from "@sourceweft/db";
 import { ContentError } from "../content/errors";
 import type { ModelProfileKind } from "../content/types";
+import { isReservedMemoryProfileAlias } from "../../shared/model-gateway/memory-profile";
 
 export type ThreadModelKind = "llm" | "image" | "vision";
 export type { ModelProfileKind };
@@ -253,6 +254,15 @@ export async function ensureProfileAliasExists(input: {
   profileKind: ModelProfileKind;
   profileAlias: string;
 }) {
+  // The memory-extraction profile is reserved and internal: it is never a
+  // selectable thread/persona model, so treat it as if it did not exist.
+  if (isReservedMemoryProfileAlias(input.profileAlias)) {
+    throw new ContentError(
+      400,
+      "MODEL_PROFILE_ALIAS_INVALID",
+      `Model profile alias '${input.profileAlias}' is not available for ${input.profileKind}`,
+    );
+  }
   const [row] = await db
     .select({ id: modelGatewayProfiles.id })
     .from(modelGatewayProfiles)
@@ -278,6 +288,13 @@ async function resolveActiveProfileModelAlias(input: {
   profileKind: ModelProfileKind;
   profileAlias: string;
 }) {
+  if (isReservedMemoryProfileAlias(input.profileAlias)) {
+    throw new ContentError(
+      400,
+      "MODEL_PROFILE_ALIAS_INVALID",
+      `Model profile alias '${input.profileAlias}' is not available for ${input.profileKind}`,
+    );
+  }
   const [row] = await db
     .select({ modelAlias: modelGatewayProfiles.modelAlias })
     .from(modelGatewayProfiles)
@@ -340,6 +357,11 @@ export async function hasActiveProfileAlias(input: {
   profileKind: ModelProfileKind;
   profileAlias: string;
 }) {
+  // Reserved internal alias: a thread that somehow pinned it is pruned back to
+  // the inherited default rather than kept on a hidden profile.
+  if (isReservedMemoryProfileAlias(input.profileAlias)) {
+    return false;
+  }
   const [row] = await db
     .select({ id: modelGatewayProfiles.id })
     .from(modelGatewayProfiles)

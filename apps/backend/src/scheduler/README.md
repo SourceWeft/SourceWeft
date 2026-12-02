@@ -132,6 +132,22 @@ priority (`OVERVIEW_JOB_PRIORITY` in `modules/catalog-overview/jobs.ts`), so
 the worker takes jobs with no priority — chat turns, titles, syncs, parses —
 first however large the batch.
 
+## Automatic memory extraction
+
+Every two minutes (`MEMORY_EXTRACTION_SCHEDULE_INTERVAL_MS`) the scheduler
+queues up to 100 `memory-extract` jobs (`modules/memory/extraction/sweep.ts`),
+and does nothing while the memory extraction profile is missing or not ready.
+A thread is chosen when it is a user's own top-level private thread with memory
+on in the thread and the workspace, has been idle for over 10 minutes, has a
+user message newer than both `memory_extract_after` and the extraction cursor,
+has no queued or active run, and its cursor backoff (`next_attempt_at`) is due.
+Oldest-idle threads go first. The job id is `memory-extract_<threadId>`, with
+one attempt: retry is the cursor's backoff, so the next sweep is the retry. The
+worker re-checks everything before calling the model. The same tick deletes
+memories soft-deleted over 30 days ago (their versions cascade) and extraction
+call records older than two days; each step logs and isolates its own failure.
+There is no env variable.
+
 Current phase note:
 
 - Scheduler also runs billing reconcile checks for team subscription plan consistency.
