@@ -35,7 +35,7 @@ beforeEach(async () => {
 
 type ThreadOpts = {
   idleMinutes?: number;
-  origin?: "user" | "scheduled_task";
+  origin?: "user" | "scheduled";
   parentThreadId?: string | null;
   visibility?: "private" | "workspace";
   memoryEnabled?: boolean;
@@ -62,9 +62,9 @@ async function seedThread(opts: ThreadOpts = {}) {
     workspaceId,
     title: "Sweep",
     createdBy: "user-1",
-    origin: (opts.origin ?? "user") as never,
+    origin: opts.origin ?? "user",
     parentThreadId: opts.parentThreadId ?? null,
-    visibility: (opts.visibility ?? "private") as never,
+    visibility: opts.visibility ?? "private",
     memoryEnabled: opts.memoryEnabled ?? true,
     memoryExtractAfter: opts.extractAfter ?? daysAgo(1),
     lastMessageAt: idle,
@@ -95,7 +95,7 @@ async function seedMessage(
     role: "user",
     content: "hello",
     createdAt,
-  } as never);
+  });
   return id;
 }
 
@@ -119,10 +119,10 @@ test("an active run excludes the thread", async () => {
     threadId: t.threadId,
     userId: "user-1",
     idempotencyKey: randomUUID(),
-    mode: "send",
+    mode: "send" as const,
     streamKey: randomUUID(),
     status: "running",
-  } as never);
+  });
   expect(await ids()).not.toContain(t.threadId);
 });
 
@@ -138,7 +138,7 @@ test("shared, sub-agent, scheduled and switched-off threads are excluded", async
   const parent = await seedThread();
   const shared = await seedThread({ visibility: "workspace" });
   const sub = await seedThread({ parentThreadId: parent.threadId });
-  const scheduled = await seedThread({ origin: "scheduled_task" });
+  const scheduled = await seedThread({ origin: "scheduled" });
   const off = await seedThread({ memoryEnabled: false });
   const wsOff = await seedThread({ workspaceMemoryEnabled: false });
   const chosen = await ids();
@@ -208,9 +208,9 @@ test("purges delete exactly the old rows", async () => {
   const mk = (deletedAt: Date | null) => ({
     id: randomUUID(),
     userId,
-    scope: "user" as never,
+    scope: "user" as const,
     content: "x",
-    origin: "manual" as never,
+    origin: "manual" as const,
     deletedAt,
   });
   const old = mk(daysAgo(31));

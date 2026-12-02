@@ -180,6 +180,14 @@ export const threads = pgTable(
       table.workspaceId,
       desc(table.lastMessageAt),
     ),
+    // The automatic memory extraction sweep: idle, top-level, private user
+    // threads with memory on, oldest idle first. Keep the sweep's WHERE clause
+    // in step with this predicate.
+    index("threads_memory_sweep_idx")
+      .on(table.lastMessageAt)
+      .where(
+        sql`${table.origin} = 'user' and ${table.parentThreadId} is null and ${table.visibility} = 'private' and ${table.memoryEnabled} = true`,
+      ),
   ],
 );
 

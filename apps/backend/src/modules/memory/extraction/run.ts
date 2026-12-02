@@ -36,6 +36,8 @@ export const DAILY_CALL_LIMIT = 20;
 /** Give up on a batch after this many failed attempts, then advance past it. */
 export const MAX_FAILURE_ATTEMPTS = 3;
 const BASE_BACKOFF_MS = 5 * 60 * 1000;
+/** How long a thread with nothing to read is left alone. */
+const IDLE_RECHECK_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RunMemoryExtractionResult = {
@@ -138,7 +140,9 @@ export function backoffDelayMs(attempts: number): number {
  * aggregate, which the node-postgres driver can hand back as a string; guarding
  * here keeps `.getTime()` from throwing at the defer site.
  */
-export function toValidDate(value: Date | string | null | undefined): Date | null {
+export function toValidDate(
+  value: Date | string | null | undefined,
+): Date | null {
   if (value === null || value === undefined) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -175,12 +179,23 @@ export async function runMemoryExtraction(
   deps?: RunMemoryExtractionDeps,
 ): Promise<RunMemoryExtractionResult> {
   const d =
-    deps ?? (await import("./run-default-deps")).createRunMemoryExtractionDeps();
+    deps ??
+    (await import("./run-default-deps")).createRunMemoryExtractionDeps();
 
   const profile = await d.resolveProfile();
-  if (!profile) return { status: "skipped", reason: "profile_unavailable" };
-
   const context = await d.loadContext(threadId);
+  if (!profile) {
+    // The sweep saw a profile that is gone now. Park the thread briefly so it
+    // is not queued again every sweep; no position or attempts change.
+    if (context) {
+      await d.deferCursor({
+        threadId,
+        userId: context.userId,
+        nextAttemptAt: new Date(d.now().getTime() + IDLE_RECHECK_MS),
+      });
+    }
+    return { status: "skipped", reason: "profile_unavailable" };
+  }
   if (!context) return { status: "skipped", reason: "thread_missing" };
 
   const now = d.now();
@@ -193,7 +208,16 @@ export async function runMemoryExtraction(
   }
 
   const batch = await d.buildBatch(threadId);
-  if (!batch) return { status: "skipped", reason: "no_messages" };
+  if (!batch) {
+    // The sweep's SQL and the batch builder disagree about this thread; a short
+    // park stops it being queued again on every sweep.
+    await d.deferCursor({
+      threadId,
+      userId: context.userId,
+      nextAttemptAt: new Date(now.getTime() + IDLE_RECHECK_MS),
+    });
+    return { status: "skipped", reason: "no_messages" };
+  }
 
   const actor: MemoryActor = {
     userId: context.userId,

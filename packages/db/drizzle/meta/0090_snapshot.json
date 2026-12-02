@@ -1,5 +1,5 @@
 {
-  "id": "86a97304-77ca-4ebc-b87e-40e3be337908",
+  "id": "f7e34a11-1fa7-4699-99ba-4e936011085e",
   "prevId": "7be48e31-76f2-4c06-a391-d6282281a758",
   "version": "7",
   "dialect": "postgresql",
@@ -14010,6 +14010,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "threads_memory_sweep_idx": {
+          "name": "threads_memory_sweep_idx",
+          "columns": [
+            {
+              "expression": "last_message_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"threads\".\"origin\" = 'user' and \"threads\".\"parent_thread_id\" is null and \"threads\".\"visibility\" = 'private' and \"threads\".\"memory_enabled\" = true",
           "concurrently": false,
           "method": "btree",
           "with": {}

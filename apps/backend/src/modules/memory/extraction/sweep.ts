@@ -57,10 +57,12 @@ export async function selectDueMemoryThreads(
     )
     .where(
       and(
-        eq(threads.origin, "user"),
+        // The first four conditions mirror `threads_memory_sweep_idx`'s
+        // predicate so the planner can use that partial index.
+        sql`${threads.origin} = 'user'`,
         sql`${threads.parentThreadId} is null`,
-        eq(threads.visibility, "private"),
-        eq(threads.memoryEnabled, true),
+        sql`${threads.visibility} = 'private'`,
+        sql`${threads.memoryEnabled} = true`,
         eq(workspaces.memoryEnabled, true),
         sql`${threads.createdBy} is not null`,
         lt(threads.lastMessageAt, idleBefore),
