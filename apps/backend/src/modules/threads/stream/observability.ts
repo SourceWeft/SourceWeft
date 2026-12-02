@@ -42,6 +42,7 @@ import {
   isSandboxExecuteToolCallIdRequiredError,
   sandboxExecuteToolCallIdRequiredContentError,
 } from "../turn/sandbox-execute-error";
+import { redactMemoryToolCallEntry } from "../memory-tool-redaction";
 
 const OBSERVE_CITATION_EXCERPT_CHARS = 320;
 const OBSERVE_CITATION_QUOTE_CHARS = 400;
@@ -260,7 +261,11 @@ function buildReasoningSegmentObservations(
   }));
 }
 
-function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
+// This trace output is admin-readable (an org/workspace admin can read the
+// observability trace rows), so a memory tool call's arguments and result —
+// which carry the owner's private memory text — are stripped before they reach
+// it. `retrievalCalls` carries no memory tool entries, so it is left as is.
+export function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
   return {
     content: outcome.assistantContent,
     finishReason: outcome.finishReason,
@@ -269,7 +274,7 @@ function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
     reasoningSegments: buildReasoningSegmentObservations(
       outcome.reasoningSegments,
     ),
-    toolCalls: outcome.toolCalls,
+    toolCalls: outcome.toolCalls.map(redactMemoryToolCallEntry),
     retrievalCalls: outcome.retrievalCalls,
     renderBlockCount: outcome.renderBlocks?.length ?? 0,
     meteredLlmCallCount: outcome.meteredLlmCalls?.length ?? 0,

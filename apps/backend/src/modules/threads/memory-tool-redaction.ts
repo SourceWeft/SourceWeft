@@ -37,8 +37,15 @@ const REDACTED_MEMORY_OUTPUT = {
   redacted: true,
 } as const;
 
-/** Strip a tool-call entry's memory payload, keeping its identity and status. */
-function redactToolCallEntry(item: unknown): unknown {
+/**
+ * Strip ONE tool-call entry's memory payload, keeping its identity and status.
+ * A memory tool's `input` (the arguments, which carry the memory text), `output`
+ * (the result) and `error` are dropped; the result is replaced by the neutral
+ * marker. An entry for any other tool is returned unchanged. Used both for the
+ * stored-message projection a non-creator reads and for the admin-readable
+ * thread trace output, which also serializes the arguments.
+ */
+export function redactMemoryToolCallEntry(item: unknown): unknown {
   const call = toObjectRecord(item);
   if (!call || !isMemoryToolName(call.tool)) {
     return item;
@@ -67,7 +74,7 @@ export function redactMemoryFromAssistantMetadata(
 ): Record<string, unknown> {
   const out = { ...metadata };
   if (Array.isArray(metadata.toolCalls)) {
-    out.toolCalls = metadata.toolCalls.map(redactToolCallEntry);
+    out.toolCalls = metadata.toolCalls.map(redactMemoryToolCallEntry);
   }
   if (Array.isArray(metadata.traceParts)) {
     out.traceParts = metadata.traceParts.map(redactTracePart);
