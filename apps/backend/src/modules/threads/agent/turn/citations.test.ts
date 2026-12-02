@@ -28,19 +28,35 @@ test("stripCitationMarkers leaves text without markers untouched and empties a m
   assert.equal(stripCitationMarkers("【citation:a, b】"), "");
 });
 
+test("stripCitationMarkers removes only the spaces in front of a marker, preserving all other whitespace", () => {
+  // Indentation and column alignment must survive a message that happens to
+  // carry a citation marker — only the marker and the spaces right before it go.
+  const input =
+    "def f():\n    if x:\n        return 1  [citation:c1]\n| a   | b |";
+  const expected = "def f():\n    if x:\n        return 1\n| a   | b |";
+  assert.equal(stripCitationMarkers(input), expected);
+  // A space before a marker is dropped; the space after it is kept.
+  assert.equal(stripCitationMarkers("a [citation:c1] b"), "a b");
+  // Whitespace after a marker is NOT collapsed.
+  assert.equal(stripCitationMarkers("a[citation:c1]   b"), "a   b");
+});
+
 test("stripCitationMarkers is linear in the text length (no catastrophic backtracking)", () => {
-  // A long whitespace run around a marker used to backtrack O(n^2) via the
-  // leading `[ \t]*` and the unbounded interior `\s*`; both now cost ~0ms.
-  const spaces = " ".repeat(100_000);
+  // A long whitespace run before a marker used to backtrack O(n^2) via the
+  // leading `[ \t]*`; the bounded split + trailing-trim is linear now.
+  const spaces = " ".repeat(200_000);
   const started = Date.now();
-  assert.equal(stripCitationMarkers(`hi [citation:c1]${spaces}end`), "hi end");
+  // Spaces before the marker are trimmed; " end" after it is kept.
+  assert.equal(stripCitationMarkers(`hi${spaces}[citation:c1] end`), "hi end");
   // A crafted marker-shaped run of spaces must not hang either.
   stripCitationMarkers(`[citation:${spaces}]tail`);
   // No marker at all: the fast path keeps the regex off the text entirely.
   stripCitationMarkers(`plain${spaces}text`);
+  // A generous bound: linear finishes in milliseconds, whereas O(n^2) over
+  // 200k chars would take many seconds — wide enough that CI cannot flake.
   assert.ok(
-    Date.now() - started < 500,
-    "stripCitationMarkers must stay linear on 100k-char input",
+    Date.now() - started < 3_000,
+    "stripCitationMarkers must stay linear on 200k-char input",
   );
 });
 

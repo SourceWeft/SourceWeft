@@ -97,7 +97,13 @@ export function encodeReadCursor(cursor: ReadCursor): string {
   ).toString("base64url");
 }
 
-/** Decode a cursor, returning null for anything malformed (never throws). */
+/**
+ * Decode a cursor, returning null for anything malformed (never throws). The
+ * shape is validated, not just the field types: `c` must be a parseable
+ * timestamp within a sane length and `i` a non-empty id of sane length, so junk
+ * that happens to be valid JSON (e.g. `{c:"zzz",i:"x"}`) is rejected rather than
+ * paginating from a nonsense position.
+ */
 export function decodeReadCursor(token: string): ReadCursor | null {
   try {
     const parsed: unknown = JSON.parse(
@@ -105,10 +111,13 @@ export function decodeReadCursor(token: string): ReadCursor | null {
     );
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Record<string, unknown>;
-    if (typeof record.c !== "string" || typeof record.i !== "string") {
+    const { c, i } = record;
+    if (typeof c !== "string" || typeof i !== "string") return null;
+    if (c.length === 0 || c.length > 64 || Number.isNaN(Date.parse(c))) {
       return null;
     }
-    return { createdAt: record.c, id: record.i };
+    if (i.length === 0 || i.length > 256) return null;
+    return { createdAt: c, id: i };
   } catch {
     return null;
   }
@@ -139,11 +148,21 @@ function isAfterCursor(
   return compareByPosition(message, cursor) > 0;
 }
 
-/** Cut escaped text to at most `max` chars without leaving half an HTML entity. */
-function truncateEscaped(escaped: string, max: number): string {
+/**
+ * Cut escaped text to at most `max` UTF-16 code units without leaving behind a
+ * split surrogate pair or half an HTML entity — either of which PostgreSQL's
+ * jsonb would reject. Exported for unit testing the surrogate-boundary case.
+ */
+export function truncateEscaped(escaped: string, max: number): string {
   if (escaped.length <= max) return escaped;
+  let cut = escaped.slice(0, max);
+  // Slicing may land between a surrogate pair; a lone leading (high) surrogate
+  // is not a valid code point, so drop it. This also makes the cut code-point
+  // safe — it can only ever end on a whole character.
+  const lastUnit = cut.charCodeAt(cut.length - 1);
+  if (lastUnit >= 0xd800 && lastUnit <= 0xdbff) cut = cut.slice(0, -1);
   // Drop a dangling partial entity like "&am" so we never emit broken markup.
-  return escaped.slice(0, max).replace(/&[^;]*$/, "");
+  return cut.replace(/&[^;]*$/, "");
 }
 
 /**
@@ -157,6 +176,7 @@ async function withStatementTimeout<T>(
   run: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await database.connect();
+  let released = false;
   try {
     await client.query("begin");
     await client.query(
@@ -166,10 +186,20 @@ async function withStatementTimeout<T>(
     await client.query("commit");
     return result;
   } catch (error) {
-    await client.query("rollback").catch(() => {});
+    // If the rollback itself fails the connection is likely broken, so hand the
+    // error to release() and the pool discards the client instead of reusing a
+    // bad one; a clean rollback means the client is fine to return to the pool.
+    let rollbackFailed = false;
+    try {
+      await client.query("rollback");
+    } catch {
+      rollbackFailed = true;
+    }
+    client.release(rollbackFailed ? (error as Error) : undefined);
+    released = true;
     throw error;
   } finally {
-    client.release();
+    if (!released) client.release();
   }
 }
 
@@ -182,6 +212,18 @@ async function withStatementTimeout<T>(
  */
 const LIVE_CONTENT_SQL =
   "regexp_replace(m.content, '\\[citation:[^]]*\\]', '', 'g')";
+
+/**
+ * A term matches a message when it is in the marker-free content. The cheap raw
+ * `m.content ilike` is tested first so the planner runs the `regexp_replace`
+ * only on rows that already match on raw content — a multi-term query over a
+ * large history cannot make every row pay for the rewrite. A term that appears
+ * only inside a marker passes the raw test but fails the stripped one, so it is
+ * correctly not counted.
+ */
+function termContentMatchSql(patternParam: string): string {
+  return `(m.content ilike ${patternParam} escape '\\' and ${LIVE_CONTENT_SQL} ilike ${patternParam} escape '\\')`;
+}
 
 /**
  * The SQL that picks one non-superseded user/assistant message of a thread,
@@ -200,7 +242,7 @@ function liveMessageMatchSql(tableAlias: string, patternParam: string): string {
       and not exists (
         select 1 from messages c where c.parent_message_id = m.id
       )
-      and ${LIVE_CONTENT_SQL} ilike ${patternParam} escape '\\'
+      and ${termContentMatchSql(patternParam)}
   )`;
 }
 
@@ -253,7 +295,7 @@ export async function searchOwnThreads(input: {
     .map((param) => `t.title ilike ${param} escape '\\'`)
     .join(" or ");
   const anyTermSql = patternParam
-    .map((param) => `${LIVE_CONTENT_SQL} ilike ${param} escape '\\'`)
+    .map((param) => termContentMatchSql(param))
     .join(" or ");
 
   const result = await withStatementTimeout((client) =>

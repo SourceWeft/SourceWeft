@@ -18,28 +18,42 @@ const CITATION_MARKER_PATTERN = new RegExp(
   "g",
 );
 
+/** Drop trailing spaces and tabs (not newlines) in O(trailing-run), no regex. */
+function trimTrailingSpacesTabs(segment: string): string {
+  let end = segment.length;
+  while (end > 0) {
+    const char = segment.charCodeAt(end - 1);
+    if (char !== 0x20 && char !== 0x09) break; // space, tab
+    end -= 1;
+  }
+  return end === segment.length ? segment : segment.slice(0, end);
+}
+
 /**
  * Remove every citation marker from text — the canonical `[citation:…]` form
- * and the bracket / zero-width-space variants a model emits. Linear in the
- * length of the text (see {@link CITATION_MARKER_PATTERN}), so it is safe to run
- * over unbounded stored message content. The result may be empty (a message
- * that was only a marker); the chat-history reader drops such a message rather
- * than returning it, so there is no fall-back to the un-stripped original.
+ * and the bracket / zero-width-space variants a model emits — together with the
+ * spaces or tabs immediately in front of each marker, and nothing else. All the
+ * surrounding whitespace is left exactly as written, so code indentation, YAML,
+ * list and table alignment survive. Linear in the text length (see
+ * {@link CITATION_MARKER_PATTERN}; the trailing-space trim is a bounded scan per
+ * segment), safe to run over unbounded stored message content. The result may
+ * be empty (a message that was only a marker); the chat-history reader drops
+ * such a message rather than returning it, so there is no fall-back.
  */
 export function stripCitationMarkers(text: string): string {
   // Most messages carry no marker at all; this keeps the regex off their text.
   if (!text.includes("citation:")) return text;
-  const withoutMarkers = text.replace(CITATION_MARKER_PATTERN, "");
-  if (withoutMarkers === text) return text;
-  // Removing a marker between two words leaves a doubled space; collapse runs of
-  // spaces/tabs and tidy each line's end. Every pass is single-scan (no failing
-  // follow to backtrack into), so this stays linear on very long messages.
-  return withoutMarkers
-    .replace(/[ \t]{2,}/g, " ")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .join("\n")
-    .trim();
+  // Split on the marker (the pattern has no capture group, so only the text
+  // between markers is returned). Trim the spaces/tabs a removed marker left
+  // dangling at the end of each preceding segment; never touch the final one.
+  const segments = text.split(CITATION_MARKER_PATTERN);
+  if (segments.length === 1) return text; // "citation:" present but no marker
+  const last = segments.length - 1;
+  let result = "";
+  for (let i = 0; i <= last; i += 1) {
+    result += i < last ? trimTrailingSpacesTabs(segments[i]!) : segments[i]!;
+  }
+  return result;
 }
 
 export function normalizeAssistantCitations(input: {

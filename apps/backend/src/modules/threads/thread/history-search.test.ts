@@ -6,8 +6,12 @@ import { test } from "vitest";
 // a placeholder URL — the Pool never connects — is enough to load the module.
 process.env.DATABASE_URL ??= "postgresql://placeholder:5432/placeholder";
 
-const { splitSearchTerms, encodeReadCursor, decodeReadCursor } =
-  await import("./history-search");
+const {
+  splitSearchTerms,
+  encodeReadCursor,
+  decodeReadCursor,
+  truncateEscaped,
+} = await import("./history-search");
 
 test("splitSearchTerms splits on whitespace and punctuation, keeping CJK runs whole", () => {
   assert.deepEqual(splitSearchTerms("quarterly report"), [
@@ -90,4 +94,37 @@ test("decodeReadCursor returns null for anything malformed, never throwing", () 
     ),
     null,
   );
+  // Right-shaped fields but a `c` that is not a parseable timestamp is rejected.
+  assert.equal(
+    decodeReadCursor(
+      Buffer.from(JSON.stringify({ c: "zzz", i: "x" })).toString("base64url"),
+    ),
+    null,
+  );
+  // An empty id is rejected too.
+  assert.equal(
+    decodeReadCursor(
+      Buffer.from(
+        JSON.stringify({ c: "2026-06-01T00:00:03.000Z", i: "" }),
+      ).toString("base64url"),
+    ),
+    null,
+  );
+});
+
+test("truncateEscaped caps length without splitting a surrogate pair or an entity", () => {
+  // An emoji (a surrogate pair) straddles the cap: the lone high surrogate left
+  // by a raw slice must be dropped, not returned (jsonb would reject it).
+  const body = "a".repeat(9);
+  const withEmoji = `${body}\u{1F600}bcd`; // 😀 occupies code units 9 and 10
+  const cut = truncateEscaped(withEmoji, 10);
+  assert.equal(cut, body); // the split emoji is removed, nothing dangling
+  assert.ok(cut.length <= 10);
+  // No lone surrogate at the boundary.
+  const lastUnit = cut.charCodeAt(cut.length - 1);
+  assert.ok(lastUnit < 0xd800 || lastUnit > 0xdbff);
+  // A dangling partial HTML entity is also trimmed.
+  assert.equal(truncateEscaped("xy&amp", 5), "xy");
+  // Nothing to do when already within the cap.
+  assert.equal(truncateEscaped("short", 10), "short");
 });
