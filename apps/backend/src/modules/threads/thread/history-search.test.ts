@@ -11,7 +11,29 @@ const {
   encodeReadCursor,
   decodeReadCursor,
   truncateEscaped,
+  CHAT_READ_PAGE_MAX_CHARS,
+  CHAT_READ_PAGE_MAX_MESSAGES,
 } = await import("./history-search");
+
+test("a maximal chat_read result stays well under the offload / redaction caps", () => {
+  // Deep Agents evicts a tool result to `/large_tool_results/` (LangGraph state)
+  // only when its serialized content exceeds `toolTokenLimitBeforeEvict` (its
+  // default, 20_000 tokens) × 4 chars = 80_000 chars. A `chat_read` page is
+  // capped at CHAT_READ_PAGE_MAX_CHARS of escaped content across at most
+  // CHAT_READ_PAGE_MAX_MESSAGES messages; with a bounded title (≤80 chars, ≤5×
+  // escaped), header and per-message JSON overhead, the worst-case result is far
+  // below 80_000 — so a chat_read result can never be offloaded there (a memory
+  // result, smaller still, never could). This also keeps it under the 32_768
+  // pre-parse cap the observability and history scrubs use, so a real result is
+  // never missed by redaction. Guards against a future cap change reopening it.
+  const worstCaseResultChars =
+    CHAT_READ_PAGE_MAX_CHARS + // escaped message content, total
+    CHAT_READ_PAGE_MAX_MESSAGES * 120 + // per-message JSON keys/overhead
+    80 * 5 + // escaped title
+    512; // header + structural overhead
+  assert.ok(worstCaseResultChars < 32_768, `${worstCaseResultChars}`);
+  assert.ok(worstCaseResultChars < 80_000, `${worstCaseResultChars}`);
+});
 
 test("splitSearchTerms splits on whitespace and punctuation, keeping CJK runs whole", () => {
   assert.deepEqual(splitSearchTerms("quarterly report"), [

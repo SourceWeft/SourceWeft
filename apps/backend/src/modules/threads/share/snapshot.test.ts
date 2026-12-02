@@ -156,6 +156,51 @@ test("no member identity, tool output, reasoning, or model name crosses into the
   }
 });
 
+test("private tool results (memory, chat history) never cross into a share snapshot", () => {
+  const MEMORY_SENTINEL = "SENTINEL-snapshot-memory";
+  const HISTORY_SENTINEL = "SENTINEL-snapshot-other-chat";
+  const result = snapshot([
+    message("a", {
+      role: "assistant",
+      content: "Here is a summary.",
+      metadata: {
+        toolCalls: [
+          {
+            id: "mem-1",
+            tool: "memory_save",
+            input: { content: MEMORY_SENTINEL, scope: "user" },
+            output: {
+              type: "memory_tool_result",
+              ok: true,
+              memory: { content: MEMORY_SENTINEL },
+            },
+          },
+          {
+            id: "hist-1",
+            tool: "chat_read",
+            input: { thread_id: "t_other" },
+            output: {
+              type: "chat_history_result",
+              kind: "read",
+              messages: [{ role: "user", content: HISTORY_SENTINEL }],
+            },
+          },
+        ],
+        traceParts: [
+          {
+            kind: "tool",
+            tool: "chat_read",
+            output: { messages: [{ content: HISTORY_SENTINEL }] },
+          },
+        ],
+      },
+    }),
+  ]);
+  const json = JSON.stringify(result);
+  assert.equal(json.includes(MEMORY_SENTINEL), false);
+  assert.equal(json.includes(HISTORY_SENTINEL), false);
+});
+
 test("an attachment is recorded by bucket and key, and listed on the message", () => {
   const result = snapshot([
     message("u", {
