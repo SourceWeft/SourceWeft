@@ -71,12 +71,24 @@ export function privateToolResultType(tool: unknown): string | undefined {
 }
 
 /**
- * The marker a serialized string IS a private tool result for, by an anchored,
- * size-independent prefix check: `{"type":"<marker>"` with a bounded amount of
- * leading whitespace. This is what our tools' `JSON.stringify` always produces,
- * so it recognizes a real result (even a ~12k `chat_read` page) without parsing,
- * while a string that merely mentions a marker somewhere inside is left alone.
- * A caller may narrow `markers` to one family (e.g. chat-history only).
+ * Beyond this length the anchored prefix is the only check: a real result is
+ * never missed (the prefix is size-independent), and an arbitrarily large
+ * unrelated payload is never parsed. Our results are far smaller, so a
+ * non-canonical copy worth re-parsing always fits.
+ */
+const PRIVATE_RESULT_PARSE_MAX_CHARS = 65_536;
+
+/**
+ * The marker a serialized string IS a private tool result for. First an anchored,
+ * SIZE-INDEPENDENT prefix check — `{"type":"<marker>"` with a bounded run of
+ * leading whitespace — which is exactly what our tools' `JSON.stringify`
+ * produces, so a real result (even a ~12k `chat_read` page) is recognized without
+ * parsing. Behind it, for a string up to a safe bound, a structural fallback
+ * parses the object so a non-canonical serialization is still caught: pretty-
+ * printed output, `"type": ` with a space, `type` not the first key, or more than
+ * eight leading whitespace characters. A string that merely mentions a marker
+ * somewhere inside is left alone. No regex. A caller may narrow `markers` to one
+ * family (e.g. chat-history only).
  */
 export function privateResultTypeFromText(
   text: unknown,
@@ -94,7 +106,28 @@ export function privateResultTypeFromText(
       return marker;
     }
   }
-  return undefined;
+  // Structural fallback (bounded): only when a marker actually appears, so an
+  // unrelated payload is never parsed.
+  if (text.length > PRIVATE_RESULT_PARSE_MAX_CHARS) return undefined;
+  let mayMatch = false;
+  for (const marker of markers) {
+    if (text.includes(marker)) {
+      mayMatch = true;
+      break;
+    }
+  }
+  if (!mayMatch) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return undefined;
+  }
+  const type = (parsed as { type?: unknown }).type;
+  return typeof type === "string" && markers.has(type) ? type : undefined;
 }
 
 /**
@@ -117,9 +150,12 @@ function redactedOutputForTool(tool: unknown): {
  * Fail-closed redaction of one tool-call array entry (the shape shared by stored
  * message `toolCalls`, the trace output's `toolCalls`, and an SSE event's nested
  * `toolCall`). For a private tool the entry is rebuilt from a minimal whitelist —
- * `id`, `tool`, `status` and the neutral marker output — so arguments, errors,
- * latency, display data and any unknown field are dropped, not merely blanked.
- * A non-private entry is returned unchanged.
+ * `id`, `tool`, `status`, the neutral marker output, and the two numeric fields a
+ * follower's live view needs (`sequence` for trace-event ids and ordering,
+ * `latencyMs`) — so arguments, errors, display data and any unknown field are
+ * dropped, not merely blanked. `sequence` and `latencyMs` are kept only when they
+ * are numbers, so no text can smuggle through them. A non-private entry is
+ * returned unchanged.
  */
 export function redactPrivateToolCallEntry(item: unknown): unknown {
   const call = toObjectRecord(item);
@@ -132,6 +168,8 @@ export function redactPrivateToolCallEntry(item: unknown): unknown {
   };
   if (typeof call.id === "string") redacted.id = call.id;
   if (call.status !== undefined) redacted.status = call.status;
+  if (typeof call.sequence === "number") redacted.sequence = call.sequence;
+  if (typeof call.latencyMs === "number") redacted.latencyMs = call.latencyMs;
   return redacted;
 }
 

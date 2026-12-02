@@ -42,19 +42,25 @@ export function redactPrivatePromptBlocks(text: string): string {
  * `packages/contracts/src/memory.ts` and `CHAT_HISTORY_TOOL_RESULT_TYPE` in
  * `packages/contracts/src/chat-history.ts`; this package cannot import contracts.
  *
- * Detection is an anchored, SIZE-INDEPENDENT prefix check: our tools always
- * serialize a result with `JSON.stringify`, whose output begins exactly
+ * Detection first uses an anchored, SIZE-INDEPENDENT prefix check: our tools
+ * always serialize a result with `JSON.stringify`, whose output begins exactly
  * `{"type":"<marker>"` (a bounded run of leading whitespace is tolerated for a
  * re-serialized copy). This recognizes a real result — even a ~12k `chat_read`
  * page whose content is all control characters, which no fixed pre-parse cap
- * could safely bound — without parsing, while a string that merely mentions a
- * marker somewhere inside is left alone. No `JSON.parse`, no size cap, no
+ * could safely bound — without parsing. Behind it, for a string up to a safe
+ * bound, a structural fallback parses the object so a non-canonical
+ * serialization is still caught (pretty-printed output, `"type": ` with a space,
+ * `type` not the first key, or more than eight leading whitespace characters). A
+ * string that merely mentions a marker somewhere inside is left alone. No
  * backtracking regex.
  */
 const PRIVATE_TOOL_RESULT_MARKERS = [
   "memory_tool_result",
   "chat_history_result",
 ] as const;
+// Beyond this length the anchored prefix is the only check; our results are far
+// smaller, so a non-canonical copy worth re-parsing always fits.
+const PRIVATE_TOOL_RESULT_PARSE_MAX_CHARS = 65_536;
 
 function privateToolResultReplacement(marker: string): string {
   return `{"type":"${marker}","redacted":true}`;
@@ -70,5 +76,26 @@ export function redactPrivateToolResult(text: string): string {
       return privateToolResultReplacement(marker);
     }
   }
-  return text;
+  // Structural fallback (bounded): only when a marker actually appears, so an
+  // unrelated payload is never parsed.
+  if (
+    text.length > PRIVATE_TOOL_RESULT_PARSE_MAX_CHARS ||
+    !PRIVATE_TOOL_RESULT_MARKERS.some((marker) => text.includes(marker))
+  ) {
+    return text;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return text;
+  }
+  const type = (parsed as { type?: unknown }).type;
+  return typeof type === "string" &&
+    (PRIVATE_TOOL_RESULT_MARKERS as readonly string[]).includes(type)
+    ? privateToolResultReplacement(type)
+    : text;
 }

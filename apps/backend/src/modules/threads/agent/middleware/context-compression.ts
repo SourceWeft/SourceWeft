@@ -443,12 +443,16 @@ export function createSourceWeftSummarizationMiddleware(input: {
   const budget = resolveSourceWeftContextCompressionBudget(
     input.chatProfileConfig,
   );
-  const nativeMiddleware = (model: BaseLanguageModel, keep: number) =>
+  const nativeMiddleware = (
+    model: BaseLanguageModel,
+    keep: number,
+    triggerTokens: number = budget.summarizationTriggerTokens,
+  ) =>
     createSummarizationMiddleware({
       backend: input.backend,
       model,
       trigger: [
-        { type: "tokens", value: budget.summarizationTriggerTokens },
+        { type: "tokens", value: triggerTokens },
         { type: "messages", value: budget.summaryMessageTrigger },
       ],
       keep: { type: "messages", value: keep },
@@ -518,14 +522,6 @@ export function createSourceWeftSummarizationMiddleware(input: {
         }
         summaryInvoked = true;
       });
-      // keep is per invocation, so concurrent requests cannot shrink each
-      // other's protected window. History/session state remains native.
-      const scopedWrap = nativeMiddleware(summaryModel, keep).wrapModelCall;
-      if (typeof scopedWrap !== "function") {
-        throw new Error(
-          "Deep Agents SummarizationMiddleware is missing wrapModelCall.",
-        );
-      }
       const originalMessages = new WeakMap<object, BaseMessage>();
       // Build the summary from chat-history-scrubbed copies so other chats'
       // text never reaches the summarizer (and thus never the checkpoint
@@ -546,6 +542,28 @@ export function createSourceWeftSummarizationMiddleware(input: {
         }
         return sanitized;
       });
+      // The native middleware measures its token trigger on the scrubbed copies,
+      // but the main model receives the originals. On a small-context model that
+      // gap could let the real request overflow before summarization fires, so
+      // the token trigger is lowered by the deficit the scrub removed.
+      const triggerTokens = resolveSourceWeftSummaryTriggerTokens({
+        baseTriggerTokens: budget.summarizationTriggerTokens,
+        originals: request.messages,
+        summarized: sanitizedMessages,
+        changed: chatScrubbed.changed,
+      });
+      // keep is per invocation, so concurrent requests cannot shrink each
+      // other's protected window. History/session state remains native.
+      const scopedWrap = nativeMiddleware(
+        summaryModel,
+        keep,
+        triggerTokens,
+      ).wrapModelCall;
+      if (typeof scopedWrap !== "function") {
+        throw new Error(
+          "Deep Agents SummarizationMiddleware is missing wrapModelCall.",
+        );
+      }
 
       return scopedWrap(
         {
@@ -598,6 +616,29 @@ export function createSourceWeftSummarizationMiddleware(input: {
 
 export function estimateSourceWeftMessageTokens(messages: BaseMessage[]) {
   return countTokensApproximately(messages);
+}
+
+/**
+ * The summarizer measures its token trigger on the scrubbed copies it will
+ * summarize, but the main model receives the originals. When the scrub removed
+ * text (a large `chat_read` result), the scrubbed copies under-count, so on a
+ * small-context model the real request could overflow before summarization
+ * fires. Lower the token trigger by that deficit, floored at 1 (the native
+ * middleware is rebuilt per invocation). With no scrub the trigger is unchanged.
+ */
+export function resolveSourceWeftSummaryTriggerTokens(input: {
+  baseTriggerTokens: number;
+  originals: BaseMessage[];
+  summarized: BaseMessage[];
+  changed: boolean;
+}): number {
+  if (!input.changed) return input.baseTriggerTokens;
+  const deficit = Math.max(
+    0,
+    estimateSourceWeftMessageTokens(input.originals) -
+      estimateSourceWeftMessageTokens(input.summarized),
+  );
+  return Math.max(1, input.baseTriggerTokens - deficit);
 }
 
 function estimateSingleMessageTokens(message: BaseMessage) {
