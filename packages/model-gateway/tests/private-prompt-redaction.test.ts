@@ -113,6 +113,30 @@ test("redactPrivateToolResult replaces a real result but spares a mere mention",
   }
 });
 
+test("redactPrivateToolResult catches a non-canonical serialization via the bounded fallback", () => {
+  const SENTINEL = "SENTINEL-noncanonical";
+  const forms = [
+    `{\n  "type": "memory_tool_result",\n  "memory": "${SENTINEL}"\n}`, // pretty + space
+    `{"ok":true,"type":"chat_history_result","messages":[{"content":"${SENTINEL}"}]}`, // type not first
+    `${" ".repeat(20)}{"type":"memory_tool_result","memory":"${SENTINEL}"}`, // >8 leading spaces
+  ];
+  for (const form of forms) {
+    const redacted = redactPrivateToolResult(form);
+    assert.equal(redacted.includes(SENTINEL), false, form.slice(0, 24));
+    assert.ok(redacted.includes('"redacted":true'));
+  }
+  // Still left alone: a mention, a non-result object, and an oversized payload.
+  const mention = `see the memory_tool_result with ${SENTINEL}`;
+  assert.equal(redactPrivateToolResult(mention), mention);
+  const notResult = JSON.stringify({
+    type: "x",
+    chat_history_result: SENTINEL,
+  });
+  assert.equal(redactPrivateToolResult(notResult), notResult);
+  const huge = `${"x".repeat(70_000)} chat_history_result ${SENTINEL}`;
+  assert.equal(redactPrivateToolResult(huge), huge);
+});
+
 test("redactPrivateToolResult replaces a large chat_read result past the old cap", () => {
   const SENTINEL = "SENTINEL-other-chat-read";
   // ~12k of content — bigger than the old 4096-char pre-parse cap, under the new

@@ -22,6 +22,7 @@ import {
   estimateSourceWeftMessageTokens,
   fallbackSourceWeftMessagesToRecentWindow,
   resolveSourceWeftContextCompressionBudget,
+  resolveSourceWeftSummaryTriggerTokens,
   sanitizeSourceWeftSummaryResponse,
   sanitizeSourceWeftSummaryText,
 } from "./middleware/context-compression";
@@ -315,6 +316,55 @@ test("the summarizer never sees chat-history text, even on an eligible turn, whi
   // The summarized old chat text is gone from the main model input too (it was
   // replaced by the summary, which was built from scrubbed input).
   assert.equal(forwarded.includes(HISTORY_OLD), false);
+});
+
+test("the summary token trigger drops by the scrubbed deficit, floored at 1, and is unchanged with no scrub", () => {
+  const big = new ToolMessage({
+    content: JSON.stringify({
+      type: "chat_history_result",
+      kind: "read",
+      ok: true,
+      messages: [{ role: "user", content: "x".repeat(12_000) }],
+    }),
+    tool_call_id: "c1",
+    name: "chat_read",
+  });
+  const scrubbed = new ToolMessage({
+    content: JSON.stringify({ type: "chat_history_result", redacted: true }),
+    tool_call_id: "c1",
+    name: "chat_read",
+  });
+  const deficit =
+    estimateSourceWeftMessageTokens([big]) -
+    estimateSourceWeftMessageTokens([scrubbed]);
+  assert.ok(deficit > 0);
+
+  // A large scrubbed result lowers the trigger by about its estimated size.
+  const lowered = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 12_000,
+    originals: [big],
+    summarized: [scrubbed],
+    changed: true,
+  });
+  assert.equal(lowered, 12_000 - deficit);
+
+  // Floored at 1 when the deficit exceeds the base trigger.
+  const floored = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 10,
+    originals: [big],
+    summarized: [scrubbed],
+    changed: true,
+  });
+  assert.equal(floored, 1);
+
+  // No scrub => the trigger is unchanged.
+  const unchanged = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 12_000,
+    originals: [big],
+    summarized: [big],
+    changed: false,
+  });
+  assert.equal(unchanged, 12_000);
 });
 
 test("summary sanitizer removes reusable citation markers", () => {

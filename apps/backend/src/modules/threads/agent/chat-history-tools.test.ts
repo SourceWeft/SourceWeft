@@ -225,3 +225,35 @@ test("chat_read never throws into the agent", async () => {
   assert.equal(result.ok, false);
   assert.equal(result.code, "ERROR");
 });
+
+test("a real chat_search / chat_read result serializes `type` first", async () => {
+  // The size-independent redaction detectors key on a `{"type":"<marker>"`
+  // prefix, so the real tool result must serialize its `type` as the first key.
+  searchOwnThreads.mockResolvedValue([
+    {
+      threadId: "t9",
+      title: "Plan",
+      lastMessageAt: null,
+      snippet: "snip",
+      matchedTerms: 1,
+    },
+  ]);
+  readOwnThread.mockResolvedValue({
+    ok: true,
+    title: "Plan",
+    messages: [
+      { role: "user", content: "hi", createdAt: "2026-06-01T00:00:00.000Z" },
+    ],
+    nextCursor: null,
+  });
+  const { search, read } = tools();
+
+  const searchResult = await search.invoke({ query: "plan" });
+  assert.ok(
+    JSON.stringify(searchResult).startsWith('{"type":"chat_history_result"'),
+  );
+  const readResult = await read.invoke({ thread_id: "t9" });
+  assert.ok(
+    JSON.stringify(readResult).startsWith('{"type":"chat_history_result"'),
+  );
+});

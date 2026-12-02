@@ -17,9 +17,10 @@ const {
 } = await import("./history-search");
 const { privateResultTypeFromText } = await import("../private-tool-redaction");
 
-// The longest a chat title can be (title.ts `CHAT_TITLE_MAX_LENGTH`), reproduced
-// here so the worst-case page below is built the way the contract bounds it.
-const CHAT_TITLE_MAX_LENGTH = 80;
+// The content-title contract max (shared `normalizeContentTitle` slices to 200):
+// generated chat titles cap lower (80), but a title can also arrive by import, so
+// the worst case is this 200-char ceiling, used to build the hardest page below.
+const CHAT_TITLE_MAX_LENGTH = 200;
 
 test("control stripping leaves only tab and newline among the C0 controls", () => {
   // Every other control character would escape to six chars in JSON; tab and

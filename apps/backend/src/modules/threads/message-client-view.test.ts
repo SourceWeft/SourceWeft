@@ -419,17 +419,18 @@ test("a non-creator never receives a private tool's arguments or result", () => 
 
   const calls = view.toolCalls as Array<Record<string, unknown>>;
   const memory = calls.find((call) => call.tool === "memory_save")!;
-  // Fail closed: input is dropped entirely, not blanked, and the other fields
-  // (here `sequence`) are gone too — only id/tool/status and the marker remain.
+  // Fail closed: input is dropped entirely, not blanked. Only the identity, the
+  // status, the neutral marker and the numeric ordering fields survive.
   assert.equal("input" in memory, false);
-  assert.equal("sequence" in memory, false);
   assert.deepEqual(memory.output, {
     type: "memory_tool_result",
     redacted: true,
   });
-  // Its identity and status survive so the card can show that a memory ran.
+  // Its identity, status and numeric sequence survive so a follower's view can
+  // show that a memory ran and keep it in order.
   assert.equal(memory.id, "mem-1");
   assert.equal(memory.status, "completed");
+  assert.equal(memory.sequence, 1);
   // chat_read is stripped but keeps the chat-history marker so its card renders.
   const history = calls.find((call) => call.tool === "chat_read")!;
   assert.equal("input" in history, false);

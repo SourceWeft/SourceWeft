@@ -75,7 +75,10 @@ test("buildTraceOutput strips a private tool's arguments and result, fail-closed
   const calls = output.toolCalls as Array<Record<string, unknown>>;
   const memory = calls.find((call) => call.tool === "memory_save")!;
   assert.equal("input" in memory, false);
-  assert.equal("latencyMs" in memory, false);
+  assert.equal("error" in memory, false);
+  // Numeric ordering/latency fields survive (they carry no text).
+  assert.equal(memory.sequence, 1);
+  assert.equal(memory.latencyMs, 3);
   assert.deepEqual(memory.output, {
     type: "memory_tool_result",
     redacted: true,

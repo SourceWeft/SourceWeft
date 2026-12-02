@@ -2,12 +2,99 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   isPrivateToolName,
+  privateResultTypeFromText,
   privateToolResultType,
+  redactPrivateToolCallEntry,
   redactPrivateToolsFromAssistantMetadata,
   redactPrivateToolsFromSsePayload,
 } from "./private-tool-redaction";
 
 const SENTINEL = "SENTINEL-private-sse";
+
+test("privateResultTypeFromText: anchored prefix and bounded non-canonical fallback", () => {
+  const SENT = "SENTINEL-detect";
+  // Canonical (what the tools emit): matched by the anchored prefix, any size.
+  assert.equal(
+    privateResultTypeFromText(
+      `{"type":"chat_history_result","messages":[{"content":"${SENT} ${"x".repeat(50_000)}"}]}`,
+    ),
+    "chat_history_result",
+  );
+  // Non-canonical serializations, caught by the bounded parse behind the prefix:
+  const nonCanonical = [
+    `{\n  "type": "memory_tool_result",\n  "memory": "${SENT}"\n}`, // pretty-printed + space
+    `{"ok":true,"type":"memory_tool_result","memory":"${SENT}"}`, // type not first
+    `${" ".repeat(20)}{"type":"chat_history_result","x":"${SENT}"}`, // >8 leading spaces
+  ];
+  for (const text of nonCanonical) {
+    assert.ok(privateResultTypeFromText(text), text.slice(0, 24));
+    assert.equal(
+      privateResultTypeFromText(text) === "memory_tool_result" ||
+        privateResultTypeFromText(text) === "chat_history_result",
+      true,
+    );
+  }
+  // A mere mention, a non-result object, and a huge non-result are all left alone.
+  assert.equal(
+    privateResultTypeFromText(`the memory_tool_result docs mention ${SENT}`),
+    undefined,
+  );
+  assert.equal(
+    privateResultTypeFromText(
+      JSON.stringify({ type: "something_else", memory_tool_result: SENT }),
+    ),
+    undefined,
+  );
+  assert.equal(
+    privateResultTypeFromText(
+      `${"x".repeat(70_000)} memory_tool_result ${SENT}`,
+    ),
+    undefined,
+  );
+  // Scope narrowing: chat markers only.
+  const chatOnly = new Set(["chat_history_result"]);
+  assert.equal(
+    privateResultTypeFromText(
+      `{"ok":true,"type":"memory_tool_result"}`,
+      chatOnly,
+    ),
+    undefined,
+  );
+});
+
+test("redactPrivateToolCallEntry keeps only id/tool/status + numeric fields", () => {
+  const redacted = redactPrivateToolCallEntry({
+    id: "c1",
+    tool: "chat_read",
+    status: "completed",
+    sequence: 4,
+    latencyMs: 12,
+    input: { thread_id: "t", cursor: "SECRET" },
+    output: { messages: [{ content: "SECRET" }] },
+    error: "SECRET",
+    mcpDisplay: { serverName: "SECRET" },
+  }) as Record<string, unknown>;
+  assert.deepEqual(redacted, {
+    id: "c1",
+    tool: "chat_read",
+    status: "completed",
+    sequence: 4,
+    latencyMs: 12,
+    output: { type: "chat_history_result", redacted: true },
+  });
+  // A non-numeric sequence/latency would be text, so it is dropped, not kept.
+  const coerced = redactPrivateToolCallEntry({
+    id: "c2",
+    tool: "memory_save",
+    sequence: "SECRET",
+    latencyMs: "SECRET",
+  }) as Record<string, unknown>;
+  assert.equal("sequence" in coerced, false);
+  assert.equal("latencyMs" in coerced, false);
+  // A non-private tool entry is returned untouched.
+  const other = { id: "s1", tool: "search_sources", input: { q: "x" } };
+  assert.equal(redactPrivateToolCallEntry(other), other);
+});
 
 function sse(data: Record<string, unknown>) {
   return `data: ${JSON.stringify(data)}\n\n`;
