@@ -19,3 +19,16 @@ export function normalizeContentTitle(
 export function escapeLikePattern(term: string): string {
   return term.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
+
+/**
+ * `<`/`>`/`&` escaped so a piece of untrusted text (a feed trigger, a stored
+ * chat message surfaced to the model) can never close the tag it is rendered
+ * inside or open a fake one of its own. Shared so the assistant router and the
+ * chat-history tools escape identically from one place.
+ */
+export function escapeTagText(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}

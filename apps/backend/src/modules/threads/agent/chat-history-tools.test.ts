@@ -129,20 +129,23 @@ test("chat_search never throws into the agent", async () => {
   assert.equal(typeof result.message, "string");
 });
 
-test("chat_read returns escaped messages, a header, a link and the cursor", async () => {
+test("chat_read escapes the title, passes finalized message content through, and carries truncated", async () => {
+  // The read layer returns content already stripped + escaped (the page cap is
+  // measured there on the escaped text), so the tool must NOT escape it again.
   readOwnThread.mockResolvedValue({
     ok: true,
     title: "Design <notes>",
     messages: [
       {
         role: "user",
-        content: "what about <tags>?",
+        content: "what about &lt;tags&gt;?",
         createdAt: "2026-06-01T00:00:01.000Z",
       },
       {
         role: "assistant",
-        content: "drop them & move on",
+        content: "drop them &amp; move on",
         createdAt: "2026-06-01T00:00:02.000Z",
+        truncated: true,
       },
     ],
     nextCursor: "CURSOR2",
@@ -176,6 +179,7 @@ test("chat_read returns escaped messages, a header, a link and the cursor", asyn
       role: "assistant",
       content: "drop them &amp; move on",
       createdAt: "2026-06-01T00:00:02.000Z",
+      truncated: true,
     },
   ]);
 });

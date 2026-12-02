@@ -1,4 +1,6 @@
+import type { PoolClient } from "pg";
 import { database } from "@sourceweft/db";
+import { escapeLikePattern, escapeTagText } from "../../../shared/strings";
 import { stripCitationMarkers } from "../agent/turn/citations";
 import { collapseSupersededMessages } from "../turn/superseded-messages";
 import { buildSearchSnippet } from "./search-snippet";
@@ -30,6 +32,12 @@ export const CHAT_SEARCH_MAX_TERMS = 8;
 export const CHAT_SEARCH_MAX_RESULTS = 10;
 export const CHAT_READ_PAGE_MAX_MESSAGES = 20;
 export const CHAT_READ_PAGE_MAX_CHARS = 12_000;
+/** Ceiling on each query so a pathological scan cannot pin a connection. */
+const CHAT_HISTORY_STATEMENT_TIMEOUT_MS = 5_000;
+
+/** PostgreSQL text cannot hold a NUL byte; strip it rather than error on it. */
+// eslint-disable-next-line no-control-regex -- matching the NUL byte is the point
+const NULL_BYTE = new RegExp("\\u0000", "g");
 
 export type ChatSearchResultRow = {
   threadId: string;
@@ -41,8 +49,11 @@ export type ChatSearchResultRow = {
 
 export type ChatReadMessageRow = {
   role: "user" | "assistant";
+  /** Already stripped of citation markers and escaped as untrusted data. */
   content: string;
   createdAt: string;
+  /** True when the message was cut to the page character cap. */
+  truncated?: boolean;
 };
 
 export type ReadOwnThreadResult =
@@ -54,22 +65,18 @@ export type ReadOwnThreadResult =
     }
   | { ok: false; reason: "not_found" | "invalid_cursor" };
 
-/** Escapes `\`, `%` and `_` so a search term matches them literally in ILIKE. */
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
 /**
  * Split a query into at most {@link CHAT_SEARCH_MAX_TERMS} distinct terms on
  * whitespace, punctuation and symbols. A run of CJK with no spaces is one term
  * (CJK are letters, not punctuation), which is why the tool asks the model to
- * separate keywords — CJK included — with spaces. Case folds for de-duplication
- * only; the original casing is kept because ILIKE is case-insensitive anyway.
+ * separate keywords — CJK included — with spaces. NUL bytes are dropped first
+ * (PostgreSQL text cannot carry them). Case folds for de-duplication only; the
+ * original casing is kept because ILIKE is case-insensitive anyway.
  */
 export function splitSearchTerms(query: string): string[] {
   const seen = new Set<string>();
   const terms: string[] = [];
-  for (const raw of query.split(/[\s\p{P}\p{S}]+/u)) {
+  for (const raw of query.replace(NULL_BYTE, "").split(/[\s\p{P}\p{S}]+/u)) {
     const term = raw.trim();
     if (term.length < 1) continue;
     const key = term.toLowerCase();
@@ -132,12 +139,56 @@ function isAfterCursor(
   return compareByPosition(message, cursor) > 0;
 }
 
+/** Cut escaped text to at most `max` chars without leaving half an HTML entity. */
+function truncateEscaped(escaped: string, max: number): string {
+  if (escaped.length <= max) return escaped;
+  // Drop a dangling partial entity like "&am" so we never emit broken markup.
+  return escaped.slice(0, max).replace(/&[^;]*$/, "");
+}
+
+/**
+ * Run `fn` inside a transaction that caps every statement at
+ * {@link CHAT_HISTORY_STATEMENT_TIMEOUT_MS}, so a runaway scan over one user's
+ * many chats is cancelled rather than holding a pooled connection. Mirrors the
+ * `set local statement_timeout` pattern in artifact-records/repository.ts, but
+ * on the raw pool because these queries are hand-written SQL.
+ */
+async function withStatementTimeout<T>(
+  run: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await database.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      `set local statement_timeout = ${Math.trunc(CHAT_HISTORY_STATEMENT_TIMEOUT_MS)}`,
+    );
+    const result = await run(client);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * A message's content with canonical `[citation:…]` markers removed, so neither
+ * search matching nor the snippet counts marker text as content. Stored
+ * assistant markers are normalized to this canonical ASCII form upstream
+ * (see `normalizeAssistantCitations`); rare raw variants are tidied in JS by
+ * `stripCitationMarkers` when the snippet is built.
+ */
+const LIVE_CONTENT_SQL =
+  "regexp_replace(m.content, '\\[citation:[^]]*\\]', '', 'g')";
+
 /**
  * The SQL that picks one non-superseded user/assistant message of a thread,
- * never a tool row, an error turn or an empty placeholder. `tableAlias` is the
- * thread the fragment is correlated with; `patternParam` is the `$n` of the
- * ILIKE pattern. Built once so the per-term rank and the snippet lateral stay
- * in exact step.
+ * never a tool row, an error turn or an empty placeholder, matching on the
+ * marker-free content. `tableAlias` is the thread the fragment is correlated
+ * with; `patternParam` is the `$n` of the ILIKE pattern. Built once so the
+ * per-term rank and the snippet lateral stay in exact step.
  */
 function liveMessageMatchSql(tableAlias: string, patternParam: string): string {
   return `exists (
@@ -149,7 +200,7 @@ function liveMessageMatchSql(tableAlias: string, patternParam: string): string {
       and not exists (
         select 1 from messages c where c.parent_message_id = m.id
       )
-      and m.content ilike ${patternParam} escape '\\'
+      and ${LIVE_CONTENT_SQL} ilike ${patternParam} escape '\\'
   )`;
 }
 
@@ -169,8 +220,10 @@ export async function searchOwnThreads(input: {
 }): Promise<ChatSearchResultRow[]> {
   const terms = splitSearchTerms(input.query);
   if (terms.length === 0) return [];
+  // Clamp into [1, max] so a non-positive limit can never become `limit 0` or a
+  // negative SQL limit, and nothing can ask for more than the cap.
   const limit = Math.min(
-    input.limit ?? CHAT_SEARCH_MAX_RESULTS,
+    Math.max(1, Math.trunc(input.limit ?? CHAT_SEARCH_MAX_RESULTS)),
     CHAT_SEARCH_MAX_RESULTS,
   );
 
@@ -200,17 +253,18 @@ export async function searchOwnThreads(input: {
     .map((param) => `t.title ilike ${param} escape '\\'`)
     .join(" or ");
   const anyTermSql = patternParam
-    .map((param) => `m.content ilike ${param} escape '\\'`)
+    .map((param) => `${LIVE_CONTENT_SQL} ilike ${param} escape '\\'`)
     .join(" or ");
 
-  const result = await database.query<{
-    id: string;
-    title: string;
-    last_message_at: Date | string | null;
-    matched_terms: number;
-    hit_content: string | null;
-  }>(
-    `
+  const result = await withStatementTimeout((client) =>
+    client.query<{
+      id: string;
+      title: string;
+      last_message_at: Date | string | null;
+      matched_terms: number;
+      hit_content: string | null;
+    }>(
+      `
       select
         t.id,
         t.title,
@@ -219,7 +273,7 @@ export async function searchOwnThreads(input: {
         hit.content as hit_content
       from threads t
       left join lateral (
-        select m.content
+        select ${LIVE_CONTENT_SQL} as content
         from messages m
         where m.thread_id = t.id
           and m.role in ('user', 'assistant')
@@ -244,7 +298,8 @@ export async function searchOwnThreads(input: {
                t.id desc
       limit ${limitParam}
     `,
-    params,
+      params,
+    ),
   );
 
   return result.rows.map((row) => {
@@ -272,6 +327,12 @@ export async function searchOwnThreads(input: {
  * scheduled / assistant chat, or the current chat — is reported as `not_found`
  * exactly like a missing id, so the tool never reveals that it exists. A
  * malformed cursor is `invalid_cursor`; neither case throws.
+ *
+ * Marker stripping and escaping run only on the messages that land on the page
+ * (both are linear, but the thread may be long and its messages unbounded). A
+ * message that strips to nothing — only citation markers — is dropped; a single
+ * message larger than the character cap is truncated (measured on the escaped
+ * text) with `truncated: true`, not allowed to bypass the cap.
  */
 export async function readOwnThread(input: {
   teamId: string;
@@ -286,9 +347,13 @@ export async function readOwnThread(input: {
     cursor = decodeReadCursor(input.cursor);
     if (!cursor) return { ok: false, reason: "invalid_cursor" };
   }
+  // A NUL byte can never be a real thread id; strip it so the lookup simply
+  // misses (not_found) instead of erroring in the driver.
+  const threadId = input.threadId.replace(NULL_BYTE, "");
 
-  const scope = await database.query<{ title: string }>(
-    `
+  const loaded = await withStatementTimeout(async (client) => {
+    const scope = await client.query<{ title: string }>(
+      `
       select title from threads
       where id = $1
         and team_id = $2
@@ -299,36 +364,48 @@ export async function readOwnThread(input: {
         and id <> $5
       limit 1
     `,
-    [
-      input.threadId,
-      input.teamId,
-      input.workspaceId,
-      input.userId,
-      input.excludeThreadId,
-    ],
-  );
-  const scopeRow = scope.rows[0];
-  if (!scopeRow) return { ok: false, reason: "not_found" };
+      [
+        threadId,
+        input.teamId,
+        input.workspaceId,
+        input.userId,
+        input.excludeThreadId,
+      ],
+    );
+    const scopeRow = scope.rows[0];
+    if (!scopeRow) return { title: null as string | null, rows: [] };
 
-  // The WHOLE thread, every role, so superseding is resolved before any filter:
-  // when a regeneration produced an error turn, the error version supersedes the
-  // good one and both drop — never leaving the stale earlier version behind.
-  const loaded = await database.query<{
-    id: string;
-    parent_message_id: string | null;
-    role: "user" | "assistant" | "system" | "tool";
-    content: string;
-    metadata: Record<string, unknown> | null;
-    created_at: Date | string;
-  }>(
-    `
-      select id, parent_message_id, role, content, metadata, created_at
+    // The WHOLE thread, every role, so superseding is resolved before any
+    // filter: when a regeneration produced an error turn, the error version
+    // supersedes the good one and both drop — never leaving the stale earlier
+    // version behind. Content is only selected for user/assistant rows, and the
+    // error flag is read without loading the whole metadata blob.
+    const rows = await client.query<{
+      id: string;
+      parent_message_id: string | null;
+      role: "user" | "assistant" | "system" | "tool";
+      content: string;
+      is_error: boolean;
+      created_at: Date | string;
+    }>(
+      `
+      select
+        id,
+        parent_message_id,
+        role,
+        (case when role in ('user', 'assistant') then content else '' end) as content,
+        (coalesce(metadata ->> 'isError', '') = 'true') as is_error,
+        created_at
       from messages
       where thread_id = $1 and team_id = $2 and workspace_id = $3
       order by created_at asc, id asc
     `,
-    [input.threadId, input.teamId, input.workspaceId],
-  );
+      [threadId, input.teamId, input.workspaceId],
+    );
+    return { title: scopeRow.title, rows: rows.rows };
+  });
+
+  if (loaded.title === null) return { ok: false, reason: "not_found" };
 
   const live = collapseSupersededMessages(
     loaded.rows.map((row) => ({
@@ -336,8 +413,7 @@ export async function readOwnThread(input: {
       parentMessageId: row.parent_message_id,
       role: row.role,
       content: row.content,
-      isError:
-        (row.metadata as Record<string, unknown> | null)?.isError === true,
+      isError: row.is_error === true,
       createdAt: new Date(row.created_at).toISOString(),
     })),
   )
@@ -349,52 +425,54 @@ export async function readOwnThread(input: {
     )
     .map((row) => ({
       role: row.role as "user" | "assistant",
-      content: stripCitationMarkers(row.content),
+      rawContent: row.content,
       createdAt: row.createdAt,
       id: row.id,
     }))
-    // Re-sort in JS so the page order is exactly the cursor's comparison, not
-    // the database's id collation (see compareByPosition).
     .sort(compareByPosition);
 
   const after = cursor
     ? live.filter((row) => isAfterCursor(row, cursor))
     : live;
 
-  const page: Array<ChatReadMessageRow & { id: string }> = [];
+  const page: ChatReadMessageRow[] = [];
   let chars = 0;
-  for (const row of after) {
-    if (
-      page.length > 0 &&
-      (page.length >= CHAT_READ_PAGE_MAX_MESSAGES ||
-        chars + row.content.length > CHAT_READ_PAGE_MAX_CHARS)
-    ) {
+  // Index in `after` of the last message consumed (included OR dropped). The
+  // cursor is this message's position; anything beyond it is the next page.
+  let processed = -1;
+  for (let i = 0; i < after.length; i += 1) {
+    if (page.length >= CHAT_READ_PAGE_MAX_MESSAGES) break;
+    const row = after[i]!;
+    // Strip + escape only on-page candidates; both are linear.
+    const escaped = escapeTagText(stripCitationMarkers(row.rawContent));
+    // A whole message that would overflow a non-empty page waits for next page.
+    if (page.length > 0 && chars + escaped.length > CHAT_READ_PAGE_MAX_CHARS) {
       break;
     }
-    page.push({
-      role: row.role,
-      content: row.content,
-      createdAt: row.createdAt,
-      id: row.id,
-    });
-    chars += row.content.length;
+    processed = i;
+    if (escaped.trim().length === 0) continue; // only markers / whitespace: drop
+    if (chars + escaped.length > CHAT_READ_PAGE_MAX_CHARS) {
+      // Lone oversized message: truncate to the cap rather than bypass it.
+      const content = truncateEscaped(escaped, CHAT_READ_PAGE_MAX_CHARS);
+      page.push({
+        role: row.role,
+        content,
+        createdAt: row.createdAt,
+        truncated: true,
+      });
+      break;
+    }
+    page.push({ role: row.role, content: escaped, createdAt: row.createdAt });
+    chars += escaped.length;
   }
 
-  const last = page.at(-1);
-  const more = last ? after.length > page.length : false;
-  const nextCursor =
-    last && more
-      ? encodeReadCursor({ createdAt: last.createdAt, id: last.id })
-      : null;
+  const more = processed >= 0 && processed < after.length - 1;
+  const nextCursor = more
+    ? encodeReadCursor({
+        createdAt: after[processed]!.createdAt,
+        id: after[processed]!.id,
+      })
+    : null;
 
-  return {
-    ok: true,
-    title: scopeRow.title,
-    messages: page.map((row) => ({
-      role: row.role,
-      content: row.content,
-      createdAt: row.createdAt,
-    })),
-    nextCursor,
-  };
+  return { ok: true, title: loaded.title, messages: page, nextCursor };
 }

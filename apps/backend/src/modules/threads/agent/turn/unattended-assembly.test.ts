@@ -39,11 +39,15 @@ vi.mock("..", async (importOriginal) => ({
 
 // Long-term memory is read from the database. The prompt block plays no part
 // here; eligibility and the tools are stubbed so an attended turn is offered
-// them and an unattended one is not.
+// them and an unattended one is not. `attendedOk` lets a test force an attended
+// turn to be ineligible (a shared chat, memory off, …) without a database.
+const eligibility = vi.hoisted(() => ({ attendedOk: true }));
 vi.mock("../../../memory", () => ({
   loadRuntimeMemories: async () => [],
   evaluateMemoryEligibility: async (input: { unattended?: boolean }) =>
-    input.unattended ? { ok: false, reason: "unattended" } : { ok: true },
+    input.unattended || !eligibility.attendedOk
+      ? { ok: false, reason: "ineligible" }
+      : { ok: true },
   createMemoryAgentTools: () => [
     { name: "memory_save" },
     { name: "memory_forget" },
@@ -166,6 +170,24 @@ test("an attended turn is offered write tools, connector actions and gated MCP t
     ]) {
       assert.equal(names(child.tools).includes(name), false, child.name);
     }
+  }
+});
+
+test("an attended but memory-ineligible turn (shared chat / memory off) binds no memory or chat-history tools", async () => {
+  eligibility.attendedOk = false;
+  try {
+    const agent = await assemble(false);
+    const tools = names(agent.tools);
+    for (const name of [
+      "memory_save",
+      "memory_forget",
+      "chat_search",
+      "chat_read",
+    ]) {
+      assert.equal(tools.includes(name), false, name);
+    }
+  } finally {
+    eligibility.attendedOk = true;
   }
 });
 

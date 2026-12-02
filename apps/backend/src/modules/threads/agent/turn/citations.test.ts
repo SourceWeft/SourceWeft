@@ -20,10 +20,28 @@ test("stripCitationMarkers removes canonical and variant markers and the space b
   );
 });
 
-test("stripCitationMarkers leaves text without markers untouched and never empties it", () => {
+test("stripCitationMarkers leaves text without markers untouched and empties a marker-only message", () => {
   assert.equal(stripCitationMarkers("No markers here."), "No markers here.");
-  // Stripping that would leave nothing falls back to the original text.
-  assert.equal(stripCitationMarkers("[citation:only]"), "[citation:only]");
+  // A message that is only a marker strips to empty; the chat-history reader
+  // drops such a message rather than returning the un-stripped original.
+  assert.equal(stripCitationMarkers("[citation:only]"), "");
+  assert.equal(stripCitationMarkers("【citation:a, b】"), "");
+});
+
+test("stripCitationMarkers is linear in the text length (no catastrophic backtracking)", () => {
+  // A long whitespace run around a marker used to backtrack O(n^2) via the
+  // leading `[ \t]*` and the unbounded interior `\s*`; both now cost ~0ms.
+  const spaces = " ".repeat(100_000);
+  const started = Date.now();
+  assert.equal(stripCitationMarkers(`hi [citation:c1]${spaces}end`), "hi end");
+  // A crafted marker-shaped run of spaces must not hang either.
+  stripCitationMarkers(`[citation:${spaces}]tail`);
+  // No marker at all: the fast path keeps the regex off the text entirely.
+  stripCitationMarkers(`plain${spaces}text`);
+  assert.ok(
+    Date.now() - started < 500,
+    "stripCitationMarkers must stay linear on 100k-char input",
+  );
 });
 
 function citation(key: string, chunkId = `chunk-${key}`): AgentCitation {

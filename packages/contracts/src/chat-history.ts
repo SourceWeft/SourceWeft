@@ -34,6 +34,8 @@ export type ChatReadMessage = {
   content: string;
   /** ISO 8601. */
   createdAt: string;
+  /** Present and true when the message was cut to the page character cap. */
+  truncated?: boolean;
 };
 
 /** The JSON a `chat_search` call returns to the model. */

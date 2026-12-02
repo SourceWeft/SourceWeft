@@ -614,3 +614,141 @@ test("an invalid cursor is reported, not thrown", async () => {
     reason: "invalid_cursor",
   });
 });
+
+// ---------------------------------------------------------------------------
+// Citation-marker handling, truncation, limit, NUL bytes
+// ---------------------------------------------------------------------------
+
+test("search matches the word 'citation' in real text but not inside a marker", async () => {
+  const ws = await seedWorkspace();
+  const marker = await seedThread({ ...ws, title: "report A" });
+  // The only occurrence of "citation" is inside a citation marker.
+  await seedMessage({
+    ...ws,
+    threadId: marker,
+    role: "assistant",
+    content: "see the report [citation:src-1]",
+    createdBy: null,
+    at: at(1),
+  });
+  const real = await seedThread({ ...ws, title: "report B" });
+  await seedMessage({
+    ...ws,
+    threadId: real,
+    role: "user",
+    content: "I still need a citation for this",
+    at: at(2),
+  });
+
+  const hits = await search(ws, "citation");
+  expect(hits.map((hit) => hit.threadId)).toEqual([real]);
+});
+
+test("read drops a message that is only a citation marker", async () => {
+  const ws = await seedWorkspace();
+  const id = await seedThread({ ...ws, title: "marker only" });
+  await seedMessage({
+    ...ws,
+    threadId: id,
+    role: "user",
+    content: "a real question",
+    at: at(1),
+  });
+  await seedMessage({
+    ...ws,
+    threadId: id,
+    role: "assistant",
+    content: "[citation:c1]",
+    createdBy: null,
+    at: at(2),
+  });
+
+  const page = await read(ws, id);
+  expect(page.ok).toBe(true);
+  if (!page.ok) return;
+  expect(page.messages.map((message) => message.content)).toEqual([
+    "a real question",
+  ]);
+});
+
+test("read truncates a single oversized message to the page character cap", async () => {
+  const ws = await seedWorkspace();
+  const id = await seedThread({ ...ws, title: "huge" });
+  await seedMessage({
+    ...ws,
+    threadId: id,
+    role: "user",
+    content: "x".repeat(150_000),
+    at: at(1),
+  });
+
+  const page = await read(ws, id);
+  expect(page.ok).toBe(true);
+  if (!page.ok) return;
+  expect(page.messages).toHaveLength(1);
+  expect(page.messages[0]!.content.length).toBeLessThanOrEqual(
+    history.CHAT_READ_PAGE_MAX_CHARS,
+  );
+  expect(page.messages[0]!.truncated).toBe(true);
+  // No way to read the rest of a truncated message: the page does not continue.
+  expect(page.nextCursor).toBeNull();
+});
+
+test("search clamps a non-positive limit instead of erroring", async () => {
+  const ws = await seedWorkspace();
+  for (let i = 0; i < 3; i += 1) {
+    const id = await seedThread({
+      ...ws,
+      title: `budget ${i}`,
+      lastMessageAt: at(i),
+    });
+    await seedMessage({
+      ...ws,
+      threadId: id,
+      role: "user",
+      content: "quarterly budget",
+      at: at(i),
+    });
+  }
+  const zero = await history.searchOwnThreads({
+    teamId: ws.teamId,
+    workspaceId: ws.workspaceId,
+    userId: OWNER,
+    excludeThreadId: CURRENT,
+    query: "budget",
+    limit: 0,
+  });
+  expect(zero).toHaveLength(1);
+  const negative = await history.searchOwnThreads({
+    teamId: ws.teamId,
+    workspaceId: ws.workspaceId,
+    userId: OWNER,
+    excludeThreadId: CURRENT,
+    query: "budget",
+    limit: -5,
+  });
+  expect(negative).toHaveLength(1);
+});
+
+test("a NUL byte in the query or the thread id is sanitised, never an error", async () => {
+  const ws = await seedWorkspace();
+  const id = await seedThread({ ...ws, title: "nul" });
+  await seedMessage({
+    ...ws,
+    threadId: id,
+    role: "user",
+    content: "the budget plan",
+    at: at(1),
+  });
+  const nul = String.fromCharCode(0);
+
+  // NUL inside a query term is stripped; the rest of the term still searches.
+  const hits = await search(ws, `bud${nul}get`);
+  expect(hits.map((hit) => hit.threadId)).toEqual([id]);
+
+  // NUL inside a thread id is stripped, so a junk id simply misses.
+  expect(await read(ws, `no${nul}pe`)).toEqual({
+    ok: false,
+    reason: "not_found",
+  });
+});

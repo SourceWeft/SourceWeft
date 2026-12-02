@@ -40,6 +40,13 @@ test("splitSearchTerms returns nothing for an empty or punctuation-only query", 
   assert.deepEqual(splitSearchTerms(",.;:!? -- //"), []);
 });
 
+test("splitSearchTerms drops NUL bytes (PostgreSQL text cannot carry them)", () => {
+  // A NUL embedded in a term would make the driver reject the whole query; it
+  // is stripped so the term still searches as the rest of its text.
+  assert.deepEqual(splitSearchTerms("bud\u0000get plan"), ["budget", "plan"]);
+  assert.deepEqual(splitSearchTerms("\u0000\u0000"), []);
+});
+
 test("a read cursor round-trips through encode/decode", () => {
   const cursor = { createdAt: "2026-06-01T00:00:03.000Z", id: "msg_42" };
   const token = encodeReadCursor(cursor);
@@ -63,6 +70,23 @@ test("decodeReadCursor returns null for anything malformed, never throwing", () 
   assert.equal(
     decodeReadCursor(
       Buffer.from(JSON.stringify({ i: "x" })).toString("base64url"),
+    ),
+    null,
+  );
+  // Valid JSON that is not a cursor shape: an array, a bare value, a junk object.
+  assert.equal(
+    decodeReadCursor(
+      Buffer.from(JSON.stringify([1, 2, 3])).toString("base64url"),
+    ),
+    null,
+  );
+  assert.equal(
+    decodeReadCursor(Buffer.from(JSON.stringify(42)).toString("base64url")),
+    null,
+  );
+  assert.equal(
+    decodeReadCursor(
+      Buffer.from(JSON.stringify({ foo: "bar" })).toString("base64url"),
     ),
     null,
   );

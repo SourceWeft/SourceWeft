@@ -17,6 +17,7 @@ import type {
   TicketStage,
 } from "@sourceweft/contracts/assistants";
 import { ASSISTANT_LIMITS } from "../limits";
+import { escapeTagText } from "../../../shared/strings";
 import {
   listFeedItemRows,
   listRelatedTicketCandidateRows,
@@ -60,14 +61,9 @@ export type RenderBatchInput = {
   relatedTickets: readonly RenderRelatedTicket[];
 };
 
-/** `<`/`>`/`&` escaped so a trigger's own text can never close the tag it is
- * rendered inside (or open a fake one of its own). */
-export function escapeTagText(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
+// escapeTagText now lives in shared/strings.ts (imported above); re-exported so
+// this module's long-standing consumers keep importing it from here.
+export { escapeTagText };
 
 function truncate(text: string, max: number): string {
   return text.length <= max ? text : text.slice(0, max);

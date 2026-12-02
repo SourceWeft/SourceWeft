@@ -10,7 +10,7 @@ import {
   type ChatReadToolResult,
   type ChatSearchToolResult,
 } from "@sourceweft/contracts/chat-history";
-import { escapeTagText } from "../../assistants/router/render";
+import { escapeTagText } from "../../../shared/strings";
 import { logger } from "../../../shared/logger";
 import { readOwnThread, searchOwnThreads } from "../thread/history-search";
 
@@ -192,10 +192,14 @@ export function createChatHistoryAgentTools(
           threadId: args.thread_id,
           title: escapeTagText(result.title),
           link: `/dashboard/chat/${args.thread_id}`,
+          // Message content is already stripped, escaped and (if oversized)
+          // truncated by the read layer — the page cap is measured there on the
+          // escaped text — so it is passed through verbatim.
           messages: result.messages.map((message) => ({
             role: message.role,
-            content: escapeTagText(message.content),
+            content: message.content,
             createdAt: message.createdAt,
+            ...(message.truncated ? { truncated: true } : {}),
           })),
           nextCursor: result.nextCursor,
         };
