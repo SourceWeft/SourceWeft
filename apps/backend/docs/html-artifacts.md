@@ -40,6 +40,22 @@ A page can still navigate its own frame and so send what it read to another site
 
 When the host sees the frame navigate, it disconnects storage and sends one advisory report (`POST .../versions/:versionId/records/navigation`, no destination, nothing from the page). The backend records at most one `artifact.page_navigation_attempt` audit row per viewer and version per minute, and `records/status` returns the last seven days as `navigationAttempts`. The approval and consent prompts show that count calmly. Reports never change what a page may do.
 
+## Runtime capabilities
+
+A page may ask for three local-only relaxations through `capabilities` in its `sourceweft:artifact` metadata. Declaring is a request: publication validates the names, the immutable version keeps them, and the backend reads them from that stored metadata on every file response. Nothing in the served bytes selects a policy, and unknown names fail publication.
+
+| Declaration            | Effect                                                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `runtime.compute`      | CSP adds `'wasm-unsafe-eval'`, `worker-src blob:` and `connect-src data: blob:` (WebAssembly, blob Workers, local requests) |
+| `runtime.device`       | The embedding frame's `allow` gains autoplay, gamepad, accelerometer, gyroscope and screen wake lock; the CSP is unchanged  |
+| `runtime.pointer-lock` | The sandbox gains `allow-pointer-lock`                                                                                      |
+
+Nothing here can reach the network: `default-src 'none'`, no `'unsafe-eval'`, no same-origin, no popups, no camera, microphone, location or clipboard, and a Worker inherits the page's CSP. A page that declares nothing receives exactly the strict policy above.
+
+The backend sends the granted set in `X-SourceWeft-Artifact-Runtime` (for example `compute,pointer-lock`; absent means strict). The web proxy recomputes the CSP from the policy name plus that header and answers 502 for any value that is not exactly what the backend writes. The preview frame derives its `sandbox` and `allow` attributes from the same stored metadata through one function (`htmlIframeSandbox`, `htmlIframeAllow`), so the frame can never grant more than the CSP.
+
+The sandbox QA browser applies the same policy to the page it checks, taken from the page's own metadata. `docker/sourceweft-sandbox/html-runtime/policy.cjs` is dependency-free and a contracts test compares it with the server policy for every combination, so QA and production cannot drift apart.
+
 ## Generation runtime
 
 Rebuild the existing Daytona/Cloudflare sandbox images with `docker/sourceweft-sandbox/html-runtime`. Both images expose:

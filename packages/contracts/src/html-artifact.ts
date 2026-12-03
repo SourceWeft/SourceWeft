@@ -1,5 +1,10 @@
 import { z } from "zod";
 import {
+  ARTIFACT_RUNTIME_CAPABILITIES,
+  runtimeGrantFromCapabilities,
+  type ArtifactRuntimeGrant,
+} from "./artifact-execution";
+import {
   ARTIFACT_RECORD_CAPABILITIES,
   artifactRecordCapabilitySchema,
 } from "./artifact-records";
@@ -46,8 +51,15 @@ export const presentationCapabilitySchema = z
  * needs a person's approval for that exact version.
  */
 export const htmlArtifactCapabilitiesSchema = z
-  .array(artifactRecordCapabilitySchema)
-  .max(ARTIFACT_RECORD_CAPABILITIES.length)
+  .array(
+    z.union([
+      artifactRecordCapabilitySchema,
+      z.enum(ARTIFACT_RUNTIME_CAPABILITIES),
+    ]),
+  )
+  .max(
+    ARTIFACT_RECORD_CAPABILITIES.length + ARTIFACT_RUNTIME_CAPABILITIES.length,
+  )
   .refine(
     (values) => new Set(values).size === values.length,
     "Capabilities must be unique",
@@ -75,6 +87,24 @@ export function htmlArtifactRecordCapabilities(payload: unknown): {
   const capabilities = parsed.success ? (parsed.data.capabilities ?? []) : [];
   const shared = capabilities.includes("storage.shared");
   return { storage: shared || capabilities.includes("storage"), shared };
+}
+
+/**
+ * The runtime relaxations a stored version declared. Like storage, this reads
+ * the validated payload of an immutable version; unparsable metadata declares
+ * nothing, so the strict policy is the failure mode.
+ */
+export function htmlArtifactRuntimeGrant(
+  payload: unknown,
+): ArtifactRuntimeGrant {
+  const metadata =
+    payload && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as { metadata?: unknown }).metadata
+      : undefined;
+  const parsed = htmlArtifactMetadataSchema.safeParse(metadata);
+  return runtimeGrantFromCapabilities(
+    parsed.success ? (parsed.data.capabilities ?? []) : [],
+  );
 }
 
 export const htmlArtifactPayloadSchema = z
