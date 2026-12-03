@@ -5,7 +5,7 @@ import { ModelGatewayError } from "../../../shared/model-gateway/errors";
 import { ContentError } from "../../content/errors";
 import { toContentError } from "../../content/model-gateway-error";
 import { applyPayloadPolicyToRecord } from "../../llm-observability/payload-policy";
-import type { DeepAgentTurnOutcome } from "../agent/turn/runner";
+import type { DeepAgentTurnOutcome } from "../agent";
 import { buildTraceOutput, toObservationError } from "./observability";
 
 const INPUT_SENTINEL = "SENTINEL-trace-memory-input";
