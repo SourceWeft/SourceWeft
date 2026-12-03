@@ -82,6 +82,7 @@ function setup({
   enabled = true,
   token = "device-token",
   onCall = async () => ({ ok: true, result: { tabs: [] } }),
+  onConnected,
   random = () => 0.5,
 } = {}) {
   const clock = fakeClock();
@@ -116,6 +117,7 @@ function setup({
       return socket;
     },
     onStatus: (status) => statuses.push(status),
+    onConnected,
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
     random,
@@ -254,6 +256,22 @@ test("run_end is passed on and drops that thread's cached replies", async () => 
   assert.deepEqual(t.ended, ["thread-1"]);
   assert.equal(t.calls.length, 1);
   assert.equal(frames(socket, "result")[1].errorCode, "OUTCOME_UNKNOWN");
+});
+
+test("no call is handled before the on-connect once-grant drop finishes", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const t = setup({ onConnected: () => gate });
+  await t.open();
+  // A call arrives right after connect; it must wait for the drop.
+  t.sockets[0].receive(t.call());
+  await settle();
+  assert.equal(t.calls.length, 0);
+  // The accepted frame still goes out immediately.
+  assert.equal(frames(t.sockets[0], "accepted").length, 1);
+  release();
+  await settle();
+  assert.equal(t.calls.length, 1);
 });
 
 test("the revoked close code clears the credential and ends reconnecting", async () => {

@@ -234,6 +234,71 @@ test("a long page paginates at the limit with refs unique across pages", async (
   assert.ok(!last.text.includes("[e1]"));
 });
 
+test("a filled field whose attributes cannot be read forces a hand-off", async () => {
+  const filled = [
+    node(1, "RootWebArea", { children: [2] }),
+    node(2, "textbox", { name: "Mystery", value: "9999", backend: 20 }),
+  ];
+  const empty = [
+    node(1, "RootWebArea", { children: [2] }),
+    node(2, "textbox", { name: "Mystery", backend: 20 }),
+  ];
+  const scan = (nodes) =>
+    scanSensitive([{ url: "x" }], {
+      axTree: async () => nodes,
+      describe: async () => null, // attributes unavailable
+    });
+  // Filled but unclassifiable: we cannot prove it is a masked password, so a
+  // screenshot must hand off.
+  assert.equal(await scan(filled), true);
+  // An empty unreadable field captures no secret, so it does not block.
+  assert.equal(await scan(empty), false);
+});
+
+test("the extension's own stop marker subtree is skipped", async () => {
+  const nodes = [
+    node(1, "RootWebArea", { children: [2, 10] }),
+    node(2, "StaticText", { name: "real page text" }),
+    // The injected badge host and its (shadow) contents.
+    node(10, "generic", { backend: 99, children: [11, 12] }),
+    node(11, "StaticText", { name: "SourceWeft is using this tab" }),
+    node(12, "button", { name: "Stop", backend: 100 }),
+  ];
+  const { text: body, refs } = await readPage({
+    frames: [{ url: "https://site.example/" }],
+    axTree: async () => nodes,
+    describe: async () => null,
+    page: 1,
+    skip: new Set([99]),
+  });
+  assert.ok(body.includes("real page text"));
+  assert.ok(!body.includes("SourceWeft is using this tab"));
+  assert.ok(!body.includes("Stop"));
+  // The badge's button is not offered as a ref.
+  assert.equal(refs.length, 0);
+});
+
+test("a single element's label is capped at the page limit", async () => {
+  const nodes = [
+    node(1, "RootWebArea", { children: [2] }),
+    node(2, "button", {
+      name: "x".repeat(MAX_PAGE_CHARS * 2 + 50),
+      backend: 7,
+    }),
+  ];
+  const { entries } = await collectEntries([{ url: "x" }], {
+    axTree: async () => nodes,
+    describe: async () => null,
+  });
+  const { pages } = formatPage(entries, 1);
+  for (let p = 1; p <= pages; p += 1)
+    assert.ok(
+      formatPage(entries, p).text.length <= MAX_PAGE_CHARS,
+      `page ${p} over the limit`,
+    );
+  assert.ok(pages >= 3, `expected the long label to span pages, got ${pages}`);
+});
+
 test("a page beyond the last returns empty text and the real page count", async () => {
   const nodes = [
     node(1, "RootWebArea", { children: [2] }),

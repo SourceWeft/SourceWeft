@@ -38,6 +38,10 @@ const ALLOWED_KEY = "browserAllowedSites";
 const BLOCKED_KEY = "browserBlockedSites";
 /** Origins allowed once, by thread. */
 const ONCE_KEY = "browserOnceSites";
+/** The runId each thread's active run is on; absent means no active run. */
+const THREAD_RUNS_KEY = "browserThreadRuns";
+/** The account this browser was last paired to, kept across a disconnect. */
+const LAST_USER_KEY = "browserLastUserId";
 /** Far more than a session makes; it only bounds the list. */
 const STARTED_LIMIT = 500;
 
@@ -184,6 +188,72 @@ export const dropOnceSites = (session: StorageArea, threadId: string) =>
  * (re)connects and whenever browser control is turned off or disconnected. */
 export const dropAllOnceSites = (session: StorageArea) =>
   change<OnceSites>(session, ONCE_KEY, () => ({}));
+
+/** A call id is `<runId>:<toolCallId>`; the runId is the part before the colon. */
+export function runIdOf(callId: string): string {
+  const colon = callId.indexOf(":");
+  return colon === -1 ? callId : callId.slice(0, colon);
+}
+
+type ThreadRuns = Record<string, string>;
+
+/**
+ * Note that a call arrived for a thread under `runId`. A thread's active run
+ * starts at its first call and lasts until `run_end`; this record is in
+ * `storage.session` so a close knows whether a run is live. A call whose runId
+ * differs from the thread's previous one begins a new run, so that thread's
+ * "once" grants are dropped first — a lost `run_end` cannot leak a grant into
+ * the next run.
+ */
+export async function noteCall(
+  session: StorageArea,
+  threadId: string,
+  runId: string,
+): Promise<void> {
+  const runs = (await read<ThreadRuns>(session, THREAD_RUNS_KEY)) ?? {};
+  if (runs[threadId] === runId) return;
+  await dropOnceSites(session, threadId);
+  await change<ThreadRuns>(session, THREAD_RUNS_KEY, (all) => ({
+    ...(all ?? {}),
+    [threadId]: runId,
+  }));
+}
+
+/** Whether a thread has a live run (a call since its last `run_end`). */
+export async function hasActiveRun(
+  session: StorageArea,
+  threadId: string,
+): Promise<boolean> {
+  const runs = (await read<ThreadRuns>(session, THREAD_RUNS_KEY)) ?? {};
+  return threadId in runs;
+}
+
+/** End a thread's active run (at `run_end`). */
+export const clearThreadRun = (session: StorageArea, threadId: string) =>
+  change<ThreadRuns>(session, THREAD_RUNS_KEY, (all) => {
+    const { [threadId]: _drop, ...rest } = all ?? {};
+    return rest;
+  });
+
+/** Forget every active run (when browser control ends). */
+export const clearThreadRuns = (session: StorageArea) =>
+  change<ThreadRuns>(session, THREAD_RUNS_KEY, () => ({}));
+
+/**
+ * Record the account this browser is now paired to. Switching to a different
+ * account clears the always-allow list so one account's grants never carry to
+ * another; the block list and stopped threads stay. Kept across a disconnect,
+ * which removes the credential, so a later re-pair can still see the change.
+ */
+export async function reconcilePairedUser(
+  local: StorageArea,
+  userId: string,
+): Promise<void> {
+  const previous = await read<string>(local, LAST_USER_KEY);
+  if (previous !== undefined && previous !== userId)
+    await change<string[]>(local, ALLOWED_KEY, () => []);
+  await local.set({ [LAST_USER_KEY]: userId });
+}
 
 /**
  * Records that a call id was started, so that it is not run a second time after

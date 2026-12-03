@@ -48,6 +48,10 @@ export type GatewayDeps = {
   markStarted(id: string): Promise<boolean>;
   createSocket(url: string): GatewaySocket;
   onStatus?(status: ConnectionStatus): void;
+  /** Run once each time the socket reaches `connected`; a call from the new
+   * connection is not handed to `onCall` until this settles, so the on-connect
+   * "once"-grant drop finishes before any call is checked. */
+  onConnected?(): void | Promise<void>;
   setTimeout(run: () => void, ms: number): unknown;
   clearTimeout(timer: unknown): void;
   random(): number;
@@ -99,6 +103,9 @@ export function connectGateway(
   let retryTimer: unknown;
   let attempt = 0;
   let closed = false;
+  /** Resolves once the current connection's `onConnected` has finished; gates
+   * call handling so no call is checked before the on-connect grant drop. */
+  let ready: Promise<void> = Promise.resolve();
 
   const send = (to: Link, frame: BrowserClientFrame) => {
     if (link === to) to.socket.send(JSON.stringify(frame));
@@ -139,6 +146,9 @@ export function connectGateway(
     const run = async (): Promise<Reply> => {
       if (!(await deps.markStarted(call.id)))
         return { ok: false, errorCode: "OUTCOME_UNKNOWN" };
+      if (signal.aborted) return aborted;
+      // The on-connect grant drop must finish before this call is checked.
+      await ready;
       if (signal.aborted) return aborted;
       return onCall(call, signal);
     };
@@ -234,6 +244,7 @@ export function connectGateway(
         deps.clearTimeout(current.heartbeat);
         beat(current);
         deps.onStatus?.("connected");
+        ready = Promise.resolve(deps.onConnected?.()).catch(() => undefined);
       } else if (frame.type === "call") {
         receiveCall(current, frame);
       } else if (frame.type === "cancel") {

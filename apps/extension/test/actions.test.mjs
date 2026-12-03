@@ -61,8 +61,8 @@ function fakeDeps(patch = {}) {
       read: async () => ({ text: "page body", page: 1, pages: 1, refs: [] }),
       sensitive: async () => false,
       navigate: async (tabId, url) => log("navigate")(tabId, url),
-      historyUrl: async () => "https://site.example/prev",
-      historyGo: async (tabId, dir) => log("historyGo")(tabId, dir),
+      historyEntry: async () => ({ id: 11, url: "https://site.example/prev" }),
+      historyGo: async (tabId, entryId) => log("historyGo")(tabId, entryId),
       scrollPage: async () => true,
       verifyRef: async () => true,
       scrollToRef: async () => true,
@@ -368,7 +368,7 @@ test("navigate rejects a non-http destination before touching any tab", async ()
   assert.deepEqual(calls, []);
 });
 
-test("back checks the history entry's url before going there", async () => {
+test("back goes to the very history entry whose url was checked", async () => {
   const checked = [];
   const { deps, calls } = fakeDeps({
     site: {
@@ -377,7 +377,9 @@ test("back checks the history entry's url before going there", async () => {
         return { ok: true };
       },
     },
-    session: { historyUrl: async () => "https://site.example/prev" },
+    session: {
+      historyEntry: async () => ({ id: 42, url: "https://site.example/prev" }),
+    },
     tabs: {
       info: async (tabId) => ({
         tabId,
@@ -390,11 +392,13 @@ test("back checks the history entry's url before going there", async () => {
   assert.ok(result.ok);
   // The entry's url was authorized before navigating.
   assert.ok(checked.includes("https://site.example/prev"));
-  const order = calls.map(([name]) => name);
-  assert.ok(order.indexOf("historyGo") > -1);
+  // And the navigation went to that exact entry id, not a re-derived one.
+  assert.ok(
+    calls.some(([name, , entryId]) => name === "historyGo" && entryId === 42),
+  );
 });
 
-test("back to an unauthorized history entry does not navigate", async () => {
+test("back to an unauthorized history entry does not navigate and detaches", async () => {
   const { deps, calls } = fakeDeps({
     site: {
       check: async ({ url }) =>
@@ -402,7 +406,9 @@ test("back to an unauthorized history entry does not navigate", async () => {
           ? { ok: false, errorCode: "SITE_BLOCKED" }
           : { ok: true },
     },
-    session: { historyUrl: async () => "https://prev.example/" },
+    session: {
+      historyEntry: async () => ({ id: 7, url: "https://prev.example/" }),
+    },
   });
   assert.deepEqual(
     await run("navigate", { tabId: 5, direction: "back" }, deps),
@@ -412,6 +418,30 @@ test("back to an unauthorized history entry does not navigate", async () => {
     },
   );
   assert.ok(!calls.some(([name]) => name === "historyGo"));
+  // Reading the history needed the debugger; a failed check must not leave it on.
+  assert.ok(calls.some(([name, tabId]) => name === "detach" && tabId === 5));
+});
+
+test("a read whose first site check fails never attaches the debugger", async () => {
+  const { deps, calls } = fakeDeps({
+    site: { check: async () => ({ ok: false, errorCode: "NOT_ALLOWED" }) },
+  });
+  assert.deepEqual(await run("read", { tabId: 5, page: 1 }, deps), {
+    ok: false,
+    errorCode: "NOT_ALLOWED",
+  });
+  assert.ok(!calls.some(([name]) => name === "attach"));
+});
+
+test("a screenshot whose first site check fails never attaches the debugger", async () => {
+  const { deps, calls } = fakeDeps({
+    site: { check: async () => ({ ok: false, errorCode: "SITE_BLOCKED" }) },
+  });
+  assert.deepEqual(await run("screenshot", { tabId: 5 }, deps), {
+    ok: false,
+    errorCode: "SITE_BLOCKED",
+  });
+  assert.ok(!calls.some(([name]) => name === "attach"));
 });
 
 test("tabs lists allowed tabs in full and others as origin only", async () => {

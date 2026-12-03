@@ -76,11 +76,13 @@ export type ActionDeps = {
     /** Any filled card, one-time-code or identity field in any frame. */
     sensitive(tabId: number, frames: Frame[]): Promise<boolean>;
     navigate(tabId: number, url: string): Promise<void>;
-    historyUrl(
+    /** The history entry one step `back`/`forward`, or null if there is none.
+     * The id ties the check to the exact entry the navigation then goes to. */
+    historyEntry(
       tabId: number,
       direction: "back" | "forward",
-    ): Promise<string | null>;
-    historyGo(tabId: number, direction: "back" | "forward"): Promise<void>;
+    ): Promise<{ id: number; url: string } | null>;
+    historyGo(tabId: number, entryId: number): Promise<void>;
     scrollPage(tabId: number, direction: "up" | "down"): Promise<boolean>;
     /** Prove the ref still matches the element it was read from. */
     verifyRef(tabId: number, target: RefTarget): Promise<boolean>;
@@ -245,20 +247,27 @@ async function navigateAction(
     if (tabIdArg === undefined) return fail("NOT_ALLOWED");
     const notUsable = await useTab(tabIdArg, threadId, deps);
     if (notUsable) return notUsable;
+    // Reading the history needs the debugger, so attach first; but a failed
+    // check here must not leave it attached.
     const attachFail = await attach(tabIdArg, deps);
     if (attachFail) return attachFail;
-    if (signal.aborted) return aborted(signal);
+    const guard = async (reply: Reply): Promise<Reply> => {
+      await deps.session.detach(tabIdArg).catch(() => undefined);
+      return reply;
+    };
+    if (signal.aborted) return guard(aborted(signal));
 
-    const target = await deps.session.historyUrl(tabIdArg, direction);
-    if (!target) return fail("NOT_ALLOWED");
-    if (!httpUrl(target)) return fail("RESTRICTED_PAGE");
+    const entry = await deps.session.historyEntry(tabIdArg, direction);
+    if (!entry) return guard(fail("NOT_ALLOWED"));
+    if (!httpUrl(entry.url)) return guard(fail("RESTRICTED_PAGE"));
     const before = await deps.site.check(
-      { threadId, action: "navigate", url: target },
+      { threadId, action: "navigate", url: entry.url },
       signal,
     );
-    if (!before.ok) return before;
-    if (signal.aborted) return aborted(signal);
-    await deps.session.historyGo(tabIdArg, direction);
+    if (!before.ok) return guard(before);
+    if (signal.aborted) return guard(aborted(signal));
+    // Go to the very entry whose url was authorized, not a freshly derived one.
+    await deps.session.historyGo(tabIdArg, entry.id);
     if (signal.aborted) return aborted(signal);
     return afterNavigate(threadId, tabIdArg, signal, deps);
   }
@@ -292,16 +301,18 @@ async function readAction(
   const page = Number(args.page) || 1;
   const notUsable = await useTab(tabId, threadId, deps);
   if (notUsable) return notUsable;
-  const attachFail = await attach(tabId, deps);
-  if (attachFail) return attachFail;
-  if (signal.aborted) return aborted(signal);
 
+  // Check the site before attaching, so a refusal never leaves the debugger on.
   const before = (await deps.tabs.info(tabId)).url;
   const first = await deps.site.check(
     { threadId, action: "read", url: before },
     signal,
   );
   if (!first.ok) return first;
+  if (signal.aborted) return aborted(signal);
+
+  const attachFail = await attach(tabId, deps);
+  if (attachFail) return attachFail;
   if (signal.aborted) return aborted(signal);
 
   const store = await deps.site.store(threadId);
@@ -350,16 +361,18 @@ async function scrollAction(
   const direction = args.direction === "up" ? "up" : "down";
   const notUsable = await useTab(tabId, threadId, deps);
   if (notUsable) return notUsable;
-  const attachFail = await attach(tabId, deps);
-  if (attachFail) return attachFail;
-  if (signal.aborted) return aborted(signal);
 
+  // Check the site before attaching, so a refusal never leaves the debugger on.
   const before = (await deps.tabs.info(tabId)).url;
   const first = await deps.site.check(
     { threadId, action: "scroll", url: before },
     signal,
   );
   if (!first.ok) return first;
+  if (signal.aborted) return aborted(signal);
+
+  const attachFail = await attach(tabId, deps);
+  if (attachFail) return attachFail;
   if (signal.aborted) return aborted(signal);
 
   let moved: boolean;
@@ -427,16 +440,18 @@ async function screenshotAction(
   const tabId = Number(args.tabId);
   const notUsable = await useTab(tabId, threadId, deps);
   if (notUsable) return notUsable;
-  const attachFail = await attach(tabId, deps);
-  if (attachFail) return attachFail;
-  if (signal.aborted) return aborted(signal);
 
+  // Check the site before attaching, so a refusal never leaves the debugger on.
   const before = (await deps.tabs.info(tabId)).url;
   const first = await deps.site.check(
     { threadId, action: "screenshot", url: before },
     signal,
   );
   if (!first.ok) return first;
+  if (signal.aborted) return aborted(signal);
+
+  const attachFail = await attach(tabId, deps);
+  if (attachFail) return attachFail;
   if (signal.aborted) return aborted(signal);
 
   const store = await deps.site.store(threadId);

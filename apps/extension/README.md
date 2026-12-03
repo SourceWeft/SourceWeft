@@ -98,16 +98,24 @@ frames are attached through flattened auto-attach; a blocked or own subframe is
 left out of a read and stops a screenshot.
 
 Agent tabs live in their own tab group, open in the background, and carry a
-marker with a Stop button (a closed shadow root that reads nothing). The user
-can also right-click a tab to hand it to SourceWeft. A run's end closes the
-intermediate tabs, keeps the last one and any handed over, and detaches the
-debugger.
+marker with a Stop button (a closed shadow root that reads nothing); the marker
+reappears after a navigation while the agent still holds the tab. The user can
+also right-click a tab to hand it to SourceWeft (only while control is on and
+paired). A handed-over tab belongs to the user again: its marker is removed and
+never returns on navigation. A run's end closes the intermediate tabs, keeps
+the last one and any handed over, and detaches the debugger.
 
 ### Stopping
 
-The Stop button, the control page, closing a controlled tab, and clicking
-Cancel on Chrome's debugging banner all stop that conversation: its running
-calls abort at once, the debugger detaches, and every later call returns
-`STOPPED_BY_USER` until the user resumes it on the control page. Nothing the
-agent sends resumes a stop. Turning control off or disconnecting detaches every
-tab and clears all "once" grants.
+The Stop button, the control page, and clicking Cancel on Chrome's debugging
+banner stop that conversation: its running calls abort at once, the debugger
+detaches, and every later call returns `STOPPED_BY_USER` until the user resumes
+it on the control page. Closing a controlled tab stops the conversation too,
+but only while it has an active run (a call it has not yet ended); a page kept
+after the run ended is simply tidied away. Nothing the agent sends resumes a
+stop.
+
+Turning control off, disconnecting, or a revoked credential detaches every tab,
+clears all "once" grants, and forgets the controlled-tab records and the agent
+group, so nothing carries into a later session. Pairing a different account
+also clears the always-allow list (the block list and any stops stay).

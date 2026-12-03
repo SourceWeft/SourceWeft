@@ -55,7 +55,7 @@ export type Entry =
   | { kind: "text"; text: string }
   | { kind: "element"; role: string; name: string; target: RefTarget };
 
-export type FieldCategory = "password" | "card" | "otp" | "id";
+export type FieldCategory = "password" | "card" | "otp" | "id" | "unknown";
 
 /** Roles whose value may be a secret, so their attributes must be checked. */
 const FIELD_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
@@ -193,6 +193,7 @@ async function walkFrame(
   io: ReadIo,
   sessionId: string | undefined,
   sink: Sink,
+  skip: Set<number> | undefined,
 ): Promise<void> {
   const byId = new Map(nodes.map((node) => [node.nodeId, node]));
   const children = new Set<string>();
@@ -201,6 +202,10 @@ async function walkFrame(
   const roots = nodes.filter((node) => !children.has(node.nodeId));
 
   const walk = async (node: AxNode): Promise<void> => {
+    // The extension's own in-page marker (its host node id) and everything in
+    // its shadow root are never part of the page the agent reads.
+    if (node.backendDOMNodeId !== undefined && skip?.has(node.backendDOMNodeId))
+      return;
     const role = str(node.role?.value);
     const name = str(node.name?.value);
     const recurse = async () => {
@@ -215,8 +220,13 @@ async function walkFrame(
         node.backendDOMNodeId === undefined
           ? null
           : await io.describe(node.backendDOMNodeId, sessionId);
-      // Attributes unknown → secret by default; drop the whole subtree.
-      if (!attrs) return;
+      // Attributes unknown → secret by default; drop the whole subtree. A
+      // filled field we cannot classify forces a screenshot hand-off, since we
+      // cannot prove it is only a masked password.
+      if (!attrs) {
+        if (hasValue(node)) sink.sensitive("unknown", true);
+        return;
+      }
       const category = classifyField(attrs, name);
       if (category) {
         sink.sensitive(category, hasValue(node));
@@ -252,10 +262,12 @@ async function walkFrame(
   for (const root of roots) await walk(root);
 }
 
-/** Walk every frame's tree in order, dropping secrets, into ordered entries. */
+/** Walk every frame's tree in order, dropping secrets, into ordered entries.
+ * `skip` holds backend node ids whose subtree is left out (the own marker). */
 export async function collectEntries(
   frames: Frame[],
   io: ReadIo,
+  skip?: Set<number>,
 ): Promise<{ entries: Entry[]; sensitiveFilled: boolean }> {
   const entries: Entry[] = [];
   let sensitiveFilled = false;
@@ -265,13 +277,13 @@ export async function collectEntries(
     text: (text) => entries.push({ kind: "text", text }),
     sensitive: (category, filled) => {
       // A masked password does not need a hand-off; a filled card, one-time
-      // code or identity field does.
+      // code, identity or unreadable field does.
       if (filled && category !== "password") sensitiveFilled = true;
     },
   };
   for (const frame of frames) {
     const nodes = await io.axTree(frame);
-    await walkFrame(nodes, io, frame.sessionId, sink);
+    await walkFrame(nodes, io, frame.sessionId, sink, skip);
   }
   return { entries, sensitiveFilled };
 }
@@ -333,9 +345,12 @@ export function formatPage(
     const ref = `e${n}`;
     refs.push({ ref, target: entry.target });
     const label = collapse(entry.name);
-    lines.push(
-      label ? `[${ref}] ${entry.role}: ${label}` : `[${ref}] ${entry.role}`,
-    );
+    const line = label
+      ? `[${ref}] ${entry.role}: ${label}`
+      : `[${ref}] ${entry.role}`;
+    // A control's own line must obey the page limit too, so an over-long label
+    // is sliced like page text rather than overflowing a page.
+    for (const slice of sliceToMax(line)) lines.push(slice);
   }
   const pageLines = paginate(lines);
   const pages = Math.max(1, pageLines.length);
@@ -343,31 +358,36 @@ export function formatPage(
   return { text: wanted ? wanted.join("\n") : "", page, pages, refs };
 }
 
-/** Read a page across its frames: collect, then lay out the requested page. */
+/** Read a page across its frames: collect, then lay out the requested page.
+ * `skip` leaves the extension's own marker subtree out of the result. */
 export async function readPage(args: {
   frames: Frame[];
   axTree: ReadIo["axTree"];
   describe: ReadIo["describe"];
   page: number;
+  skip?: Set<number>;
 }): Promise<{
   text: string;
   page: number;
   pages: number;
   refs: Array<{ ref: string; target: RefTarget }>;
 }> {
-  const { entries } = await collectEntries(args.frames, {
-    axTree: args.axTree,
-    describe: args.describe,
-  });
+  const { entries } = await collectEntries(
+    args.frames,
+    { axTree: args.axTree, describe: args.describe },
+    args.skip,
+  );
   return formatPage(entries, args.page);
 }
 
-/** Whether any frame holds a filled card, one-time-code or identity field: a
- * screenshot would capture it, so it must hand off instead. */
+/** Whether any frame holds a filled card, one-time-code, identity or otherwise
+ * unreadable field: a screenshot would capture it, so it must hand off instead.
+ * `skip` leaves the extension's own marker subtree out. */
 export async function scanSensitive(
   frames: Frame[],
   io: ReadIo,
+  skip?: Set<number>,
 ): Promise<boolean> {
-  const { sensitiveFilled } = await collectEntries(frames, io);
+  const { sensitiveFilled } = await collectEntries(frames, io, skip);
   return sensitiveFilled;
 }

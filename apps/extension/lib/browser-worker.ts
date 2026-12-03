@@ -14,15 +14,20 @@ import {
   allowSite,
   allowSiteOnce,
   clearCredential,
+  clearThreadRun,
+  clearThreadRuns,
   createStartedCalls,
   dropAllOnceSites,
   dropOnceSites,
+  hasActiveRun,
   isEnabled,
   isThreadStopped,
+  noteCall,
   readCredential,
   readOnceSites,
   readSiteLists,
   removeStoppedThread,
+  runIdOf,
   setEnabled,
 } from "./control-state";
 import { createDebuggerSession } from "./debugger-session";
@@ -151,10 +156,9 @@ export function setUpBrowserControl() {
       read: (args) => debuggerSession.read(args),
       sensitive: (tabId, frames) => debuggerSession.sensitive(tabId, frames),
       navigate: (tabId, navUrl) => debuggerSession.navigate(tabId, navUrl),
-      historyUrl: (tabId, direction) =>
-        debuggerSession.historyUrl(tabId, direction),
-      historyGo: (tabId, direction) =>
-        debuggerSession.historyGo(tabId, direction),
+      historyEntry: (tabId, direction) =>
+        debuggerSession.historyEntry(tabId, direction),
+      historyGo: (tabId, entryId) => debuggerSession.historyGo(tabId, entryId),
       scrollPage: (tabId, direction) =>
         debuggerSession.scrollPage(tabId, direction),
       verifyRef: (tabId, target) => debuggerSession.verifyRef(tabId, target),
@@ -205,10 +209,16 @@ export function setUpBrowserControl() {
 
   const stop = (threadIds: string[]) => void stopThreads(threadIds, actionDeps);
 
+  // Turning control off, disconnecting, or a revoked credential detaches every
+  // tab and forgets all control state, so nothing survives into another
+  // account: the markers, the debugger, the controlled-tab records, the agent
+  // group, and the active-run records.
   async function detachEverything() {
     for (const record of await tabGroup.allRecords())
       await tabGroup.removeMarker(record.tabId);
     await debuggerSession.detachAll();
+    await tabGroup.clearAll();
+    await clearThreadRuns(session);
   }
 
   const sync = keepGateway({
@@ -228,20 +238,30 @@ export function setUpBrowserControl() {
             new WebSocket(address) as unknown as GatewaySocket,
           onStatus: (status) => {
             void session.set({ [STATUS_KEY]: status });
-            // A fresh socket cannot be trusted to deliver the `run_end` that
-            // would have cleared "once" grants, so clear them all on connect.
-            if (status === "connected") void dropAllOnceSites(session);
           },
+          // A fresh socket cannot be trusted to deliver the `run_end` that
+          // would have cleared "once" grants, so clear them all on connect. The
+          // gateway awaits this before handing any call to `onCall`, so the
+          // drop always finishes before a call from the new connection is
+          // checked.
+          onConnected: () => dropAllOnceSites(session),
           setTimeout: (run, ms) => setTimeout(run, ms),
           clearTimeout: (timer) =>
             clearTimeout(timer as ReturnType<typeof setTimeout>),
           random: Math.random,
         },
-        (call, signal) => runAction(call, signal, actionDeps),
+        async (call, signal) => {
+          // A new run for this thread (its runId differs from the last) drops
+          // that thread's stale "once" grants and marks the run active, before
+          // the action's own site check runs.
+          await noteCall(session, call.threadId, runIdOf(call.id));
+          return runAction(call, signal, actionDeps);
+        },
         (threadId) => {
-          // "Allow once" ends, the intermediate tabs close, and the debugger
-          // detaches from the run's tabs.
+          // The run is over: "allow once" ends, the active run is cleared, the
+          // intermediate tabs close, and the debugger detaches from its tabs.
           void dropOnceSites(session, threadId);
+          void clearThreadRun(session, threadId);
           void runEndCleanup(threadId, actionDeps);
         },
       );
@@ -283,14 +303,16 @@ export function setUpBrowserControl() {
       void resumeThread(threadId, actionDeps);
   });
 
-  // A user closing a controlled tab stops its thread; our own cleanup does not.
+  // A user closing a controlled tab stops its thread, but only while that
+  // thread has an active run; a page kept after `run_end` is just tidied away.
+  // Our own cleanup closes are suppressed. The record is forgotten either way.
   chrome.tabs.onRemoved.addListener((tabId) => {
     void (async () => {
       if (tabGroup.claimSuppressed(tabId)) return;
       if (!(await tabGroup.hasRecord(tabId))) return;
       const threadId = await tabGroup.threadOfTab(tabId);
       await tabGroup.forget(tabId);
-      if (threadId) stop([threadId]);
+      if (threadId && (await hasActiveRun(session, threadId))) stop([threadId]);
     })();
   });
 
@@ -303,13 +325,16 @@ export function setUpBrowserControl() {
     })();
   });
 
-  // The marker reappears after a navigation finishes, unless the thread is stopped.
+  // The marker reappears after a navigation finishes, unless the thread is
+  // stopped. A handed-over tab belongs to the user now, so it never gets the
+  // "SourceWeft is using this tab" marker back on navigation.
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status !== "complete") return;
     void (async () => {
-      if (!(await tabGroup.hasRecord(tabId))) return;
-      const threadId = await tabGroup.threadOfTab(tabId);
-      if (threadId && (await isThreadStopped(local, threadId))) return;
+      const record = await tabGroup.recordOf(tabId);
+      if (!record || record.kind === "handoff") return;
+      if (record.threadId && (await isThreadStopped(local, record.threadId)))
+        return;
       void tabGroup.showMarker(tabId);
     })();
   });
@@ -341,7 +366,13 @@ export function setUpBrowserControl() {
   check();
 
   return {
-    /** The right-click menu hands the active tab to the agent. */
-    handToAgent: (tabId: number) => void tabGroup.adopt(tabId),
+    /** The right-click menu hands the active tab to the agent — but only while
+     * browser control is on and this browser is paired. */
+    handToAgent: (tabId: number) =>
+      void (async () => {
+        if (!(await isBrowserControlOn())) return;
+        if (!(await readCredential(local))) return;
+        await tabGroup.adopt(tabId);
+      })(),
   };
 }

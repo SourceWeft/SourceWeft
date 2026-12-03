@@ -12,6 +12,9 @@ import { type Frame, readPage, scanSensitive } from "./read-page";
 
 const PROTOCOL = "1.3";
 const WHEEL_DELTA = 600;
+/** The in-page marker's host element id; its subtree is kept out of a read.
+ * Must match `entrypoints/stop-badge.ts` and `lib/tab-group.ts`. */
+const BADGE_HOST_ID = "__sourceweft_stop_badge__";
 const SCREENSHOT_MAX_EDGE = 2048;
 const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
 const LOAD_POLL_MS = 150;
@@ -214,6 +217,32 @@ export function createDebuggerSession() {
       describe(tabId, backendNodeId, sessionId),
   });
 
+  /** The backend node id of the extension's own in-page marker host, if it is
+   * on the top frame, so its subtree can be kept out of a read or a scan. */
+  async function badgeNodes(tabId: number): Promise<Set<number>> {
+    try {
+      const { root } = await send<{ root: { nodeId: number } }>(
+        tabId,
+        "DOM.getDocument",
+        { depth: 0 },
+      );
+      const { nodeId } = await send<{ nodeId: number }>(
+        tabId,
+        "DOM.querySelector",
+        { nodeId: root.nodeId, selector: `#${BADGE_HOST_ID}` },
+      );
+      if (!nodeId) return new Set();
+      const { node } = await send<{ node: { backendNodeId?: number } }>(
+        tabId,
+        "DOM.describeNode",
+        { nodeId },
+      );
+      return node.backendNodeId ? new Set([node.backendNodeId]) : new Set();
+    } catch {
+      return new Set();
+    }
+  }
+
   async function waitForLoad(tabId: number): Promise<void> {
     const until = Date.now() + LOAD_TIMEOUT_MS;
     while (Date.now() < until) {
@@ -289,41 +318,38 @@ export function createDebuggerSession() {
     detach,
     detachAll,
     readTargets,
-    read: (args: { tabId: number; page: number; frames: Frame[] }) =>
-      readPage({ frames: args.frames, page: args.page, ...io(args.tabId) }),
-    sensitive: (tabId: number, frames: Frame[]) =>
-      scanSensitive(frames, io(tabId)),
+    read: async (args: { tabId: number; page: number; frames: Frame[] }) =>
+      readPage({
+        frames: args.frames,
+        page: args.page,
+        ...io(args.tabId),
+        skip: await badgeNodes(args.tabId),
+      }),
+    sensitive: async (tabId: number, frames: Frame[]) =>
+      scanSensitive(frames, io(tabId), await badgeNodes(tabId)),
 
     async navigate(tabId: number, url: string): Promise<void> {
       await send(tabId, "Page.navigate", { url });
       await waitForLoad(tabId);
     },
 
-    async historyUrl(
+    async historyEntry(
       tabId: number,
       direction: "back" | "forward",
-    ): Promise<string | null> {
+    ): Promise<{ id: number; url: string } | null> {
       const history = await send<{
         currentIndex: number;
         entries: Array<{ id: number; url: string }>;
       }>(tabId, "Page.getNavigationHistory");
       const entry =
         history.entries[history.currentIndex + (direction === "back" ? -1 : 1)];
-      return entry ? entry.url : null;
+      return entry ? { id: entry.id, url: entry.url } : null;
     },
 
-    async historyGo(
-      tabId: number,
-      direction: "back" | "forward",
-    ): Promise<void> {
-      const history = await send<{
-        currentIndex: number;
-        entries: Array<{ id: number; url: string }>;
-      }>(tabId, "Page.getNavigationHistory");
-      const entry =
-        history.entries[history.currentIndex + (direction === "back" ? -1 : 1)];
-      if (!entry) return;
-      await send(tabId, "Page.navigateToHistoryEntry", { entryId: entry.id });
+    async historyGo(tabId: number, entryId: number): Promise<void> {
+      // Navigates to the exact entry whose url was just authorized, not one
+      // re-derived from a history that may have changed in between.
+      await send(tabId, "Page.navigateToHistoryEntry", { entryId });
       await waitForLoad(tabId);
     },
 

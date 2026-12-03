@@ -213,6 +213,13 @@ export function createTabGroup(session: StorageArea) {
       );
     },
 
+    /** The controlled-tab record for a tab, or undefined. */
+    async recordOf(tabId: number): Promise<ControlledTab | undefined> {
+      return (await readControlledTabs(session)).find(
+        (record) => record.tabId === tabId,
+      );
+    },
+
     forget,
 
     async closeTab(tabId: number): Promise<void> {
@@ -227,5 +234,12 @@ export function createTabGroup(session: StorageArea) {
     },
 
     allRecords: (): Promise<ControlledTab[]> => readControlledTabs(session),
+
+    /** Forget every controlled-tab record and the stored agent group, so no
+     * handed-over tab can be listed or claimed under a later pairing. */
+    async clearAll(): Promise<void> {
+      await updateControlledTabs(session, () => []);
+      await chrome.storage.session.remove(GROUP_KEY);
+    },
   };
 }

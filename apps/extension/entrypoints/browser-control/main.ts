@@ -12,6 +12,7 @@ import {
   readCredential,
   readSiteLists,
   readStoppedThreads,
+  reconcilePairedUser,
   removeAllowedSite,
   saveCredential,
   setEnabled,
@@ -186,7 +187,11 @@ connect.addEventListener("click", () => {
     launchWebAuthFlow: (url) =>
       chrome.identity.launchWebAuthFlow({ url, interactive: true }),
     fetch: (url, init) => fetch(url, init),
-    saveCredential: (credential) => saveCredential(local, credential),
+    saveCredential: async (credential) => {
+      // Switching accounts drops the previous account's always-allow list.
+      await reconcilePairedUser(local, credential.userId);
+      await saveCredential(local, credential);
+    },
   })
     // The reason stays unlogged: it could quote the flow's address.
     .catch(() => say("controlPairFailed"))
