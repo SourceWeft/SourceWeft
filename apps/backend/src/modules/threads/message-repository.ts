@@ -3,6 +3,10 @@ import { and, asc, desc, eq, gt, lt, or, sql } from "drizzle-orm";
 import { db, messages, threads } from "@sourceweft/db";
 import { logger } from "../../shared/logger";
 import { publishThreadEvent } from "../../shared/notify-hub";
+import {
+  deleteChatActivityForMessage,
+  recordChatActivity,
+} from "../chat-activity";
 import { canApplyReasoningWrite } from "./turn/reasoning-state";
 import type { MessageRecord, MessageRole } from "../content/types";
 import {
@@ -82,6 +86,11 @@ export async function createMessageRecord(input: {
   model?: string | null;
   creditsConsumed?: number | null;
   metadata?: Record<string, unknown>;
+  /**
+   * A person sent this message: keep a content-free record of it for usage
+   * statistics. Leave unset for anything the system writes.
+   */
+  recordActivity?: boolean;
 }) {
   const id = input.id ?? randomUUID();
   const createdAt = new Date();
@@ -109,7 +118,7 @@ export async function createMessageRecord(input: {
       throw new Error("Failed to create message");
     }
 
-    await tx
+    const [thread] = await tx
       .update(threads)
       .set({
         lastMessageAt: sql`greatest(coalesce(${threads.lastMessageAt}, ${createdAt}), ${createdAt})`,
@@ -121,7 +130,23 @@ export async function createMessageRecord(input: {
           eq(threads.teamId, input.teamId),
           eq(threads.workspaceId, input.workspaceId),
         ),
-      );
+      )
+      .returning({ origin: threads.origin });
+
+    if (input.recordActivity && input.role === "user" && input.createdBy) {
+      if (!thread) {
+        throw new Error("Failed to find the message's thread");
+      }
+      await recordChatActivity(tx, {
+        messageId: id,
+        userId: input.createdBy,
+        threadId: input.threadId,
+        teamId: input.teamId,
+        workspaceId: input.workspaceId,
+        threadOrigin: thread.origin,
+        sentAt: createdAt,
+      });
+    }
 
     return mapMessage(row);
   });
@@ -506,14 +531,21 @@ export async function deleteMessageRecord(input: {
   threadId: string;
   messageId: string;
 }) {
-  await db
-    .delete(messages)
-    .where(
-      and(
-        eq(messages.id, input.messageId),
-        eq(messages.teamId, input.teamId),
-        eq(messages.workspaceId, input.workspaceId),
-        eq(messages.threadId, input.threadId),
-      ),
-    );
+  await db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(messages)
+      .where(
+        and(
+          eq(messages.id, input.messageId),
+          eq(messages.teamId, input.teamId),
+          eq(messages.workspaceId, input.workspaceId),
+          eq(messages.threadId, input.threadId),
+        ),
+      )
+      .returning({ id: messages.id });
+    // This takes a message back, unlike deleting a chat: its record goes too.
+    if (deleted.length > 0) {
+      await deleteChatActivityForMessage(tx, input.messageId);
+    }
+  });
 }

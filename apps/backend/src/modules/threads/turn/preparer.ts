@@ -1892,6 +1892,8 @@ export async function prepareThreadTurn(
       content: displayMessageContent,
       contentJson: messageContentJson,
       createdBy: input.userId,
+      // Scheduled and dispatched turns are not a person using the product.
+      recordActivity: !input.unattended,
       metadata: {
         source: "api",
         ...(mentionedSourceIds.length > 0

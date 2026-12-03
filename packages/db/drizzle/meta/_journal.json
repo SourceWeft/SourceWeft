@@ -645,6 +645,13 @@
       "when": 1796223967370,
       "tag": "0091_cheerful_zarda",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796313787443,
+      "tag": "0092_chat_activity",
+      "breakpoints": true
     }
   ]
 }

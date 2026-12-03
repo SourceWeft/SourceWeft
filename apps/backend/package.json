@@ -28,6 +28,7 @@
     "migrate": "node dist/launch.js migrate",
     "check": "tsx src/scripts/check.ts",
     "audit:connector-ingestion": "tsx src/scripts/audit-connector-ingestion.ts",
+    "backfill:chat-activity": "tsx src/scripts/backfill-chat-activity.ts",
     "blog:sync": "tsx src/scripts/sync-notion-blog.ts",
     "blog:import": "tsx src/scripts/import-markdown-blog.ts",
     "mail:welcome": "tsx src/scripts/send-welcome-email.ts",

@@ -24,3 +24,4 @@ export * from "./schema/notifications";
 export * from "./schema/platform-admin";
 export * from "./schema/memory";
 export * from "./schema/browser";
+export * from "./schema/chat-activity";
