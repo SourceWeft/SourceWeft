@@ -235,5 +235,35 @@
   },
   "controlRemove": {
     "message": "移除"
+  },
+  "controlActivityTitle": {
+    "message": "正在使用的页面"
+  },
+  "controlActivityEmpty": {
+    "message": "当前没有正在使用的页面。"
+  },
+  "controlStop": {
+    "message": "停止"
+  },
+  "controlStoppedTitle": {
+    "message": "已停止的对话"
+  },
+  "controlStoppedEmpty": {
+    "message": "无。"
+  },
+  "controlResume": {
+    "message": "恢复"
+  },
+  "controlConversation": {
+    "message": "某个对话"
+  },
+  "menuHandToAgent": {
+    "message": "把此页面交给 SourceWeft"
+  },
+  "badgeUsing": {
+    "message": "SourceWeft 正在使用此页面"
+  },
+  "badgeStop": {
+    "message": "停止"
   }
 }

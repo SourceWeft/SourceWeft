@@ -235,5 +235,35 @@
   },
   "controlRemove": {
     "message": "Remove"
+  },
+  "controlActivityTitle": {
+    "message": "Tabs in use"
+  },
+  "controlActivityEmpty": {
+    "message": "No tab is in use right now."
+  },
+  "controlStop": {
+    "message": "Stop"
+  },
+  "controlStoppedTitle": {
+    "message": "Stopped conversations"
+  },
+  "controlStoppedEmpty": {
+    "message": "None."
+  },
+  "controlResume": {
+    "message": "Resume"
+  },
+  "controlConversation": {
+    "message": "A conversation"
+  },
+  "menuHandToAgent": {
+    "message": "Hand this tab to SourceWeft"
+  },
+  "badgeUsing": {
+    "message": "SourceWeft is using this tab"
+  },
+  "badgeStop": {
+    "message": "Stop"
   }
 }

@@ -1,8 +1,16 @@
+import {
+  type ActionDeps,
+  runAction,
+  runEndCleanup,
+  resumeThread,
+  stopThreads,
+} from "./actions";
 import { BLOCKED_SITES } from "./blocked-sites";
 import {
   CREDENTIAL_KEY,
   ENABLED_KEY,
   STATUS_KEY,
+  addStoppedThread,
   allowSite,
   allowSiteOnce,
   clearCredential,
@@ -10,25 +18,39 @@ import {
   dropAllOnceSites,
   dropOnceSites,
   isEnabled,
+  isThreadStopped,
   readCredential,
   readOnceSites,
   readSiteLists,
+  removeStoppedThread,
   setEnabled,
 } from "./control-state";
+import { createDebuggerSession } from "./debugger-session";
 import {
   type GatewaySocket,
   connectGateway,
   keepGateway,
 } from "./gateway-client";
+import type { RefTarget } from "./read-page";
 import {
   type SiteAccessDeps,
+  checkSiteAccess,
   createSitePrompts,
   handlePromptMessage,
+  loadSiteStore,
+  siteDecision,
 } from "./site-policy";
+import { createTabGroup } from "./tab-group";
 import { targets } from "./targets";
 
 export const ALL_SITES = { origins: ["<all_urls>"] };
 const ALARM = "browserGateway";
+
+/** The stop button in the in-page marker sends this; it is kept in step with
+ * the literal in `entrypoints/stop-badge.ts`, which cannot import from here. */
+const BADGE_STOP_MESSAGE = "sourceweft:browser-stop";
+export const CONTROL_STOP_MESSAGE = "sourceweft:control-stop";
+export const CONTROL_RESUME_MESSAGE = "sourceweft:control-resume";
 
 /** On means switched on and still holding the all-sites permission. */
 export const isBrowserControlOn = async () =>
@@ -78,8 +100,9 @@ function setUpSiteAccess(ownOrigins: string[]): SiteAccessDeps {
   };
 }
 
-/** The service worker's side of browser control: holds the gateway. Call once,
- * synchronously, so that its events can wake a stopped worker. */
+/** The service worker's side of browser control: holds the gateway and runs the
+ * read-only actions. Call once, synchronously, so its events can wake a stopped
+ * worker. Returns a hook the right-click menu uses to hand a tab over. */
 export function setUpBrowserControl() {
   const { webOrigin, apiOrigin } = targets(
     (import.meta as unknown as { env: Record<string, string | undefined> }).env,
@@ -89,15 +112,112 @@ export function setUpBrowserControl() {
   const local = chrome.storage.local;
   const session = chrome.storage.session;
   const markStarted = createStartedCalls(session);
-  setUpSiteAccess([webOrigin, apiOrigin]);
+
+  const siteAccess = setUpSiteAccess([webOrigin, apiOrigin]);
+  const debuggerSession = createDebuggerSession();
+  const tabGroup = createTabGroup(session);
+  // Refs and the page URL that validates them stay in memory only.
+  const refStore = new Map<
+    number,
+    { url: string; map: Map<string, RefTarget> }
+  >();
+
+  let gateway: { close(): void; abortThread(threadId: string): void } | null =
+    null;
+
+  const actionDeps: ActionDeps = {
+    isStopped: (threadId) => isThreadStopped(local, threadId),
+    site: {
+      check: (target, signal) => checkSiteAccess(target, signal, siteAccess),
+      store: (threadId) => loadSiteStore(threadId, siteAccess),
+      decide: siteDecision,
+    },
+    tabs: {
+      resolve: async (tabId, threadId) => {
+        const resolved = await tabGroup.resolve(tabId, threadId);
+        // Acting on a tab shows its marker; it reappears after navigation.
+        if (resolved.ok) void tabGroup.showMarker(tabId);
+        return resolved;
+      },
+      list: (threadId) => tabGroup.list(threadId),
+      open: (threadId, openUrl) => tabGroup.open(threadId, openUrl),
+      handOff: (tabId, threadId) => tabGroup.handOff(tabId, threadId),
+      info: (tabId) => tabGroup.info(tabId),
+    },
+    session: {
+      attach: (tabId) => debuggerSession.attach(tabId),
+      detach: (tabId) => debuggerSession.detach(tabId),
+      readTargets: (tabId) => debuggerSession.readTargets(tabId),
+      read: (args) => debuggerSession.read(args),
+      sensitive: (tabId, frames) => debuggerSession.sensitive(tabId, frames),
+      navigate: (tabId, navUrl) => debuggerSession.navigate(tabId, navUrl),
+      historyUrl: (tabId, direction) =>
+        debuggerSession.historyUrl(tabId, direction),
+      historyGo: (tabId, direction) =>
+        debuggerSession.historyGo(tabId, direction),
+      scrollPage: (tabId, direction) =>
+        debuggerSession.scrollPage(tabId, direction),
+      verifyRef: (tabId, target) => debuggerSession.verifyRef(tabId, target),
+      scrollToRef: (tabId, target) =>
+        debuggerSession.scrollToRef(tabId, target),
+      screenshot: (tabId) => debuggerSession.screenshot(tabId),
+    },
+    refs: {
+      remember: (tabId, data) => refStore.set(tabId, data),
+      recall: (tabId) => refStore.get(tabId),
+    },
+    wait: (ms, signal) =>
+      new Promise<void>((resolve) => {
+        if (signal.aborted) return resolve();
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        const onAbort = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    stop: {
+      record: (threadId) => addStoppedThread(local, threadId),
+      unrecord: (threadId) => removeStoppedThread(local, threadId),
+      abort: (threadId) => gateway?.abortThread(threadId),
+      detachThreadTabs: async (threadId) => {
+        // Control of these tabs has ended, so the marker goes away too.
+        for (const tabId of await tabGroup.tabsOfThread(threadId)) {
+          refStore.delete(tabId);
+          await tabGroup.removeMarker(tabId);
+          await debuggerSession.detach(tabId);
+        }
+      },
+    },
+    cleanup: {
+      list: (threadId) => tabGroup.cleanupList(threadId),
+      detach: (tabId) => {
+        refStore.delete(tabId);
+        return debuggerSession.detach(tabId);
+      },
+      removeMarker: (tabId) => tabGroup.removeMarker(tabId),
+      closeTab: (tabId) => tabGroup.closeTab(tabId),
+    },
+  };
+
+  const stop = (threadIds: string[]) => void stopThreads(threadIds, actionDeps);
+
+  async function detachEverything() {
+    for (const record of await tabGroup.allRecords())
+      await tabGroup.removeMarker(record.tabId);
+    await debuggerSession.detachAll();
+  }
 
   const sync = keepGateway({
     wanted: async () =>
       (await isBrowserControlOn())
         ? ((await readCredential(local))?.token ?? null)
         : null,
-    open: () =>
-      connectGateway(
+    open: () => {
+      gateway = connectGateway(
         {
           url: url.href,
           isEnabled: isBrowserControlOn,
@@ -117,11 +237,16 @@ export function setUpBrowserControl() {
             clearTimeout(timer as ReturnType<typeof setTimeout>),
           random: Math.random,
         },
-        // No page action exists yet, so none is allowed.
-        async () => ({ ok: false, errorCode: "NOT_ALLOWED" }),
-        // "Allow once" lasts until the run ends.
-        (threadId) => void dropOnceSites(chrome.storage.session, threadId),
-      ),
+        (call, signal) => runAction(call, signal, actionDeps),
+        (threadId) => {
+          // "Allow once" ends, the intermediate tabs close, and the debugger
+          // detaches from the run's tabs.
+          void dropOnceSites(session, threadId);
+          void runEndCleanup(threadId, actionDeps);
+        },
+      );
+      return gateway;
+    },
     // A stopped worker loses its reconnect timer; the alarm wakes it again.
     keepAwake: async (on) => {
       if (!on) await chrome.alarms.clear(ALARM);
@@ -131,13 +256,74 @@ export function setUpBrowserControl() {
   });
   const check = () => void sync();
 
+  // The in-page marker and the control page are the only trusted stop sources.
+  const controlUrl = chrome.runtime.getURL("/browser-control.html");
+  chrome.runtime.onMessage.addListener((message, sender) => {
+    const payload = (message ?? {}) as Record<string, unknown>;
+    const fromExtension = sender.id === chrome.runtime.id;
+    if (!fromExtension) return;
+    if (payload.type === BADGE_STOP_MESSAGE) {
+      // Only a controlled tab's own top-frame content script may stop it.
+      const tabId = sender.tab?.id;
+      if (tabId === undefined || sender.frameId) return;
+      void (async () => {
+        if (!(await tabGroup.hasRecord(tabId))) return;
+        const threadId = await tabGroup.threadOfTab(tabId);
+        if (threadId) stop([threadId]);
+      })();
+      return;
+    }
+    const page = sender.url?.split("?")[0];
+    if (page !== controlUrl) return;
+    const threadId =
+      typeof payload.threadId === "string" ? payload.threadId : "";
+    if (!threadId) return;
+    if (payload.type === CONTROL_STOP_MESSAGE) stop([threadId]);
+    else if (payload.type === CONTROL_RESUME_MESSAGE)
+      void resumeThread(threadId, actionDeps);
+  });
+
+  // A user closing a controlled tab stops its thread; our own cleanup does not.
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void (async () => {
+      if (tabGroup.claimSuppressed(tabId)) return;
+      if (!(await tabGroup.hasRecord(tabId))) return;
+      const threadId = await tabGroup.threadOfTab(tabId);
+      await tabGroup.forget(tabId);
+      if (threadId) stop([threadId]);
+    })();
+  });
+
+  // Clicking "Cancel" on Chrome's debugging banner detaches with this reason.
+  chrome.debugger.onDetach.addListener((source, reason) => {
+    if (reason !== "canceled_by_user" || source.tabId === undefined) return;
+    void (async () => {
+      const threadId = await tabGroup.threadOfTab(source.tabId as number);
+      if (threadId) stop([threadId]);
+    })();
+  });
+
+  // The marker reappears after a navigation finishes, unless the thread is stopped.
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if (info.status !== "complete") return;
+    void (async () => {
+      if (!(await tabGroup.hasRecord(tabId))) return;
+      const threadId = await tabGroup.threadOfTab(tabId);
+      if (threadId && (await isThreadStopped(local, threadId))) return;
+      void tabGroup.showMarker(tabId);
+    })();
+  });
+
   local.onChanged.addListener((changes) => {
-    // Turning control off or disconnecting also fails closed on "once" grants.
+    // Turning control off or disconnecting fails closed and detaches everything.
     const disabled =
       changes[ENABLED_KEY] && changes[ENABLED_KEY].newValue !== true;
     const disconnected =
       changes[CREDENTIAL_KEY] && changes[CREDENTIAL_KEY].newValue === undefined;
-    if (disabled || disconnected) void dropAllOnceSites(session);
+    if (disabled || disconnected) {
+      void dropAllOnceSites(session);
+      void detachEverything();
+    }
     if (changes[ENABLED_KEY] || changes[CREDENTIAL_KEY]) check();
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
@@ -153,4 +339,9 @@ export function setUpBrowserControl() {
     });
   });
   check();
+
+  return {
+    /** The right-click menu hands the active tab to the agent. */
+    handToAgent: (tabId: number) => void tabGroup.adopt(tabId),
+  };
 }

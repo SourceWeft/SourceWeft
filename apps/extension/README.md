@@ -11,8 +11,17 @@ control (Chrome only); it holds no session token.
 - `entrypoints/extract.ts`: the script injected into a page the user asked about
 - `entrypoints/sidepanel/`: the frame, with loading, offline and retry states
 - `entrypoints/browser-control/`: the page that turns browser control on,
-  connects this browser to an account and lists the user's sites
+  connects this browser to an account, lists the user's sites, and stops or
+  resumes the conversations driving this browser
 - `entrypoints/permission/`: the window that asks before a new site
+- `entrypoints/stop-badge.ts`: the in-page marker with a Stop button, injected
+  into a controlled tab
+- `lib/actions.ts`: runs one read-only action, checking authorization before
+  and after and honouring the stop signal
+- `lib/read-page.ts`: turns the frames' accessibility trees into text with
+  element refs, dropping every secret
+- `lib/debugger-session.ts`: the only reader of a page, over `chrome.debugger`
+- `lib/tab-group.ts`: the agent's tab group and the records of controlled tabs
 - `lib/blocked-sites.ts`: sites browser control never uses
 - `lib/targets.ts`: which web and API hosts a build may reach
 - `public/_locales/`: the extension's own strings
@@ -71,6 +80,34 @@ ends, or always. The question is a window of the extension's own showing the
 action and the full address; closing it denies, and 150 seconds without an
 answer times out. A blocked host, with its subdomains, wins over any grant,
 whether it is on the built-in list or the user's. Only `http` and `https` can be
-used, and never SourceWeft's own web and API origins or the Chrome Web Store.
+used, and never SourceWeft's own web and API hosts (by name and port, either
+scheme, with or without `www.`) or the Chrome Web Store.
 
-Page actions are not implemented yet: every call is answered `NOT_ALLOWED`.
+### Page actions
+
+The agent can list its tabs, open or move a tab, read a page, scroll, wait,
+screenshot, and hand a tab back to the user. Only `chrome.debugger` reads a
+page; each action checks the site before acting and re-checks the tab's actual
+URL afterwards, so a redirect to an unauthorized, blocked or own page returns
+only an error. A read is laid out as text with an element reference per control,
+paginated to 20,000 characters, unique across pages; scrolling by a reference
+that no longer matches reports `STALE_REF`. Passwords, one-time codes, payment
+cards and identity numbers are never in a read, and a screenshot of a filled
+card, one-time-code or identity field asks for a hand-off instead. Cross-origin
+frames are attached through flattened auto-attach; a blocked or own subframe is
+left out of a read and stops a screenshot.
+
+Agent tabs live in their own tab group, open in the background, and carry a
+marker with a Stop button (a closed shadow root that reads nothing). The user
+can also right-click a tab to hand it to SourceWeft. A run's end closes the
+intermediate tabs, keeps the last one and any handed over, and detaches the
+debugger.
+
+### Stopping
+
+The Stop button, the control page, closing a controlled tab, and clicking
+Cancel on Chrome's debugging banner all stop that conversation: its running
+calls abort at once, the debugger detaches, and every later call returns
+`STOPPED_BY_USER` until the user resumes it on the control page. Nothing the
+agent sends resumes a stop. Turning control off or disconnecting detaches every
+tab and clears all "once" grants.

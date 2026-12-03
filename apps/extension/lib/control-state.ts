@@ -12,11 +12,14 @@ export type StorageArea = {
 
 export type Credential = { id: string; userId: string; token: string };
 
-/** A tab the agent may act on. A handed-over tab has no thread until used. */
+/** A tab the agent may act on. A handed-over tab has no thread until used.
+ * `kind` is `"agent"` for a tab the agent opened or `"handoff"` for one handed
+ * over; `usedAt` is when it was last acted on, for keeping the latest at run end. */
 export type ControlledTab = {
   tabId: number;
   threadId: string | null;
   kind: string;
+  usedAt?: number;
 };
 
 export type ControlState = {
@@ -68,6 +71,37 @@ export const saveControlledTabs = (
   session: StorageArea,
   tabs: ControlledTab[],
 ) => session.set({ [TABS_KEY]: tabs });
+
+export async function readStoppedThreads(
+  local: StorageArea,
+): Promise<string[]> {
+  return (await read<string[]>(local, STOPPED_KEY)) ?? [];
+}
+
+export async function isThreadStopped(
+  local: StorageArea,
+  threadId: string,
+): Promise<boolean> {
+  return (await readStoppedThreads(local)).includes(threadId);
+}
+
+export const addStoppedThread = (local: StorageArea, threadId: string) =>
+  change<string[]>(local, STOPPED_KEY, (list) => added(list, threadId));
+
+export const removeStoppedThread = (local: StorageArea, threadId: string) =>
+  change<string[]>(local, STOPPED_KEY, (list) => dropped(list, threadId));
+
+export async function readControlledTabs(
+  session: StorageArea,
+): Promise<ControlledTab[]> {
+  return (await read<ControlledTab[]>(session, TABS_KEY)) ?? [];
+}
+
+/** One serialized change to the controlled-tab records. */
+export const updateControlledTabs = (
+  session: StorageArea,
+  next: (tabs: ControlledTab[]) => ControlledTab[],
+) => change<ControlledTab[]>(session, TABS_KEY, (tabs) => next(tabs ?? []));
 
 export async function readCredential(
   local: StorageArea,

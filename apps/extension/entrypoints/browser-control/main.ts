@@ -1,10 +1,17 @@
-import { ALL_SITES, isBrowserControlOn } from "../../lib/browser-worker";
+import {
+  ALL_SITES,
+  CONTROL_RESUME_MESSAGE,
+  CONTROL_STOP_MESSAGE,
+  isBrowserControlOn,
+} from "../../lib/browser-worker";
 import {
   STATUS_KEY,
   blockSite,
   clearCredential,
+  readControlledTabs,
   readCredential,
   readSiteLists,
+  readStoppedThreads,
   removeAllowedSite,
   saveCredential,
   setEnabled,
@@ -18,9 +25,18 @@ const { appUrl, webOrigin, apiOrigin } = targets(
   (import.meta as unknown as { env: Record<string, string | undefined> }).env,
 );
 const local = chrome.storage.local;
+const session = chrome.storage.session;
 const text = (key: string) => chrome.i18n.getMessage(key);
 const byId = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+
+const originOf = (address: string) => {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return address;
+  }
+};
 
 const toggle = byId<HTMLButtonElement>("switch");
 const connect = byId<HTMLButtonElement>("connect");
@@ -57,6 +73,65 @@ async function render() {
   const sites = await readSiteLists(local);
   list("allowed", sites.allowed, (origin) => removeAllowedSite(local, origin));
   list("blocked", sites.blocked, (host) => unblockSite(local, host));
+  await renderActivity();
+}
+
+/** Tells the worker to stop or resume a conversation; only this page and the
+ * in-page marker are trusted to ask. */
+const signal = (type: string, threadId: string) =>
+  void chrome.runtime.sendMessage({ type, threadId });
+
+function activityItem(
+  origins: string[],
+  buttonLabel: string,
+  onClick: () => void,
+) {
+  const item = document.createElement("li");
+  const names = document.createElement("span");
+  names.dir = "ltr";
+  names.textContent = origins.length
+    ? origins.join(", ")
+    : text("controlConversation");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = buttonLabel;
+  button.addEventListener("click", onClick);
+  item.append(names, button);
+  return item;
+}
+
+/** The conversations driving this browser, and the ones the user has stopped. */
+async function renderActivity() {
+  const records = await readControlledTabs(session);
+  const stopped = await readStoppedThreads(local);
+  const byThread = new Map<string, string[]>();
+  for (const record of records) {
+    if (record.threadId === null) continue;
+    const tab = await chrome.tabs.get(record.tabId).catch(() => undefined);
+    if (!tab) continue;
+    const origins = byThread.get(record.threadId) ?? [];
+    origins.push(originOf(tab.url ?? ""));
+    byThread.set(record.threadId, origins);
+  }
+  const active = [...byThread].filter(
+    ([threadId]) => !stopped.includes(threadId),
+  );
+  byId("activity-empty").hidden = active.length > 0;
+  byId("activity").replaceChildren(
+    ...active.map(([threadId, origins]) =>
+      activityItem(origins, text("controlStop"), () =>
+        signal(CONTROL_STOP_MESSAGE, threadId),
+      ),
+    ),
+  );
+  byId("stopped-empty").hidden = stopped.length > 0;
+  byId("stopped").replaceChildren(
+    ...stopped.map((threadId) =>
+      activityItem(byThread.get(threadId) ?? [], text("controlResume"), () =>
+        signal(CONTROL_RESUME_MESSAGE, threadId),
+      ),
+    ),
+  );
 }
 
 /** One of the user's site lists, each entry with its remove button. */
@@ -151,6 +226,10 @@ byId("connection-title").textContent = text("controlConnectionTitle");
 byId("disconnect-note").textContent = text("controlDisconnectNote");
 connect.textContent = text("controlConnect");
 disconnect.textContent = text("controlDisconnect");
+byId("activity-title").textContent = text("controlActivityTitle");
+byId("activity-empty").textContent = text("controlActivityEmpty");
+byId("stopped-title").textContent = text("controlStoppedTitle");
+byId("stopped-empty").textContent = text("controlStoppedEmpty");
 byId("allowed-title").textContent = text("controlAllowedTitle");
 byId("allowed-empty").textContent = text("controlAllowedEmpty");
 byId("blocked-title").textContent = text("controlBlockedTitle");

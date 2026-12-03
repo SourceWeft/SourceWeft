@@ -93,7 +93,7 @@ export function connectGateway(
   deps: GatewayDeps,
   onCall: OnCall,
   onRunEnd: (threadId: string) => void,
-): { close(): void } {
+): { close(): void; abortThread(threadId: string): void } {
   const calls = new Map<string, Entry>();
   let link: Link | null = null;
   let retryTimer: unknown;
@@ -278,6 +278,13 @@ export function connectGateway(
       closed = true;
       deps.clearTimeout(retryTimer);
       drop();
+    },
+    /** A user stop: abort every running call of the thread at once, so a call
+     * acting on a page or waiting on a permission window ends now. */
+    abortThread(threadId: string) {
+      for (const entry of calls.values())
+        if (!entry.size && entry.threadId === threadId)
+          entry.controller.abort("STOPPED_BY_USER");
     },
   };
 }

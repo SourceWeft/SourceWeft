@@ -12,14 +12,16 @@ const MENUS: Array<{
   { id: "link", title: "menuSaveLink", contexts: ["link"] },
 ];
 
+/** Browser control (Chrome only) adds this item alongside the stage-2 menus. */
+const HAND_TO_AGENT = "handToAgent";
+
 export default defineBackground({
   main() {
-    // Replaced at build time, so other builds carry none of it.
-    if (
+    const isChrome =
       (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
-      "chrome"
-    )
-      setUpBrowserControl();
+      "chrome";
+    // Replaced at build time, so other builds carry none of it.
+    const control = isChrome ? setUpBrowserControl() : undefined;
 
     // Handled here rather than with `openPanelOnActionClick`: only a click that
     // reaches `onClicked` grants `activeTab`, which page capture needs.
@@ -36,6 +38,12 @@ export default defineBackground({
             contexts,
           });
         }
+        if (isChrome)
+          chrome.contextMenus.create({
+            id: HAND_TO_AGENT,
+            title: chrome.i18n.getMessage("menuHandToAgent"),
+            contexts: ["page"],
+          });
       });
     });
 
@@ -43,6 +51,11 @@ export default defineBackground({
     // after consent, with the access this click granted.
     chrome.contextMenus.onClicked.addListener((info, tab) => {
       if (!tab?.id) return;
+      // Handing a tab to the agent moves it into the agent group; no capture.
+      if (info.menuItemId === HAND_TO_AGENT) {
+        control?.handToAgent(tab.id);
+        return;
+      }
       // First, while the click still counts as a user gesture.
       void chrome.sidePanel.open({ windowId: tab.windowId });
       void chrome.storage.session.set({

@@ -235,5 +235,35 @@
   },
   "controlRemove": {
     "message": "移除"
+  },
+  "controlActivityTitle": {
+    "message": "正在使用的頁面"
+  },
+  "controlActivityEmpty": {
+    "message": "目前沒有正在使用的頁面。"
+  },
+  "controlStop": {
+    "message": "停止"
+  },
+  "controlStoppedTitle": {
+    "message": "已停止的對話"
+  },
+  "controlStoppedEmpty": {
+    "message": "沒有。"
+  },
+  "controlResume": {
+    "message": "恢復"
+  },
+  "controlConversation": {
+    "message": "某個對話"
+  },
+  "menuHandToAgent": {
+    "message": "把這個頁面交給 SourceWeft"
+  },
+  "badgeUsing": {
+    "message": "SourceWeft 正在使用這個頁面"
+  },
+  "badgeStop": {
+    "message": "停止"
   }
 }
