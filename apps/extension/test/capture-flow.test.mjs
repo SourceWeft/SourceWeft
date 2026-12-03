@@ -52,6 +52,7 @@ function harness(over = {}) {
     };
   const deps = {
     rules,
+    watch: () => ({ moved: () => false, stop: () => undefined }),
     now: () => 2_000,
     newId: () => "id",
     hasConsent: record("hasConsent", () => state.consent),
@@ -243,4 +244,36 @@ test("a menu click is its own permission for the site", async () => {
   const { calls, deps } = harness();
   await runCapture(request(), deps);
   assert.ok(!calls.includes("askSite") && !calls.includes("siteApproved"));
+});
+
+test("text from another page than the one asked about is dropped", async () => {
+  for (const url of ["https://other.example/a", "https://example.com/b"]) {
+    const { deps } = harness({
+      read: { url, title: "X", selection: "", articleText: "secret" },
+    });
+    assert.deepEqual(await runCapture(request({ fromApp: true }), deps), {
+      error: "page_changed",
+    });
+  }
+  const hash = harness({
+    read: { url: URL_A + "#part", title: "A", selection: "", articleText: "b" },
+  });
+  assert.equal((await runCapture(request(), hash.deps)).message.text, "b");
+});
+
+test("a screenshot is dropped if the tab moved at all while it was taken", async () => {
+  const { deps } = harness();
+  let moved = false;
+  let stopped = 0;
+  deps.watch = () => ({ moved: () => moved, stop: () => void (stopped += 1) });
+  const original = deps.screenshot;
+  deps.screenshot = async (...args) => {
+    // Away and back again: the address afterwards looks unchanged.
+    moved = true;
+    return original(...args);
+  };
+  assert.deepEqual(await runCapture(request({ action: "screenshot" }), deps), {
+    error: "page_changed",
+  });
+  assert.equal(stopped, 1);
 });

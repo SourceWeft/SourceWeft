@@ -99,5 +99,8 @@
         "content": "$1"
       }
     }
+  },
+  "refusedRecently": {
+    "message": "你刚拒绝过，请稍后再试。"
   }
 }

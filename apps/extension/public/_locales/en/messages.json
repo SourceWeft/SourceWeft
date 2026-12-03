@@ -99,5 +99,8 @@
         "content": "$1"
       }
     }
+  },
+  "refusedRecently": {
+    "message": "You just declined this. Try again in a moment."
   }
 }

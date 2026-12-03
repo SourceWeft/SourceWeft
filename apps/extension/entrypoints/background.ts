@@ -19,6 +19,12 @@ export default defineBackground({
       void chrome.sidePanel.open({ windowId: tab.windowId });
     });
 
+    // Here as well as in the panel, which may be closed when access is
+    // withdrawn in Chrome's settings.
+    chrome.permissions.onRemoved.addListener(() => {
+      void chrome.storage.local.remove("captureSites");
+    });
+
     chrome.runtime.onInstalled.addListener(() => {
       chrome.contextMenus.removeAll(() => {
         for (const { id, title, contexts } of MENUS) {

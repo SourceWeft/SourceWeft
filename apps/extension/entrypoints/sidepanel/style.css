@@ -24,6 +24,10 @@ iframe {
   border: 0;
 }
 
+#ask-agree:disabled {
+  opacity: 0.5;
+}
+
 #capture-bar {
   display: flex;
   flex-wrap: wrap;

@@ -51,9 +51,13 @@ export type CaptureDeps = {
     articleText: string;
   }>;
   screenshot: (windowId: number, format: "png" | "jpeg") => Promise<string>;
+  /** Notes any navigation or tab switch until stopped. */
+  watch: (tabId: number) => { moved: () => boolean; stop: () => void };
 };
 
 type Result = { message: CaptureMessage } | { error: CaptureError };
+
+const withoutHash = (url: string) => url.split("#")[0];
 
 const wrap = (
   built: CaptureMessage | { error: "unsupported" | "no_text" },
@@ -112,16 +116,27 @@ export async function runCapture(
     }
 
     if (request.action === "read") {
-      return wrap(
-        rules.buildPageCapture(await deps.read(request.tabId), deps.newId()),
-      );
+      const read = await deps.read(request.tabId);
+      // The script says where it ran: the tab may have moved after the check.
+      if (withoutHash(read.url) !== withoutHash(tab.url)) {
+        return { error: "page_changed" };
+      }
+      return wrap(rules.buildPageCapture(read, deps.newId()));
     }
 
-    let image = await deps.screenshot(request.windowId, "png");
-    if (image.length > MAX_IMAGE_CHARS) {
-      image = await deps.screenshot(request.windowId, "jpeg");
+    // Only the visible tab can be captured. Comparing addresses afterwards
+    // would miss a trip away and back, so any movement discards the image.
+    const watch = deps.watch(request.tabId);
+    let image: string;
+    try {
+      image = await deps.screenshot(request.windowId, "png");
+      if (image.length > MAX_IMAGE_CHARS) {
+        image = await deps.screenshot(request.windowId, "jpeg");
+      }
+    } finally {
+      watch.stop();
     }
-    // Only the visible tab can be captured: make sure it is still this one.
+    if (watch.moved()) return { error: "page_changed" };
     const after = await check();
     if ("error" in after) return after;
     if (image.length > MAX_IMAGE_CHARS) return { error: "too_large" };
