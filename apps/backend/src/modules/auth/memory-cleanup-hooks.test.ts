@@ -33,6 +33,7 @@ vi.mock("../../billing-host/bindings", () => ({
   billingOrganizationHooks: {},
 }));
 vi.mock("../memory", () => memory);
+vi.mock("../chat-activity", () => ({ deleteUserChatActivity: vi.fn() }));
 vi.mock("../workspace", () => ({
   workspaceService: {
     findPersonalOrganizationMembershipByUser: async () => null,

@@ -29,10 +29,7 @@ import {
 } from "./auth-error-i18n";
 import { resolveMailLocale } from "./mail-locale";
 import { mailDeliveryConfigured } from "../mail/delivery";
-import {
-  authTrustedOrigins,
-  buildSocialProviders,
-} from "./social-providers";
+import { authTrustedOrigins, buildSocialProviders } from "./social-providers";
 import { createAuthMiddleware } from "better-auth/api";
 import { serializeAuthLogArgs } from "./auth-log-args";
 import {
@@ -261,9 +258,8 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                 // the team's identity source down with the departing account.
                 // Runs after the sole-owner guard, so a team whose only owner is
                 // leaving has already blocked the delete.
-                const { reassignSsoProvidersOnUserDelete } = await import(
-                  "../enterprise-sso/lifecycle"
-                );
+                const { reassignSsoProvidersOnUserDelete } =
+                  await import("../enterprise-sso/lifecycle");
                 await reassignSsoProvidersOnUserDelete(user.id);
                 // Before any data is erased: a failed revocation must leave the
                 // account exactly as it was, so deleting can be retried.
@@ -284,9 +280,8 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                     user.id,
                   );
                 if (personal) {
-                  const { connectorTeamDataRemoval } = await import(
-                    "../connectors"
-                  );
+                  const { connectorTeamDataRemoval } =
+                    await import("../connectors");
                   try {
                     await connectorTeamDataRemoval.removeTeams([
                       personal.organizationId,
@@ -324,6 +319,19 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   await deleteUserNotifications(user.id);
                 } catch (error) {
                   logger.error("notification_user_cleanup_failed", {
+                    userId: user.id,
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  });
+                  throw error;
+                }
+                // Same reason: usage records name the sender as plain text.
+                const { deleteUserChatActivity } =
+                  await import("../chat-activity");
+                try {
+                  await deleteUserChatActivity(user.id);
+                } catch (error) {
+                  logger.error("chat_activity_user_cleanup_failed", {
                     userId: user.id,
                     error:
                       error instanceof Error ? error.message : String(error),
@@ -616,18 +624,16 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                   // nothing else removes them and the grants would stay live.
                   // Runs first because it is the step that can fail (a provider
                   // error aborts the delete with nothing local changed).
-                  const { connectorTeamDataRemoval } = await import(
-                    "../connectors"
-                  );
+                  const { connectorTeamDataRemoval } =
+                    await import("../connectors");
                   await connectorTeamDataRemoval.removeTeams([organization.id]);
                   // Remove the team's SSO providers and their linked `account`
                   // rows: otherwise a verified provider keeps blocking its domain
                   // for every other team, and no one can delete it once its org
                   // is gone. Runs here (before the org row goes) so the audit
                   // sink still exists.
-                  const { deleteSsoProvidersForOrganization } = await import(
-                    "../enterprise-sso/lifecycle"
-                  );
+                  const { deleteSsoProvidersForOrganization } =
+                    await import("../enterprise-sso/lifecycle");
                   await deleteSsoProvidersForOrganization({
                     organizationId: organization.id,
                     actorUserId: user?.id ?? null,
@@ -973,9 +979,8 @@ export function createSourceweftAuth(options: SourceweftAuthOptions = {}) {
                 // `provisionSsoUser`, after that transaction commits. A failing
                 // lookup throws, which refuses the sign-in — it never admits.
                 before: async (session) => {
-                  const { assertSessionCreationAllowed } = await import(
-                    "./session-suspension-gate"
-                  );
+                  const { assertSessionCreationAllowed } =
+                    await import("./session-suspension-gate");
                   await assertSessionCreationAllowed(session.userId);
                 },
                 after: async (session, context) => {
