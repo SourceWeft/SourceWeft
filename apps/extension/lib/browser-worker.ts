@@ -7,6 +7,7 @@ import {
   allowSiteOnce,
   clearCredential,
   createStartedCalls,
+  dropAllOnceSites,
   dropOnceSites,
   isEnabled,
   readCredential,
@@ -86,7 +87,8 @@ export function setUpBrowserControl() {
   const url = new URL("/v1/browser-devices/socket", apiOrigin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const local = chrome.storage.local;
-  const markStarted = createStartedCalls(chrome.storage.session);
+  const session = chrome.storage.session;
+  const markStarted = createStartedCalls(session);
   setUpSiteAccess([webOrigin, apiOrigin]);
 
   const sync = keepGateway({
@@ -104,8 +106,12 @@ export function setUpBrowserControl() {
           markStarted,
           createSocket: (address) =>
             new WebSocket(address) as unknown as GatewaySocket,
-          onStatus: (status) =>
-            void chrome.storage.session.set({ [STATUS_KEY]: status }),
+          onStatus: (status) => {
+            void session.set({ [STATUS_KEY]: status });
+            // A fresh socket cannot be trusted to deliver the `run_end` that
+            // would have cleared "once" grants, so clear them all on connect.
+            if (status === "connected") void dropAllOnceSites(session);
+          },
           setTimeout: (run, ms) => setTimeout(run, ms),
           clearTimeout: (timer) =>
             clearTimeout(timer as ReturnType<typeof setTimeout>),
@@ -126,6 +132,12 @@ export function setUpBrowserControl() {
   const check = () => void sync();
 
   local.onChanged.addListener((changes) => {
+    // Turning control off or disconnecting also fails closed on "once" grants.
+    const disabled =
+      changes[ENABLED_KEY] && changes[ENABLED_KEY].newValue !== true;
+    const disconnected =
+      changes[CREDENTIAL_KEY] && changes[CREDENTIAL_KEY].newValue === undefined;
+    if (disabled || disconnected) void dropAllOnceSites(session);
     if (changes[ENABLED_KEY] || changes[CREDENTIAL_KEY]) check();
   });
   chrome.alarms.onAlarm.addListener((alarm) => {

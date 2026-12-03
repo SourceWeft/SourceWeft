@@ -145,6 +145,12 @@ export const dropOnceSites = (session: StorageArea, threadId: string) =>
     return rest;
   });
 
+/** Drop every thread's "once" grants. `run_end` travels only on a live socket,
+ * so a lost connection must fail closed: grants are cleared whenever the gateway
+ * (re)connects and whenever browser control is turned off or disconnected. */
+export const dropAllOnceSites = (session: StorageArea) =>
+  change<OnceSites>(session, ONCE_KEY, () => ({}));
+
 /**
  * Records that a call id was started, so that it is not run a second time after
  * the worker lost its reply. Resolves false when it was already recorded.

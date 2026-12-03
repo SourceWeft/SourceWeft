@@ -29,6 +29,7 @@ const {
   allowSite,
   allowSiteOnce,
   blockSite,
+  dropAllOnceSites,
   dropOnceSites,
   readOnceSites,
   readSiteLists,
@@ -234,6 +235,52 @@ test("chrome:/file:/扩展页为 restricted", async () => {
     "deny",
   );
   assert.equal(t.windows.length, 0);
+});
+
+test("own web and api are restricted by host and port, any scheme or www", () => {
+  // The agent must not drive the account that drives it, however the origin is
+  // spelled: either scheme, with or without a leading www.
+  for (const url of [
+    "https://app.example.net/x",
+    "http://app.example.net/x",
+    "https://www.app.example.net/x",
+    "http://www.app.example.net/",
+    "https://app.example.net:443/",
+    "http://app.example.net:80/",
+    "https://api.example.net/v1",
+    "http://api.example.net/v1",
+    "https://www.api.example.net/",
+  ])
+    assert.equal(siteDecision(url, store()), "restricted", url);
+  // Another port or a different host is a normal site, asked about as usual.
+  for (const url of [
+    "https://app.example.net:8443/",
+    "https://docs.example.net/",
+    "https://notapp.example.net/",
+    "https://app.example.net.evil.test/",
+  ])
+    assert.equal(siteDecision(url, store()), "ask", url);
+});
+
+test("a local build restricts only its own ports, not every localhost port", () => {
+  const dev = store({
+    ownOrigins: ["http://localhost:3000", "http://localhost:3001"],
+  });
+  for (const url of ["http://localhost:3000/", "http://localhost:3001/v1"])
+    assert.equal(siteDecision(url, dev), "restricted", url);
+  // The dev server for the extension itself, and other local services, stay
+  // ordinary sites.
+  for (const url of ["http://localhost:3002/", "http://127.0.0.1:3000/"])
+    assert.equal(siteDecision(url, dev), "ask", url);
+});
+
+test("dropping all once grants clears every thread", async () => {
+  const session = memoryArea();
+  await allowSiteOnce(session, "t1", "https://a.example");
+  await allowSiteOnce(session, "t2", "https://b.example");
+  await dropAllOnceSites(session);
+  assert.deepEqual(await readOnceSites(session, "t1"), []);
+  assert.deepEqual(await readOnceSites(session, "t2"), []);
 });
 
 test("grants are per origin: scheme, host and port", () => {

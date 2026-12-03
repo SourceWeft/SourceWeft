@@ -27,6 +27,7 @@ export type SiteStore = {
 };
 
 const bare = (host: string) => host.toLowerCase().replace(/\.+$/, "");
+const stripWww = (host: string) => host.replace(/^www\./, "");
 
 function webUrl(address: string): URL | null {
   try {
@@ -47,12 +48,27 @@ const isWebStore = (url: URL) =>
   (bare(url.hostname) === "chrome.google.com" &&
     url.pathname.startsWith("/webstore"));
 
+/**
+ * Own by host and port, under either scheme and with or without a `www.`. Not
+ * by host alone: that would restrict every port of a local build, where the web
+ * and API share `localhost` and only the port tells them apart.
+ */
+function isOwnHost(url: URL, ownOrigins: readonly string[]): boolean {
+  const host = stripWww(bare(url.hostname));
+  return ownOrigins.some((entry) => {
+    const own = webUrl(entry);
+    return (
+      !!own && stripWww(bare(own.hostname)) === host && own.port === url.port
+    );
+  });
+}
+
 export function siteDecision(address: string, store: SiteStore): SiteDecision {
   const url = webUrl(address);
   if (!url || isWebStore(url)) return "restricted";
   const origin = originOf(url);
   // The agent must not use the account that drives it.
-  if (store.ownOrigins.includes(origin)) return "restricted";
+  if (isOwnHost(url, store.ownOrigins)) return "restricted";
   const host = bare(url.hostname);
   const blocked = store.blockedHosts.some((entry) => {
     const name = bare(entry);
