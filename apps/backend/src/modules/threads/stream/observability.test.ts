@@ -61,7 +61,7 @@ test("buildTraceOutput strips memory tool call arguments, result and error", () 
   const memoryCall = calls.find((call) => call.tool === "memory_save");
   assert.equal(memoryCall?.id, "mem-1");
   assert.equal(memoryCall?.status, "completed");
-  assert.deepEqual(memoryCall?.input, {});
+  assert.equal("input" in (memoryCall ?? {}), false);
   assert.deepEqual(memoryCall?.output, {
     type: "memory_tool_result",
     redacted: true,
