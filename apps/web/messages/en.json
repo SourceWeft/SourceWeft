@@ -4993,6 +4993,7 @@
     "heading": "Review MCP submissions",
     "description": "Submissions that pass automated checks are published automatically. This queue contains flagged submissions that need manual review.",
     "loading": "Loading review queue…",
+    "retry": "Retry",
     "empty": "No submissions need review.",
     "submittedBy": "Submitted by {name}",
     "approve": "Approve and publish",
@@ -6038,10 +6039,7 @@
       "publish": "Approve and publish",
       "reject": "Reject",
       "footnote": "Skill review uses the same admin allowlist as the MCP market.",
-      "flagCount": "{count, plural, =0 {No flags} one {# flag} other {# flags}}",
-      "loadMore": "Load more",
-      "loadMoreFailed": "Could not load more of the queue.",
-      "shownOf": "Showing {shown} of {total}"
+      "flagCount": "{count, plural, =0 {No flags} one {# flag} other {# flags}}"
     },
     "ownerListing": {
       "label": "Allow on the public market",
@@ -6421,7 +6419,6 @@
       },
       "loadError": "Reports could not be loaded.",
       "retry": "Retry",
-      "loadMore": "Load more",
       "loading": "Loading…",
       "anonymous": "anonymous",
       "reportedBy": "Reported by",

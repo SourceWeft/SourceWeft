@@ -4993,6 +4993,7 @@
     "heading": "審核 MCP 提交",
     "description": "通過自動檢查的提交將自動發布。此佇列包含需要人工審核的被標記提交。",
     "loading": "正在載入審核佇列…",
+    "retry": "重試",
     "empty": "沒有需要審核的提交。",
     "submittedBy": "由 {name} 提交",
     "approve": "核准並發布",
@@ -6038,10 +6039,7 @@
       "publish": "核准並發布",
       "reject": "拒絕",
       "footnote": "技能審核與 MCP 市場使用相同的管理員允許清單。",
-      "flagCount": "{count, plural, =0 {無標記} other {# 個標記}}",
-      "loadMore": "載入更多",
-      "loadMoreFailed": "無法載入佇列的更多內容。",
-      "shownOf": "已顯示 {shown} / {total}"
+      "flagCount": "{count, plural, =0 {無標記} other {# 個標記}}"
     },
     "ownerListing": {
       "label": "允許在公開市場上架",
@@ -6421,7 +6419,6 @@
       },
       "loadError": "無法載入檢舉。",
       "retry": "重試",
-      "loadMore": "載入更多",
       "loading": "正在載入…",
       "anonymous": "匿名",
       "reportedBy": "檢舉人",

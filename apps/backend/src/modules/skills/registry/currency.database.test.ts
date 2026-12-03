@@ -297,7 +297,11 @@ describe.skipIf(!skillDatabaseEnabled)(
       expect(byId.get(published.skillVersionId)!.status).toBe("published");
       expect(after.current).toEqual([published.skillVersionId]);
 
-      const queue = await review.listRegistryReviewQueue({ limit: 100 });
+      // Newest first, so the draft just made is on the first page.
+      const queue = await review.listRegistryReviewQueue({
+        page: 1,
+        pageSize: 100,
+      });
       const queued = queue.items.filter((item) => item.slug === slug);
       expect(queued.map((item) => item.skillVersionId)).toEqual([
         second.skillVersionId,

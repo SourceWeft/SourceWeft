@@ -1,5 +1,7 @@
+import type { AdminPage } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
 
+import type { AdminQueueView } from "./admin-queue-query";
 import { apiBaseUrl } from "./api-base-url";
 
 const http = new HttpClient({ baseUrl: apiBaseUrl, credentials: "include" });
@@ -16,8 +18,15 @@ export type ReviewSubmission = {
   createdAt: string;
 };
 
-export function listMarketReviewQueue(): Promise<{ items: ReviewSubmission[] }> {
-  return http.get("/v1/market/admin/submissions");
+/** One page of the flagged submissions. */
+export function listMarketReviewQueue(
+  view: AdminQueueView,
+): Promise<AdminPage<ReviewSubmission>> {
+  const query = new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+  });
+  return http.get(`/v1/market/admin/submissions?${query}`);
 }
 
 export function publishMarketSubmission(
