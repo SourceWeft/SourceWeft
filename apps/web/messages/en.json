@@ -2334,6 +2334,8 @@
       }
     },
     "composer": {
+      "readPage": "Read page",
+      "screenshot": "Screenshot",
       "webPageSave": "Save as source",
       "placeholder": "Message your documents, links, or connected tools...",
       "unavailable": "Unavailable",

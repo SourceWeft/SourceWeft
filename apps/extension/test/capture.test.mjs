@@ -202,6 +202,22 @@ test("only the framed app's own messages are read", () => {
     ),
     { type: "result", id: "1", accepted: false, reason: "limit" },
   );
+  const ask = (action, over = {}) =>
+    readWebMessage(
+      {
+        ...message,
+        ...over,
+        data: { type: "sourceweft:capture-request", version: 1, action },
+      },
+      expected,
+    );
+  assert.deepEqual(ask("read"), { type: "request", action: "read" });
+  assert.deepEqual(ask("screenshot"), {
+    type: "request",
+    action: "screenshot",
+  });
+  assert.equal(ask("link"), null);
+  assert.equal(ask("read", { origin: "https://evil.example" }), null);
   for (const wrong of [
     { ...message, origin: "https://evil.example" },
     { ...message, source: {} },

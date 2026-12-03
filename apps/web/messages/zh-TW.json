@@ -2334,6 +2334,8 @@
       }
     },
     "composer": {
+      "readPage": "讀取網頁",
+      "screenshot": "截圖",
       "webPageSave": "儲存為來源",
       "placeholder": "向你的文件、連結或已連接的工具傳送訊息…",
       "unavailable": "不可用",

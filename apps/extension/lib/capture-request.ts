@@ -7,8 +7,11 @@ export type CaptureRequest = {
   windowId: number;
   /** The tab's address when asked: a different one later is not read. */
   pageUrl: string;
-  /** Asked from the panel, which then already holds the all-sites access. */
-  fromToolbar?: boolean;
+  /**
+   * Asked by a button in the framed app. That needs the all-sites access, and
+   * the person's permission for the site, which a menu click carries itself.
+   */
+  fromApp?: boolean;
   linkUrl?: string;
   linkText?: string;
   at: number;

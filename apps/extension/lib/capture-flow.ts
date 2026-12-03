@@ -35,6 +35,10 @@ export type CaptureDeps = {
   now: () => number;
   newId: () => string;
   hasConsent: () => Promise<boolean>;
+  /** Whether the person already allowed the app's buttons to read a site. */
+  siteApproved: (origin: string) => Promise<boolean>;
+  /** Asks in the extension's own interface, and remembers a yes. */
+  askSite: (origin: string) => Promise<boolean>;
   askConsent: () => Promise<boolean>;
   /** `url` is absent when the extension has no access to the tab. */
   tab: (
@@ -82,20 +86,32 @@ export async function runCapture(
       const tab = await deps.tab(request.tabId);
       // With all-sites access, only a restricted page still hides its address.
       if (!tab.url) {
-        return { error: request.fromToolbar ? "unsupported" : "no_access" };
+        return { error: request.fromApp ? "unsupported" : "no_access" };
       }
       if (!tab.active || tab.url !== request.pageUrl) {
         return { error: "page_changed" };
       }
       return { url: tab.url, title: tab.title ?? "" };
     };
-    const tab = await check();
+    let tab = await check();
     if ("error" in tab) return tab;
     const support = rules.captureSupport(tab.url);
     if (support === "unsupported") return { error: "unsupported" };
 
+    if (request.action === "read" && support === "link_only") {
+      return { error: "link_only" };
+    }
+    if (request.fromApp) {
+      const { origin } = new URL(tab.url);
+      if (!(await deps.siteApproved(origin))) {
+        if (!(await deps.askSite(origin))) return { error: "declined" };
+        // The question may have stayed open while the tab moved on.
+        tab = await check();
+        if ("error" in tab) return tab;
+      }
+    }
+
     if (request.action === "read") {
-      if (support === "link_only") return { error: "link_only" };
       return wrap(
         rules.buildPageCapture(await deps.read(request.tabId), deps.newId()),
       );

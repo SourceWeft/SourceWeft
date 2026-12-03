@@ -2325,6 +2325,8 @@
       }
     },
     "composer": {
+      "readPage": "读取网页",
+      "screenshot": "截图",
       "webPageSave": "保存为来源",
       "placeholder": "向你的文档、链接或已连接的工具发送消息…",
       "unavailable": "不可用",

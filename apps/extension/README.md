@@ -40,9 +40,9 @@ origin to frame artifact previews.
 
 ## Capturing pages
 
-The panel's toolbar, the right-click menu and the shortcut attach a page's text,
-a selection or a screenshot to the chat, or save a link as a source. The first
-capture asks for consent. Pages are read only on a user action: the icon, menu
-and shortcut grant `activeTab`; the toolbar buttons ask for the optional
-all-sites permission the first time. Content flows one way, from the extension
-to the app, which has no message that asks for a page to be read.
+Buttons in the app's chat box, the right-click menu and the shortcut attach a
+page's text, a selection or a screenshot to the chat, or save a link as a
+source. The first capture asks for consent. The icon, menu and shortcut grant
+`activeTab`. The chat box buttons send the extension a request naming only
+"read" or "screenshot": it asks once for the optional all-sites permission and
+once for each site, in its own interface, and reads only the active tab.
