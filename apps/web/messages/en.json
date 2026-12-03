@@ -2427,6 +2427,22 @@
       "undone": "Undone",
       "undoFailed": "Could not undo that. Try again."
     },
+    "chatHistory": {
+      "searched": "Searched past chats",
+      "read": "Read a past chat",
+      "query": "“{query}”",
+      "openChat": "Open past chat: {title}",
+      "untitled": "Untitled chat",
+      "matched": "{count, plural, one {# term matched} other {# terms matched}}",
+      "noResults": "No matching past chats",
+      "messages": "{count, plural, one {# message} other {# messages}}",
+      "shortened": "some messages shortened",
+      "hasMore": "more messages in this chat",
+      "failed": "Past chats could not be searched",
+      "failedRead": "Past chat could not be read",
+      "notFound": "That past chat could not be found",
+      "invalidCursor": "That page of the past chat is no longer valid"
+    },
     "toolCard": {
       "status": {
         "running": "Running",
@@ -2461,6 +2477,8 @@
       }
     },
     "toolGroup": {
+      "chatSearch": "searched past chats",
+      "chatRead": "read a past chat",
       "command": "{count, plural, one {ran a command} other {ran # commands}}",
       "read": "{count, plural, =0 {read files} one {read a file} other {read # files}}",
       "edit": "{count, plural, =0 {edited files} one {edited a file} other {edited # files}}",

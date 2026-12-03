@@ -52,7 +52,7 @@ export { hasConfiguredCredentialHeaders } from "./auth-headers";
 
 export { createLangChainChatModel } from "./bridge/utils";
 export {
-  redactMemoryToolResult,
+  redactPrivateToolResult,
   redactPrivatePromptBlocks,
 } from "./observe/redact";
 export {

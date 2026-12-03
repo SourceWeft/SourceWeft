@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { createMiddleware } from "langchain";
 import { isGraphBubbleUp } from "@langchain/langgraph";
 import {
-  MEMORY_FORGET_TOOL_NAME,
-  MEMORY_SAVE_TOOL_NAME,
-} from "@sourceweft/contracts/agent-tools";
+  CHAT_HISTORY_TOOL_NAMES,
+  MEMORY_TOOL_NAMES,
+} from "../../private-tool-redaction";
 import {
   AGENT_TOOL_LOG_EVENTS,
   logAgentToolEvent,
@@ -79,20 +79,24 @@ function interpreterResultSummary(value: unknown) {
 }
 
 /**
- * The memory tools carry a member's private long-term memory in both their
- * arguments and their result. Observability spans are admin-readable, so the
- * payload is replaced by a marker here, before the span is written — the owner's
- * own chat transcript keeps the real text, which is a separate path.
+ * The private tools carry a member's private text in both their arguments and
+ * their result: the memory tools echo long-term memory, and `chat_search` /
+ * `chat_read` return text from the member's other private chats. Observability
+ * spans are admin-readable, so the payload is replaced by a marker here, before
+ * the span is written — the owner's own chat transcript keeps the real text,
+ * which is a separate path. Each family keeps a distinct marker.
  */
-const MEMORY_TOOL_NAMES: ReadonlySet<string> = new Set([
-  MEMORY_SAVE_TOOL_NAME,
-  MEMORY_FORGET_TOOL_NAME,
-]);
-
 const REDACTED_MEMORY_TOOL_PAYLOAD = { redacted: "memory" } as const;
+const REDACTED_CHAT_HISTORY_TOOL_PAYLOAD = {
+  redacted: "chat_history",
+} as const;
 
-function observabilityToolPayload(toolName: string, value: unknown) {
-  return MEMORY_TOOL_NAMES.has(toolName) ? REDACTED_MEMORY_TOOL_PAYLOAD : value;
+export function observabilityToolPayload(toolName: string, value: unknown) {
+  if (MEMORY_TOOL_NAMES.has(toolName)) return REDACTED_MEMORY_TOOL_PAYLOAD;
+  if (CHAT_HISTORY_TOOL_NAMES.has(toolName)) {
+    return REDACTED_CHAT_HISTORY_TOOL_PAYLOAD;
+  }
+  return value;
 }
 
 function safeToolError(toolName: string, error: unknown) {
@@ -226,9 +230,7 @@ export function createSourceWeftToolObservabilityMiddleware(
             ...(status === "error" && error
               ? {
                   errorMessage:
-                    toolName === "eval"
-                      ? JSON.stringify(error)
-                      : String(error),
+                    toolName === "eval" ? JSON.stringify(error) : String(error),
                 }
               : {}),
             metadata: {

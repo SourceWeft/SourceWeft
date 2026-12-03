@@ -1,5 +1,5 @@
 import {
-  redactMemoryToolResult,
+  redactPrivateToolResult,
   redactPrivatePromptBlocks,
 } from "../../shared/model-gateway/private-prompt-blocks";
 import { toJsonSafe } from "./serializers";
@@ -35,9 +35,23 @@ export function isSensitiveKey(key: string) {
   return SENSITIVE_KEYS.has(key.trim().toLowerCase());
 }
 
-/** A chat memory tool result carries a member's private memory text. */
-function isMemoryToolResult(value: Record<string, unknown>) {
-  return value.type === "memory_tool_result";
+/**
+ * A private chat tool result carries a member's private text: the memory tools
+ * echo long-term memory, and `chat_search` / `chat_read` return text from the
+ * member's other private chats. Each result wears its own type marker.
+ */
+const PRIVATE_TOOL_RESULT_MARKERS: ReadonlySet<string> = new Set([
+  "memory_tool_result",
+  "chat_history_result",
+]);
+
+function privateToolResultMarker(
+  value: Record<string, unknown>,
+): string | undefined {
+  return typeof value.type === "string" &&
+    PRIVATE_TOOL_RESULT_MARKERS.has(value.type)
+    ? value.type
+    : undefined;
 }
 
 function redactInternal(value: unknown, parentKey?: string): unknown {
@@ -49,7 +63,7 @@ function redactInternal(value: unknown, parentKey?: string): unknown {
   // Every payload and metadata record passes here before it is serialized,
   // hashed or cut to a preview.
   if (typeof safe === "string") {
-    return redactMemoryToolResult(redactPrivatePromptBlocks(safe));
+    return redactPrivateToolResult(redactPrivatePromptBlocks(safe));
   }
   if (!safe || typeof safe !== "object") {
     return safe;
@@ -59,10 +73,12 @@ function redactInternal(value: unknown, parentKey?: string): unknown {
     return safe.map((item) => redactInternal(item));
   }
 
-  // A memory tool result (stored object, not only a tool-message string) is
-  // replaced whole so its memory text never reaches an admin-readable record.
-  if (isMemoryToolResult(safe as Record<string, unknown>)) {
-    return { type: "memory_tool_result", redacted: true };
+  // A private tool result (stored object, not only a tool-message string) is
+  // replaced whole, keeping its own marker, so its private text never reaches
+  // an admin-readable record.
+  const marker = privateToolResultMarker(safe as Record<string, unknown>);
+  if (marker) {
+    return { type: marker, redacted: true };
   }
 
   return Object.fromEntries(

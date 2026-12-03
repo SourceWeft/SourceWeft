@@ -10,6 +10,7 @@
 import { toAgentToolBudgetContentError } from "../agent";
 
 import { randomUUID } from "node:crypto";
+import { redactPrivateToolsFromToolCallArray } from "../private-tool-redaction";
 import { ContentError } from "../../content/errors";
 import { requireContentWorkspace } from "../../workspace/guards";
 import {
@@ -42,7 +43,6 @@ import {
   isSandboxExecuteToolCallIdRequiredError,
   sandboxExecuteToolCallIdRequiredContentError,
 } from "../turn/sandbox-execute-error";
-import { redactMemoryToolCallEntry } from "../memory-tool-redaction";
 
 const OBSERVE_CITATION_EXCERPT_CHARS = 320;
 const OBSERVE_CITATION_QUOTE_CHARS = 400;
@@ -261,10 +261,6 @@ function buildReasoningSegmentObservations(
   }));
 }
 
-// This trace output is admin-readable (an org/workspace admin can read the
-// observability trace rows), so a memory tool call's arguments and result —
-// which carry the owner's private memory text — are stripped before they reach
-// it. `retrievalCalls` carries no memory tool entries, so it is left as is.
 export function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
   return {
     content: outcome.assistantContent,
@@ -274,7 +270,11 @@ export function buildTraceOutput(outcome: DeepAgentTurnOutcome) {
     reasoningSegments: buildReasoningSegmentObservations(
       outcome.reasoningSegments,
     ),
-    toolCalls: outcome.toolCalls.map(redactMemoryToolCallEntry),
+    // The private tools (memory, chat_search/chat_read) carry a member's own
+    // memory and other private chats' text in their arguments AND results; the
+    // generic redactor only catches results by their type marker, so strip the
+    // whole private entry here before it reaches the admin-readable trace.
+    toolCalls: redactPrivateToolsFromToolCallArray(outcome.toolCalls),
     retrievalCalls: outcome.retrievalCalls,
     renderBlockCount: outcome.renderBlocks?.length ?? 0,
     meteredLlmCallCount: outcome.meteredLlmCalls?.length ?? 0,

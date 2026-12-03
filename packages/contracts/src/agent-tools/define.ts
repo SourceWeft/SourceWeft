@@ -14,7 +14,10 @@ export type AgentToolDomain =
   | "connector"
   | "sandbox"
   | "interaction"
-  | "memory";
+  | "memory"
+  // The caller's own earlier chats: chat_search / chat_read. Distinct from
+  // `memory` (the user_memories store) — this reads past conversation text.
+  | "history";
 
 export type AgentToolCapability =
   | "artifact"

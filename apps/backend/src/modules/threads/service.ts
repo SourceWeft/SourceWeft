@@ -152,7 +152,7 @@ function sanitizeClientMessagePage(
     items: MessageRecord[];
     nextCursor: string | null;
   },
-  options?: { redactMemory?: boolean },
+  options?: { redactPrivateTools?: boolean },
 ) {
   return {
     ...input,
@@ -1546,9 +1546,12 @@ class ContentThreadService {
       contentJson: includeFields.has("contentJson"),
       metadata: includeFields.has("metadata"),
     };
-    // Only the thread's creator may read memory tool calls; a thread shared to
-    // the workspace keeps the creator's memory text from every other viewer.
-    const pageOptions = { redactMemory: thread.createdBy !== input.userId };
+    // Only the thread's creator may read private tool calls (memory, and
+    // `chat_search` / `chat_read`); a thread shared to the workspace keeps the
+    // creator's memory and other-chat text from every other viewer.
+    const pageOptions = {
+      redactPrivateTools: thread.createdBy !== input.userId,
+    };
 
     if (input.limit) {
       const page = await listMessageRecordPageByThread({

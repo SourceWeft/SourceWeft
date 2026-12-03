@@ -22,6 +22,7 @@ import {
   estimateSourceWeftMessageTokens,
   fallbackSourceWeftMessagesToRecentWindow,
   resolveSourceWeftContextCompressionBudget,
+  resolveSourceWeftSummaryTriggerTokens,
   sanitizeSourceWeftSummaryResponse,
   sanitizeSourceWeftSummaryText,
 } from "./middleware/context-compression";
@@ -205,6 +206,165 @@ test("SourceWeft summarizer uses the native Deep Agents history flow and sanitiz
     ),
     /^\/conversation_history\/session_[a-z0-9]+\.md$/,
   );
+});
+
+test("the summarizer never sees chat-history text, even on an eligible turn, while the main model keeps it; memory is unchanged", async () => {
+  // An eligible turn legitimately keeps the creator's other-chat text in the
+  // main model's input, but a summary built from it would bake that text into
+  // the checkpoint for later (possibly shared) turns. So chat_search / chat_read
+  // are scrubbed from the summarizer's input only; memory, per the ruling, is
+  // left as-is on an eligible turn.
+  const HISTORY_OLD = "SENTINEL-other-chat-summarized";
+  const HISTORY_RECENT = "SENTINEL-other-chat-preserved";
+  const MEMORY_OLD = "SENTINEL-memory-summarized";
+
+  const chatResult = (sentinel: string) =>
+    JSON.stringify({
+      type: "chat_history_result",
+      kind: "read",
+      ok: true,
+      messages: [{ role: "user", content: sentinel }],
+      nextCursor: null,
+    });
+  // The tool-call id is deliberately sentinel-free: the scrub keeps ids for
+  // pairing, so a sentinel there would be a false positive, not a leak.
+  const chatReadPair = (id: string, sentinel: string): BaseMessage[] => [
+    new AIMessage({
+      content: "",
+      tool_calls: [{ id, name: "chat_read", args: { thread_id: "t" } }],
+    }),
+    new ToolMessage({
+      content: chatResult(sentinel),
+      tool_call_id: id,
+      name: "chat_read",
+    }),
+  ];
+
+  const messages: BaseMessage[] = Array.from(
+    { length: 41 },
+    (_v, index) => new HumanMessage(`filler ${index}`),
+  );
+  // Old portion (summarized): one chat_read pair and one memory pair.
+  messages.splice(2, 2, ...chatReadPair("call-old-chat", HISTORY_OLD));
+  messages.splice(
+    4,
+    2,
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        { id: "call-old-mem", name: "memory_save", args: { content: "x" } },
+      ],
+    }),
+    new ToolMessage({
+      content: JSON.stringify({
+        type: "memory_tool_result",
+        ok: true,
+        memory: { content: MEMORY_OLD },
+      }),
+      tool_call_id: "call-old-mem",
+      name: "memory_save",
+    }),
+  );
+  // Recent portion (preserved): a chat_read pair the main model must still see.
+  messages.splice(30, 2, ...chatReadPair("call-recent-chat", HISTORY_RECENT));
+
+  const prompts: string[] = [];
+  const model = {
+    profile: { maxInputTokens: 1_000 },
+    invoke: async (invoked: Array<{ content?: unknown }>) => {
+      const prompt = String(invoked[0]?.content ?? "");
+      prompts.push(prompt);
+      return new AIMessage("summary or answer");
+    },
+  };
+  const middleware = createSourceWeftSummarizationMiddleware({
+    backend: new StateBackend({ state: { files: {} } } as never),
+    chatProfileConfig: { contextLength: 1_000 },
+    model: model as never,
+  });
+  const wrapModelCall = middleware.wrapModelCall;
+  if (typeof wrapModelCall !== "function") {
+    throw new Error("Expected summarization wrapModelCall hook");
+  }
+
+  let forwardedMessages: BaseMessage[] = [];
+  const handler: Parameters<typeof wrapModelCall>[1] = async (request) => {
+    forwardedMessages = request.messages as BaseMessage[];
+    return (await request.model.invoke([
+      new HumanMessage("ordinary request"),
+    ])) as never;
+  };
+  await wrapModelCall(
+    {
+      messages,
+      model: model as never,
+      state: { files: {} },
+      tools: [],
+    } as never,
+    handler,
+  );
+
+  const summaryPrompt = prompts[0] ?? "";
+  // The summarizer saw the old chat_read result scrubbed...
+  assert.equal(summaryPrompt.includes(HISTORY_OLD), false);
+  // ...but memory is left intact for the summarizer on an eligible turn.
+  assert.ok(summaryPrompt.includes(MEMORY_OLD));
+
+  // The main model keeps the preserved chat_read text (originals restored).
+  const forwarded = JSON.stringify(forwardedMessages);
+  assert.ok(forwarded.includes(HISTORY_RECENT));
+  // The summarized old chat text is gone from the main model input too (it was
+  // replaced by the summary, which was built from scrubbed input).
+  assert.equal(forwarded.includes(HISTORY_OLD), false);
+});
+
+test("the summary token trigger drops by the scrubbed deficit, floored at 1, and is unchanged with no scrub", () => {
+  const big = new ToolMessage({
+    content: JSON.stringify({
+      type: "chat_history_result",
+      kind: "read",
+      ok: true,
+      messages: [{ role: "user", content: "x".repeat(12_000) }],
+    }),
+    tool_call_id: "c1",
+    name: "chat_read",
+  });
+  const scrubbed = new ToolMessage({
+    content: JSON.stringify({ type: "chat_history_result", redacted: true }),
+    tool_call_id: "c1",
+    name: "chat_read",
+  });
+  const deficit =
+    estimateSourceWeftMessageTokens([big]) -
+    estimateSourceWeftMessageTokens([scrubbed]);
+  assert.ok(deficit > 0);
+
+  // A large scrubbed result lowers the trigger by about its estimated size.
+  const lowered = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 12_000,
+    originals: [big],
+    summarized: [scrubbed],
+    changed: true,
+  });
+  assert.equal(lowered, 12_000 - deficit);
+
+  // Floored at 1 when the deficit exceeds the base trigger.
+  const floored = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 10,
+    originals: [big],
+    summarized: [scrubbed],
+    changed: true,
+  });
+  assert.equal(floored, 1);
+
+  // No scrub => the trigger is unchanged.
+  const unchanged = resolveSourceWeftSummaryTriggerTokens({
+    baseTriggerTokens: 12_000,
+    originals: [big],
+    summarized: [big],
+    changed: false,
+  });
+  assert.equal(unchanged, 12_000);
 });
 
 test("summary sanitizer removes reusable citation markers", () => {

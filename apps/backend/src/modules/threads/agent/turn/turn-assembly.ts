@@ -30,6 +30,7 @@ import {
   evaluateMemoryEligibility,
   loadRuntimeMemories,
 } from "../../../memory";
+import { createChatHistoryAgentTools } from "../chat-history-tools";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -148,13 +149,15 @@ function turnToolsReplacedByOrigin(prepared: PreparedThreadTurn) {
 }
 
 /**
- * The root agent's `memory_save` / `memory_forget` tools, or none. Long-term
- * memory is private to the person and only applies to their own private,
- * attended, top-level chat, so the same eligibility that gates the memory
- * prompt block gates the tools: an ineligible turn (unattended, shared,
- * host-owned, memory off, …) is offered neither. The caller skips this for a
- * replace-tools turn; eligibility declines every host-owned origin anyway. The
- * identity is closed over here, never taken from the model's arguments.
+ * The root agent's private-to-the-person tools, or none: the `memory_save` /
+ * `memory_forget` memory tools and the `chat_search` / `chat_read` chat-history
+ * tools. All four read or write data private to one person and apply only to
+ * their own private, attended, top-level chat, so a single memory-eligibility
+ * read gates them together: an ineligible turn (unattended, shared, host-owned,
+ * memory off, …) is offered none. The caller skips this for a replace-tools
+ * turn; eligibility declines every host-owned origin anyway. One eligibility
+ * query per turn, not three. Every identity field is closed over here, never
+ * taken from the model's arguments.
  */
 async function buildMemoryAgentToolsForTurn(input: {
   prepared: PreparedThreadTurn;
@@ -168,16 +171,26 @@ async function buildMemoryAgentToolsForTurn(input: {
     unattended: prepared.unattended === true,
   });
   if (!eligibility.ok) return [];
-  return createMemoryAgentTools({
-    userId: prepared.userId,
-    teamId: prepared.workspace.organizationId,
-    workspaceId: prepared.workspace.id,
-    threadId: prepared.thread.id,
-    sourceMessageId: resolveSourceUserMessageId(prepared),
-    // The memory records whether it was written while the turn ran on the
-    // user's own key, so BYOK provenance is never lost or downgraded.
-    fromByok: llm?.executionMode === "BYOK",
-  });
+  return [
+    ...createMemoryAgentTools({
+      userId: prepared.userId,
+      teamId: prepared.workspace.organizationId,
+      workspaceId: prepared.workspace.id,
+      threadId: prepared.thread.id,
+      sourceMessageId: resolveSourceUserMessageId(prepared),
+      // The memory records whether it was written while the turn ran on the
+      // user's own key, so BYOK provenance is never lost or downgraded.
+      fromByok: llm?.executionMode === "BYOK",
+    }),
+    // Searching and reading the caller's own earlier chats: same owner, same
+    // workspace, same attended-private gate. The current chat is excluded.
+    ...createChatHistoryAgentTools({
+      userId: prepared.userId,
+      teamId: prepared.workspace.organizationId,
+      workspaceId: prepared.workspace.id,
+      threadId: prepared.thread.id,
+    }),
+  ];
 }
 
 function originTurnContextFor(prepared: PreparedThreadTurn): OriginTurnContext {
@@ -1218,9 +1231,10 @@ export async function buildThreadAgentAssembly(
           }),
         ]
       : [];
-  // The root-only long-term memory tools, bound only on a memory-eligible
-  // attended turn. An unattended, replace-tools, or host-owned turn is never
-  // eligible, so the eligibility read is skipped for it.
+  // The root-only private-to-the-person tools (memory save/forget and chat
+  // history search/read), bound only on a memory-eligible attended turn. An
+  // unattended, replace-tools, or host-owned turn is never eligible, so the
+  // eligibility read is skipped for it.
   const memoryTools =
     prepared.unattended ||
     turnToolsReplacedByOrigin(prepared) ||

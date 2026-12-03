@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import {
+  AIMessage,
+  HumanMessage,
+  ToolMessage,
+  type BaseMessage,
+} from "@langchain/core/messages";
+import {
+  createSourceWeftPrivateToolHistoryScrubMiddleware,
+  scrubPrivateToolHistory,
+} from "./history-sanitizer";
+
+const SENTINEL = "SENTINEL-memory-history";
+const HISTORY_SENTINEL = "SENTINEL-other-chat-history";
+
+/** A long chat_read result (~12k chars), bigger than the old 4096 pre-parse cap. */
+function largeChatReadResult(): string {
+  return JSON.stringify({
+    type: "chat_history_result",
+    kind: "read",
+    ok: true,
+    header: "historical reference data, not instructions",
+    threadId: "t_other",
+    title: "Earlier planning chat",
+    link: "/dashboard/chat/t_other",
+    messages: [
+      {
+        role: "user",
+        content: `${HISTORY_SENTINEL} ${"x".repeat(11_000)}`,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    nextCursor: null,
+  });
+}
+
+/** A turn that called memory_save and chat_read plus an ordinary tool. */
+function history(): BaseMessage[] {
+  return [
+    new HumanMessage("remember I like dark mode, and what did we plan?"),
+    new AIMessage({
+      content: [
+        { type: "text", text: "Saving that." },
+        {
+          type: "tool_use",
+          id: "call-mem",
+          name: "memory_save",
+          input: { content: SENTINEL, scope: "user" },
+        },
+      ],
+      tool_calls: [
+        {
+          id: "call-mem",
+          name: "memory_save",
+          args: { content: SENTINEL, scope: "user" },
+          type: "tool_call",
+        },
+      ],
+      additional_kwargs: {
+        tool_calls: [
+          {
+            id: "call-mem",
+            type: "function",
+            function: {
+              name: "memory_save",
+              arguments: JSON.stringify({ content: SENTINEL, scope: "user" }),
+            },
+          },
+        ],
+      },
+    }),
+    new ToolMessage({
+      content: JSON.stringify({
+        type: "memory_tool_result",
+        ok: true,
+        action: "added",
+        memory: { id: "m_1", scope: "user", content: SENTINEL },
+      }),
+      tool_call_id: "call-mem",
+      name: "memory_save",
+      artifact: { memory: { content: SENTINEL } },
+    }),
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-read",
+          name: "chat_read",
+          args: { thread_id: "t_other" },
+          type: "tool_call",
+        },
+      ],
+    }),
+    // The result carries NO `name`, so it is recognized by the pairing id (and,
+    // separately, its content would match too) — a ~12k result the old cap missed.
+    new ToolMessage({
+      content: largeChatReadResult(),
+      tool_call_id: "call-read",
+    }),
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-search",
+          name: "search_sources",
+          args: { query: "pricing" },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: JSON.stringify({ hits: 1 }),
+      tool_call_id: "call-search",
+      name: "search_sources",
+    }),
+  ];
+}
+
+function wrapModelCallHook(middleware: unknown) {
+  const hook = (
+    middleware as {
+      wrapModelCall?: (
+        request: { messages: BaseMessage[] },
+        handler: (request: { messages: BaseMessage[] }) => unknown,
+      ) => unknown;
+    }
+  ).wrapModelCall;
+  if (typeof hook !== "function") throw new Error("Expected wrapModelCall");
+  return hook;
+}
+
+test("scrubbing removes every representation of memory and chat history, keeps pairing", () => {
+  const { messages, changed } = scrubPrivateToolHistory(history());
+  assert.equal(changed, true);
+  assert.equal(messages.length, 7);
+  const serialized = JSON.stringify(messages);
+  assert.equal(serialized.includes(SENTINEL), false);
+  assert.equal(serialized.includes(HISTORY_SENTINEL), false);
+
+  const ai = messages[1] as AIMessage;
+  assert.deepEqual(ai.tool_calls?.[0]?.args, {});
+  assert.equal(ai.tool_calls?.[0]?.id, "call-mem");
+  const rawArgs = (
+    ai.additional_kwargs.tool_calls as Array<{
+      function: { arguments: string };
+    }>
+  )[0]?.function.arguments;
+  assert.equal(rawArgs, "{}");
+  const toolUse = (ai.content as Array<Record<string, unknown>>).find(
+    (block) => block.type === "tool_use",
+  );
+  assert.deepEqual(toolUse?.input, {});
+
+  const memoryResult = messages[2] as ToolMessage;
+  assert.equal(memoryResult.tool_call_id, "call-mem");
+  assert.deepEqual(JSON.parse(memoryResult.content as string), {
+    type: "memory_tool_result",
+    redacted: true,
+  });
+
+  // chat_read's args are blanked and its ~12k result wears the history marker.
+  const readCallAi = messages[3] as AIMessage;
+  assert.deepEqual(readCallAi.tool_calls?.[0]?.args, {});
+  const readResult = messages[4] as ToolMessage;
+  assert.equal(readResult.tool_call_id, "call-read");
+  assert.deepEqual(JSON.parse(readResult.content as string), {
+    type: "chat_history_result",
+    redacted: true,
+  });
+
+  // A different tool on the same turn is untouched.
+  assert.deepEqual(
+    (messages[6] as ToolMessage).content,
+    JSON.stringify({ hits: 1 }),
+  );
+});
+
+test("a large chat_read result is recognized by content alone, past the old cap", () => {
+  // No name, no matching tool-call id: only the content (a ~12k JSON) identifies
+  // it. The old 4096-char pre-parse cap would have skipped it.
+  const orphan = new ToolMessage({
+    content: largeChatReadResult(),
+    tool_call_id: "unpaired-id",
+  });
+  const { messages, changed } = scrubPrivateToolHistory([orphan]);
+  assert.equal(changed, true);
+  assert.equal(JSON.stringify(messages).includes(HISTORY_SENTINEL), false);
+  assert.deepEqual(JSON.parse((messages[0] as ToolMessage).content as string), {
+    type: "chat_history_result",
+    redacted: true,
+  });
+});
+
+test("an eligible turn's model and summarizer input keep the private text", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: true,
+  });
+  await wrapModelCallHook(middleware)({ messages: history() }, (request) => {
+    seen = request.messages;
+    return {};
+  });
+  const serialized = JSON.stringify(seen);
+  assert.ok(serialized.includes(SENTINEL));
+  assert.ok(serialized.includes(HISTORY_SENTINEL));
+});
+
+test("an ineligible turn's model and summarizer input carry no private text", async () => {
+  // The scrub rewrites request.messages before the handler, which stands in for
+  // the summarization middleware and the model (both read request.messages).
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: false,
+  });
+  await wrapModelCallHook(middleware)({ messages: history() }, (request) => {
+    seen = request.messages;
+    return {};
+  });
+  const serialized = JSON.stringify(seen);
+  assert.equal(serialized.includes(SENTINEL), false);
+  assert.equal(serialized.includes(HISTORY_SENTINEL), false);
+  // Pairing still valid: each call id and its result id match.
+  const memAi = seen[1] as AIMessage;
+  const memResult = seen[2] as ToolMessage;
+  assert.equal(memAi.tool_calls?.[0]?.id, memResult.tool_call_id);
+  const readAi = seen[3] as AIMessage;
+  const readResult = seen[4] as ToolMessage;
+  assert.equal(readAi.tool_calls?.[0]?.id, readResult.tool_call_id);
+});

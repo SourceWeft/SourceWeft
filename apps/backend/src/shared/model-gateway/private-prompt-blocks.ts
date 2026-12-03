@@ -4,6 +4,6 @@
  * the rest of the backend reaches it by. It makes no model call.
  */
 export {
-  redactMemoryToolResult,
+  redactPrivateToolResult,
   redactPrivatePromptBlocks,
 } from "@sourceweft/model-gateway";

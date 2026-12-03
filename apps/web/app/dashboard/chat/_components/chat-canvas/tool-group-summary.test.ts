@@ -219,3 +219,16 @@ test("actual Microsoft Learn persisted search and fetch summaries exclude execut
     assert.ok(!summary.includes("69f82065"));
   }
 });
+
+test("past-chat tools read as searching and reading past chats", () => {
+  assert.equal(summarize([call("chat_search")]), "Searched past chats");
+  assert.equal(
+    summarize([call("chat_search"), call("chat_search"), call("chat_read")]),
+    "Searched past chats and read a past chat",
+  );
+  assert.equal(
+    summarize([call("chat_search"), call("chat_read")], "zh-CN"),
+    "搜索了历史对话和读取了一个历史对话",
+  );
+  assert.equal(getToolActivityCategory(call("chat_read")).kind, "chat-read");
+});

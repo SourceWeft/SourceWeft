@@ -48,6 +48,44 @@ test("non-executable filesystem permissions encode mount capabilities with termi
   );
 });
 
+test("offloaded internal context is denied to the agent's filesystem tools", () => {
+  // Deep Agents offloads old messages to `/conversation_history/` on
+  // summarization and oversized tool results to `/large_tool_results/`, into
+  // LangGraph state. A `chat_read` result (or a memory result) can ride along
+  // there, carrying the creator's private text. Once a thread is shared, another
+  // member continuing it resumes the same state, so these paths must stay
+  // unreadable by the agent's ls/read_file/grep/glob tools. First-match wins and
+  // Deep Agents defaults unmatched paths to allow, so the deny must be the first
+  // rule, covering read AND write on both the directory and its contents.
+  const permissions = filesystemPermissionsForMounts(
+    createDefaultFilesystemMounts({ skillsEnabled: true }),
+  );
+  assert.deepEqual(permissions[0], {
+    operations: ["read", "write"],
+    paths: [
+      "/conversation_history",
+      "/conversation_history/**",
+      "/large_tool_results",
+      "/large_tool_results/**",
+    ],
+    mode: "deny",
+  });
+  // No later rule re-opens read on those paths (a first-match allow would).
+  const reopensRead = permissions
+    .slice(1)
+    .some(
+      (rule) =>
+        rule.mode === "allow" &&
+        rule.operations.includes("read") &&
+        rule.paths.some(
+          (path) =>
+            path.startsWith("/conversation_history") ||
+            path.startsWith("/large_tool_results"),
+        ),
+    );
+  assert.equal(reopensRead, false);
+});
+
 test("executable permissions satisfy Deep Agents route scoping", () => {
   const sandbox = sandboxBackend();
   const backend = new CompositeBackend(sandbox, {

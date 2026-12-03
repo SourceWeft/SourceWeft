@@ -31,3 +31,32 @@ test("other modes keep the prompt-block-stripped message", () => {
   assert.equal(safeErrorMessage(null, undefined), null);
   assert.equal(safeErrorMessage(undefined, "preview"), null);
 });
+
+test("an error message that IS a private tool result is redacted whole", () => {
+  // A provider error can echo back a tool result replayed in the failed request;
+  // if that result is a private memory or chat-history result it is replaced.
+  const SENTINEL = "SENTINEL-error-other-chat";
+  const chatResult = JSON.stringify({
+    type: "chat_history_result",
+    kind: "read",
+    ok: true,
+    messages: [{ role: "user", content: `${SENTINEL} ${"x".repeat(11_000)}` }],
+  });
+  const redacted = safeErrorMessage(chatResult, "full");
+  assert.equal(redacted?.includes(SENTINEL), false);
+  assert.equal(redacted, '{"type":"chat_history_result","redacted":true}');
+
+  const memoryResult = JSON.stringify({
+    type: "memory_tool_result",
+    ok: true,
+    memory: { content: SENTINEL },
+  });
+  assert.equal(
+    safeErrorMessage(memoryResult, "preview"),
+    '{"type":"memory_tool_result","redacted":true}',
+  );
+
+  // An ordinary error that merely mentions a marker is left intact.
+  const ordinary = `request failed; see memory_tool_result docs for ${SENTINEL}`;
+  assert.equal(safeErrorMessage(ordinary, "full"), ordinary);
+});

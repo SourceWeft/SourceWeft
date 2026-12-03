@@ -212,3 +212,26 @@ test("memory_forget is NOT_FOUND for an id that is not the caller's own", async 
   assert.equal(result.code, "NOT_FOUND");
   assert.equal(forgetMemory.mock.calls.length, 0);
 });
+
+test("a real memory tool result serializes `type` first", async () => {
+  // The size-independent redaction detectors key on a `{"type":"<marker>"`
+  // prefix, so the real tool result must serialize its `type` as the first key.
+  saveMemory.mockResolvedValue({
+    ok: true,
+    action: "added",
+    memory: {
+      id: "mem_1",
+      scope: "user",
+      content: "likes dark mode",
+      origin: "tool",
+      locked: false,
+    },
+  });
+  const { save } = tools();
+
+  const result = await save.invoke({
+    content: "likes dark mode",
+    scope: "user",
+  });
+  assert.ok(JSON.stringify(result).startsWith('{"type":"memory_tool_result"'));
+});
