@@ -4,9 +4,42 @@ import {
   isMemoryToolName,
   redactMemoryFromAssistantMetadata,
   redactMemoryFromSsePayload,
+  redactMemoryToolCallEntry,
 } from "./memory-tool-redaction";
 
 const SENTINEL = "SENTINEL-memory-sse";
+
+test("a single memory tool-call entry is stripped of arguments, result and error", () => {
+  const entry = redactMemoryToolCallEntry({
+    id: "mem-1",
+    tool: "memory_save",
+    status: "completed",
+    input: { content: SENTINEL, scope: "user" },
+    output: { type: "memory_tool_result", memory: { content: SENTINEL } },
+    error: SENTINEL,
+  }) as Record<string, unknown>;
+  assert.equal(JSON.stringify(entry).includes(SENTINEL), false);
+  assert.equal(entry.id, "mem-1");
+  assert.equal(entry.tool, "memory_save");
+  assert.equal(entry.status, "completed");
+  assert.deepEqual(entry.input, {});
+  assert.deepEqual(entry.output, {
+    type: "memory_tool_result",
+    redacted: true,
+  });
+  assert.equal("error" in entry, false);
+});
+
+test("a non-memory tool-call entry passes through the per-entry redactor untouched", () => {
+  const entry = {
+    id: "s-1",
+    tool: "search_sources",
+    status: "completed",
+    input: { query: "invoice" },
+    output: { pages: 1 },
+  };
+  assert.equal(redactMemoryToolCallEntry(entry), entry);
+});
 
 function sse(data: Record<string, unknown>) {
   return `data: ${JSON.stringify(data)}\n\n`;
