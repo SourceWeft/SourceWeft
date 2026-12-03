@@ -935,6 +935,7 @@ export const config = {
     },
     extensionClientId:
       process.env.AUTH_EXTENSION_CLIENT_ID || "sourceweft-extension",
+    extensionId: resolveExtensionId(),
     extensionEnabled: Boolean(resolveExtensionId()),
     extensionRedirectUri: resolveExtensionRedirectUri(),
   },

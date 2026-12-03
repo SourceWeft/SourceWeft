@@ -1263,7 +1263,8 @@
       "close": "關閉",
       "srTitle": "設定中心",
       "accountGroup": "帳戶與工作區",
-      "desktopGroup": "桌面版"
+      "desktopGroup": "桌面版",
+      "browsers": "瀏覽器"
     },
     "account": {
       "profileTitle": "個人資料",
@@ -1627,6 +1628,19 @@
       "later": "稍後，今天不再提醒",
       "storageError": "無法儲存今天的提醒偏好，請允許本機儲存後重試。",
       "downloadError": "無法開啟下載連結，請重試。"
+    },
+    "browsers": {
+      "title": "已連接的瀏覽器",
+      "description": "透過 SourceWeft 擴充功能連接的瀏覽器，agent 可以讀取其中的頁面，並在之後進行操作。不再使用的瀏覽器請中斷連接。",
+      "loading": "正在載入瀏覽器…",
+      "empty": "尚未連接任何瀏覽器。",
+      "online": "線上",
+      "offline": "離線",
+      "added": "新增於 {date}",
+      "disconnect": "中斷連接",
+      "disconnecting": "正在中斷…",
+      "loadError": "無法載入你的瀏覽器。",
+      "disconnectError": "無法中斷此瀏覽器的連接。"
     }
   },
   "dashboardSkills": {
@@ -8331,5 +8345,20 @@
       "score": "這個評分如何計算",
       "scan": "掃描如何進行"
     }
+  },
+  "browserPair": {
+    "title": "連接此瀏覽器",
+    "description": "允許 SourceWeft agent 讀取此瀏覽器中的頁面，並在之後代你操作此瀏覽器。",
+    "account": "目前帳號：{email}",
+    "browser": "瀏覽器名稱",
+    "warning": "僅當這是你剛剛在此瀏覽器的 SourceWeft 擴充功能中親自發起的操作時，才繼續。",
+    "connect": "連接",
+    "connecting": "正在連接…",
+    "cancel": "取消",
+    "cancelled": "未連接任何內容。你可以關閉此視窗。",
+    "loading": "正在檢查登入狀態…",
+    "invalid": "此連接連結不完整或無效。請在 SourceWeft 擴充功能中重新發起。",
+    "sessionError": "無法檢查登入狀態。請重新整理頁面重試。",
+    "failed": "無法連接此瀏覽器，請重試。"
   }
 }

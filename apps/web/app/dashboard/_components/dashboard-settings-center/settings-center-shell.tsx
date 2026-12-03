@@ -4,6 +4,7 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 import {
   Brain,
+  Globe,
   Info,
   LayoutGrid,
   Receipt,
@@ -21,6 +22,7 @@ import {
   isSettingsTabAvailable,
   resolveSettingsTab,
 } from "../../../../lib/billing-edition/visibility";
+import { browserDevicesClient } from "../../../../lib/sdk";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +32,7 @@ import { cn } from "@sourceweft/ui-web/lib/utils";
 import { AboutPanel } from "./about-panel";
 import { AccountPanel } from "./account-panel";
 import { BillingPanel } from "./billing-panel";
+import { BrowserDevicesPanel } from "./browser-devices-panel";
 import { MemoryPanel } from "./memory-panel";
 import { TeamPanel } from "./team-panel";
 import { TrustRulesPanel } from "./trust-rules-panel";
@@ -49,7 +52,35 @@ const menuItems: Array<{
   { key: "billing", labelKey: "nav.billing", icon: Receipt },
   { key: "approvals", labelKey: "nav.approvals", icon: ShieldCheck },
   { key: "memory", labelKey: "nav.memory", icon: Brain },
+  { key: "browsers", labelKey: "nav.browsers", icon: Globe },
 ];
+
+/**
+ * Whether the account has a connected browser, asked each time the dialog
+ * opens. Without one there is nothing to manage and no entry is shown; that
+ * covers a deployment with no extension configured, where the list is empty.
+ * A failed listing hides the entry too.
+ * Disconnecting the last one keeps the panel until the dialog is reopened.
+ */
+function useHasBrowsers(open: boolean) {
+  const [hasBrowsers, setHasBrowsers] = React.useState(false);
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    browserDevicesClient.list().then(
+      ({ devices }) => {
+        if (active) setHasBrowsers(devices.length > 0);
+      },
+      () => {
+        if (active) setHasBrowsers(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
+  return hasBrowsers;
+}
 
 export function DashboardSettingsCenterModal({
   open,
@@ -77,11 +108,11 @@ export function DashboardSettingsCenterModal({
   const purchasesAllowed = usePurchasesAllowed();
   const [requestedTab, setActiveTab] =
     React.useState<SettingsCenterTab>(initialTab);
-  const activeTab = resolveSettingsTab(
-    requestedTab,
-    billingAvailable,
-    purchasesAllowed,
-  );
+  const hasBrowsers = useHasBrowsers(open);
+  const activeTab =
+    requestedTab === "browsers" && !hasBrowsers
+      ? "account"
+      : resolveSettingsTab(requestedTab, billingAvailable, purchasesAllowed);
   const [scope, setScope] = React.useState<BillingScope>(
     hasTeam ? "team" : "personal",
   );
@@ -150,11 +181,13 @@ export function DashboardSettingsCenterModal({
                 )}
                 {visibleMenuItems
                   .filter((item) =>
-                    isSettingsTabAvailable(
-                      item.key,
-                      billingAvailable,
-                      purchasesAllowed,
-                    ),
+                    item.key === "browsers"
+                      ? hasBrowsers
+                      : isSettingsTabAvailable(
+                          item.key,
+                          billingAvailable,
+                          purchasesAllowed,
+                        ),
                   )
                   .map((item) => {
                     const Icon = item.icon;
@@ -223,6 +256,7 @@ export function DashboardSettingsCenterModal({
               {activeTab === "billing" && <BillingPanel />}
               {activeTab === "approvals" && <TrustRulesPanel />}
               {activeTab === "memory" && <MemoryPanel />}
+              {activeTab === "browsers" && <BrowserDevicesPanel />}
               {activeTab === "local" && isLocalPc && <LocalHostPanel />}
               {activeTab === "about" && <AboutPanel />}
             </div>
