@@ -1,4 +1,5 @@
 import { defineBackground } from "wxt/utils/define-background";
+import { setUpBrowserControl } from "../lib/browser-worker";
 import type { CaptureAction } from "../lib/capture-request";
 
 const MENUS: Array<{
@@ -13,6 +14,13 @@ const MENUS: Array<{
 
 export default defineBackground({
   main() {
+    // Replaced at build time, so other builds carry none of it.
+    if (
+      (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
+      "chrome"
+    )
+      setUpBrowserControl();
+
     // Handled here rather than with `openPanelOnActionClick`: only a click that
     // reaches `onClicked` grants `activeTab`, which page capture needs.
     chrome.action.onClicked.addListener((tab) => {

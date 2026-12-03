@@ -97,5 +97,71 @@
   },
   "rejectedNoComposer": {
     "message": "No chat is open to attach it to."
+  },
+  "browserControlEntry": {
+    "message": "Browser control"
+  },
+  "controlTitle": {
+    "message": "Browser control"
+  },
+  "controlWhat": {
+    "message": "When this is on, SourceWeft can use this browser in the chats where you choose it: open web pages, read them, scroll and take screenshots, including on sites you are signed in to."
+  },
+  "controlAsk": {
+    "message": "It asks you before using each new site. For this, Chrome asks you once to let the extension access all sites."
+  },
+  "controlWhere": {
+    "message": "The page text and screenshots it takes become part of the chat. They are sent to SourceWeft and to the model provider that answers your chat."
+  },
+  "controlDebugger": {
+    "message": "While it works on a page, Chrome may show a notice that SourceWeft is debugging this browser."
+  },
+  "controlOff": {
+    "message": "Browser control is off."
+  },
+  "controlOn": {
+    "message": "Browser control is on."
+  },
+  "controlTurnOn": {
+    "message": "Turn on"
+  },
+  "controlTurnOff": {
+    "message": "Turn off"
+  },
+  "controlDeclined": {
+    "message": "Chrome did not allow access to all sites, so browser control stays off."
+  },
+  "controlConnectionTitle": {
+    "message": "Your account"
+  },
+  "controlNotPaired": {
+    "message": "This browser is not connected to your account."
+  },
+  "controlRevoked": {
+    "message": "SourceWeft no longer accepts this browser's connection. Connect it again to keep using it."
+  },
+  "controlConnected": {
+    "message": "Connected."
+  },
+  "controlConnecting": {
+    "message": "Connecting…"
+  },
+  "controlPaused": {
+    "message": "Not connected while browser control is off."
+  },
+  "controlConnect": {
+    "message": "Connect"
+  },
+  "controlDisconnect": {
+    "message": "Disconnect"
+  },
+  "controlPairFailed": {
+    "message": "This browser could not be connected. Try again."
+  },
+  "controlDisconnectNote": {
+    "message": "Disconnecting here only deletes the credential kept in this browser. Your account still lists the browser until you also disconnect it in SourceWeft, under Settings, Browsers."
+  },
+  "controlOpenApp": {
+    "message": "Open SourceWeft"
   }
 }
