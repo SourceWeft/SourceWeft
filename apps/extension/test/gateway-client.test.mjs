@@ -118,7 +118,6 @@ function setup({
     onStatus: (status) => statuses.push(status),
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
-    now: clock.now,
     random,
   };
   const calls = [];
@@ -339,13 +338,31 @@ test("cancel aborts the running call's signal", async () => {
   ]);
 });
 
-test("a call past its deadline is aborted", async () => {
+test("a call is aborted 180 seconds after it was received", async () => {
   const t = setup({ onCall: hang });
   await t.open();
-  t.sockets[0].receive(t.call("a", { deadline: t.clock.now() + 3_000 }));
-  await t.clock.advance(3_000);
-  assert.equal(t.calls[0].signal.aborted, true);
-  assert.equal(frames(t.sockets[0], "result")[0].errorCode, "TIMEOUT");
+  const socket = t.sockets[0];
+  socket.receive(t.call("a"));
+  await settle();
+  for (let second = 0; second < 175; second += 5) {
+    await t.clock.advance(5_000);
+    socket.receive({ type: "heartbeat" });
+  }
+  assert.equal(t.calls[0].signal.aborted, false);
+  await t.clock.advance(5_000);
+  assert.equal(t.calls[0].signal.reason, "TIMEOUT");
+  assert.equal(frames(socket, "result")[0].errorCode, "TIMEOUT");
+});
+
+test("a browser clock far ahead of the server does not time a call out", async () => {
+  const t = setup();
+  await t.open();
+  // To this browser the server's deadline passed an hour ago.
+  t.sockets[0].receive(t.call("a", { deadline: t.clock.now() - 3_600_000 }));
+  await settle();
+  assert.equal(t.calls.length, 1);
+  assert.equal(t.calls[0].signal.aborted, false);
+  assert.equal(frames(t.sockets[0], "result")[0].ok, true);
 });
 
 test("a lost socket aborts its calls and sends nothing more on it", async () => {

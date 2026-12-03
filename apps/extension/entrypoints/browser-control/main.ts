@@ -1,6 +1,5 @@
 import { ALL_SITES, isBrowserControlOn } from "../../lib/browser-worker";
 import {
-  CREDENTIAL_KEY,
   STATUS_KEY,
   clearCredential,
   readCredential,

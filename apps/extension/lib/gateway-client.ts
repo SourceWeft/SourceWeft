@@ -50,12 +50,11 @@ export type GatewayDeps = {
   onStatus?(status: ConnectionStatus): void;
   setTimeout(run: () => void, ms: number): unknown;
   clearTimeout(timer: unknown): void;
-  now(): number;
   random(): number;
 };
 
-/** `signal` aborts on a cancel frame, a lost or closed socket, or the call's
- * deadline; its reason is the error code the call ends with. */
+/** `signal` aborts on a cancel frame, a lost or closed socket, or when the call
+ * has run its longest; its reason is the error code the call ends with. */
 export type OnCall = (call: BrowserCall, signal: AbortSignal) => Promise<Reply>;
 
 type Entry = {
@@ -130,11 +129,12 @@ export function connectGateway(
         { once: true },
       );
     });
-    const left = Math.min(call.deadline - deps.now(), MAX_CALL_MS);
-    let deadline: unknown;
-    if (left > 0)
-      deadline = deps.setTimeout(() => controller.abort("TIMEOUT"), left);
-    else controller.abort("TIMEOUT");
+    // Counted from receipt, not from the server's epoch deadline: this clock
+    // may be wrong. The server settles an expired call and sends cancel.
+    const deadline = deps.setTimeout(
+      () => controller.abort("TIMEOUT"),
+      MAX_CALL_MS,
+    );
 
     const run = async (): Promise<Reply> => {
       if (!(await deps.markStarted(call.id)))
@@ -142,13 +142,12 @@ export function connectGateway(
       if (signal.aborted) return aborted;
       return onCall(call, signal);
     };
-    const settled = signal.aborted ? aborted : Promise.race([aborted, run()]);
 
     const entry: Entry = {
       threadId: call.threadId,
       controller,
       size: 0,
-      reply: settled
+      reply: Promise.race([aborted, run()])
         .catch((): Reply => ({ ok: false, errorCode: "OUTCOME_UNKNOWN" }))
         .then((reply) => {
           deps.clearTimeout(deadline);

@@ -54,7 +54,6 @@ export function setUpBrowserControl() {
           setTimeout: (run, ms) => setTimeout(run, ms),
           clearTimeout: (timer) =>
             clearTimeout(timer as ReturnType<typeof setTimeout>),
-          now: Date.now,
           random: Math.random,
         },
         // No page action exists yet, so none is allowed.
