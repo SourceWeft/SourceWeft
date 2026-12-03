@@ -22,6 +22,11 @@ const CITATION_PATTERN =
   /[[【]\u200B?citation:\s*([\w:-]+(?:\s*,\s*[\w:-]+)*)\s*\u200B?[\]】]/g;
 const WORKFILE_PATH_PATTERN = /\/files\/[^\s`"'<>()[\]{}，。！？；：、]+/g;
 const WORKFILE_TRAILING_PUNCTUATION_PATTERN = /[.,!?;:]+$/;
+// A past chat named by its bare path, which is how a model often writes the link
+// `chat_search` gave it. Only a whole path counts: not the tail of a longer
+// address, and not a route below a chat.
+const CHAT_PATH_PATTERN =
+  /(?<![\w./-])\/dashboard\/chat\/[\w-]+(?![\w/-]|\.\w)/g;
 
 function splitCitationIds(value: string) {
   return value
@@ -229,6 +234,38 @@ function parseWorkfilePaths(input: {
   });
 }
 
+function parseChatPaths(children: ReactNode[]) {
+  return children.flatMap((child, childIndex) => {
+    if (typeof child !== "string") {
+      return [child];
+    }
+
+    const parts: ReactNode[] = [];
+    let lastIndex = 0;
+    for (const match of child.matchAll(CHAT_PATH_PATTERN)) {
+      if (match.index > lastIndex) {
+        parts.push(child.slice(lastIndex, match.index));
+      }
+      parts.push(
+        <a
+          className="font-medium text-primary underline decoration-primary/35 underline-offset-2 hover:decoration-primary"
+          href={match[0]}
+          key={`chat-${childIndex}-${match.index}`}
+        >
+          {match[0]}
+        </a>,
+      );
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex < child.length) {
+      parts.push(child.slice(lastIndex));
+    }
+
+    return parts.length > 0 ? parts : [child];
+  });
+}
+
 function processMessageChildren(input: {
   children: ReactNode;
   citationByChunkId: Map<string, CitationRecord>;
@@ -236,9 +273,11 @@ function processMessageChildren(input: {
   onCitationClick?: (citation: CitationRecord) => void;
   onWorkfileClick?: (path: string) => void;
   t: Translate;
+  /** Inside a Markdown link, where another link must not be made. */
+  insideLink?: boolean;
 }): ReactNode {
   if (typeof input.children === "string") {
-    return parseWorkfilePaths({
+    const parts = parseWorkfilePaths({
       children: parseCitationText({
         citationByChunkId: input.citationByChunkId,
         citationByKey: input.citationByKey,
@@ -249,6 +288,7 @@ function processMessageChildren(input: {
       }),
       onWorkfileClick: input.onWorkfileClick,
     });
+    return input.insideLink ? parts : parseChatPaths(parts);
   }
 
   if (Array.isArray(input.children)) {
@@ -263,7 +303,10 @@ function processMessageChildren(input: {
   }
 
   if (isValidElement(input.children)) {
-    const child = input.children as ReactElement<{ children?: ReactNode }>;
+    const child = input.children as ReactElement<{
+      children?: ReactNode;
+      href?: unknown;
+    }>;
     if (child.type === "code" || child.type === "pre" || child.type === "a") {
       return child;
     }
@@ -271,6 +314,7 @@ function processMessageChildren(input: {
       children: processMessageChildren({
         ...input,
         children: child.props.children,
+        insideLink: input.insideLink || typeof child.props.href === "string",
       }),
     });
   }
