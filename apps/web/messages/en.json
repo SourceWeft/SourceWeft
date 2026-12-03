@@ -2038,6 +2038,7 @@
       "unavailableBody": "This chat may have been deleted, moved, or you may no longer have access to it.",
       "messageNotStarted": "Message could not be started",
       "retryFirstMessage": "Retry first message",
+      "webPagesSaved": "{count, plural, one {# attached web page saved} other {# attached web pages saved}}",
       "imagesSaved": "{count} attached images saved",
       "queuePaused": "Queued messages were paused while the computer was unavailable.",
       "resumeQueued": "Resume queued messages",
@@ -2080,6 +2081,7 @@
       "untitled": "Untitled"
     },
     "queue": {
+      "webPagesPreview": "{count, plural, one {# web page} other {# web pages}}",
       "imagesPreview": "{count, plural, one {# image} other {# images}}",
       "messagePreview": "Queued message"
     },
@@ -2200,6 +2202,19 @@
     "toolExecutionFailed": "Tool execution failed."
   },
   "dashboardChatCanvas": {
+    "capture": {
+      "saveTitle": "Save as source",
+      "title": "Title",
+      "workspace": "Workspace",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saved": "Saved to sources",
+      "errorQuota": "This team has reached its page limit. Free up pages or upgrade, then try again.",
+      "errorReadOnly": "You cannot add sources to this workspace. Choose another one.",
+      "errorLink": "This address cannot be fetched by SourceWeft. Attach the page text instead.",
+      "errorGeneric": "Could not save. Try again."
+    },
     "header": {
       "hideSidebar": "Hide sidebar",
       "showSidebar": "Show sidebar",
@@ -2319,6 +2334,7 @@
       }
     },
     "composer": {
+      "webPageSave": "Save as source",
       "placeholder": "Message your documents, links, or connected tools...",
       "unavailable": "Unavailable",
       "on": "On",

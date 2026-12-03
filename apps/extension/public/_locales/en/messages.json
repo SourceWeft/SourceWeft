@@ -16,5 +16,86 @@
   },
   "retry": {
     "message": "Try again"
+  },
+  "menuRead": {
+    "message": "Attach to chat"
+  },
+  "menuScreenshot": {
+    "message": "Screenshot to chat"
+  },
+  "menuSaveLink": {
+    "message": "Save link as source"
+  },
+  "toolbarRead": {
+    "message": "Read page"
+  },
+  "toolbarScreenshot": {
+    "message": "Screenshot"
+  },
+  "consentWhat": {
+    "message": "SourceWeft reads a page only when you ask: its text or your selection, its address, or a screenshot of what you see."
+  },
+  "consentWhere": {
+    "message": "What you capture is sent to SourceWeft, and to the model provider that answers your chat."
+  },
+  "consentVisible": {
+    "message": "Attached text is kept with the conversation. If the conversation is shared with a workspace, its members can read it, including pages that need your sign-in."
+  },
+  "consentAgree": {
+    "message": "Agree"
+  },
+  "permissionWhy": {
+    "message": "The buttons in this panel need permission to read sites. Chrome will ask once. The menu and the shortcut work without it."
+  },
+  "permissionAllow": {
+    "message": "Allow"
+  },
+  "permissionDeclined": {
+    "message": "Not allowed. Use the right-click menu instead."
+  },
+  "decline": {
+    "message": "Not now"
+  },
+  "working": {
+    "message": "Reading…"
+  },
+  "delivered": {
+    "message": "Added."
+  },
+  "waitingForApp": {
+    "message": "Will be added once you are signed in."
+  },
+  "errorNoAccess": {
+    "message": "No access to this page. Click the extension icon, then try again."
+  },
+  "errorPageChanged": {
+    "message": "The page changed. Try again on the page you want."
+  },
+  "errorUnsupported": {
+    "message": "This page cannot be read."
+  },
+  "errorLinkOnly": {
+    "message": "This page cannot be attached. Save its link instead."
+  },
+  "errorNoText": {
+    "message": "No readable text on this page."
+  },
+  "errorTooLarge": {
+    "message": "The screenshot is too large."
+  },
+  "errorFailed": {
+    "message": "Could not read this page."
+  },
+  "errorNotDelivered": {
+    "message": "Could not send it to the page."
+  },
+  "rejectedLimit": {
+    "message": "Too many pages attached to this message."
+  },
+  "rejectedImages": {
+    "message": "Too many images attached to this message."
+  },
+  "rejectedNoComposer": {
+    "message": "No chat is open to attach it to."
   }
 }

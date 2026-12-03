@@ -26,6 +26,7 @@ import {
   useRegisterChatHub,
   type ChatHubRegistration,
 } from "../../_components/chat-hub-context";
+import { webPagesKey } from "../../../../../lib/pending-web-pages";
 
 function ModelCatalogErrorState() {
   const t = useTranslations("dashboardChat");
@@ -327,6 +328,13 @@ export function DashboardChatThreadPageView({
                   })}
                 </p>
               )}
+              {!!firstTurn.recovery.turn.webPages?.length && (
+                <p>
+                  {t("thread.webPagesSaved", {
+                    count: firstTurn.recovery.turn.webPages.length,
+                  })}
+                </p>
+              )}
               <button
                 type="button"
                 className="mt-2 underline"
@@ -369,6 +377,9 @@ export function DashboardChatThreadPageView({
           ) : (
             <ChatCanvas
               messageRecoveryKey={threadId}
+              webPagesKey={
+                workspaceId ? webPagesKey({ threadId, workspaceId }) : undefined
+              }
               activeVersionByGroup={activeVersionByGroup}
               assistantVersionById={assistantVersionById}
               activeThreadRun={activeThreadRun}

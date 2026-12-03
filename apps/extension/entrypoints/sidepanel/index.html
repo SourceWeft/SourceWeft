@@ -7,6 +7,17 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
+    <header id="toolbar">
+      <button id="read-page" type="button"></button>
+      <button id="screenshot-page" type="button"></button>
+      <button id="save-link" type="button" hidden></button>
+      <span id="capture-status" role="status"></span>
+    </header>
+    <section id="ask" role="dialog" aria-modal="true" hidden>
+      <div id="ask-text"></div>
+      <button id="ask-agree" type="button"></button>
+      <button id="ask-decline" type="button"></button>
+    </section>
     <iframe
       id="app"
       title="SourceWeft"

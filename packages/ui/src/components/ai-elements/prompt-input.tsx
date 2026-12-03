@@ -1442,6 +1442,9 @@ export type PromptInputProps = Omit<
   // Render a hidden input with given name and keep it in sync for native form posts. Default false.
   syncHiddenInput?: boolean;
   submitDisabled?: boolean;
+  // The caller holds something of its own to send, so an empty text and no
+  // files can still be submitted.
+  hasExtraContent?: boolean;
   // Minimal constraints
   maxFiles?: number;
   // bytes
@@ -1463,6 +1466,7 @@ export const PromptInput = ({
   globalDrop,
   syncHiddenInput,
   submitDisabled,
+  hasExtraContent = false,
   maxFiles,
   maxFileSize,
   onError,
@@ -1772,12 +1776,13 @@ export const PromptInput = ({
   );
   const formState = useMemo<PromptInputFormState>(
     () => ({
-      canSubmit: hasPromptSubmitText(textInput) || files.length > 0,
+      canSubmit:
+        hasExtraContent || hasPromptSubmitText(textInput) || files.length > 0,
       setTextInput: usingProvider
         ? controller.textInput.setInput
         : setLocalTextInput,
     }),
-    [usingProvider, controller, textInput, files.length],
+    [usingProvider, controller, textInput, files.length, hasExtraContent],
   );
 
   const refsCtx = useMemo<ReferencedSourcesContext>(
@@ -1849,7 +1854,11 @@ export const PromptInput = ({
           }),
         );
 
-        if (!hasPromptSubmitText(text) && convertedFiles.length === 0) {
+        if (
+          !hasExtraContent &&
+          !hasPromptSubmitText(text) &&
+          convertedFiles.length === 0
+        ) {
           return;
         }
 
@@ -1880,7 +1889,15 @@ export const PromptInput = ({
         // Don't clear on error - user may want to retry
       }
     },
-    [usingProvider, controller, files, onSubmit, clear, submitDisabled],
+    [
+      usingProvider,
+      controller,
+      files,
+      onSubmit,
+      clear,
+      submitDisabled,
+      hasExtraContent,
+    ],
   );
 
   // Render with or without local provider

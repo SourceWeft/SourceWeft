@@ -2038,6 +2038,7 @@
       "unavailableBody": "此對話可能已被刪除、移動，或你已無權存取。",
       "messageNotStarted": "訊息未能開始",
       "retryFirstMessage": "重試第一條訊息",
+      "webPagesSaved": "已儲存 {count} 個附加網頁",
       "imagesSaved": "已儲存 {count} 張附加圖片",
       "queuePaused": "電腦不可用期間，排隊的訊息已暫停。",
       "resumeQueued": "恢復排隊訊息",
@@ -2080,6 +2081,7 @@
       "untitled": "未命名"
     },
     "queue": {
+      "webPagesPreview": "{count} 個網頁",
       "imagesPreview": "{count} 張圖片",
       "messagePreview": "排隊的訊息"
     },
@@ -2200,6 +2202,19 @@
     "toolExecutionFailed": "工具執行失敗。"
   },
   "dashboardChatCanvas": {
+    "capture": {
+      "saveTitle": "儲存為來源",
+      "title": "標題",
+      "workspace": "工作區",
+      "save": "儲存",
+      "saving": "正在儲存……",
+      "cancel": "取消",
+      "saved": "已儲存到來源",
+      "errorQuota": "本團隊已達到頁數上限。請釋放頁數或升級後重試。",
+      "errorReadOnly": "你不能向這個工作區新增來源，請換一個。",
+      "errorLink": "SourceWeft 無法抓取這個網址。可以改為附加網頁正文。",
+      "errorGeneric": "儲存失敗，請重試。"
+    },
     "header": {
       "hideSidebar": "隱藏側邊欄",
       "showSidebar": "顯示側邊欄",
@@ -2319,6 +2334,7 @@
       }
     },
     "composer": {
+      "webPageSave": "儲存為來源",
       "placeholder": "向你的文件、連結或已連接的工具傳送訊息…",
       "unavailable": "不可用",
       "on": "開",

@@ -552,10 +552,17 @@ importers:
         version: 5.9.2
 
   apps/extension:
+    dependencies:
+      '@mozilla/readability':
+        specifier: 0.6.0
+        version: 0.6.0
     devDependencies:
       '@rolldown/binding-darwin-arm64':
         specifier: 1.0.0-rc.11
         version: 1.0.0-rc.11
+      '@sourceweft/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@types/chrome':
         specifier: ^0.1.43
         version: 0.1.43
@@ -4129,6 +4136,10 @@ packages:
   '@modelcontextprotocol/server@2.4.0':
     resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
     engines: {node: '>=20'}
+
+  '@mozilla/readability@0.6.0':
+    resolution: {integrity: sha512-juG5VWh4qAivzTAeMzvY9xs9HY5rAcr2E4I7tiSSCokRFi7XIZCAu92ZkSTsIj1OPceCifL3cpfteP3pDT9/QQ==}
+    engines: {node: '>=14.0.0'}
 
   '@mrleebo/prisma-ast@0.16.0':
     resolution: {integrity: sha512-a9ELYNIflEQP38tSu6gnUgSAWgXjuhMvC52868K5sWgyRmYsjiJMWTUmm8iy7hZT5EN2ZKVydMTFP2q3/+6ccg==}
@@ -13453,6 +13464,8 @@ snapshots:
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
       zod: 4.6.7
+
+  '@mozilla/readability@0.6.0': {}
 
   '@mrleebo/prisma-ast@0.16.0':
     dependencies:

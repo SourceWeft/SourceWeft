@@ -267,3 +267,53 @@ test("request body keeps image and vision BYOK execution separate from global pr
     providerModel: "provider-vision-model",
   });
 });
+
+test("a send carries web pages without their local id, and only when it has any", () => {
+  const base = {
+    catalogKindEnabled: { image: false, llm: false, vision: false },
+    content: "",
+    durableRunKey: "k",
+    mode: "send" as const,
+    searchEnabled: false,
+    selectedByokModels: {},
+    selectedModels,
+    streamWithSelectedLlm: false,
+    thinkingSettings,
+    timezone: "UTC",
+  };
+  const wire = {
+    url: "https://example.com/a",
+    title: "A",
+    text: "body",
+    kind: "page" as const,
+    truncated: false,
+  };
+  const page = { id: "local", ...wire };
+
+  assert.deepEqual(
+    buildStreamingThreadRequestBody({ ...base, webPages: [page] }).webPages,
+    [wire],
+  );
+  assert.equal(
+    "webPages" in buildStreamingThreadRequestBody({ ...base, webPages: [] }),
+    false,
+  );
+  assert.equal("webPages" in buildStreamingThreadRequestBody(base), false);
+});
+
+test("an edit that removed every web page says so", () => {
+  const body = buildStreamingThreadRequestBody({
+    catalogKindEnabled: { image: false, llm: false, vision: false },
+    content: "again",
+    durableRunKey: "k",
+    mode: "edit",
+    searchEnabled: false,
+    selectedByokModels: {},
+    selectedModels,
+    streamWithSelectedLlm: false,
+    thinkingSettings,
+    timezone: "UTC",
+    webPages: [],
+  });
+  assert.deepEqual(body.webPages, []);
+});

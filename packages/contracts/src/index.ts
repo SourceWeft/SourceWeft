@@ -15,6 +15,7 @@ export * from "./personas";
 export * from "./source-selection";
 export * from "./files";
 export * from "./stream";
+export * from "./extension-capture";
 export * from "./skills";
 export * from "./skill-claims";
 export * from "./mcp-claims";

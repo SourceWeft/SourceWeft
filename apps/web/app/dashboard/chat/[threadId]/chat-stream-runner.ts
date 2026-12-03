@@ -154,6 +154,7 @@ type RunChatStreamInput = {
   getPersistedUserMessageId: () => string | null;
   getStreamingAssistantMessage: () => ChatMessageItem | null;
   getStreamingAssistantMessageId: () => string;
+  webPages?: ChatSendInput["webPages"];
   images?: ChatSendInput["images"];
   assistantMessageId?: string | null;
   isCompletedArtifactToolCall: (
@@ -323,6 +324,7 @@ export async function runChatStream(
     attachOnly: input.attachOnly,
     content: input.content,
     images: input.images,
+    webPages: input.webPages,
     userMessageId: input.userMessageId,
     assistantMessageId: input.assistantMessageId,
     toolApprovalResume: input.toolApprovalResume,

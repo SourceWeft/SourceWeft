@@ -1,3 +1,4 @@
+import type { PendingWebPage } from "../../../../../lib/pending-web-pages";
 import { type AgentToolName } from "@sourceweft/agent-tool-registry";
 import {
   type ChatInputImage,
@@ -25,6 +26,9 @@ export type ChatSendInput = {
   content: string;
   skillIds?: string[];
   images?: ChatInputImage[];
+  /** Waiting web pages this message carries, and where they wait. */
+  webPages?: PendingWebPage[];
+  webPagesKey?: string;
   mentionedSourceIds?: string[];
   tools?: ChatToolsSelection;
   command?: ThreadCommandRequest;

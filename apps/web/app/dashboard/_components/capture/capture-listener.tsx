@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import {
+  CAPTURE,
+  CAPTURE_LISTEN,
+  CAPTURE_RESULT,
+  type CaptureMessage,
+  captureMessageSchema,
+  type CaptureRejection,
+} from "@sourceweft/contracts";
+import { extensionParentOrigin } from "../../../../lib/extension-host";
+import {
+  type CaptureComposer,
+  getCaptureComposer,
+} from "../../chat/_components/chat-canvas/composer-capture";
+import { requestSaveSource } from "./save-source-dialog";
+
+const COMPOSER_WAIT_MS = 10_000;
+const COMPOSER_POLL_MS = 100;
+
+async function waitForComposer(): Promise<CaptureComposer | null> {
+  for (let waited = 0; waited < COMPOSER_WAIT_MS; waited += COMPOSER_POLL_MS) {
+    await new Promise((resolve) => setTimeout(resolve, COMPOSER_POLL_MS));
+    const composer = getCaptureComposer();
+    if (composer) return composer;
+  }
+  return null;
+}
+
+// Decoded here: `fetch` of a data URL is subject to the page's connect-src.
+function imageFile(dataUrl: string): File {
+  const [head = "", base64 = ""] = dataUrl.split(",");
+  const type = head.slice("data:".length, head.indexOf(";"));
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const extension = type === "image/jpeg" ? "jpg" : "png";
+  return new File([bytes], `screenshot.${extension}`, { type });
+}
+
+/**
+ * Receives what the browser extension captured. It only ever receives: the app
+ * has no message that asks the extension to read anything.
+ */
+export function CaptureListener() {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  useEffect(() => {
+    const parentOrigin = extensionParentOrigin();
+    if (!parentOrigin) return;
+    const seen = new Set<string>();
+    const post = (message: object) =>
+      window.parent.postMessage(message, parentOrigin);
+    const listen = (listening: boolean) =>
+      post({ type: CAPTURE_LISTEN, version: 1, listening });
+
+    const take = async (
+      message: CaptureMessage,
+    ): Promise<CaptureRejection | null> => {
+      if (message.kind === "link") {
+        const { title, url } = message;
+        return requestSaveSource({ kind: "link", title, url })
+          ? null
+          : "no_composer";
+      }
+      let composer = getCaptureComposer();
+      if (!composer) {
+        routerRef.current.push(`/dashboard/chat?draft=${crypto.randomUUID()}`);
+        composer = await waitForComposer();
+      }
+      if (!composer) return "no_composer";
+      if (message.kind === "screenshot") {
+        return composer.addImage(imageFile(message.image))
+          ? null
+          : "images_full";
+      }
+      const { kind, text, title, truncated, url } = message;
+      return composer.addWebPage({ kind, text, title, truncated, url })
+        ? null
+        : "limit";
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.origin !== parentOrigin) {
+        return;
+      }
+      const data = event.data as { type?: unknown; id?: unknown } | null;
+      if (data?.type !== CAPTURE || typeof data.id !== "string") return;
+      const { id } = data;
+      if (seen.has(id)) return;
+      seen.add(id);
+      const parsed = captureMessageSchema.safeParse(data);
+      const outcome = parsed.success
+        ? take(parsed.data)
+        : Promise.resolve<CaptureRejection>("invalid");
+      void outcome
+        .catch((): CaptureRejection => "invalid")
+        .then((reason) =>
+          post({
+            type: CAPTURE_RESULT,
+            version: 1,
+            id,
+            ...(reason ? { accepted: false, reason } : { accepted: true }),
+          }),
+        );
+    };
+
+    window.addEventListener("message", onMessage);
+    listen(true);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      listen(false);
+    };
+  }, []);
+
+  return null;
+}

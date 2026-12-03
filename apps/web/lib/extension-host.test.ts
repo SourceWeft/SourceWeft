@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   announceReadyToExtension,
+  extensionParentOrigin,
   isExtensionFrame,
   leaveForExternalPage,
   scriptCookieSameSite,
@@ -81,5 +82,14 @@ describe("in the side panel", () => {
 
   it("keeps lax cookies elsewhere", () => {
     expect(scriptCookieSameSite()).toBe("samesite=lax");
+  });
+});
+
+describe("who may push captures", () => {
+  it("is only the extension that frames this document directly", () => {
+    expect(extensionParentOrigin(framedBy(EXTENSION).win)).toBe(EXTENSION);
+    for (const ancestors of [[], ["https://web.example", EXTENSION]]) {
+      expect(extensionParentOrigin(framedBy(...ancestors).win)).toBeNull();
+    }
   });
 });

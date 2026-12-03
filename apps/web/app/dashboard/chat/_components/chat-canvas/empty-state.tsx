@@ -9,6 +9,7 @@ import type { PromptInputMentionSourceLoader } from "@sourceweft/ui-web/componen
 import type { FileUIPart } from "ai";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
+import { saveWebPageAsSource, waitingWebPages } from "./composer-web-pages";
 import type {
   ChatSendInput,
   ChatSkillItem,
@@ -40,6 +41,7 @@ function promptFilesToImages(files: FileUIPart[] | undefined) {
 export function EmptyState({
   composerDraftKey,
   workspaceId,
+  webPagesKey,
   workingFolderSlot,
   onSendMessage,
   composerInitialInput,
@@ -74,6 +76,7 @@ export function EmptyState({
 }: {
   composerDraftKey?: string;
   workspaceId?: string | null;
+  webPagesKey?: string;
   workingFolderSlot?: import("react").ReactNode;
   onSendMessage: (input: ChatSendInput) => void;
   composerInitialInput?: string;
@@ -140,6 +143,8 @@ export function EmptyState({
           <Composer
             draftKey={composerDraftKey}
             dictationWorkspaceId={workspaceId}
+            webPagesKey={webPagesKey}
+            onSaveWebPage={saveWebPageAsSource}
             workingFolderSlot={workingFolderSlot}
             className="w-full"
             allSources={allSources}
@@ -161,6 +166,7 @@ export function EmptyState({
               onSendMessage({
                 content: content ?? message.text.trim(),
                 images: promptFilesToImages(message.files),
+                ...waitingWebPages(webPagesKey),
                 mentionedSourceIds: message.mentionedSourceIds,
                 skillIds,
                 tools,

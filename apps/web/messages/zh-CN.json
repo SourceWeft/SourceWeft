@@ -2029,6 +2029,7 @@
       "unavailableBody": "此对话可能已被删除、移动，或你已无权访问。",
       "messageNotStarted": "消息未能开始",
       "retryFirstMessage": "重试第一条消息",
+      "webPagesSaved": "已保存 {count} 个附加网页",
       "imagesSaved": "已保存 {count} 张附加图片",
       "queuePaused": "电脑不可用期间，排队的消息已暂停。",
       "resumeQueued": "恢复排队消息",
@@ -2071,6 +2072,7 @@
       "untitled": "未命名"
     },
     "queue": {
+      "webPagesPreview": "{count} 个网页",
       "imagesPreview": "{count} 张图片",
       "messagePreview": "排队的消息"
     },
@@ -2191,6 +2193,19 @@
     "toolExecutionFailed": "工具执行失败。"
   },
   "dashboardChatCanvas": {
+    "capture": {
+      "saveTitle": "保存为来源",
+      "title": "标题",
+      "workspace": "工作区",
+      "save": "保存",
+      "saving": "正在保存……",
+      "cancel": "取消",
+      "saved": "已保存到来源",
+      "errorQuota": "本团队已达到页数上限。请释放页数或升级后重试。",
+      "errorReadOnly": "你不能向这个工作区添加来源，请换一个。",
+      "errorLink": "SourceWeft 无法抓取这个网址。可以改为附加网页正文。",
+      "errorGeneric": "保存失败，请重试。"
+    },
     "header": {
       "hideSidebar": "隐藏侧边栏",
       "showSidebar": "显示侧边栏",
@@ -2310,6 +2325,7 @@
       }
     },
     "composer": {
+      "webPageSave": "保存为来源",
       "placeholder": "向你的文档、链接或已连接的工具发送消息…",
       "unavailable": "不可用",
       "on": "开",
