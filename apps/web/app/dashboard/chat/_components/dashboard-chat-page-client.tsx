@@ -1359,7 +1359,6 @@ export function DashboardChatPageClient() {
                 onComposerOptionsChange={setComposerOptions}
                 thinkingSettings={thinkingSettings}
                 onThinkingSettingsChange={handleThinkingSettingsChange}
-                threadTitle={t("newChat.title")}
                 workspaceId={workspaceId}
               />
             </div>

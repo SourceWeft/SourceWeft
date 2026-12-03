@@ -101,6 +101,8 @@ export function DashboardChatThreadPageView({
   composerInitialInput,
   firstTurn,
   composerResetKey,
+  composerRestores,
+  onComposerRestored,
   composerOptions,
   disabledToolNames,
   displayedCitations,
@@ -390,6 +392,8 @@ export function DashboardChatThreadPageView({
               composerInitialCommand={composerInitialCommand}
               composerInitialInput={composerInitialInput}
               composerResetKey={composerResetKey}
+              composerRestores={composerRestores}
+              onComposerRestored={onComposerRestored}
               composerOptions={composerOptions}
               editingMessageId={editingMessageId}
               highlightedMessageId={highlightedMessageId}
@@ -441,7 +445,6 @@ export function DashboardChatThreadPageView({
               onReloadMessages={loadThreadMessages}
               thinkingSettings={thinkingSettings}
               onThinkingSettingsChange={handleThinkingSettingsChange}
-              threadTitle={threadTitle}
               workspaceId={workspaceId}
             />
           )}

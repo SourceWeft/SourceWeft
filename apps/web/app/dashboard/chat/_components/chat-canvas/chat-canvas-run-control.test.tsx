@@ -77,7 +77,6 @@ const stop = vi.fn();
 const threadProps: ComponentProps<typeof ChatCanvas> = {
   mode: "thread",
   sourcesVisible: true,
-  threadTitle: "Research",
   workspaceId: "workspace",
   onSendMessage: vi.fn(),
   onStopStreaming: stop,

@@ -1094,7 +1094,20 @@ export interface PromptInputControllerProps {
   insertText: (text: string) => boolean;
   /** INTERNAL: the mention editor registers its inserter; null on unmount. */
   __registerTextInserter: (insert: ((text: string) => void) | null) => void;
+  /**
+   * Adds serialized editor content (the `value` of `textInput`, markers
+   * included) on a new line at the end, or replaces what is there. False when
+   * no editor is mounted.
+   */
+  appendContent: (content: string, options?: { replace?: boolean }) => boolean;
+  /** INTERNAL: the mention editor registers its appender; null on unmount. */
+  __registerContentAppender: (append: ContentAppender | null) => void;
 }
+
+type ContentAppender = (
+  content: string,
+  options?: { replace?: boolean },
+) => void;
 
 const PromptInputController = createContext<PromptInputControllerProps | null>(
   null,
@@ -1256,6 +1269,28 @@ export const PromptInputProvider = ({
     return true;
   }, []);
 
+  // ----- content appender (registered by the mounted mention editor)
+  const contentAppenderRef = useRef<ContentAppender | null>(null);
+
+  const __registerContentAppender = useCallback(
+    (append: ContentAppender | null) => {
+      contentAppenderRef.current = append;
+    },
+    [],
+  );
+
+  const appendContent = useCallback(
+    (content: string, options?: { replace?: boolean }) => {
+      const append = contentAppenderRef.current;
+      if (!append) {
+        return false;
+      }
+      append(content, options);
+      return true;
+    },
+    [],
+  );
+
   const attachments = useMemo<AttachmentsContext>(
     () => ({
       add,
@@ -1278,8 +1313,10 @@ export const PromptInputProvider = ({
 
   const controller = useMemo<PromptInputControllerProps>(
     () => ({
+      __registerContentAppender,
       __registerFileInput,
       __registerTextInserter,
+      appendContent,
       attachments,
       insertText,
       textInput: {
@@ -1295,6 +1332,8 @@ export const PromptInputProvider = ({
       __registerFileInput,
       __registerTextInserter,
       insertText,
+      __registerContentAppender,
+      appendContent,
     ],
   );
 
@@ -2325,6 +2364,37 @@ export const PromptInputMentionEditor = ({
     },
     [syncAndUpdateMention],
   );
+
+  const appendContentToEditor = useCallback(
+    (content: string, options?: { replace?: boolean }) => {
+      const editor = editorRef.current;
+      if (!editor) {
+        return;
+      }
+      if (options?.replace) {
+        editor.textContent = "";
+      }
+      const fragment = document.createDocumentFragment();
+      if (content && editor.textContent) {
+        fragment.append(document.createTextNode("\n"));
+      }
+      for (const segment of parsePromptInputMarkers(content)) {
+        appendPromptSegmentNode(fragment, segment);
+      }
+      editor.append(fragment);
+      syncFromDom();
+    },
+    [syncFromDom],
+  );
+
+  const registerContentAppender = controller?.__registerContentAppender;
+  useEffect(() => {
+    if (!registerContentAppender) {
+      return;
+    }
+    registerContentAppender(appendContentToEditor);
+    return () => registerContentAppender(null);
+  }, [registerContentAppender, appendContentToEditor]);
 
   const registerTextInserter = controller?.__registerTextInserter;
   useEffect(() => {

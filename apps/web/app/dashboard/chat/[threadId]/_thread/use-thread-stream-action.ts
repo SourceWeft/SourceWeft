@@ -156,9 +156,13 @@ type UseThreadStreamActionInput = {
   searchEnabled: boolean;
   selectedByokModels: Partial<Record<ModelType, ByokModelSelection | null>>;
   selectedModels: SelectedModels;
+  /** Puts a message that was not sent back into the composer. */
+  restoreComposerInput: (input: {
+    content: string;
+    images?: ChatSendInput["images"];
+  }) => void;
   setArtifactsRefreshKey: (updater: (value: number) => number) => void;
   setComposerInitialInput: (value: string) => void;
-  setComposerResetKey: (updater: (value: number) => number) => void;
   setMessages: (
     updater: (messages: ChatMessageItem[]) => ChatMessageItem[],
   ) => void;
@@ -215,7 +219,7 @@ export function useThreadStreamAction({
   selectedModels,
   setArtifactsRefreshKey,
   setComposerInitialInput,
-  setComposerResetKey,
+  restoreComposerInput,
   setMessages,
   setStreamingAssistantSnapshot,
   setWorkfilesRefreshKey,
@@ -232,14 +236,36 @@ export function useThreadStreamAction({
   const localStatus = useLocalConversationStatus(workspaceId, threadId);
   const streamThreadAction = useCallback(
     async (input: ThreadStreamActionInput) => {
+      // Only a composed message has anything to give back.
+      const restoreUnsent = () => {
+        if (
+          !input.attachOnly &&
+          (input.mode === "send" || input.mode === "edit") &&
+          typeof input.content === "string"
+        ) {
+          restoreComposerInput({
+            content: input.content,
+            images: input.images,
+          });
+        }
+      };
+      // A caller with onBlocked (the first turn) keeps the message itself.
       if (!workspaceId) {
-        input.onBlocked?.(t("toasts.workspaceNotReady"));
+        if (input.onBlocked) {
+          input.onBlocked(t("toasts.workspaceNotReady"));
+        } else {
+          restoreUnsent();
+        }
         return;
       }
       if (!input.attachOnly && !localStatus.ready) {
-        input.onBlocked?.(
-          localStatus.message ?? t("toasts.computerUnavailable"),
-        );
+        if (input.onBlocked) {
+          input.onBlocked(
+            localStatus.message ?? t("toasts.computerUnavailable"),
+          );
+        } else {
+          restoreUnsent();
+        }
         toast.error(localStatus.message ?? t("toasts.computerUnavailable"));
         return;
       }
@@ -391,8 +417,9 @@ export function useThreadStreamAction({
       }
 
       if (!input.attachOnly && input.mode !== "refresh") {
+        // The composer clears itself on submit. Resetting it here would drop
+        // what the user is typing while a queued or resumed turn starts.
         setComposerInitialInput("");
-        setComposerResetKey((value) => value + 1);
       }
 
       let persistedUserMessageId = tempUserId ?? input.userMessageId ?? null;
@@ -1084,17 +1111,11 @@ export function useThreadStreamAction({
               return withoutFailedTemporaryMessages;
             });
             setStreamingAssistantSnapshot(null);
-            if (
-              // Only a queued replay (onRunAlreadyActive set) suppresses the
-              // restore — the controller re-queues it. A normal send that raced
-              // into a 409 must restore the composer, or the message is lost.
-              (!isRunAlreadyActive || !input.onRunAlreadyActive) &&
-              !input.attachOnly &&
-              input.mode === "send" &&
-              typeof input.content === "string"
-            ) {
-              setComposerInitialInput(input.content);
-              setComposerResetKey((value) => value + 1);
+            // Only a queued replay (onRunAlreadyActive set) suppresses the
+            // restore — the controller re-queues it. A normal send that raced
+            // into a 409 must restore the composer, or the message is lost.
+            if (!isRunAlreadyActive || !input.onRunAlreadyActive) {
+              restoreUnsent();
             }
           }
         } else if (hadServerPersistedAssistantMessage) {
@@ -1139,7 +1160,7 @@ export function useThreadStreamAction({
       selectedModels,
       setArtifactsRefreshKey,
       setComposerInitialInput,
-      setComposerResetKey,
+      restoreComposerInput,
       setMessages,
       setStreamingAssistantSnapshot,
       setWorkfilesRefreshKey,

@@ -102,6 +102,7 @@ import {
 import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
 import { ComposerInsertSlot } from "./composer-insert";
+import { ComposerRestoreSlot, type ComposerRestore } from "./composer-restore";
 import { useDictation } from "./dictation/use-dictation";
 import { SourceIcon, toAttachmentData } from "./source-rendering";
 import {
@@ -420,6 +421,8 @@ class DictationActiveSubmitError extends Error {
   }
 }
 
+const EMPTY_RESTORES: ComposerRestore[] = [];
+
 function ComposerBody({
   onRegisterContinuationInput,
   draftKey,
@@ -463,6 +466,8 @@ function ComposerBody({
   composerOptions = EMPTY_COMPOSER_OPTIONS,
   onComposerOptionsChange,
   dictationWorkspaceId = null,
+  restores = EMPTY_RESTORES,
+  onRestored,
 }: {
   onRegisterContinuationInput?: (
     builder: AgentContinuationInputBuilder | null,
@@ -527,6 +532,9 @@ function ComposerBody({
   onComposerOptionsChange?: (options: ComposerOptionsState) => void;
   /** Workspace whose dictation availability gates the microphone button. */
   dictationWorkspaceId?: string | null;
+  /** Messages that were not sent, to put back. */
+  restores?: ComposerRestore[];
+  onRestored?: (id: string) => void;
 }) {
   const t = useTranslations("dashboardChatCanvas");
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -2608,6 +2616,13 @@ function ComposerBody({
             </PromptInputTools>
           </PromptInputFooter>
         </PromptInput>
+        {/* After the editor, so it is registered when this applies. */}
+        <ComposerRestoreSlot
+          onRestored={onRestored}
+          restores={restores}
+          seedFileIds={initialAttachments.map((attachment) => attachment.id)}
+          seedText={initialInput}
+        />
       </PromptInputProvider>
     </div>
   );

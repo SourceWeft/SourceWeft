@@ -65,7 +65,6 @@ test("continue sends an ordinary new message with current selections, without re
   const props: ComponentProps<typeof ChatCanvas> = {
     mode: "thread",
     sourcesVisible: true,
-    threadTitle: "Research",
     workspaceId: "workspace",
     onSendMessage: send,
     onRefreshLatest: retry,
