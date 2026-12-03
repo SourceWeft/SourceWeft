@@ -10,8 +10,10 @@ control (Chrome only); it holds no session token.
   records right-click requests
 - `entrypoints/extract.ts`: the script injected into a page the user asked about
 - `entrypoints/sidepanel/`: the frame, with loading, offline and retry states
-- `entrypoints/browser-control/`: the page that turns browser control on and
-  connects this browser to an account
+- `entrypoints/browser-control/`: the page that turns browser control on,
+  connects this browser to an account and lists the user's sites
+- `entrypoints/permission/`: the window that asks before a new site
+- `lib/blocked-sites.ts`: sites browser control never uses
 - `lib/targets.ts`: which web and API hosts a build may reach
 - `public/_locales/`: the extension's own strings
 
@@ -61,5 +63,14 @@ control is on; while it is off there is no socket. Disconnecting deletes the
 local credential; the account lists the browser until it is also disconnected in
 the web settings. Pairing and the gateway need the deployment's
 `AUTH_EXTENSION_ID`.
+
+### Sites
+
+Access is granted per origin (scheme, host and port): once, until the reply
+ends, or always. The question is a window of the extension's own showing the
+action and the full address; closing it denies, and 150 seconds without an
+answer times out. A blocked host, with its subdomains, wins over any grant,
+whether it is on the built-in list or the user's. Only `http` and `https` can be
+used, and never SourceWeft's own web and API origins or the Chrome Web Store.
 
 Page actions are not implemented yet: every call is answered `NOT_ALLOWED`.

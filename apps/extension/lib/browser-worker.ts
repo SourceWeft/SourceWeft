@@ -1,11 +1,17 @@
+import { BLOCKED_SITES } from "./blocked-sites";
 import {
   CREDENTIAL_KEY,
   ENABLED_KEY,
   STATUS_KEY,
+  allowSite,
+  allowSiteOnce,
   clearCredential,
   createStartedCalls,
+  dropOnceSites,
   isEnabled,
   readCredential,
+  readOnceSites,
+  readSiteLists,
   setEnabled,
 } from "./control-state";
 import {
@@ -13,6 +19,11 @@ import {
   connectGateway,
   keepGateway,
 } from "./gateway-client";
+import {
+  type SiteAccessDeps,
+  createSitePrompts,
+  handlePromptMessage,
+} from "./site-policy";
 import { targets } from "./targets";
 
 export const ALL_SITES = { origins: ["<all_urls>"] };
@@ -23,16 +34,60 @@ export const isBrowserControlOn = async () =>
   (await isEnabled(chrome.storage.local)) &&
   (await chrome.permissions.contains(ALL_SITES));
 
+/** Wires the site question to its window. What it returns is what
+ * `checkSiteAccess` needs. */
+function setUpSiteAccess(ownOrigins: string[]): SiteAccessDeps {
+  const pageUrl = chrome.runtime.getURL("/permission.html");
+  const prompts = createSitePrompts({
+    openWindow: async (requestId) => {
+      const opened = await chrome.windows.create({
+        url: `${pageUrl}?request=${requestId}`,
+        type: "popup",
+        width: 480,
+        height: 600,
+        focused: true,
+      });
+      if (opened?.id === undefined) throw new Error("No window");
+      return opened.id;
+    },
+    closeWindow: (windowId) => chrome.windows.remove(windowId),
+    randomId: () => crypto.randomUUID(),
+    setTimeout: (run, ms) => setTimeout(run, ms),
+    clearTimeout: (timer) =>
+      clearTimeout(timer as ReturnType<typeof setTimeout>),
+  });
+  chrome.windows.onRemoved.addListener(prompts.windowClosed);
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    const reply = handlePromptMessage(prompts, message, sender, {
+      extensionId: chrome.runtime.id,
+      pageUrl,
+    });
+    if (reply) sendResponse(reply);
+  });
+  const { local, session } = chrome.storage;
+  return {
+    prompts,
+    ownOrigins,
+    builtInBlocked: Object.values(BLOCKED_SITES).flat(),
+    readSites: () => readSiteLists(local),
+    readOnceSites: (threadId) => readOnceSites(session, threadId),
+    allowSiteOnce: (threadId, origin) =>
+      allowSiteOnce(session, threadId, origin),
+    allowSite: (origin) => allowSite(local, origin),
+  };
+}
+
 /** The service worker's side of browser control: holds the gateway. Call once,
  * synchronously, so that its events can wake a stopped worker. */
 export function setUpBrowserControl() {
-  const { apiOrigin } = targets(
+  const { webOrigin, apiOrigin } = targets(
     (import.meta as unknown as { env: Record<string, string | undefined> }).env,
   );
   const url = new URL("/v1/browser-devices/socket", apiOrigin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const local = chrome.storage.local;
   const markStarted = createStartedCalls(chrome.storage.session);
+  setUpSiteAccess([webOrigin, apiOrigin]);
 
   const sync = keepGateway({
     wanted: async () =>
@@ -58,7 +113,8 @@ export function setUpBrowserControl() {
         },
         // No page action exists yet, so none is allowed.
         async () => ({ ok: false, errorCode: "NOT_ALLOWED" }),
-        () => {},
+        // "Allow once" lasts until the run ends.
+        (threadId) => void dropOnceSites(chrome.storage.session, threadId),
       ),
     // A stopped worker loses its reconnect timer; the alarm wakes it again.
     keepAwake: async (on) => {

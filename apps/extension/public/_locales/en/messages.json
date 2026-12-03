@@ -163,5 +163,77 @@
   },
   "controlOpenApp": {
     "message": "Open SourceWeft"
+  },
+  "siteTitle": {
+    "message": "Allow SourceWeft to use this site?"
+  },
+  "siteWants": {
+    "message": "SourceWeft wants to:"
+  },
+  "siteAction_tabs": {
+    "message": "See which pages it has open here"
+  },
+  "siteAction_navigate": {
+    "message": "Open a page"
+  },
+  "siteAction_read": {
+    "message": "Read the page"
+  },
+  "siteAction_scroll": {
+    "message": "Scroll the page"
+  },
+  "siteAction_wait": {
+    "message": "Wait for the page to load"
+  },
+  "siteAction_screenshot": {
+    "message": "Take a screenshot of the page"
+  },
+  "siteAction_handoff": {
+    "message": "Bring the page forward for you to take over"
+  },
+  "siteFullAddress": {
+    "message": "Full address"
+  },
+  "siteScope": {
+    "message": "Allowing covers opening, reading, scrolling and screenshots on this site. \"Allow once\" lasts until the current reply ends."
+  },
+  "siteOnce": {
+    "message": "Allow once"
+  },
+  "siteAlways": {
+    "message": "Always allow this site"
+  },
+  "siteDeny": {
+    "message": "Deny"
+  },
+  "siteExpired": {
+    "message": "This request is no longer open, so nothing can be allowed from this window. You can close it."
+  },
+  "controlAllowedTitle": {
+    "message": "Sites you always allow"
+  },
+  "controlAllowedEmpty": {
+    "message": "None yet."
+  },
+  "controlBlockedTitle": {
+    "message": "Blocked sites"
+  },
+  "controlBlockedNote": {
+    "message": "A blocked site includes its subdomains. A built-in list of banking, payment, adult and piracy sites is always blocked."
+  },
+  "controlBlockedEmpty": {
+    "message": "You have not blocked any site."
+  },
+  "controlBlockLabel": {
+    "message": "Site address to block"
+  },
+  "controlBlock": {
+    "message": "Block"
+  },
+  "controlBlockInvalid": {
+    "message": "Enter a web address, such as example.com."
+  },
+  "controlRemove": {
+    "message": "Remove"
   }
 }

@@ -163,5 +163,77 @@
   },
   "controlOpenApp": {
     "message": "開啟 SourceWeft"
+  },
+  "siteTitle": {
+    "message": "要允許 SourceWeft 使用這個網站嗎？"
+  },
+  "siteWants": {
+    "message": "SourceWeft 想要："
+  },
+  "siteAction_tabs": {
+    "message": "查看它在這個網站開啟了哪些頁面"
+  },
+  "siteAction_navigate": {
+    "message": "開啟網頁"
+  },
+  "siteAction_read": {
+    "message": "讀取網頁"
+  },
+  "siteAction_scroll": {
+    "message": "捲動網頁"
+  },
+  "siteAction_wait": {
+    "message": "等待網頁載入"
+  },
+  "siteAction_screenshot": {
+    "message": "擷取網頁截圖"
+  },
+  "siteAction_handoff": {
+    "message": "將網頁切換到前景，交給你接手"
+  },
+  "siteFullAddress": {
+    "message": "完整網址"
+  },
+  "siteScope": {
+    "message": "允許後，可以在這個網站開啟網頁、讀取、捲動和截圖。「允許一次」的效力到這次回覆結束為止。"
+  },
+  "siteOnce": {
+    "message": "允許一次"
+  },
+  "siteAlways": {
+    "message": "一律允許這個網站"
+  },
+  "siteDeny": {
+    "message": "拒絕"
+  },
+  "siteExpired": {
+    "message": "這個要求已經結束，無法再透過這個視窗授予權限。可以關閉這個視窗。"
+  },
+  "controlAllowedTitle": {
+    "message": "一律允許的網站"
+  },
+  "controlAllowedEmpty": {
+    "message": "目前沒有。"
+  },
+  "controlBlockedTitle": {
+    "message": "已封鎖的網站"
+  },
+  "controlBlockedNote": {
+    "message": "封鎖網站時會一併封鎖其子網域。內建清單中的銀行、支付、成人和盜版網站一律封鎖。"
+  },
+  "controlBlockedEmpty": {
+    "message": "你尚未封鎖任何網站。"
+  },
+  "controlBlockLabel": {
+    "message": "要封鎖的網址"
+  },
+  "controlBlock": {
+    "message": "封鎖"
+  },
+  "controlBlockInvalid": {
+    "message": "請輸入網址，例如 example.com。"
+  },
+  "controlRemove": {
+    "message": "移除"
   }
 }

@@ -42,6 +42,44 @@ button[hidden] {
   font-size: 13px;
 }
 
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+li span {
+  overflow-wrap: anywhere;
+}
+
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+label {
+  flex-basis: 100%;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+#blocked-note {
+  font-size: 13px;
+}
+
 a {
   color: LinkText;
 }

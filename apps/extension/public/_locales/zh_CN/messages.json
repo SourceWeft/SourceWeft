@@ -163,5 +163,77 @@
   },
   "controlOpenApp": {
     "message": "打开 SourceWeft"
+  },
+  "siteTitle": {
+    "message": "允许 SourceWeft 使用这个网站吗？"
+  },
+  "siteWants": {
+    "message": "SourceWeft 想要："
+  },
+  "siteAction_tabs": {
+    "message": "查看它在此网站打开了哪些页面"
+  },
+  "siteAction_navigate": {
+    "message": "打开网页"
+  },
+  "siteAction_read": {
+    "message": "读取网页"
+  },
+  "siteAction_scroll": {
+    "message": "滚动网页"
+  },
+  "siteAction_wait": {
+    "message": "等待网页加载"
+  },
+  "siteAction_screenshot": {
+    "message": "对网页截图"
+  },
+  "siteAction_handoff": {
+    "message": "把网页切到前台，交给你接手"
+  },
+  "siteFullAddress": {
+    "message": "完整网址"
+  },
+  "siteScope": {
+    "message": "允许后，可以在此网站打开网页、读取、滚动和截图。“允许一次”到本次回复结束为止。"
+  },
+  "siteOnce": {
+    "message": "允许一次"
+  },
+  "siteAlways": {
+    "message": "始终允许此网站"
+  },
+  "siteDeny": {
+    "message": "拒绝"
+  },
+  "siteExpired": {
+    "message": "这个请求已经结束，无法再从此窗口授予权限。可以关闭此窗口。"
+  },
+  "controlAllowedTitle": {
+    "message": "始终允许的网站"
+  },
+  "controlAllowedEmpty": {
+    "message": "暂无。"
+  },
+  "controlBlockedTitle": {
+    "message": "已屏蔽的网站"
+  },
+  "controlBlockedNote": {
+    "message": "屏蔽一个网站时也包括它的子域名。内置名单中的银行、支付、成人和盗版网站始终屏蔽。"
+  },
+  "controlBlockedEmpty": {
+    "message": "你还没有屏蔽任何网站。"
+  },
+  "controlBlockLabel": {
+    "message": "要屏蔽的网址"
+  },
+  "controlBlock": {
+    "message": "屏蔽"
+  },
+  "controlBlockInvalid": {
+    "message": "请输入网址，例如 example.com。"
+  },
+  "controlRemove": {
+    "message": "移除"
   }
 }

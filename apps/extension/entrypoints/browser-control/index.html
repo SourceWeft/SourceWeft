@@ -23,6 +23,28 @@
         <p id="disconnect-note"></p>
         <a id="open-app" target="_blank" rel="noreferrer"></a>
       </section>
+      <section>
+        <h2 id="allowed-title"></h2>
+        <p id="allowed-empty"></p>
+        <ul id="allowed"></ul>
+      </section>
+      <section>
+        <h2 id="blocked-title"></h2>
+        <p id="blocked-note"></p>
+        <p id="blocked-empty"></p>
+        <ul id="blocked"></ul>
+        <form id="block">
+          <label for="block-address" id="block-label"></label>
+          <input
+            id="block-address"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="block-submit" type="submit"></button>
+        </form>
+        <p id="block-error" role="alert"></p>
+      </section>
       <p id="error" role="alert"></p>
     </main>
     <script type="module" src="./main.ts"></script>

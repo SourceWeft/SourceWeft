@@ -31,6 +31,10 @@ export const STATUS_KEY = "browserConnection";
 const STOPPED_KEY = "browserStoppedThreads";
 const TABS_KEY = "browserControlledTabs";
 const STARTED_KEY = "browserStartedCalls";
+const ALLOWED_KEY = "browserAllowedSites";
+const BLOCKED_KEY = "browserBlockedSites";
+/** Origins allowed once, by thread. */
+const ONCE_KEY = "browserOnceSites";
 /** Far more than a session makes; it only bounds the list. */
 const STARTED_LIMIT = 500;
 
@@ -79,6 +83,67 @@ export async function clearCredential(local: StorageArea, token?: string) {
   if (token && (await readCredential(local))?.token !== token) return;
   await local.remove(CREDENTIAL_KEY);
 }
+
+/** The user's own lists: origins always allowed, hosts blocked. */
+export async function readSiteLists(local: StorageArea) {
+  return {
+    allowed: (await read<string[]>(local, ALLOWED_KEY)) ?? [],
+    blocked: (await read<string[]>(local, BLOCKED_KEY)) ?? [],
+  };
+}
+
+/** One change at a time, so that two made together are both kept. */
+let siteWrites: Promise<unknown> = Promise.resolve();
+function change<T>(
+  area: StorageArea,
+  key: string,
+  next: (value: T | undefined) => T,
+): Promise<void> {
+  const done = siteWrites.then(async () =>
+    area.set({ [key]: next(await read<T>(area, key)) }),
+  );
+  siteWrites = done.catch(() => undefined);
+  return done;
+}
+
+const added = (list: string[] = [], item: string) =>
+  list.includes(item) ? list : [...list, item];
+const dropped = (list: string[] = [], item: string) =>
+  list.filter((entry) => entry !== item);
+
+export const allowSite = (local: StorageArea, origin: string) =>
+  change<string[]>(local, ALLOWED_KEY, (list) => added(list, origin));
+
+export const removeAllowedSite = (local: StorageArea, origin: string) =>
+  change<string[]>(local, ALLOWED_KEY, (list) => dropped(list, origin));
+
+export const blockSite = (local: StorageArea, host: string) =>
+  change<string[]>(local, BLOCKED_KEY, (list) => added(list, host));
+
+export const unblockSite = (local: StorageArea, host: string) =>
+  change<string[]>(local, BLOCKED_KEY, (list) => dropped(list, host));
+
+type OnceSites = Record<string, string[]>;
+
+export async function readOnceSites(session: StorageArea, threadId: string) {
+  return (await read<OnceSites>(session, ONCE_KEY))?.[threadId] ?? [];
+}
+
+export const allowSiteOnce = (
+  session: StorageArea,
+  threadId: string,
+  origin: string,
+) =>
+  change<OnceSites>(session, ONCE_KEY, (all) => ({
+    ...all,
+    [threadId]: added(all?.[threadId], origin),
+  }));
+
+export const dropOnceSites = (session: StorageArea, threadId: string) =>
+  change<OnceSites>(session, ONCE_KEY, (all) => {
+    const { [threadId]: _, ...rest } = all ?? {};
+    return rest;
+  });
 
 /**
  * Records that a call id was started, so that it is not run a second time after
