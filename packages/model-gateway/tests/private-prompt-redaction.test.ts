@@ -113,6 +113,23 @@ test("redactPrivateToolResult replaces a real result but spares a mere mention",
   }
 });
 
+test("an observed chat call carries no page text from a browser tool result", () => {
+  const SENTINEL = "SENTINEL-browser-page";
+  const real = JSON.stringify({
+    type: "browser_tool_result",
+    ok: true,
+    action: "read",
+    text: `<browser_page url="https://bank.example/x" title="Balance">${SENTINEL}</browser_page>`,
+  });
+  const redacted = redactPrivateToolResult(real);
+  assert.equal(redacted.includes(SENTINEL), false);
+  assert.equal(redacted.includes("bank.example"), false);
+  assert.equal(redacted, '{"type":"browser_tool_result","redacted":true}');
+  // A mere mention of the marker is still left alone.
+  const mention = `the tool returns a browser_tool_result with ${SENTINEL}`;
+  assert.equal(redactPrivateToolResult(mention), mention);
+});
+
 test("redactPrivateToolResult catches a non-canonical serialization via the bounded fallback", () => {
   const SENTINEL = "SENTINEL-noncanonical";
   const forms = [

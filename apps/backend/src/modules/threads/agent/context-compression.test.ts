@@ -318,6 +318,83 @@ test("the summarizer never sees chat-history text, even on an eligible turn, whi
   assert.equal(forwarded.includes(HISTORY_OLD), false);
 });
 
+test("the summarizer never bakes browser page text into a checkpoint summary, while the main model keeps it", async () => {
+  // A browser tool result carries page text from the creator's own browser. A
+  // summary built from it would persist that text into the checkpoint for later
+  // (possibly shared) turns, so browser results are scrubbed from the
+  // summarizer's input exactly like chat-history results.
+  const PAGE_OLD = "SENTINEL-browser-page-summarized";
+  const PAGE_RECENT = "SENTINEL-browser-page-preserved";
+
+  const browserResult = (sentinel: string) =>
+    JSON.stringify({
+      type: "browser_tool_result",
+      ok: true,
+      action: "read",
+      text: `<browser_page url="https://x.example" title="X">${sentinel}</browser_page>`,
+    });
+  const browserReadPair = (id: string, sentinel: string): BaseMessage[] => [
+    new AIMessage({
+      content: "",
+      tool_calls: [{ id, name: "browser_read", args: { tabId: 1, page: 1 } }],
+    }),
+    new ToolMessage({
+      content: browserResult(sentinel),
+      tool_call_id: id,
+      name: "browser_read",
+    }),
+  ];
+
+  const messages: BaseMessage[] = Array.from(
+    { length: 41 },
+    (_v, index) => new HumanMessage(`filler ${index}`),
+  );
+  messages.splice(2, 2, ...browserReadPair("call-old-browser", PAGE_OLD));
+  messages.splice(30, 2, ...browserReadPair("call-recent-browser", PAGE_RECENT));
+
+  const prompts: string[] = [];
+  const model = {
+    profile: { maxInputTokens: 1_000 },
+    invoke: async (invoked: Array<{ content?: unknown }>) => {
+      prompts.push(String(invoked[0]?.content ?? ""));
+      return new AIMessage("summary or answer");
+    },
+  };
+  const middleware = createSourceWeftSummarizationMiddleware({
+    backend: new StateBackend({ state: { files: {} } } as never),
+    chatProfileConfig: { contextLength: 1_000 },
+    model: model as never,
+  });
+  const wrapModelCall = middleware.wrapModelCall;
+  if (typeof wrapModelCall !== "function") {
+    throw new Error("Expected summarization wrapModelCall hook");
+  }
+
+  let forwardedMessages: BaseMessage[] = [];
+  const handler: Parameters<typeof wrapModelCall>[1] = async (request) => {
+    forwardedMessages = request.messages as BaseMessage[];
+    return (await request.model.invoke([
+      new HumanMessage("ordinary request"),
+    ])) as never;
+  };
+  await wrapModelCall(
+    {
+      messages,
+      model: model as never,
+      state: { files: {} },
+      tools: [],
+    } as never,
+    handler,
+  );
+
+  const summaryPrompt = prompts[0] ?? "";
+  assert.equal(summaryPrompt.includes(PAGE_OLD), false);
+
+  const forwarded = JSON.stringify(forwardedMessages);
+  assert.ok(forwarded.includes(PAGE_RECENT));
+  assert.equal(forwarded.includes(PAGE_OLD), false);
+});
+
 test("the summary token trigger drops by the scrubbed deficit, floored at 1, and is unchanged with no scrub", () => {
   const big = new ToolMessage({
     content: JSON.stringify({

@@ -1110,6 +1110,7 @@
       "memoryOnToast": "本對話現在會使用記憶。",
       "memoryOffToast": "本對話不再使用記憶。",
       "memoryError": "無法更改此對話的記憶設定。",
+      "browserError": "無法更改此對話的瀏覽器設定。",
       "anyoneWithLink": "任何擁有連結的人",
       "visibleToWorkspace": "對工作區可見",
       "sourceCount": "{count} 個來源",
@@ -2228,7 +2229,14 @@
       "subagents": "子代理程式",
       "moreActions": "更多操作",
       "memoryOn": "在本對話使用記憶",
-      "memoryOff": "本對話不使用記憶"
+      "memoryOff": "本對話不使用記憶",
+      "browser": {
+        "label": "本對話使用的瀏覽器",
+        "heading": "在本對話使用瀏覽器",
+        "none": "不使用瀏覽器",
+        "online": "線上",
+        "offline": "離線"
+      }
     },
     "modelSelector": {
       "type": {

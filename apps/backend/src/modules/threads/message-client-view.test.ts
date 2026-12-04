@@ -336,10 +336,24 @@ test("assistant client view sends each sandbox operation once and the SDK restor
 
 const SENTINEL = "SENTINEL-memory-view";
 const HISTORY_SENTINEL = "SENTINEL-other-chat-view";
+const BROWSER_SENTINEL = "SENTINEL-browser-page-view";
 
 function privateToolAssistantMetadata(): Record<string, unknown> {
   return {
     toolCalls: [
+      {
+        id: "br-1",
+        tool: "browser_read",
+        input: { tabId: 2, page: 1 },
+        output: {
+          type: "browser_tool_result",
+          ok: true,
+          action: "read",
+          text: `<browser_page url="https://bank.example/x" title="Balance">${BROWSER_SENTINEL}</browser_page>`,
+        },
+        status: "completed",
+        sequence: 0,
+      },
       {
         id: "mem-1",
         tool: "memory_save",
@@ -385,6 +399,16 @@ function privateToolAssistantMetadata(): Record<string, unknown> {
     ],
     traceParts: [
       {
+        id: "br-1",
+        kind: "tool",
+        order: 0,
+        toolCallId: "br-1",
+        tool: "browser_read",
+        status: "completed",
+        input: { tabId: 2, page: 1 },
+        output: { text: BROWSER_SENTINEL },
+      },
+      {
         id: "mem-1",
         kind: "tool",
         order: 0,
@@ -416,8 +440,17 @@ test("a non-creator never receives a private tool's arguments or result", () => 
   const serialized = JSON.stringify(view);
   assert.equal(serialized.includes(SENTINEL), false);
   assert.equal(serialized.includes(HISTORY_SENTINEL), false);
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+  assert.equal(serialized.includes("bank.example"), false);
 
   const calls = view.toolCalls as Array<Record<string, unknown>>;
+  // browser_read is stripped but keeps the browser marker so its card renders.
+  const browser = calls.find((call) => call.tool === "browser_read")!;
+  assert.equal("input" in browser, false);
+  assert.deepEqual(browser.output, {
+    type: "browser_tool_result",
+    redacted: true,
+  });
   const memory = calls.find((call) => call.tool === "memory_save")!;
   // Fail closed: input is dropped entirely, not blanked. Only the identity, the
   // status, the neutral marker and the numeric ordering fields survive.
@@ -443,11 +476,19 @@ test("a non-creator never receives a private tool's arguments or result", () => 
   assert.deepEqual(other.output, { pages: 1 });
   // The trace parts' private output is gone too.
   const parts = view.traceParts as Array<Record<string, unknown>>;
-  assert.deepEqual(parts[0]!.output, {
+  const browserPart = parts.find((part) => part.tool === "browser_read")!;
+  assert.equal("input" in browserPart, false);
+  assert.deepEqual(browserPart.output, {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+  const memoryPart = parts.find((part) => part.tool === "memory_save")!;
+  assert.deepEqual(memoryPart.output, {
     type: "memory_tool_result",
     redacted: true,
   });
-  assert.deepEqual(parts[1]!.output, {
+  const historyPart = parts.find((part) => part.tool === "chat_read")!;
+  assert.deepEqual(historyPart.output, {
     type: "chat_history_result",
     redacted: true,
   });
@@ -462,5 +503,6 @@ test("the thread creator's own view keeps the private tool content", () => {
     const serialized = JSON.stringify(view);
     assert.ok(serialized.includes(SENTINEL));
     assert.ok(serialized.includes(HISTORY_SENTINEL));
+    assert.ok(serialized.includes(BROWSER_SENTINEL));
   }
 });

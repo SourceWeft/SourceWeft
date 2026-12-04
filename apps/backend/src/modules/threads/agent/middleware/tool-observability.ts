@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createMiddleware } from "langchain";
 import { isGraphBubbleUp } from "@langchain/langgraph";
 import {
+  BROWSER_TOOL_NAMES,
   CHAT_HISTORY_TOOL_NAMES,
   MEMORY_TOOL_NAMES,
 } from "../../private-tool-redaction";
@@ -80,22 +81,26 @@ function interpreterResultSummary(value: unknown) {
 
 /**
  * The private tools carry a member's private text in both their arguments and
- * their result: the memory tools echo long-term memory, and `chat_search` /
- * `chat_read` return text from the member's other private chats. Observability
- * spans are admin-readable, so the payload is replaced by a marker here, before
- * the span is written — the owner's own chat transcript keeps the real text,
- * which is a separate path. Each family keeps a distinct marker.
+ * their result: the memory tools echo long-term memory, `chat_search` /
+ * `chat_read` return text from the member's other private chats, and the
+ * `browser_*` tools return page text, URLs and titles from the member's own
+ * browser. Observability spans are admin-readable, so the payload is replaced by
+ * a marker here, before the span is written — the owner's own chat transcript
+ * keeps the real text, which is a separate path. Each family keeps a distinct
+ * marker.
  */
 const REDACTED_MEMORY_TOOL_PAYLOAD = { redacted: "memory" } as const;
 const REDACTED_CHAT_HISTORY_TOOL_PAYLOAD = {
   redacted: "chat_history",
 } as const;
+const REDACTED_BROWSER_TOOL_PAYLOAD = { redacted: "browser" } as const;
 
 export function observabilityToolPayload(toolName: string, value: unknown) {
   if (MEMORY_TOOL_NAMES.has(toolName)) return REDACTED_MEMORY_TOOL_PAYLOAD;
   if (CHAT_HISTORY_TOOL_NAMES.has(toolName)) {
     return REDACTED_CHAT_HISTORY_TOOL_PAYLOAD;
   }
+  if (BROWSER_TOOL_NAMES.has(toolName)) return REDACTED_BROWSER_TOOL_PAYLOAD;
   return value;
 }
 

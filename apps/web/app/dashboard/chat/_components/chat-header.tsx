@@ -26,6 +26,10 @@ import { cn } from "@sourceweft/ui-web/lib/utils";
 import { useElementSize } from "../../../../lib/use-element-size";
 import { useWorkspaceLayout } from "../../_components/dashboard-workspace-layout";
 import { ChatWorkContext, type ChatCreationContext } from "./chat-work-context";
+import {
+  ChatBrowserPicker,
+  type ChatBrowserPickerProps,
+} from "./chat-browser-picker";
 
 import { useChatHubContext } from "./chat-hub-context";
 import { swipeBackProps } from "@/lib/left-edge-swipe";
@@ -78,6 +82,11 @@ type Props = Omit<
     enabled: boolean;
     onToggle: () => void | Promise<void>;
   } | null;
+  /**
+   * The per-chat browser picker, present only on the creator's own private,
+   * top-level, non host-owned chats when the account has a connected browser.
+   */
+  threadBrowser?: ChatBrowserPickerProps | null;
 };
 
 /** New and existing conversations use the same header and execution status. */
@@ -100,6 +109,7 @@ export function ChatHeader({
   onOpenSubagent,
   parentThread,
   threadMemory,
+  threadBrowser,
   subagentChildren = [],
   ...models
 }: Props) {
@@ -276,6 +286,9 @@ export function ChatHeader({
           iconOnly={width < 640}
           isLoading={isModelCatalogLoading}
         />
+        {threadBrowser && !embedMode ? (
+          <ChatBrowserPicker {...threadBrowser} />
+        ) : null}
         {threadMemory && !embedMode ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

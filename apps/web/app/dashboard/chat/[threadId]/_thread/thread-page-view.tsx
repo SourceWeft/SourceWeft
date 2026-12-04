@@ -176,6 +176,7 @@ export function DashboardChatThreadPageView({
   hostOwnedOrigin,
   parentThread,
   threadMemory,
+  threadBrowser,
   openParentThread,
   openThreadInNewWindow,
   embedMode,
@@ -289,6 +290,7 @@ export function DashboardChatThreadPageView({
             onOpenSubagent={openSubagent}
             parentThread={parentThread}
             threadMemory={threadMemory}
+            threadBrowser={threadBrowser}
             subagentChildren={subagentChildren}
             availableModels={availableModels}
             byokCredentials={byokCredentials}

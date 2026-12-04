@@ -1101,6 +1101,7 @@
       "memoryOnToast": "本对话现在会使用记忆。",
       "memoryOffToast": "本对话不再使用记忆。",
       "memoryError": "无法更改此对话的记忆设置。",
+      "browserError": "无法更改此对话的浏览器设置。",
       "anyoneWithLink": "任何拥有链接的人",
       "visibleToWorkspace": "对工作区可见",
       "sourceCount": "{count} 个来源",
@@ -2219,7 +2220,14 @@
       "subagents": "子智能体",
       "moreActions": "更多操作",
       "memoryOn": "在本对话使用记忆",
-      "memoryOff": "本对话不使用记忆"
+      "memoryOff": "本对话不使用记忆",
+      "browser": {
+        "label": "本对话使用的浏览器",
+        "heading": "在本对话使用浏览器",
+        "none": "不使用浏览器",
+        "online": "在线",
+        "offline": "离线"
+      }
     },
     "modelSelector": {
       "type": {

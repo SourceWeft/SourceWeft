@@ -4,6 +4,10 @@ import {
   MEMORY_FORGET_TOOL_NAME,
   MEMORY_SAVE_TOOL_NAME,
 } from "@sourceweft/contracts/agent-tools";
+import {
+  BROWSER_TOOL_NAMES as BROWSER_TOOL_NAME_LIST,
+  BROWSER_TOOL_RESULT_TYPE,
+} from "@sourceweft/contracts/browser";
 import { CHAT_HISTORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/chat-history";
 import { MEMORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/memory";
 import { toObjectRecord } from "../../shared/records";
@@ -16,7 +20,10 @@ import { toObjectRecord } from "../../shared/records";
  * - `memory_save` / `memory_forget` echo the person's long-term memory (the
  *   content they saved, its id and scope);
  * - `chat_search` / `chat_read` return text from the person's OTHER private
- *   chats (titles, snippets, whole messages).
+ *   chats (titles, snippets, whole messages);
+ * - the `browser_*` tools return text and screenshots from pages opened in the
+ *   person's own browser (the page body, its URL and title) — content that is
+ *   theirs alone, the same way (Issue #810).
  *
  * The owner sees it in their own transcript, but a thread can later be made
  * visible to the workspace, and from that point every read path that can serve
@@ -43,12 +50,20 @@ export const CHAT_HISTORY_TOOL_NAMES: ReadonlySet<string> = new Set([
   CHAT_READ_TOOL_NAME,
 ]);
 
+/** The browser tool names, whose results carry page text from the person's own browser. */
+export const BROWSER_TOOL_NAMES: ReadonlySet<string> = new Set(
+  BROWSER_TOOL_NAME_LIST,
+);
+
 /** Private tool name → the neutral result type its card recognizes. */
 const PRIVATE_TOOL_RESULT_TYPE: ReadonlyMap<string, string> = new Map([
   [MEMORY_SAVE_TOOL_NAME, MEMORY_TOOL_RESULT_TYPE],
   [MEMORY_FORGET_TOOL_NAME, MEMORY_TOOL_RESULT_TYPE],
   [CHAT_SEARCH_TOOL_NAME, CHAT_HISTORY_TOOL_RESULT_TYPE],
   [CHAT_READ_TOOL_NAME, CHAT_HISTORY_TOOL_RESULT_TYPE],
+  ...BROWSER_TOOL_NAME_LIST.map(
+    (name) => [name, BROWSER_TOOL_RESULT_TYPE] as const,
+  ),
 ]);
 
 /** Every neutral result-type marker a private tool stamps on its result. */
@@ -58,6 +73,9 @@ export const PRIVATE_TOOL_RESULT_MARKERS: ReadonlySet<string> = new Set(
 
 /** The result marker the chat-history tools stamp on their results. */
 export const CHAT_HISTORY_RESULT_MARKER = CHAT_HISTORY_TOOL_RESULT_TYPE;
+
+/** The result marker the browser tools stamp on their results. */
+export const BROWSER_RESULT_MARKER = BROWSER_TOOL_RESULT_TYPE;
 
 export function isPrivateToolName(tool: unknown): boolean {
   return typeof tool === "string" && PRIVATE_TOOL_RESULT_TYPE.has(tool);

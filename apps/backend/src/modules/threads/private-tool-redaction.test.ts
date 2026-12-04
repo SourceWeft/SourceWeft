@@ -100,11 +100,22 @@ function sse(data: Record<string, unknown>) {
   return `data: ${JSON.stringify(data)}\n\n`;
 }
 
-test("the memory and chat-history tools own the redaction", () => {
+test("the memory, chat-history and browser tools own the redaction", () => {
   assert.equal(isPrivateToolName("memory_save"), true);
   assert.equal(isPrivateToolName("memory_forget"), true);
   assert.equal(isPrivateToolName("chat_search"), true);
   assert.equal(isPrivateToolName("chat_read"), true);
+  for (const name of [
+    "browser_tabs",
+    "browser_navigate",
+    "browser_read",
+    "browser_scroll",
+    "browser_wait",
+    "browser_screenshot",
+    "browser_handoff",
+  ]) {
+    assert.equal(isPrivateToolName(name), true, name);
+  }
   assert.equal(isPrivateToolName("search_sources"), false);
   assert.equal(isPrivateToolName(undefined), false);
 });
@@ -114,7 +125,67 @@ test("each tool keeps its own neutral result type", () => {
   assert.equal(privateToolResultType("memory_forget"), "memory_tool_result");
   assert.equal(privateToolResultType("chat_search"), "chat_history_result");
   assert.equal(privateToolResultType("chat_read"), "chat_history_result");
+  assert.equal(privateToolResultType("browser_read"), "browser_tool_result");
+  assert.equal(
+    privateToolResultType("browser_screenshot"),
+    "browser_tool_result",
+  );
   assert.equal(privateToolResultType("search_sources"), undefined);
+});
+
+test("a browser_read result event is stripped and wears the browser marker", () => {
+  const payload = sse({
+    type: "tool-call-result",
+    id: "br-1",
+    tool: "browser_read",
+    input: { tabId: 3, page: 1 },
+    output: {
+      type: "browser_tool_result",
+      ok: true,
+      action: "read",
+      text: `<browser_page url="https://bank.example/account" title="Balance">${SENTINEL}</browser_page>`,
+    },
+    latencyMs: 9,
+    toolCall: {
+      id: "br-1",
+      tool: "browser_read",
+      input: { tabId: 3, page: 1 },
+      output: { text: SENTINEL },
+      status: "completed",
+    },
+  });
+  const redacted = redactPrivateToolsFromSsePayload(payload);
+  assert.equal(redacted.includes(SENTINEL), false);
+  assert.equal(redacted.includes("bank.example"), false);
+  const parsed = JSON.parse(redacted.slice("data: ".length)) as Record<
+    string,
+    unknown
+  >;
+  assert.equal(parsed.tool, "browser_read");
+  assert.equal("input" in parsed, false);
+  assert.deepEqual(parsed.output, {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+  assert.deepEqual(parsed.toolCall, {
+    id: "br-1",
+    tool: "browser_read",
+    status: "completed",
+    output: { type: "browser_tool_result", redacted: true },
+  });
+});
+
+test("a serialized browser result with no tool name is caught by its prefix", () => {
+  // The history sanitizer meets a tool result message that carries the browser
+  // page text but no recognizable tool name; the anchored prefix on the
+  // `JSON.stringify`-d result still identifies it, at any size.
+  const page = `<browser_page url="https://x.example" title="X">${"y".repeat(40_000)}</browser_page>`;
+  assert.equal(
+    privateResultTypeFromText(
+      `{"type":"browser_tool_result","ok":true,"action":"read","text":"${page}"}`,
+    ),
+    "browser_tool_result",
+  );
 });
 
 test("a memory tool result event is stripped of arguments and result", () => {

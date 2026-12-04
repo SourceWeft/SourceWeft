@@ -13,7 +13,19 @@ import { settleBrowserDeviceCalls } from "./calls";
 
 const PAIRING_TTL_MS = 120_000;
 /** A browser is online while its gateway connection keeps sending heartbeats. */
-const ONLINE_WINDOW_MS = 20_000;
+export const BROWSER_ONLINE_WINDOW_MS = 20_000;
+
+/** Online = a live gateway connection whose last heartbeat is within the window. */
+export function isBrowserDeviceOnline(row: {
+  connectionId: string | null;
+  heartbeatAt: Date | null;
+}): boolean {
+  return (
+    !!row.connectionId &&
+    !!row.heartbeatAt &&
+    Date.now() - row.heartbeatAt.getTime() < BROWSER_ONLINE_WINDOW_MS
+  );
+}
 
 export const hashBrowserSecret = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -97,10 +109,7 @@ export async function listBrowserDevices(
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
-    online:
-      !!row.connectionId &&
-      !!row.heartbeatAt &&
-      Date.now() - row.heartbeatAt.getTime() < ONLINE_WINDOW_MS,
+    online: isBrowserDeviceOnline(row),
     createdAt: row.createdAt,
   }));
 }

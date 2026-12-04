@@ -192,6 +192,78 @@ test("a large chat_read result is recognized by content alone, past the old cap"
   });
 });
 
+const BROWSER_SENTINEL = "SENTINEL-browser-page-history";
+
+/** A large browser_read result (~12k chars) wrapping page text in a block. */
+function largeBrowserReadResult(): string {
+  return JSON.stringify({
+    type: "browser_tool_result",
+    ok: true,
+    action: "read",
+    text: `<browser_page url="https://bank.example/account" title="Balance">${BROWSER_SENTINEL} ${"y".repeat(11_000)}</browser_page>`,
+  });
+}
+
+test("a browser tool call and result are scrubbed across every representation", () => {
+  const messages: BaseMessage[] = [
+    new AIMessage({
+      content: [
+        { type: "text", text: "Reading the page." },
+        {
+          type: "tool_use",
+          id: "call-browser",
+          name: "browser_read",
+          input: { tabId: 2, page: 1 },
+        },
+      ],
+      tool_calls: [
+        {
+          id: "call-browser",
+          name: "browser_read",
+          args: { tabId: 2, page: 1 },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: largeBrowserReadResult(),
+      tool_call_id: "call-browser",
+      name: "browser_read",
+    }),
+  ];
+  const { messages: scrubbed, changed } = scrubPrivateToolHistory(messages);
+  assert.equal(changed, true);
+  const serialized = JSON.stringify(scrubbed);
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+  assert.equal(serialized.includes("bank.example"), false);
+  const ai = scrubbed[0] as AIMessage;
+  assert.deepEqual(ai.tool_calls?.[0]?.args, {});
+  const toolUse = (ai.content as Array<Record<string, unknown>>).find(
+    (block) => block.type === "tool_use",
+  );
+  assert.deepEqual(toolUse?.input, {});
+  assert.deepEqual(JSON.parse((scrubbed[1] as ToolMessage).content as string), {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+});
+
+test("a browser result with no recognizable tool name is caught by its content prefix", () => {
+  // The result message carries neither a `name` nor a matching tool-call id;
+  // only the anchored prefix on the ~12k JSON identifies it.
+  const orphan = new ToolMessage({
+    content: largeBrowserReadResult(),
+    tool_call_id: "unpaired-browser-id",
+  });
+  const { messages, changed } = scrubPrivateToolHistory([orphan]);
+  assert.equal(changed, true);
+  assert.equal(JSON.stringify(messages).includes(BROWSER_SENTINEL), false);
+  assert.deepEqual(JSON.parse((messages[0] as ToolMessage).content as string), {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+});
+
 test("an eligible turn's model and summarizer input keep the private text", async () => {
   let seen: BaseMessage[] = [];
   const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({

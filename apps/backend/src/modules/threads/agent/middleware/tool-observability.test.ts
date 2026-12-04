@@ -64,6 +64,36 @@ test("a chat-history tool span carries the neutral chat-history marker", () => {
   );
 });
 
+test("a browser tool span carries the neutral browser marker, not the page text", () => {
+  const SENTINEL = "SENTINEL-span-browser";
+  const input = { tabId: 1, url: `https://x.example/${SENTINEL}` };
+  const output = {
+    type: "browser_tool_result",
+    ok: true,
+    action: "read",
+    text: `<browser_page url="https://x.example" title="X">${SENTINEL}</browser_page>`,
+  };
+  for (const name of [
+    "browser_tabs",
+    "browser_navigate",
+    "browser_read",
+    "browser_scroll",
+    "browser_wait",
+    "browser_screenshot",
+    "browser_handoff",
+  ]) {
+    assert.deepEqual(observabilityToolPayload(name, input), {
+      redacted: "browser",
+    });
+  }
+  assert.equal(
+    JSON.stringify(observabilityToolPayload("browser_read", output)).includes(
+      SENTINEL,
+    ),
+    false,
+  );
+});
+
 test("a non-private tool's span payload is passed through untouched", () => {
   const payload = { query: "invoice", pages: 3 };
   assert.equal(observabilityToolPayload("search_sources", payload), payload);

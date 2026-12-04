@@ -201,6 +201,37 @@ test("private tool results (memory, chat history) never cross into a share snaps
   assert.equal(json.includes(HISTORY_SENTINEL), false);
 });
 
+test("browser page content never crosses into a share snapshot", () => {
+  const PAGE_SENTINEL = "SENTINEL-snapshot-browser-page";
+  const result = snapshot([
+    message("a", {
+      role: "assistant",
+      content: "Here is what the page said.",
+      metadata: {
+        toolCalls: [
+          {
+            id: "br-1",
+            tool: "browser_read",
+            input: { tabId: 1, page: 1 },
+            output: {
+              type: "browser_tool_result",
+              ok: true,
+              action: "read",
+              text: `<browser_page url="https://bank.example/x" title="Balance">${PAGE_SENTINEL}</browser_page>`,
+            },
+          },
+        ],
+        traceParts: [
+          { kind: "tool", tool: "browser_read", output: { text: PAGE_SENTINEL } },
+        ],
+      },
+    }),
+  ]);
+  const json = JSON.stringify(result);
+  assert.equal(json.includes(PAGE_SENTINEL), false);
+  assert.equal(json.includes("bank.example"), false);
+});
+
 test("an attachment is recorded by bucket and key, and listed on the message", () => {
   const result = snapshot([
     message("u", {

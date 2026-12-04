@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   claimPairing: vi.fn(),
   listBrowserDevices: vi.fn(),
   revokeBrowserDevice: vi.fn(),
+  getThreadBrowser: vi.fn(),
+  setThreadBrowser: vi.fn(),
 }));
 vi.mock("../../shared/config", () => ({
   config: {
@@ -30,6 +32,10 @@ vi.mock("../../modules/browser/pairing", () => ({
   claimPairing: state.claimPairing,
   listBrowserDevices: state.listBrowserDevices,
   revokeBrowserDevice: state.revokeBrowserDevice,
+}));
+vi.mock("../../modules/browser/binding", () => ({
+  getThreadBrowser: state.getThreadBrowser,
+  setThreadBrowser: state.setThreadBrowser,
 }));
 
 import { toApiError, ApiResponse } from "../response/api-response";
@@ -72,6 +78,8 @@ beforeEach(() => {
     .mockResolvedValue({ id: "d", userId: "owner", token: "t" });
   state.listBrowserDevices.mockReset().mockResolvedValue([]);
   state.revokeBrowserDevice.mockReset().mockResolvedValue(undefined);
+  state.getThreadBrowser.mockReset().mockResolvedValue(null);
+  state.setThreadBrowser.mockReset().mockResolvedValue(undefined);
 });
 
 test("returns a redirect built on the configured extension's chromiumapp.org host", async () => {
@@ -205,4 +213,74 @@ test("listing and revoking need a session", async () => {
   });
   expect(revoke.status).toBe(401);
   expect(state.revokeBrowserDevice).not.toHaveBeenCalled();
+});
+
+test("reading a chat's browser acts as the signed-in user", async () => {
+  state.getThreadBrowser.mockResolvedValue({
+    deviceId: "d",
+    name: "Work laptop",
+    online: true,
+  });
+  const response = await app().request("/v1/browser-devices/threads/t_1");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({
+    browser: { deviceId: "d", name: "Work laptop", online: true },
+  });
+  expect(state.getThreadBrowser).toHaveBeenCalledWith("owner", "t_1");
+});
+
+test("setting a chat's browser parses the body and returns the fresh binding", async () => {
+  state.getThreadBrowser.mockResolvedValue({
+    deviceId: "d",
+    name: "Work laptop",
+    online: false,
+  });
+  const response = await app().request("/v1/browser-devices/threads/t_1", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "d" }),
+  });
+  expect(response.status).toBe(200);
+  expect(state.setThreadBrowser).toHaveBeenCalledWith("owner", "t_1", "d");
+  expect(await response.json()).toEqual({
+    browser: { deviceId: "d", name: "Work laptop", online: false },
+  });
+});
+
+test("clearing a chat's browser passes deviceId null", async () => {
+  const response = await app().request("/v1/browser-devices/threads/t_1", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: null }),
+  });
+  expect(response.status).toBe(200);
+  expect(state.setThreadBrowser).toHaveBeenCalledWith("owner", "t_1", null);
+});
+
+test("a malformed set-browser body is rejected and nothing is written", async () => {
+  for (const body of [{ deviceId: 7 }, { deviceId: "" }, { other: "x" }]) {
+    const response = await app().request("/v1/browser-devices/threads/t_1", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(400);
+  }
+  expect(state.setThreadBrowser).not.toHaveBeenCalled();
+});
+
+test("reading or setting a chat's browser needs a session", async () => {
+  state.session = false;
+  expect(
+    (await app().request("/v1/browser-devices/threads/t_1")).status,
+  ).toBe(401);
+  const put = await app().request("/v1/browser-devices/threads/t_1", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "d" }),
+  });
+  expect(put.status).toBe(401);
+  expect(state.getThreadBrowser).not.toHaveBeenCalled();
+  expect(state.setThreadBrowser).not.toHaveBeenCalled();
 });

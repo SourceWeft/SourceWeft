@@ -1110,6 +1110,7 @@
       "memoryOnToast": "This chat now uses memory.",
       "memoryOffToast": "This chat no longer uses memory.",
       "memoryError": "Could not change memory for this chat.",
+      "browserError": "Could not change the browser for this chat.",
       "anyoneWithLink": "Anyone with the link",
       "visibleToWorkspace": "Visible to workspace",
       "sourceCount": "{count} sources",
@@ -2228,7 +2229,14 @@
       "subagents": "Sub-agents",
       "moreActions": "More actions",
       "memoryOn": "Use memory in this chat",
-      "memoryOff": "Don't use memory in this chat"
+      "memoryOff": "Don't use memory in this chat",
+      "browser": {
+        "label": "Browser for this chat",
+        "heading": "Use a browser in this chat",
+        "none": "No browser",
+        "online": "Online",
+        "offline": "Offline"
+      }
     },
     "modelSelector": {
       "type": {
