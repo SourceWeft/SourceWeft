@@ -8,9 +8,12 @@ import {
 import type { ThreadOrigin } from "@sourceweft/contracts";
 import {
   AGENT_TOOL_NAMES,
+  agentToolNamesMutatingMemory,
   agentToolNamesRequiringModelProvider,
+  agentToolNamesWritingWorkfiles,
 } from "@sourceweft/agent-tool-registry";
 import { isHostOwnedThreadOrigin } from "../threads/thread/host-owned";
+import { findActiveShareByTarget } from "../sharing/store";
 import { endBrowserRun } from "./calls";
 
 /**
@@ -78,11 +81,39 @@ async function loadBrowserTurnState(threadId: string): Promise<{
   };
 }
 
+/**
+ * Whether a thread has been near a browser for the outward-gate signal: a
+ * browser selected OR used. Read for the ROOT thread when a turn runs on a
+ * sub-agent child chat, so the child inherits the gate (Issue #810, I6).
+ */
+async function threadHasBrowserSignal(threadId: string): Promise<boolean> {
+  const [row] = await db
+    .select({
+      usedAt: threads.browserUsedAt,
+      bindingUserId: threadBrowserBindings.userId,
+    })
+    .from(threads)
+    .leftJoin(
+      threadBrowserBindings,
+      eq(threadBrowserBindings.threadId, threads.id),
+    )
+    .where(eq(threads.id, threadId))
+    .limit(1);
+  if (!row) return false;
+  return row.usedAt !== null || row.bindingUserId !== null;
+}
+
 type BrowserTurnState = {
   usedAt: Date | null;
   bindingUserId: string | null;
   deviceId: string | null;
   deviceRevoked: boolean;
+  /** True when the chat has an active (unrevoked) share link, which keeps the
+   * `private` visibility but opens content to anyone with the link. */
+  hasShareLink: boolean;
+  /** True when a browser is selected/used on the ROOT thread of a sub-agent
+   * child chat (Issue #810, I6); false for a top-level thread. */
+  rootBrowserTurn: boolean;
 };
 
 /**
@@ -101,16 +132,24 @@ export function computeBrowserTurn(
   if (!state) return { boundDeviceId: null, isBrowserTurn: false };
   const { userId, thread } = input;
 
-  const isBrowserTurn = state.usedAt !== null || state.bindingUserId !== null;
+  // The outward gate fires when THIS chat, or (for a sub-agent child chat) its
+  // root chat, has a browser selected or used. A share link does NOT turn this
+  // off — a chat that touched a browser must keep gating outward sends even
+  // after it is shared.
+  const isBrowserTurn =
+    state.usedAt !== null || state.bindingUserId !== null || state.rootBrowserTurn;
 
-  // A binding row is not proof: the chat must still be private and top-level,
-  // the actor must be the creator and the binding's owner, the origin must be
-  // an ordinary chat, and nobody-present / replace-tools turns never bind.
+  // A binding row is not proof: the chat must still be private (no share link)
+  // and top-level, the actor must be the creator and the binding's owner, the
+  // origin must be an ordinary chat, and nobody-present / replace-tools turns
+  // never bind. A child chat never binds (parentThreadId check), so the browser
+  // tools stay root-only even when the root chat drives one.
   const eligible =
     !input.unattended &&
     !input.replaceTools &&
     thread.createdBy === userId &&
     thread.visibility === "private" &&
+    !state.hasShareLink &&
     thread.parentThreadId === null &&
     thread.origin !== "scheduled" &&
     !isHostOwnedThreadOrigin(thread.origin);
@@ -132,8 +171,23 @@ export async function resolveBrowserTurn(input: {
   unattended: boolean;
   replaceTools: boolean;
 }): Promise<BrowserTurn> {
-  const state = await loadBrowserTurnState(input.thread.id);
-  return computeBrowserTurn(state, input);
+  const [state, shareLink, rootBrowserTurn] = await Promise.all([
+    loadBrowserTurnState(input.thread.id),
+    findActiveShareByTarget({
+      targetType: "thread",
+      targetId: input.thread.id,
+    }),
+    // A user can post into a sub-agent child chat (origin "user",
+    // parentThreadId set); its turn must inherit the root chat's browser gate.
+    input.thread.parentThreadId !== null
+      ? threadHasBrowserSignal(input.thread.parentThreadId)
+      : Promise.resolve(false),
+  ]);
+  if (!state) return { boundDeviceId: null, isBrowserTurn: rootBrowserTurn };
+  return computeBrowserTurn(
+    { ...state, hasShareLink: shareLink !== null, rootBrowserTurn },
+    input,
+  );
 }
 
 /** Record `threads.browser_used_at` on the first successful browser call of any
@@ -228,11 +282,64 @@ export function browserConnectorWriteToolNames(input: {
   return result;
 }
 
+/**
+ * The memory-mutating tools bound this turn, on a browser turn. `memory_save` /
+ * `memory_forget` are `defaultPermission: "allow"`, so without this they would
+ * run with no prompt — a page the agent is driving could silently write the
+ * person's long-term memory. On a browser turn they are forced to a prompt
+ * (joined to the outward gates) AND excluded from trust-rule auto-approval
+ * (joined to the gated-name set). Off a browser turn this is empty, so memory
+ * keeps its normal allow behavior. Only those actually bound are returned; a
+ * memory-off turn binds none, so it is empty there too. (Issue #810, I2.)
+ */
+export function browserMemoryMutationToolNames(input: {
+  isBrowserTurn: boolean;
+  boundToolNames: Iterable<string>;
+}): Set<string> {
+  if (!input.isBrowserTurn) return new Set<string>();
+  const memory = new Set(agentToolNamesMutatingMemory());
+  const bound = new Set(input.boundToolNames);
+  const result = new Set<string>();
+  for (const name of memory) if (bound.has(name)) result.add(name);
+  return result;
+}
+
+/**
+ * Persistent-state writers bound this turn that already ask by default but
+ * whose standing trust-rule auto-approval must be suppressed on a browser turn,
+ * so a page's injected instructions cannot persist content without the prompt:
+ * the working-file / artifact writers (declared `workfile_write`:
+ * `write_file`, `edit_file`, `publish_artifact`) and `collect_sandbox_outputs`,
+ * which materializes provider-sandbox outputs into the SourceWeft VFS. They are
+ * trust-suppression only — they keep their own approval card and are NOT added
+ * to the outward gates (unlike memory, which has no prompt of its own). The
+ * memory tools are gated separately (see {@link browserMemoryMutationToolNames})
+ * and connector writes by {@link browserConnectorWriteToolNames}; `execute` and
+ * `prepare_sandbox_workspace` are already in the outward set. Off a browser turn
+ * this is empty. (Issue #810, I2.)
+ */
+export function browserPersistentWriteToolNames(input: {
+  isBrowserTurn: boolean;
+  boundToolNames: Iterable<string>;
+}): Set<string> {
+  if (!input.isBrowserTurn) return new Set<string>();
+  const writers = new Set<string>([
+    ...agentToolNamesWritingWorkfiles(),
+    AGENT_TOOL_NAMES.collectSandboxOutputs,
+  ]);
+  const bound = new Set(input.boundToolNames);
+  const result = new Set<string>();
+  for (const name of writers) if (bound.has(name)) result.add(name);
+  return result;
+}
+
 export const BROWSER_OUTWARD_APPROVAL_DESCRIPTION =
   "This chat drives the person's own browser, so the pages it reads are " +
-  "private to them. Sending any of it outward — a web search or fetch, image " +
-  "generation, an MCP tool, or a connector read — needs the person's approval " +
-  "each time, however this tool was set up.";
+  "private to them. Acting on that content outside the chat needs the person's " +
+  "approval each time, however this tool was set up — a web search or fetch, a " +
+  "model-provider call such as image, audio or vision generation, a sandbox " +
+  "command, an MCP tool, a connector, or saving to the person's long-term " +
+  "memory.";
 
 export type BrowserOutwardInterruptConfig = {
   allowedDecisions: Array<"approve" | "reject">;

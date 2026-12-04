@@ -264,6 +264,117 @@ test("a browser result with no recognizable tool name is caught by its content p
   });
 });
 
+/** A turn that called memory_save AND browser_read, with sentinel content in both. */
+function memoryAndBrowserHistory(): BaseMessage[] {
+  return [
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-mem",
+          name: "memory_save",
+          args: { content: SENTINEL, scope: "user" },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: JSON.stringify({
+        type: "memory_tool_result",
+        ok: true,
+        action: "added",
+        memory: { id: "m_1", scope: "user", content: SENTINEL },
+      }),
+      tool_call_id: "call-mem",
+      name: "memory_save",
+    }),
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-browser",
+          name: "browser_read",
+          args: { tabId: 2, page: 1 },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: largeBrowserReadResult(),
+      tool_call_id: "call-browser",
+      name: "browser_read",
+    }),
+  ];
+}
+
+// C1: the two scrub axes are independent. A memory-off turn that is driving a
+// browser must keep the page it just read (and its args) in the model's own
+// view, while still hiding memory.
+test("a bound browser turn with memory off keeps the browser result and args, hides memory", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: false,
+    browserBound: true,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  // Browser page text AND the browser call's args survive.
+  assert.ok(serialized.includes(BROWSER_SENTINEL));
+  assert.ok(serialized.includes("bank.example"));
+  const browserAi = seen[2] as AIMessage;
+  assert.deepEqual(browserAi.tool_calls?.[0]?.args, { tabId: 2, page: 1 });
+  // Memory is still scrubbed.
+  assert.equal(serialized.includes(SENTINEL), false);
+  assert.deepEqual(JSON.parse((seen[1] as ToolMessage).content as string), {
+    type: "memory_tool_result",
+    redacted: true,
+  });
+});
+
+test("an unbound browser turn (memory off) still scrubs the browser result", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: false,
+    browserBound: false,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+  assert.equal(serialized.includes("bank.example"), false);
+  assert.equal(serialized.includes(SENTINEL), false);
+});
+
+test("a memory-eligible turn with no browser bound keeps memory but scrubs the browser", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: true,
+    browserBound: false,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  // Memory survives; browser page text is scrubbed.
+  assert.ok(serialized.includes(SENTINEL));
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+});
+
 test("an eligible turn's model and summarizer input keep the private text", async () => {
   let seen: BaseMessage[] = [];
   const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({

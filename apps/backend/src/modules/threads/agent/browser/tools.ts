@@ -18,11 +18,13 @@ import {
 import { resolveAgentToolHostInvocationSignal } from "@sourceweft/contracts/agent-tools";
 import { logger } from "../../../../shared/logger";
 import { ApiError } from "../../../../api/response/api-response";
+import { ContentError } from "../../../content/errors";
 import { browserCall, BrowserCallError } from "../../../browser/calls";
 import type { FileImageContext } from "../file-images";
 import {
   BROWSER_ERROR_MESSAGES,
   BROWSER_HANDOFF_NEXT_STEP,
+  BROWSER_SCREENSHOT_LIMIT_MESSAGE,
   BROWSER_SCREENSHOT_VISION_MESSAGE,
   BROWSER_TABS_DESCRIPTION,
   BROWSER_NAVIGATE_DESCRIPTION,
@@ -346,16 +348,24 @@ export function createBrowserAgentTools(
           { kind: "file_image", token },
         ] as [string, unknown];
       } catch (error) {
+        // The per-turn image cap (four) is distinct from a lost result: a retry
+        // cannot help, so it must not wear RESULT_UNAVAILABLE's "try again".
+        const capReached =
+          error instanceof ContentError &&
+          error.code === "IMAGE_CONTEXT_LIMIT";
         logger.warn("browser screenshot could not be added to the turn", {
           threadId: context.threadId,
+          capReached,
           error: error instanceof Error ? error.message : String(error),
         });
         return [
           JSON.stringify(
             browserFailure(
               "screenshot",
-              "RESULT_UNAVAILABLE",
-              BROWSER_ERROR_MESSAGES.RESULT_UNAVAILABLE,
+              capReached ? "SCREENSHOT_LIMIT_REACHED" : "RESULT_UNAVAILABLE",
+              capReached
+                ? BROWSER_SCREENSHOT_LIMIT_MESSAGE
+                : BROWSER_ERROR_MESSAGES.RESULT_UNAVAILABLE,
             ),
           ),
           { kind: "browser_screenshot_error" },

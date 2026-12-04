@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ThreadOrigin } from "@sourceweft/contracts";
 import {
   BROWSER_OUTWARD_APPROVAL_DESCRIPTION,
+  browserMemoryMutationToolNames,
   browserOutwardInterruptConfigs,
   browserOutwardToolNames,
+  browserPersistentWriteToolNames,
   computeBrowserTurn,
 } from "./turn";
 
@@ -22,12 +24,24 @@ const baseInput = {
   replaceTools: false,
 };
 
-const boundState = {
-  usedAt: null,
+type BrowserTurnState = Parameters<typeof computeBrowserTurn>[0] & object;
+
+function state(overrides: Partial<BrowserTurnState> = {}): BrowserTurnState {
+  return {
+    usedAt: null,
+    bindingUserId: null,
+    deviceId: null,
+    deviceRevoked: false,
+    hasShareLink: false,
+    rootBrowserTurn: false,
+    ...overrides,
+  };
+}
+
+const boundState = state({
   bindingUserId: "creator-1",
   deviceId: "device-1",
-  deviceRevoked: false,
-};
+});
 
 describe("computeBrowserTurn eligibility", () => {
   it("no state (chat gone) binds nothing and is not a browser turn", () => {
@@ -38,12 +52,10 @@ describe("computeBrowserTurn eligibility", () => {
   });
 
   it("no browser selected and never used: not bound, not a browser turn", () => {
-    expect(
-      computeBrowserTurn(
-        { usedAt: null, bindingUserId: null, deviceId: null, deviceRevoked: false },
-        baseInput,
-      ),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: false });
+    expect(computeBrowserTurn(state(), baseInput)).toEqual({
+      boundDeviceId: null,
+      isBrowserTurn: false,
+    });
   });
 
   it("creator's selected browser on a private top-level chat binds", () => {
@@ -112,7 +124,7 @@ describe("computeBrowserTurn eligibility", () => {
   it("a revoked bound device does not bind, but used-before keeps it a browser turn", () => {
     expect(
       computeBrowserTurn(
-        { ...boundState, deviceRevoked: true, usedAt: new Date() },
+        state({ ...boundState, deviceRevoked: true, usedAt: new Date() }),
         baseInput,
       ),
     ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
@@ -120,16 +132,46 @@ describe("computeBrowserTurn eligibility", () => {
 
   it("a chat that used a browser before is a browser turn even with no binding", () => {
     expect(
-      computeBrowserTurn(
-        {
-          usedAt: new Date(),
-          bindingUserId: null,
-          deviceId: null,
-          deviceRevoked: false,
-        },
-        baseInput,
-      ),
+      computeBrowserTurn(state({ usedAt: new Date() }), baseInput),
     ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+  });
+
+  // I1: a chat with an active share link keeps its `private` visibility but must
+  // not bind a browser — while still staying a browser turn so outward sends
+  // keep gating.
+  it("an active share link does not bind, but stays a browser turn", () => {
+    expect(
+      computeBrowserTurn(state({ ...boundState, hasShareLink: true }), baseInput),
+    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+  });
+
+  it("a shared chat that only selected a browser is still a browser turn", () => {
+    expect(
+      computeBrowserTurn(
+        state({ bindingUserId: "creator-1", deviceId: "device-1", hasShareLink: true }),
+        baseInput,
+      ).isBrowserTurn,
+    ).toBe(true);
+  });
+
+  // I6: a turn on a sub-agent child chat (parentThreadId set) never binds, but
+  // inherits the root chat's browser gate via rootBrowserTurn.
+  it("a child chat inherits the root's browser gate but never binds", () => {
+    expect(
+      computeBrowserTurn(state({ rootBrowserTurn: true }), {
+        ...baseInput,
+        thread: { ...baseThread, parentThreadId: "root-1" },
+      }),
+    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+  });
+
+  it("a child chat whose root never touched a browser is not a browser turn", () => {
+    expect(
+      computeBrowserTurn(state({ rootBrowserTurn: false }), {
+        ...baseInput,
+        thread: { ...baseThread, parentThreadId: "root-1" },
+      }),
+    ).toEqual({ boundDeviceId: null, isBrowserTurn: false });
   });
 });
 
@@ -219,5 +261,84 @@ describe("browserOutwardInterruptConfigs", () => {
       expect(config.allowedDecisions).toEqual(["approve", "reject"]);
       expect(config.description).toBe(BROWSER_OUTWARD_APPROVAL_DESCRIPTION);
     }
+  });
+
+  // Small item (b): the one description now also covers the sandbox, model
+  // provider (image/tts/vision) and memory tools it is shown for.
+  it("the approval description names memory and model-provider work, not only web/image/MCP/connector reads", () => {
+    const text = BROWSER_OUTWARD_APPROVAL_DESCRIPTION.toLowerCase();
+    expect(text).toContain("memory");
+    expect(text).toContain("sandbox");
+    expect(text).toMatch(/audio|vision|tts/);
+  });
+});
+
+// I2: on a browser turn, memory writes and persistent file/VFS writers must be
+// kept out of a page's silent reach.
+describe("browserMemoryMutationToolNames", () => {
+  it("returns the bound memory tools on a browser turn, empty off one", () => {
+    const bound = ["memory_save", "memory_forget", "read_file"];
+    expect(
+      [
+        ...browserMemoryMutationToolNames({ isBrowserTurn: true, boundToolNames: bound }),
+      ].sort(),
+    ).toEqual(["memory_forget", "memory_save"]);
+    expect(
+      browserMemoryMutationToolNames({ isBrowserTurn: false, boundToolNames: bound })
+        .size,
+    ).toBe(0);
+  });
+
+  it("returns only memory tools actually bound this turn", () => {
+    expect(
+      [
+        ...browserMemoryMutationToolNames({
+          isBrowserTurn: true,
+          boundToolNames: ["read_file"],
+        }),
+      ],
+    ).toEqual([]);
+  });
+});
+
+describe("browserPersistentWriteToolNames", () => {
+  it("gates bound workfile/artifact/VFS writers on a browser turn, empty off one", () => {
+    const bound = [
+      "write_file",
+      "edit_file",
+      "publish_artifact",
+      "collect_sandbox_outputs",
+      "read_file",
+      "ls",
+    ];
+    const gated = browserPersistentWriteToolNames({
+      isBrowserTurn: true,
+      boundToolNames: bound,
+    });
+    expect([...gated].sort()).toEqual(
+      [
+        "collect_sandbox_outputs",
+        "edit_file",
+        "publish_artifact",
+        "write_file",
+      ].sort(),
+    );
+    // Read-only tools are never persistent writers.
+    expect(gated.has("read_file")).toBe(false);
+    expect(gated.has("ls")).toBe(false);
+    // Off a browser turn nothing is gated.
+    expect(
+      browserPersistentWriteToolNames({ isBrowserTurn: false, boundToolNames: bound })
+        .size,
+    ).toBe(0);
+  });
+
+  it("returns only writers actually bound this turn", () => {
+    expect(
+      browserPersistentWriteToolNames({
+        isBrowserTurn: true,
+        boundToolNames: ["read_file"],
+      }).size,
+    ).toBe(0);
   });
 });

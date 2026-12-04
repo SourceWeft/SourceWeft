@@ -82,6 +82,12 @@ export interface CreateThreadAgentParams {
    * input so a non-creator or a shared thread never reads the creator's memory.
    */
   memoryEligible?: boolean;
+  /**
+   * Whether a browser is bound on this turn (Issue #810). When false, browser
+   * tools' page text is scrubbed from the model request; when true the model
+   * keeps the page it is driving, independent of memory eligibility.
+   */
+  browserBound?: boolean;
   /** False binds no `write_todos` tool (a Router). Default true. */
   todoList?: boolean;
   /** False leaves the chat base prompt out; see `buildRuntimeSystemPrompt`. */
@@ -136,6 +142,7 @@ export async function createThreadAgent(
     interruptOn: params.interruptOn,
     askUser: !params.unattended,
     memoryEligible: params.memoryEligible,
+    browserBound: params.browserBound,
     todoList: params.todoList,
     extraMiddleware: params.extraMiddleware,
     filesystemMounts,

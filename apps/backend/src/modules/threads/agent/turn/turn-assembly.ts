@@ -34,8 +34,10 @@ import { createChatHistoryAgentTools } from "../chat-history-tools";
 import { createBrowserAgentTools } from "../browser/tools";
 import {
   browserConnectorWriteToolNames,
+  browserMemoryMutationToolNames,
   browserOutwardInterruptConfigs,
   browserOutwardToolNames,
+  browserPersistentWriteToolNames,
   markBrowserUsed,
   resolveBrowserTurn,
 } from "../../../browser/turn";
@@ -1312,8 +1314,18 @@ export async function buildThreadAgentAssembly(
           .filter((name) => !(name in connectorInterruptOn)),
       })
     : new Set<string>();
+  // Memory writes (`memory_save` / `memory_forget`) are `allow` by default, so a
+  // page the agent is driving could write the person's long-term memory with no
+  // prompt. On a browser turn they are forced to the prompt (joined to the
+  // outward gates below) AND excluded from trust-rule auto-approval (joined to
+  // the gated-name set). Only those bound this turn (a memory-eligible browser
+  // turn) appear; off a browser turn this is empty.
+  const browserMemoryMutationNames = browserMemoryMutationToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
   const browserOutwardGates = browserOutwardInterruptConfigs(
-    browserOutwardNames,
+    new Set<string>([...browserOutwardNames, ...browserMemoryMutationNames]),
   );
   // Connector WRITE tools keep their own connector approval card (they are in
   // `connectorInterruptOn`) and are deliberately NOT added to the browser outward
@@ -1325,6 +1337,14 @@ export async function buildThreadAgentAssembly(
     isBrowserTurn: browserTurn.isBrowserTurn,
     connectorActionToolNames: connectorActionTools.map((tool) => tool.name),
     connectorInterruptToolNames: Object.keys(connectorInterruptOn),
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
+  // File / artifact / VFS writers that already ask by default but whose standing
+  // trust-rule auto-approval must be suppressed on a browser turn (trust
+  // suppression only — they keep their own prompt and are not added to the
+  // outward gates). Off a browser turn it is empty.
+  const browserPersistentWriteNames = browserPersistentWriteToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
     boundToolNames: attendedTools.map((tool) => tool.name),
   });
   // With nobody present a tool that would ask for approval is not offered at
@@ -1537,6 +1557,9 @@ export async function buildThreadAgentAssembly(
     // (non-empty only on an eligible turn); an ineligible turn scrubs memory
     // from its model and summarizer input.
     memoryEligible: memoryTools.length > 0,
+    // Browser page text stays in the model's own view only while a browser is
+    // bound this turn; an ineligible/unbound turn scrubs it (Issue #810, C1).
+    browserBound: browserTurn.boundDeviceId !== null,
     // A replace-tools turn's provider prompt is its whole instruction set:
     // no to-do list and no chat base prompt (evidence, citations, files).
     ...(replaceTools ? { todoList: false, chatBasePrompt: false } : {}),
@@ -1726,13 +1749,16 @@ export async function buildThreadAgentAssembly(
     runAgentStream,
     // Gated only on an attended browser turn; a restricted turn removes the
     // outward tools instead of gating, so there is nothing for the trust gate to
-    // skip. Connector writes keep their own interrupt card but still join this
-    // set so a standing trust rule cannot silently auto-approve them.
+    // skip. Connector writes, memory writes and the persistent file/VFS writers
+    // keep their own prompt (memory gains one via the outward gates) but still
+    // join this set so a standing trust rule cannot silently auto-approve them.
     browserOutwardGatedToolNames: restricted
       ? new Set<string>()
       : new Set<string>([
           ...browserOutwardNames,
           ...browserConnectorWriteNames,
+          ...browserMemoryMutationNames,
+          ...browserPersistentWriteNames,
         ]),
   };
 }

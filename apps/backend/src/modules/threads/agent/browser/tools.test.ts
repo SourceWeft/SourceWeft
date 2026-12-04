@@ -222,3 +222,36 @@ it("a screenshot adds the image to the turn without persisting bytes", async () 
   const content = augmented[1]!.content as Array<{ type: string }>;
   expect(content.some((part) => part.type === "image_url")).toBe(true);
 });
+
+it("a screenshot past the per-turn image cap says the limit is reached, not 'try again'", async () => {
+  // Small item (a): the fifth image in a turn used to map to RESULT_UNAVAILABLE
+  // ("Try the action again"), inviting a retry loop. Fill the cap, then screenshot.
+  const images = new FileImageContext();
+  for (let i = 0; i < 4; i += 1) {
+    images.add(`data:image/png;base64,cap-${i}`, `image ${i}`);
+  }
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAADZSiLoAAAAEklEQVR4nGP8z8Dwn4EIwDiqEAByQgaX9iH9ygAAAABJRU5ErkJggg==";
+  browserCall.mockResolvedValue({ mimeType: "image/png", data: png });
+  const shot = createBrowserAgentTools({
+    deviceId: "device-1",
+    userId: "user-1",
+    threadId: "thread-1",
+    runId: "run-1",
+    supportsImageInput: true,
+    images,
+    markUsed,
+  }).find((tool) => tool.name === "browser_screenshot")!;
+  const message = await shot.invoke({
+    type: "tool_call",
+    name: "browser_screenshot",
+    id: "call-shot-cap",
+    args: { tabId: 1 },
+  });
+  const result = await parseResult(message);
+  expect(result.ok).toBe(false);
+  expect(result.code).toBe("SCREENSHOT_LIMIT_REACHED");
+  expect(String(result.message)).toMatch(/limit/i);
+  // Must not reuse the retry-inviting RESULT_UNAVAILABLE wording.
+  expect(String(result.message)).not.toMatch(/try the action again/i);
+});

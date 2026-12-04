@@ -409,6 +409,35 @@ export function agentToolNamesRequiringModelProvider(): readonly string[] {
 }
 
 /**
+ * The memory-mutating tools, identified generically by their `memory` domain
+ * (the `user_memories` store) rather than by name. A page the agent is driving
+ * must not be able to write the person's long-term memory without their
+ * approval, so on a browser turn these are forced to a prompt and never
+ * auto-approved by a standing trust rule (Issue #810, I2). Reads the declared
+ * domain only, so the registry boundary guard stays green.
+ */
+export function agentToolNamesMutatingMemory(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => tool.domain === "memory")
+    .map((tool) => tool.name);
+}
+
+/**
+ * Every tool that writes a persistent working file or artifact, identified
+ * generically by its declared `workfile_write` capability rather than by name
+ * (`write_file`, `edit_file`, `publish_artifact`, …). On a browser turn a page's
+ * injected instructions must not be able to persist content through a standing
+ * trust rule, so these are excluded from trust-rule auto-approval (Issue #810,
+ * I2). Reads the declared capability only, so the registry boundary guard stays
+ * green.
+ */
+export function agentToolNamesWritingWorkfiles(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => tool.capabilities.includes("workfile_write"))
+    .map((tool) => tool.name);
+}
+
+/**
  * Generic connector-related capabilities that are not connector type identifiers.
  * Connector type capabilities (like "notion", "slack") are added to
  * {@link AgentToolCapability} per connector and resolved dynamically.

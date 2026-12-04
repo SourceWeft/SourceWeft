@@ -71,6 +71,9 @@ export const PRIVATE_TOOL_RESULT_MARKERS: ReadonlySet<string> = new Set(
   PRIVATE_TOOL_RESULT_TYPE.values(),
 );
 
+/** The result marker the memory tools stamp on their results. */
+export const MEMORY_RESULT_MARKER = MEMORY_TOOL_RESULT_TYPE;
+
 /** The result marker the chat-history tools stamp on their results. */
 export const CHAT_HISTORY_RESULT_MARKER = CHAT_HISTORY_TOOL_RESULT_TYPE;
 

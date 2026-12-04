@@ -93,6 +93,25 @@ async function makeDevice(
   return id;
 }
 
+async function makeThreadShare(
+  threadId: string,
+  opts: { revoked?: boolean } = {},
+): Promise<string> {
+  const id = randomUUID();
+  await schema.db.insert(schema.shareLinks).values({
+    id,
+    teamId,
+    workspaceId,
+    targetType: "thread",
+    targetId: threadId,
+    token: randomUUID(),
+    isPublic: true,
+    createdBy: creatorId,
+    revokedAt: opts.revoked ? new Date() : null,
+  });
+  return id;
+}
+
 const bindingRow = (threadId: string) =>
   schema.db
     .select()
@@ -126,7 +145,7 @@ test("a non-creator can neither set nor see the binding", async () => {
   assert.equal(await binding.getThreadBrowser(otherId, threadId), null);
 });
 
-test("a shared or public-link chat is refused with a reason", async () => {
+test("a workspace- or public-link-visible chat is refused with a reason", async () => {
   const deviceId = await makeDevice(creatorId);
   const workspaceThread = await makeThread({ visibility: "workspace" });
   await assert.rejects(
@@ -143,6 +162,32 @@ test("a shared or public-link chat is refused with a reason", async () => {
     binding.setThreadBrowser(creatorId, publicThread, deviceId),
     { statusCode: 409, code: "BROWSER_BINDING_NOT_PRIVATE" },
   );
+});
+
+// I1: a real chat share is a row in share_links; the thread keeps its `private`
+// visibility, so the visibility check alone misses it.
+test("a private chat with an active share link is refused", async () => {
+  const deviceId = await makeDevice(creatorId);
+  const threadId = await makeThread({ visibility: "private" });
+  await makeThreadShare(threadId);
+  await assert.rejects(
+    binding.setThreadBrowser(creatorId, threadId, deviceId),
+    (error: { statusCode: number; code: string; message: string }) => {
+      assert.equal(error.statusCode, 409);
+      assert.equal(error.code, "BROWSER_BINDING_SHARED");
+      assert.ok(error.message.length > 0);
+      return true;
+    },
+  );
+});
+
+test("a revoked share link does not block binding", async () => {
+  const deviceId = await makeDevice(creatorId, { online: true });
+  const threadId = await makeThread({ visibility: "private" });
+  await makeThreadShare(threadId, { revoked: true });
+  await binding.setThreadBrowser(creatorId, threadId, deviceId);
+  const got = await binding.getThreadBrowser(creatorId, threadId);
+  assert.equal(got?.deviceId, deviceId);
 });
 
 test("a sub-agent conversation is refused", async () => {

@@ -203,6 +203,13 @@ export const BROWSER_UNKNOWN_ERROR_MESSAGE =
 export const BROWSER_SCREENSHOT_VISION_MESSAGE =
   "The selected chat model cannot view images, so a screenshot cannot be used. Continue with browser_read to get the page's text instead.";
 
+/** The turn's image cap (four) is reached, so a further screenshot cannot be
+ * inspected. Distinct from RESULT_UNAVAILABLE so the model does not retry into a
+ * loop: retrying cannot help — it must work from the screenshots and page text
+ * it already has, or ask the person to continue in a new message. */
+export const BROWSER_SCREENSHOT_LIMIT_MESSAGE =
+  "The per-turn screenshot limit (four images) has been reached, so this screenshot cannot be inspected. Do not retry — work from the screenshots and page text you already have, or use browser_read; if you truly need another image, ask the person to continue in a new message.";
+
 export const BROWSER_HANDOFF_NEXT_STEP =
   "The tab is now the person's. Stop here and let them finish; they will reply when done.";
 

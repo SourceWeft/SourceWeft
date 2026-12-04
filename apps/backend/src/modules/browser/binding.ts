@@ -8,6 +8,7 @@ import {
   threads,
 } from "@sourceweft/db";
 import { ApiError } from "../../api/response/api-response";
+import { findActiveShareByTarget } from "../sharing/store";
 import { isHostOwnedThreadOrigin } from "../threads/thread/host-owned";
 import { isBrowserDeviceOnline } from "./pairing";
 
@@ -21,8 +22,10 @@ import { isBrowserDeviceOnline } from "./pairing";
  * a reason the web can show:
  * - a chat the caller did not create;
  * - a chat that is not private to the caller alone (workspace-visible, or one
- *   with a public link), so page content a bound browser returns can never be
- *   served to another member;
+ *   with an active share link), so page content a bound browser returns can
+ *   never be served to another person — a shared chat keeps its `private`
+ *   visibility, so the share is a row in the shares table, not a visibility
+ *   value, and must be checked the way memory eligibility does;
  * - a sub-agent conversation (its turns run `root_only`-free, unattended-style);
  * - a scheduled-task conversation (its turns run unattended, with no creator
  *   present to answer a site-permission prompt);
@@ -97,6 +100,20 @@ export async function setThreadBrowser(
       409,
       "BROWSER_BINDING_NOT_PRIVATE",
       "A browser can only be used in a chat that is private to you.",
+    );
+  }
+  // A share link keeps the thread's `private` visibility but opens its content
+  // to anyone with the link, so refuse it the same way (any unrevoked link
+  // counts, like memory eligibility).
+  const shareLink = await findActiveShareByTarget({
+    targetType: "thread",
+    targetId: threadId,
+  });
+  if (shareLink) {
+    throw new ApiError(
+      409,
+      "BROWSER_BINDING_SHARED",
+      "A browser cannot be used in a chat that has a share link.",
     );
   }
   if (thread.parentThreadId !== null) {
