@@ -77,7 +77,7 @@ const sections = [
     title: "Memory and Past Chats",
     body: [
       "SourceWeft can remember lasting preferences and facts and use them in your later chats. Memories are saved when you ask the assistant to remember something, when you add them in Settings, and, while automatic memory is on, from your private chats. Automatic memory is on by default.",
-      "For automatic memory, SourceWeft sends text from your private chats, meaning your messages and parts of the replies, to a model provider chosen by SourceWeft, currently DeepInfra running a DeepSeek model, to identify lasting preferences and facts. Shared chats, chats with memory turned off, and messages you send using a model on your own provider key are not sent.",
+      "For automatic memory, SourceWeft sends text from your private chats, meaning your messages and parts of the replies, together with your saved memories, to a model provider chosen by SourceWeft, currently DeepInfra running a DeepSeek model, to identify lasting preferences and facts. Shared chats, chats with memory turned off, and messages you send using a model on your own provider key are not sent.",
       "You can view, edit, and delete your memories, and turn off automatic memory or memory as a whole, in Settings.",
       "When the assistant searches your earlier chats, the passages it finds are sent to the model provider of your current chat.",
     ],
@@ -130,7 +130,7 @@ export default function PrivacyPolicyPage() {
     <LegalPage
       title="Privacy Policy"
       description="How SourceWeft collects, uses, protects, and handles information when you use the product."
-      lastUpdated="December 4, 2026"
+      lastUpdated="December 5, 2026"
       sections={sections}
     />
   );

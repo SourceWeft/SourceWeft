@@ -6,14 +6,14 @@
  * dependencies) never pull the billing and model-gateway graph — or its
  * required environment — into the test process.
  */
-import { and, eq, gte, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db, threads, userMemories } from "@sourceweft/db";
 import { billingRuntime } from "../../../billing-host/bindings";
 import { logger } from "../../../shared/logger";
 import { isUserSuspended } from "../../user-suspension/store";
 import { userSettingsService } from "../../user-settings";
 import { evaluateMemoryEligibility } from "../eligibility";
-import { scopeWhere } from "../repository";
+import { accessibleWhere, scopeWhere } from "../repository";
 import { resolveMemoryProfile } from "./profile";
 import { buildExtractionBatch } from "./input";
 import { applyMemoryOperations } from "./apply";
@@ -70,7 +70,7 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
     reserveDailyCall: (input) => reserveExtractionCall(input),
     loadMemoryContext: async (actor) => {
       const cutoff = new Date(Date.now() - DELETED_RETENTION_MS);
-      const [liveRows, deletedRows] = await Promise.all([
+      const select = (where: SQL | undefined) =>
         db
           .select({
             id: userMemories.id,
@@ -78,25 +78,21 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
             fromByok: userMemories.fromByok,
           })
           .from(userMemories)
-          .where(
-            and(scopeWhere(actor, "workspace"), isNull(userMemories.deletedAt)),
+          .where(where);
+      const [live, everywhere, deleted] = await Promise.all([
+        select(
+          and(scopeWhere(actor, "workspace"), isNull(userMemories.deletedAt)),
+        ),
+        select(and(scopeWhere(actor, "user"), isNull(userMemories.deletedAt))),
+        select(
+          and(
+            accessibleWhere(actor),
+            isNotNull(userMemories.deletedAt),
+            gte(userMemories.deletedAt, cutoff),
           ),
-        db
-          .select({
-            id: userMemories.id,
-            content: userMemories.content,
-            fromByok: userMemories.fromByok,
-          })
-          .from(userMemories)
-          .where(
-            and(
-              scopeWhere(actor, "workspace"),
-              isNotNull(userMemories.deletedAt),
-              gte(userMemories.deletedAt, cutoff),
-            ),
-          ),
+        ),
       ]);
-      return { live: liveRows, deleted: deletedRows };
+      return { live, everywhere, deleted };
     },
     extract: (input) =>
       extractMemoryOperations({
@@ -112,6 +108,7 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
         userMessages: input.userMessages,
         assistantExcerpts: input.assistantExcerpts,
         existingMemories: input.existingMemories,
+        everywhereMemories: input.everywhereMemories,
         recentlyDeleted: input.recentlyDeleted,
       }),
     apply: (actor, batch, operations) =>

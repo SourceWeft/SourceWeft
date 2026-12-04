@@ -72,7 +72,11 @@ function makeDeps(
     isUserSuspended: vi.fn(async () => false),
     isAutoExtractEnabled: vi.fn(async () => true),
     reserveDailyCall: vi.fn(async () => ({ allowed: true, oldest: null })),
-    loadMemoryContext: vi.fn(async () => ({ live: [], deleted: [] })),
+    loadMemoryContext: vi.fn(async () => ({
+      live: [],
+      everywhere: [],
+      deleted: [],
+    })),
     extract: vi.fn(async () => []),
     apply: vi.fn(async () => okApply),
     advanceCursor: vi.fn(async () => {}),
@@ -337,6 +341,10 @@ test("fromByok memories are kept out of the model input", async () => {
         { id: "keep", content: "Prefers dark mode", fromByok: false },
         { id: "drop", content: "secret from a byok chat", fromByok: true },
       ],
+      everywhere: [
+        { id: "all", content: "Uses pnpm", fromByok: false },
+        { id: "all-byok", content: "byok everywhere", fromByok: true },
+      ],
       deleted: [{ id: "del", content: "byok deleted", fromByok: true }],
     })),
     extract,
@@ -345,6 +353,9 @@ test("fromByok memories are kept out of the model input", async () => {
   const input = extract.mock.calls[0]![0];
   assert.deepEqual(input.existingMemories, [
     { id: "keep", content: "Prefers dark mode" },
+  ]);
+  assert.deepEqual(input.everywhereMemories, [
+    { id: "all", content: "Uses pnpm" },
   ]);
   assert.deepEqual(input.recentlyDeleted, []);
   const serialized = JSON.stringify(input);

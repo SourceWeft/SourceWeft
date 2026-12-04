@@ -52,6 +52,7 @@ function baseInput() {
       { id: "a1", createdAt: "2026-01-01T00:00:01.000Z", text: "Good choice." },
     ],
     existingMemories: [{ id: "mem-1", content: "Prefers TypeScript" }],
+    everywhereMemories: [{ id: "mem-3", content: "Answers in <Chinese>" }],
     recentlyDeleted: [{ id: "mem-2", content: "Was learning Rust" }],
   };
 }
@@ -173,6 +174,7 @@ test("the prompt interleaves user and assistant turns in time order", () => {
       { id: "a2", createdAt: "2026-01-01T00:00:02.000Z", text: "first answer" },
     ],
     existingMemories: [],
+    everywhereMemories: [],
     recentlyDeleted: [],
   });
   const order = ["first ask", "first answer", "second ask"].map((text) =>
@@ -197,6 +199,7 @@ test("the conversation is bounded by a total character budget", () => {
     userMessages,
     assistantExcerpts: [],
     existingMemories: [],
+    everywhereMemories: [],
     recentlyDeleted: [],
   });
   const rendered = (prompt.match(/<user /g) ?? []).length;
@@ -216,6 +219,7 @@ test("the conversation budget counts code points, not UTF-16 units", () => {
     userMessages,
     assistantExcerpts: [],
     existingMemories: [],
+    everywhereMemories: [],
     recentlyDeleted: [],
   });
   const rendered = (prompt.match(/<user /g) ?? []).length;
@@ -238,5 +242,37 @@ test("a parse failure from the model surfaces as a thrown error", async () => {
   await assert.rejects(
     extractMemoryOperations(baseInput(), { runGateway }),
     MemoryExtractionParseError,
+  );
+});
+
+test("memories that apply everywhere are listed apart, without ids", () => {
+  const prompt = buildExtractionUserPrompt(baseInput());
+  assert.match(
+    prompt,
+    /<memories kind="everywhere">\n- Answers in &lt;Chinese&gt;\n<\/memories>/,
+  );
+  assert.ok(!prompt.includes("mem-3"));
+});
+
+test("the instructions forbid repeating a saved fact in other words", () => {
+  assert.match(
+    MEMORY_EXTRACTION_SYSTEM_PROMPT,
+    /already covered by any\s+listed memory/,
+  );
+});
+
+test("the instructions keep a memory in the member's language", async () => {
+  assert.match(
+    MEMORY_EXTRACTION_SYSTEM_PROMPT,
+    /same language as the quoted user message/,
+  );
+  const { captured, runGateway } = captureGateway({ operations: [] });
+  await extractMemoryOperations(baseInput(), { runGateway });
+  const input = captured.input as {
+    structuredOutput: { schema: unknown };
+  };
+  assert.match(
+    JSON.stringify(input.structuredOutput.schema),
+    /same language as the quoted user message/,
   );
 });

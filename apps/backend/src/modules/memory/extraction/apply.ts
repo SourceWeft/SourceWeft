@@ -22,6 +22,7 @@ import {
 import { normalizeMemoryContent } from "../normalize";
 import { type MemoryOperation, unescapeFromPrompt } from "./model";
 import {
+  accessibleWhere,
   db,
   findLiveById,
   liveRowsInScope,
@@ -29,7 +30,6 @@ import {
   type MemoryActor,
   type MemoryTx,
   recordVersion,
-  scopeWhere,
   userMemories,
 } from "../repository";
 import { advanceCursor, readCursorPosition } from "./cursor";
@@ -138,15 +138,18 @@ async function extractionStillAllowed(
   return memory.enabled && memory.autoExtract;
 }
 
-/** All workspace-scope contents for this actor, live and soft-deleted, normalized. */
-async function normalizedWorkspaceContents(
+/**
+ * Every content this actor already holds in this workspace or everywhere, live
+ * and soft-deleted, normalized.
+ */
+async function normalizedKnownContents(
   tx: MemoryTx,
   actor: MemoryActor,
 ): Promise<Set<string>> {
   const rows = await tx
     .select({ content: userMemories.content })
     .from(userMemories)
-    .where(scopeWhere(actor, "workspace"));
+    .where(accessibleWhere(actor));
   return new Set(rows.map((row) => normalizeMemoryContent(row.content)));
 }
 
@@ -193,7 +196,7 @@ export async function applyMemoryOperations(
       };
     }
 
-    const existingContents = await normalizedWorkspaceContents(tx, actor);
+    const existingContents = await normalizedKnownContents(tx, actor);
     let added = 0;
     let updated = 0;
 
