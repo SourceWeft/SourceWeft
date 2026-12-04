@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { BookmarkPlus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -98,18 +98,20 @@ export function ComposerWebPageCards({
               <>
                 {onSaveAsSource ? (
                   <button
-                    className="rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-background/60"
+                    aria-label={t("composer.webPageSave")}
+                    className="-my-0.5 shrink-0 rounded-md p-1 text-foreground/55 hover:bg-background/60"
                     onClick={() => onSaveAsSource(page)}
+                    title={t("composer.webPageSave")}
                     type="button"
                   >
-                    {t("composer.webPageSave")}
+                    <BookmarkPlus aria-hidden="true" className="size-3.5" />
                   </button>
                 ) : null}
                 <button
                   aria-label={t("composer.remove", {
                     name: page.title || page.url,
                   })}
-                  className="rounded-md p-1 text-foreground/55 hover:bg-background/60"
+                  className="-my-0.5 shrink-0 rounded-md p-1 text-foreground/55 hover:bg-background/60"
                   onClick={() => removePendingWebPage(webPagesKey, page.id)}
                   type="button"
                 >

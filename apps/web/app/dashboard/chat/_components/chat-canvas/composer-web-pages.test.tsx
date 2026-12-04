@@ -41,16 +41,15 @@ test("an attached page is shown with what it holds", async () => {
   const view = await mountWithIntl(
     createElement(Composer, { webPagesKey: KEY }),
   );
-  const text = view.container.textContent!;
-  for (const part of [
-    "Release notes",
-    "example.com",
-    "21 characters",
-    "Selection",
-    "Truncated",
-    "The body of the page.",
-  ])
-    expect(text).toContain(part);
+  const row = view.container.querySelector<HTMLButtonElement>(
+    "[data-composer-attachments] li button[aria-expanded]",
+  )!;
+  for (const part of ["Release notes", "Selection", "21 characters"])
+    expect(row.textContent).toContain(part);
+  expect(view.container.textContent).not.toContain("The body of the page.");
+  await click(row);
+  for (const part of ["example.com", "Truncated", "The body of the page."])
+    expect(view.container.textContent).toContain(part);
 });
 
 test("a page alone can be sent, by button and by Enter", async () => {
@@ -101,18 +100,23 @@ test("a removed page leaves nothing to send", async () => {
 
 test("saving as a source is offered only where it can be done", async () => {
   addPage();
+  const saveButton = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Save as source"]',
+    );
   const without = await mountWithIntl(
     createElement(Composer, { webPagesKey: KEY }),
   );
-  expect(without.container.textContent).not.toContain("Save as source");
+  expect(saveButton(without.container)).toBeNull();
   await unmountAll();
   const onSaveWebPage = vi.fn();
   const view = await mountWithIntl(
     createElement(Composer, { onSaveWebPage, webPagesKey: KEY }),
   );
-  const save = [...view.container.querySelectorAll("button")].find(
-    (button) => button.textContent === "Save as source",
-  )!;
+  const save = saveButton(view.container)!;
+  // An icon on the page's own row, named on hover.
+  expect(save.textContent).toBe("");
+  expect(save.title).toBe("Save as source");
   await click(save);
   expect(onSaveWebPage).toHaveBeenCalledWith(
     expect.objectContaining({ title: "Release notes" }),
