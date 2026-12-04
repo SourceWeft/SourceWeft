@@ -45,6 +45,9 @@ export async function createAssistantFixture(label: string) {
     suspended: new Set<string>(),
     /** Thrown by the next `startTurn` calls, one per call. */
     startErrors: [] as unknown[],
+    /** The app language each person chose, by its English name; absent
+     * means they left it on "system". */
+    chosenLanguages: new Map<string, string>(),
   };
 
   const ports: AssistantPorts = {
@@ -154,6 +157,9 @@ export async function createAssistantFixture(label: string) {
       audits.push(entry);
     },
     workspaceSourceIds: assistants.assistantPorts.workspaceSourceIds,
+    async chosenLanguage(userId) {
+      return state.chosenLanguages.get(userId) ?? null;
+    },
   };
 
   async function kickAssistant(input: { assistantId: string }) {
@@ -452,6 +458,7 @@ export async function createAssistantFixture(label: string) {
     state.noCreditsFor.clear();
     state.suspended.clear();
     state.startErrors.length = 0;
+    state.chosenLanguages.clear();
   }
 
   return {

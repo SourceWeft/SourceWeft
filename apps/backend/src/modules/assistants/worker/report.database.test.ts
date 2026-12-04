@@ -277,6 +277,14 @@ test("registerAssistantTurnProviders equips Router and Worker turns, and fails a
     assert.match(prompt, /report/);
     assert.ok(prompt.includes(`<assistant-ticket id=${ticket.id}>`));
     assert.ok(prompt.includes("Title: Draft the launch post"));
+    // No app language chosen: none is assumed. Once the ticket's member
+    // has chosen one, it is named as what to use when nothing shows one.
+    assert.doesNotMatch(prompt, /chose for the app/);
+    f.state.chosenLanguages.set(ticket.payerUserId, "Simplified Chinese");
+    assert.match(
+      await worker.prompt(ctx),
+      /write in Simplified Chinese, the language this member chose for the app/,
+    );
     await assert.rejects(
       worker.tools({ ...ctx, hostContext: {} }),
       /hostContext/,

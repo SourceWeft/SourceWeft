@@ -15,7 +15,7 @@ import {
   type OriginTurnContext,
 } from "../threads/agent/origin-providers";
 import { assistantPorts, type AssistantPorts } from "./ports";
-import { ROUTER_PROMPT } from "./router/prompt";
+import { renderRouterPrompt } from "./router/prompt";
 import { createRouterTools, resolveRouterToolsContext } from "./router/tools";
 import { renderWorkerPrompt } from "./worker/prompt";
 import { createReportTool, resolveWorkerToolsContext } from "./worker/tools";
@@ -33,8 +33,12 @@ export function registerAssistantTurnProviders(
     async prompt(ctx: OriginTurnContext) {
       // Resolved here too, so a prompt is never built for a batch that the
       // tools would refuse.
-      await resolveRouterToolsContext(ctx);
-      return ROUTER_PROMPT;
+      const { payerUserId } = await resolveRouterToolsContext(ctx);
+      return renderRouterPrompt({
+        fallbackLanguage: payerUserId
+          ? await ports.chosenLanguage(payerUserId)
+          : null,
+      });
     },
   });
 
@@ -46,7 +50,9 @@ export function registerAssistantTurnProviders(
     },
     async prompt(ctx: OriginTurnContext) {
       const { ticket } = await resolveWorkerToolsContext(ctx);
-      return renderWorkerPrompt(ticket);
+      return renderWorkerPrompt(ticket, {
+        fallbackLanguage: await ports.chosenLanguage(ticket.payerUserId),
+      });
     },
   });
 }

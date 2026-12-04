@@ -23,8 +23,7 @@ import { createReportTool, resolveWorkerToolsContext } from "../worker/tools";
 // The production worker, unchanged: it registers both assistant providers.
 await import("../../../worker/main");
 
-const EVAL_WORKER_PROMPT = `Evaluation mode. This ticket is not really worked on. Call the \`finish\` tool exactly once, right away, with no arguments, then end the turn with one short sentence. Do nothing else.
-评测模式：立即调用一次 \`finish\`（不带参数），然后用一句话结束本轮，不做其他任何事。`;
+const EVAL_WORKER_PROMPT = `Evaluation mode. This ticket is not really worked on. Call the \`finish\` tool exactly once, right away, with no arguments, then end the turn with one short sentence. Do nothing else.`;
 
 // Reads like a real worker's report: the Router sees it (as the ticket's
 // last report and as a `worker_report` event), and a summary that says
