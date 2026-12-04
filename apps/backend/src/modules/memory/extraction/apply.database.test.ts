@@ -526,5 +526,5 @@ test("a removed everywhere memory is not re-added to the workspace", async () =>
   const result = await apply.applyMemoryOperations(actor, batch(threadId), [
     addOp("Loves hiking in the mountains", "love hiking"),
   ]);
-  expect(result.added).toBe(0);
+  expect(result).toMatchObject({ added: 0, dropped: 1, advanced: true });
 });

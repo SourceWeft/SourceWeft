@@ -6,7 +6,7 @@
  * dependencies) never pull the billing and model-gateway graph — or its
  * required environment — into the test process.
  */
-import { and, eq, gte, isNotNull, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db, threads, userMemories } from "@sourceweft/db";
 import { billingRuntime } from "../../../billing-host/bindings";
 import { logger } from "../../../shared/logger";
@@ -90,7 +90,8 @@ export function createRunMemoryExtractionDeps(): RunMemoryExtractionDeps {
             isNotNull(userMemories.deletedAt),
             gte(userMemories.deletedAt, cutoff),
           ),
-        ),
+          // Newest first: the prompt budget drops from the end.
+        ).orderBy(desc(userMemories.deletedAt)),
       ]);
       return { live, everywhere, deleted };
     },
