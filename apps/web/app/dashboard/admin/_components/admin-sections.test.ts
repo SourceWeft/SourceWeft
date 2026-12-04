@@ -58,6 +58,7 @@ test("the skill review section counts both of its queues", () => {
 
 test("the users section sits between content and system", () => {
   expect(ADMIN_SECTION_GROUPS.map((group) => group.key)).toEqual([
+    "data",
     "market",
     "content",
     "users",

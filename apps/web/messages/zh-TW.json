@@ -2037,7 +2037,7 @@
       "unavailableTitle": "對話不可用",
       "unavailableBody": "此對話可能已被刪除、移動，或你已無權存取。",
       "messageNotStarted": "訊息未能開始",
-      "retryFirstMessage": "重試第一條訊息",
+      "retryFirstMessage": "重試第一則訊息",
       "webPagesSaved": "已儲存 {count} 個附加網頁",
       "imagesSaved": "已儲存 {count} 張附加圖片",
       "queuePaused": "電腦不可用期間，排隊的訊息已暫停。",
@@ -2161,7 +2161,7 @@
       "modelCapabilitiesNotLoaded": "對話模型能力尚未載入。",
       "waitInitializing": "請等待電腦完成初始化。",
       "connectComputerFirst": "請先連接所選電腦。",
-      "attachmentsSaveFailed": "無法儲存第一條訊息的附件。請保持此頁面開啟並重試。",
+      "attachmentsSaveFailed": "無法儲存第一則訊息的附件。請保持此頁面開啟並重試。",
       "draftClearFailed": "對話已建立，但草稿未能清除。",
       "createConversationFailed": "建立對話失敗。",
       "chatStayedBusy": "對話一直忙碌——請重試。",
@@ -2182,10 +2182,10 @@
       "earlierMessagesLoadFailed": "載入更早的訊息失敗。"
     },
     "bootstrap": {
-      "firstMessageNotConfirmed": "第一條訊息未確認。其內容已儲存在下方。你可以安全地重試相同的請求。",
-      "computerUnavailableSaved": "電腦不可用。你的第一條訊息已儲存。",
+      "firstMessageNotConfirmed": "第一則訊息未確認。其內容已儲存在下方。你可以安全地重試相同的請求。",
+      "computerUnavailableSaved": "電腦不可用。你的第一則訊息已儲存。",
       "saveSourcesFailed": "開始此對話前無法儲存來源。",
-      "firstMessageSavedCheck": "你的第一條訊息已儲存。重試相同請求前請先檢視對話。"
+      "firstMessageSavedCheck": "你的第一則訊息已儲存。重試相同請求前請先檢視對話。"
     },
     "subagent": {
       "srConversation": "子代理程式對話",
@@ -5015,6 +5015,7 @@
       "label": "管理分區",
       "title": "管理中心",
       "groups": {
+        "data": "資料",
         "market": "市場",
         "content": "內容",
         "users": "使用者",
@@ -5029,7 +5030,8 @@
         "collections": "合集",
         "blog": "部落格",
         "users": "使用者",
-        "marketSettings": "市場設定"
+        "marketSettings": "市場設定",
+        "userMetrics": "使用者與對話"
       },
       "backToApp": "返回應用",
       "pending": "{count} 項待處理"
@@ -5092,6 +5094,182 @@
       "previousPage": "上一頁",
       "nextPage": "下一頁",
       "lastPage": "最後一頁"
+    },
+    "metrics": {
+      "title": "使用者與對話",
+      "description": "誰在使用產品、對話進行得怎麼樣。只有計數。",
+      "period": "{from} 至 {to} · {timeZone} · 不含管理員",
+      "range": "時間範圍",
+      "days": "{count} 天",
+      "refresh": "重新讀取數字",
+      "retry": "重試",
+      "loading": "正在讀取數字…",
+      "loadFailed": "無法讀取數字。",
+      "up": "上升",
+      "down": "下降",
+      "points": "{value} 個百分點",
+      "headlineNote": "與此前的 {count} 天相比；日活躍、週活躍、月活躍和長期活躍比較兩段各自的最後一天",
+      "comparedWith": "與此前的 {count} 天相比",
+      "lastDays": "近 {count} 天",
+      "overviewTitle": "使用情況",
+      "openDashboard": "開啟看板",
+      "headline": "核心指標",
+      "dau": "日活躍",
+      "dauYesterday": "日活躍（昨天）",
+      "dauNote": "昨天發過訊息的人數",
+      "wau": "週活躍",
+      "wauNote": "近 7 天發過訊息",
+      "mau": "月活躍",
+      "mauNote": "近 30 天發過訊息",
+      "stickiness": "黏性",
+      "stickinessNote": "日均日活躍 ÷ 月活躍，最多取最後 30 天",
+      "longTerm": "長期活躍",
+      "longTermNote": "近 4 週裡至少 3 週發過訊息",
+      "signups": "新註冊",
+      "signupsNote": "其中 {rate} 已驗證電子郵件",
+      "newConversations": "新對話",
+      "newConversationsNote": "首則訊息在本期",
+      "multiTurnShare": "多輪對話佔比",
+      "multiTurnShareNote": "{count} 個對話達到 2 輪",
+      "activity": "活躍趨勢",
+      "byDay": "按天",
+      "activeTrend": "日活躍、週活躍、月活躍",
+      "composition": "每天活躍的人",
+      "compositionNote": "新使用者指註冊 7 天內",
+      "newActive": "新使用者",
+      "returningActive": "更早註冊的使用者",
+      "dailyTable": "按天資料表",
+      "date": "日期",
+      "multiTurn": "多輪對話",
+      "retentionSection": "長期活躍與留存",
+      "retentionSectionNote": "分層和註冊週以本期末為準",
+      "segments": "使用者分層",
+      "segmentsNote": "已註冊使用者 {count} 人，每人只算一層",
+      "segment": {
+        "longTerm": {
+          "label": "長期活躍",
+          "rule": "近 4 週裡至少 3 週發過訊息"
+        },
+        "new": {
+          "label": "新使用者",
+          "rule": "近期有訊息，註冊不足 28 天"
+        },
+        "returning": {
+          "label": "重新活躍",
+          "rule": "註冊滿 28 天，近 7 天發過訊息，此前 21 天沒有"
+        },
+        "occasional": {
+          "label": "偶爾活躍",
+          "rule": "其餘近 28 天發過訊息的人"
+        },
+        "dormant": {
+          "label": "沉睡",
+          "rule": "發過訊息，但近 28 天沒有"
+        },
+        "never": {
+          "label": "從未發訊息",
+          "rule": "註冊後一則訊息都沒發過"
+        }
+      },
+      "longTermTrend": "長期活躍趨勢",
+      "longTermTrendNote": "每天時點的人數",
+      "activation": "啟用",
+      "activationNote": "本期註冊的人，註冊後 7 天內",
+      "activationStep": {
+        "signups": "註冊",
+        "verified": "驗證電子郵件",
+        "firstMessage": "發出首則訊息",
+        "multiTurn": "有過多輪對話",
+        "returned": "改天又回來提問"
+      },
+      "cohorts": "註冊週留存",
+      "cohortsNote": "第 N 週指註冊後第 N 個 7 天；整組都過完才顯示",
+      "signupWeek": "註冊週",
+      "people": "人數",
+      "week": "第 {number} 週",
+      "conversations": "對話",
+      "conversationsNote": "只統計使用者本人發起的對話，不含排程任務、助理和子代理",
+      "activeConversations": "活躍對話",
+      "activeConversationsNote": "本期有訊息的對話，含舊對話",
+      "turns": "使用者訊息（輪次）",
+      "turnsNote": "一則使用者訊息記一輪",
+      "singleTurn": "單輪對話",
+      "singleTurnNote": "新對話裡只問了一次",
+      "multiTurnConversations": "多輪對話（2 輪以上）",
+      "deepNote": "其中 {count} 個達到 5 輪以上",
+      "averageTurns": "平均輪次",
+      "medianNote": "中位數 {value}",
+      "perActiveUser": "人均新對話",
+      "perActiveUserNote": "按本期發過訊息的人數計算",
+      "conversationTrend": "每天的新對話與多輪對話",
+      "distribution": "輪次分佈",
+      "distributionNote": "本期新對話 {count} 個",
+      "turnBucket": {
+        "one": "1 輪",
+        "two": "2 輪",
+        "threeToFour": "3–4 輪",
+        "fiveToNine": "5–9 輪",
+        "tenOrMore": "10 輪以上"
+      },
+      "otherUsage": "其他使用量",
+      "sources": "新增資料",
+      "artifacts": "產生產物",
+      "stillPresent": "已刪除的不再計入",
+      "runFailureRate": "對話執行失敗率",
+      "runFailureRateNote": "失敗 ÷（完成 + 失敗）",
+      "automatedConversations": "自動執行對話",
+      "automatedConversationsNote": "排程任務、助理和子代理",
+      "definitions": "指標說明",
+      "definition": {
+        "range": {
+          "term": "時間段",
+          "text": "按你所在時區，截至昨天的 7、30 或 90 個完整天。與緊鄰的上一段同樣長度的時間相比；日活躍、週活躍、月活躍和長期活躍比較兩段各自的最後一天。"
+        },
+        "active": {
+          "term": "活躍使用者",
+          "text": "發過至少一則訊息，只打開頁面不算。週活躍、月活躍指截至當天的近 7 天、30 天。"
+        },
+        "stickiness": {
+          "term": "黏性",
+          "text": "時間段內日均日活躍（90 天檢視取最後 30 天）除以期末月活躍。"
+        },
+        "longTerm": {
+          "term": "長期活躍",
+          "text": "把截至某天的 28 天分成 4 週，至少 3 週發過訊息。"
+        },
+        "conversation": {
+          "term": "新對話",
+          "text": "使用者本人發起、首則訊息落在時間段內的對話。"
+        },
+        "turn": {
+          "term": "輪次",
+          "text": "發一則訊息記一輪。編輯後重發算新的一輪，重新產生回答不算。"
+        },
+        "multiTurn": {
+          "term": "單輪、多輪、深度",
+          "text": "1 輪、2 輪及以上、5 輪及以上，累計到現在。最近的對話可能還會繼續，所以多輪佔比偏低。"
+        },
+        "returning": {
+          "term": "分層",
+          "text": "每個使用者歸入第一個符合的層：從未發訊息、沉睡、長期活躍、新使用者、重新活躍、偶爾活躍。"
+        },
+        "retention": {
+          "term": "留存",
+          "text": "同一週註冊的人裡，在註冊後第 N 個 7 天內發過訊息的比例。"
+        },
+        "activation": {
+          "term": "啟用",
+          "text": "每一步都按本期全部註冊人數計算。電子郵件驗證取目前狀態。註冊不足 7 天的人會讓後幾步偏低。"
+        },
+        "excluded": {
+          "term": "排除",
+          "text": "管理員。自動化測試帳號目前無法區分，會計入。"
+        },
+        "history": {
+          "term": "刪除的資料",
+          "text": "刪除對話或工作區不改變活躍和對話數字；刪除帳號會清掉其記錄。開始記錄前已刪除的對話無法找回。"
+        }
+      }
     }
   },
   "dashboardObservability": {

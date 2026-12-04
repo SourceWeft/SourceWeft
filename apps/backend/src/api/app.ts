@@ -43,6 +43,7 @@ import { registerSkillRegistryAdminRoutes } from "./routes/skills-registry";
 import { registerSkillMarketAdminRoutes } from "./routes/skills-market-admin";
 import { registerSkillCollectionAdminRoutes } from "./routes/skills-collections-admin";
 import { registerBlogAdminRoutes } from "./routes/blog-admin";
+import { registerAdminMetricsRoutes } from "./routes/admin-metrics";
 import { registerAdminOverviewRoutes } from "./routes/admin-overview";
 import { registerAdminUserRoutes } from "./routes/admin-users";
 import { registerSkillReportRoutes } from "./routes/skills-reports";
@@ -151,6 +152,7 @@ export function createApp() {
   registerSkillMarketAdminRoutes(app);
   registerSkillCollectionAdminRoutes(app);
   registerBlogAdminRoutes(app);
+  registerAdminMetricsRoutes(app);
   registerAdminOverviewRoutes(app);
   registerAdminUserRoutes(app);
   registerSkillReportRoutes(app);
