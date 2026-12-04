@@ -157,6 +157,7 @@ export function ChatCanvas({
   editingMessageId = null,
   highlightedMessageId = null,
   hasOlderMessages = false,
+  threadUsedBrowser,
   activeThreadRun = null,
   activeRunLookupPending = false,
   otherUserRunActive = false,
@@ -249,6 +250,13 @@ export function ChatCanvas({
   editingMessageId?: string | null;
   highlightedMessageId?: string | null;
   hasOlderMessages?: boolean;
+  /**
+   * Server-computed, pagination-independent browser signal for the whole
+   * thread (Issue #810, I3); `undefined` when the server has not said. Passed
+   * to the message list so the remote-image guard holds even when the browser
+   * tool calls sit in an unloaded older window.
+   */
+  threadUsedBrowser?: boolean;
   isEditing?: boolean;
   isLoadingOlderMessages?: boolean;
   isStreaming?: boolean;
@@ -795,6 +803,7 @@ export function ChatCanvas({
           artifactStatuses={artifactStatuses}
           allSources={allSources}
           hasOlderMessages={hasOlderMessages}
+          threadUsedBrowser={threadUsedBrowser}
           highlightedMessageId={highlightedMessageId}
           isLoadingOlderMessages={isLoadingOlderMessages}
           isStreaming={isStreaming}

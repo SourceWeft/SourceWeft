@@ -7,6 +7,7 @@ import {
   browserOutwardToolNames,
   browserPersistentWriteToolNames,
   computeBrowserTurn,
+  computeThreadBrowserGuard,
 } from "./turn";
 
 const baseThread = {
@@ -340,5 +341,27 @@ describe("browserPersistentWriteToolNames", () => {
         boundToolNames: ["read_file"],
       }).size,
     ).toBe(0);
+  });
+});
+
+describe("computeThreadBrowserGuard (chat-view remote-image guard, Issue #810 I3)", () => {
+  it("is off for a chat that neither selected nor used a browser, with no root", () => {
+    expect(
+      computeThreadBrowserGuard({ ownSignal: false, rootSignal: false }),
+    ).toBe(false);
+  });
+
+  it("is on when the thread itself selected or used a browser", () => {
+    expect(
+      computeThreadBrowserGuard({ ownSignal: true, rootSignal: false }),
+    ).toBe(true);
+  });
+
+  it("a sub-agent child chat inherits the root chat's browser signal", () => {
+    // The child never binds a browser of its own (ownSignal false) but its root
+    // drove one, so a standalone child-thread view must still be guarded.
+    expect(
+      computeThreadBrowserGuard({ ownSignal: false, rootSignal: true }),
+    ).toBe(true);
   });
 });

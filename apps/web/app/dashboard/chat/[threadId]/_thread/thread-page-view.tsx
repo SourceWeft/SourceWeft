@@ -143,6 +143,7 @@ export function DashboardChatThreadPageView({
   loadSourceMentions,
   messageGroups,
   olderMessagesCursor,
+  threadUsedBrowser,
   persistActiveSourceIds,
   previewArtifact,
   previewCitation,
@@ -407,6 +408,7 @@ export function DashboardChatThreadPageView({
               editingMessageId={editingMessageId}
               highlightedMessageId={highlightedMessageId}
               hasOlderMessages={Boolean(olderMessagesCursor)}
+              threadUsedBrowser={threadUsedBrowser}
               isEditing={Boolean(editingMessageId && editingGroupId)}
               isLoadingOlderMessages={isLoadingOlderMessages}
               isStreaming={isStreaming}

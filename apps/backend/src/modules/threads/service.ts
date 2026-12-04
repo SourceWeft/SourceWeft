@@ -66,6 +66,7 @@ import {
 } from "./thread/model-catalog";
 import { downloadChatImageObject } from "../sources/storage";
 import { durableChatRunService } from "./durable/service";
+import { threadBrowserGuardSignal } from "../browser/turn";
 import { ACCOUNT_SUSPENDED_CODE } from "../user-suspension/store";
 import { seedThreadSourceSelection } from "./source-selection-service";
 import { findChatThreadRunByIdempotencyKey } from "./durable/repository";
@@ -1553,6 +1554,17 @@ class ContentThreadService {
       redactPrivateTools: thread.createdBy !== input.userId,
     };
 
+    // Pagination-independent signal every viewer gets: whether this chat has
+    // been near a browser (same rule as the outward gate, resolved through the
+    // root chat for a sub-agent child chat). The chat view gates remote markdown
+    // images on it so a page-steered image can't auto-load even when the browser
+    // tool calls sit in an unloaded older window (Issue #810, I3). Just a
+    // boolean, so a non-creator of a widened chat learns nothing else.
+    const threadUsedBrowser = await threadBrowserGuardSignal({
+      id: thread.id,
+      parentThreadId: thread.parentThreadId,
+    });
+
     if (input.limit) {
       const page = await listMessageRecordPageByThread({
         include,
@@ -1564,7 +1576,7 @@ class ContentThreadService {
         limit: input.limit,
       });
 
-      return sanitizeClientMessagePage(page, pageOptions);
+      return { ...sanitizeClientMessagePage(page, pageOptions), threadUsedBrowser };
     }
 
     const items = await listMessageRecordsByThread({
@@ -1574,7 +1586,10 @@ class ContentThreadService {
       threadId: thread.id,
     });
 
-    return sanitizeClientMessagePage({ items, nextCursor: null }, pageOptions);
+    return {
+      ...sanitizeClientMessagePage({ items, nextCursor: null }, pageOptions),
+      threadUsedBrowser,
+    };
   }
 
   /**

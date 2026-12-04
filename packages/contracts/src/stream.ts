@@ -461,6 +461,17 @@ export const editThreadResponseSchema = streamThreadResponseSchema;
 export const listThreadMessagesResponseSchema = z.object({
   items: z.array(messageSchema),
   nextCursor: z.string().nullable().optional(),
+  /**
+   * Whether this chat has been near a browser (a browser selected OR
+   * `browser_used_at`, resolved through the root chat for a sub-agent child
+   * chat) — the same signal the backend's outward gate uses. Pagination
+   * independent and present on every page, so the chat view can gate remote
+   * markdown images even when the browser tool calls sit in an unloaded older
+   * window (Issue #810, I3). Optional for deploy safety: an older server omits
+   * it (the client falls back to its loaded-tool-call scan), and an older
+   * client ignores it. Carries nothing but this boolean.
+   */
+  threadUsedBrowser: z.boolean().optional(),
 });
 
 export const listThreadMessagesRequestSchema = z.object({

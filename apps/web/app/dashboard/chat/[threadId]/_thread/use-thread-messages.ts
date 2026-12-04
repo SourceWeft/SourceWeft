@@ -104,6 +104,16 @@ export function useThreadMessages({
   const [olderMessagesCursor, setOlderMessagesCursor] = useState<string | null>(
     null,
   );
+  // Server-computed, pagination-independent browser signal for the whole thread
+  // (a browser selected OR used, resolved through the root chat for a sub-agent
+  // child chat). `undefined` means the server has not told us yet — an older
+  // backend that omits the field, or before the first load — in which case the
+  // chat view falls back to its loaded-tool-call scan (Issue #810, I3). Only
+  // ever overwritten by a defined server value, so a later cursor read never
+  // clobbers a known signal back to unknown.
+  const [threadUsedBrowser, setThreadUsedBrowser] = useState<
+    boolean | undefined
+  >(undefined);
   const [isLoadingOlderMessages, setIsLoadingOlderMessages] = useState(false);
   const loadedThreadMessagesKeyRef = useRef<string | null>(null);
   // The workspace/thread whose active-run lookup has settled (loaded or gave
@@ -189,6 +199,7 @@ export function useThreadMessages({
         setStreamingAssistantSnapshot(null);
         clearTerminalLocalRunState();
         setOlderMessagesCursor(null);
+        setThreadUsedBrowser(undefined);
         setSettledActiveRunLookupKey(activeRunLookupKey);
         return "loaded";
       }
@@ -228,6 +239,10 @@ export function useThreadMessages({
             messagesResult.items,
           );
           setOlderMessagesCursor(messagesResult.nextCursor ?? null);
+          // Committed in the same batch as the messages, so an existing browser
+          // thread is guarded from first paint — never a frame where the
+          // messages are present but the signal is still unknown.
+          setThreadUsedBrowser(messagesResult.threadUsedBrowser);
           const runningRun = activeRun
             ? normalizeActiveThreadRun(activeRun)
             : null;
@@ -293,6 +308,7 @@ export function useThreadMessages({
               setMessages([]);
               setStreamingAssistantSnapshot(null);
               setOlderMessagesCursor(null);
+              setThreadUsedBrowser(undefined);
             }
             // Gave up: settle rather than block the composer forever. The
             // thread's reload/retry UX applies, and a send that races a
@@ -378,6 +394,11 @@ export function useThreadMessages({
           newestMessageCursorRef.current = nextWatermark;
           after = nextWatermark;
         }
+        // Keep the guard signal fresh if a browser was first used mid-session:
+        // only overwrite when the server actually returned it.
+        if (typeof result.threadUsedBrowser === "boolean") {
+          setThreadUsedBrowser(result.threadUsedBrowser);
+        }
         const newItems = mapThreadMessagesToChatMessages(result.items);
         setMessages((current) => {
           // Server copies win on id collision (listed last in the Map).
@@ -436,6 +457,9 @@ export function useThreadMessages({
         );
       });
       setOlderMessagesCursor(result.nextCursor ?? null);
+      if (typeof result.threadUsedBrowser === "boolean") {
+        setThreadUsedBrowser(result.threadUsedBrowser);
+      }
     } catch {
       toast.error(t("toasts.earlierMessagesLoadFailed"));
     } finally {
@@ -455,6 +479,7 @@ export function useThreadMessages({
     latestRunFailure,
     setLatestRunFailure,
     olderMessagesCursor,
+    threadUsedBrowser,
     reconcileCommittedArtifactOutputs,
     setMessages,
     setStreamingAssistantSnapshot,

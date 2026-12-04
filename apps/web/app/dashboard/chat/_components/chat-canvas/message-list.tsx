@@ -47,7 +47,6 @@ import {
   MessageBranchPrevious,
   MessageBranchSelector,
   MessageContent,
-  MessageResponse,
   MessageToolbar,
 } from "@sourceweft/ui-web/components/ai-elements/message";
 import {
@@ -888,7 +887,15 @@ function AssistantMessageBody({
                                 {t("messageList.instruction")}
                               </span>
                               <div className="pl-1 text-[13px] text-muted-foreground/75">
-                                <MessageResponse>{view.prompt}</MessageResponse>
+                                {/* The delegate prompt is model-authored
+                                    markdown, so it goes through the same guarded
+                                    image path as the report below it — a page
+                                    the agent drove could steer a remote image
+                                    URL into the sub-agent brief (Issue #810,
+                                    I3). */}
+                                <CitationAwareMessageResponse citations={undefined}>
+                                  {view.prompt}
+                                </CitationAwareMessageResponse>
                               </div>
                             </section>
                           ) : null}
@@ -1039,6 +1046,14 @@ type MessageListProps = {
   artifactStatuses?: ReadonlyMap<string, ArtifactStatusSnapshot>;
   allSources?: SourceItem[];
   hasOlderMessages?: boolean;
+  /**
+   * Server-computed, pagination-independent browser signal for the whole thread
+   * (a browser selected OR used, resolved through the root chat for a sub-agent
+   * child chat). `undefined` means the server has not told us (an older backend,
+   * or before load), in which case the remote-image guard falls back to the
+   * loaded-tool-call scan. See {@link resolveRemoteImageGuard} (Issue #810, I3).
+   */
+  threadUsedBrowser?: boolean;
   highlightedMessageId?: string | null;
   isLoadingOlderMessages?: boolean;
   isStreaming?: boolean;
@@ -1076,6 +1091,32 @@ type MessageListProps = {
 
 const MESSAGE_HISTORY_COLLAPSE_THRESHOLD = 140;
 const MESSAGE_HISTORY_VISIBLE_TAIL_COUNT = 100;
+
+/**
+ * Whether the assistant markdown must not auto-load cross-origin images on this
+ * thread (Issue #810, I3). On when EITHER the server's pagination-independent
+ * browser signal is true, OR the loaded message window already shows a browser
+ * tool call. The union covers both halves: the server signal fixes the
+ * pagination hole (a browser call in an unloaded older window still guards) and
+ * holds for non-creator viewers of a widened chat (whose browser calls are
+ * redacted) and for a child-thread view (the server resolves the root); the
+ * loaded-tool-call scan holds during the first browser turn before any refetch
+ * and right after the user picks a browser mid-session.
+ *
+ * Fail-open on `undefined` is deliberate: the signal is committed in the same
+ * render batch as the messages, so within one deploy there is never a frame
+ * where messages are present but the signal is unknown. The only time
+ * `undefined` coincides with rendered messages is the cross-deploy window where
+ * the backend has not yet shipped the field; failing closed there would blank
+ * remote images in every ordinary (non-browser) chat — the exact side effect we
+ * must avoid — so during that window we rely on the loaded-tool-call scan.
+ */
+export function resolveRemoteImageGuard(input: {
+  threadUsedBrowser?: boolean;
+  loadedWindowUsedBrowser: boolean;
+}): boolean {
+  return input.threadUsedBrowser === true || input.loadedWindowUsedBrowser;
+}
 
 type SelectedSourceIdsResolver = {
   resolve: (version: MessageVersion) => string[];
@@ -1596,6 +1637,7 @@ function MessageListContent({
   allSources = [],
   artifactStatuses,
   hasOlderMessages = false,
+  threadUsedBrowser,
   highlightedMessageId = null,
   isLoadingOlderMessages = false,
   isStreaming = false,
@@ -1620,14 +1662,11 @@ function MessageListContent({
         .flatMap((group) => group.versions.map((version) => version.id)),
     [messageGroups],
   );
-  // Once any turn in this chat has called a browser tool, the assistant markdown
-  // can carry a page-steered image whose load leaks data to a foreign host, so
-  // remote images are gated for every message here (Issue #810, I3). Derived
-  // from the tool calls already in the thread, the signal survives reload, a
-  // browser deselect (the calls remain), streaming (a browser call lands before
-  // the image it produced), and non-creator viewers of a widened chat (a
-  // redacted browser call still carries its tool name).
-  const chatUsedBrowser = useMemo(
+  // Scan of the LOADED message window for a browser tool call. On its own this
+  // misses a browser call that sits in an unloaded older page (the thread view
+  // is paginated), which is why the guard also uses the server's whole-thread
+  // signal below (Issue #810, I3).
+  const loadedWindowUsedBrowser = useMemo(
     () =>
       messageGroups.some((group) =>
         group.versions.some((version) =>
@@ -1638,6 +1677,13 @@ function MessageListContent({
       ),
     [messageGroups],
   );
+  // The remote-image guard: the server's pagination-independent signal OR the
+  // loaded-window scan. See {@link resolveRemoteImageGuard} for why `undefined`
+  // from the server falls back to the scan rather than failing closed.
+  const blockRemoteImages = resolveRemoteImageGuard({
+    threadUsedBrowser,
+    loadedWindowUsedBrowser,
+  });
   const { notes: savedNotes, markSaved } = useSavedNotes(
     workspaceId,
     assistantMessageIds,
@@ -1742,7 +1788,7 @@ function MessageListContent({
   }, []);
 
   return (
-    <RemoteImageGuardContext.Provider value={chatUsedBrowser}>
+    <RemoteImageGuardContext.Provider value={blockRemoteImages}>
     <Conversation
       className="h-full min-h-0 flex-1 overflow-hidden [scrollbar-gutter:stable]"
       targetScrollTop={conversationScrollTop}

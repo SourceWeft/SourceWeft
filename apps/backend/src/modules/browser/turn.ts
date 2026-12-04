@@ -103,6 +103,40 @@ async function threadHasBrowserSignal(threadId: string): Promise<boolean> {
   return row.usedAt !== null || row.bindingUserId !== null;
 }
 
+/**
+ * The chat view's remote-image guard signal for a thread, given its own browser
+ * signal and (for a sub-agent child chat) its root chat's. Same rule as the
+ * outward gate's `isBrowserTurn` (a browser selected OR used, inherited through
+ * the root), kept pure so the whole matrix — including the child-thread case —
+ * is testable without a database (Issue #810, I3).
+ */
+export function computeThreadBrowserGuard(input: {
+  ownSignal: boolean;
+  rootSignal: boolean;
+}): boolean {
+  return input.ownSignal || input.rootSignal;
+}
+
+/**
+ * Whether the chat view must gate remote markdown images for this thread: the
+ * same browser signal the outward gate uses, resolved through the ROOT thread
+ * for a sub-agent child chat, so a standalone child-thread view of a browser
+ * chat is guarded too. A boolean the message-list read returns to every viewer
+ * allowed to see the thread; it leaks nothing else (Issue #810, I3).
+ */
+export async function threadBrowserGuardSignal(thread: {
+  id: string;
+  parentThreadId: string | null;
+}): Promise<boolean> {
+  const [ownSignal, rootSignal] = await Promise.all([
+    threadHasBrowserSignal(thread.id),
+    thread.parentThreadId !== null
+      ? threadHasBrowserSignal(thread.parentThreadId)
+      : Promise.resolve(false),
+  ]);
+  return computeThreadBrowserGuard({ ownSignal, rootSignal });
+}
+
 type BrowserTurnState = {
   usedAt: Date | null;
   bindingUserId: string | null;
