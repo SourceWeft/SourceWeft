@@ -4853,6 +4853,7 @@
       "button": "导入 Markdown",
       "failed": "无法导入这些文件，请重试。",
       "refused": "没有导入任何内容。请修正这些文件后重新上传。",
+      "imageTooLarge": "这张图片超过 {megabytes} MB。",
       "done": "已导入 {count} 个文件：新增 {created} 个，更新 {updated} 个。",
       "doneHint": "新文章在你发布之前都是草稿。更新的文章保持原来的状态。"
     },

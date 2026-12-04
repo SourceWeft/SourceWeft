@@ -4862,6 +4862,7 @@
       "button": "匯入 Markdown",
       "failed": "無法匯入這些檔案，請重試。",
       "refused": "沒有匯入任何內容。請修正這些檔案後重新上傳。",
+      "imageTooLarge": "這張圖片超過 {megabytes} MB。",
       "done": "已匯入 {count} 個檔案：新增 {created} 個，更新 {updated} 個。",
       "doneHint": "新文章在你發布之前都是草稿。更新的文章保持原來的狀態。"
     },

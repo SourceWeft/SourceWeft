@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
-import { renderMarkdownContent } from "./markdown-renderer";
+import { BLOG_IMPORT_IMAGE_MAX_BYTES } from "@sourceweft/contracts";
+import { join, posix, relative, sep } from "node:path";
+import { buildBlogAssetStorageKey } from "./asset-key";
+import {
+  renderMarkdownContent,
+  UnsupportedMarkdownError,
+} from "./markdown-renderer";
 import {
   parseMarkdownPost,
   validateMarkdownPosts,
@@ -12,10 +17,41 @@ import type { RenderedBlogContent } from "./notion-renderer";
 /** One Markdown article as text, with the name it is reported under. */
 export type MarkdownFile = { path: string; content: string };
 
+/**
+ * One image file that came with the articles. An article names it by its path
+ * relative to the article's own file: `![alt](shot.png)` beside `en.md`.
+ */
+export type MarkdownImageFile = { path: string; bytes: Uint8Array };
+
+/** An image an article uses, checked and addressed but not yet stored. */
+export type PreparedMarkdownImage = {
+  path: string;
+  bytes: Uint8Array;
+  contentType: string;
+  sha256: string;
+  storageKey: string;
+  publicUrl: string;
+};
+
 export type PreparedMarkdownPost = {
   post: ParsedMarkdownPost;
   rendered: RenderedBlogContent;
+  images: PreparedMarkdownImage[];
 };
+
+export type PrepareMarkdownOptions = {
+  images?: MarkdownImageFile[];
+  /**
+   * The public address of a storage key. Absent on a deployment without the
+   * public bucket, where an article with images is refused.
+   */
+  publicUrl?: (storageKey: string) => string;
+};
+
+/** The largest image file an article may carry. */
+export const MARKDOWN_IMAGE_MAX_BYTES = BLOG_IMPORT_IMAGE_MAX_BYTES;
+
+const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
 
 /** Every problem found in a batch of Markdown articles, per file. */
 export class MarkdownImportError extends Error {
@@ -23,7 +59,9 @@ export class MarkdownImportError extends Error {
     super(
       problems
         .map((problem) =>
-          problem.path ? `${problem.path}: ${problem.message}` : problem.message,
+          problem.path
+            ? `${problem.path}: ${problem.message}`
+            : problem.message,
         )
         .join("\n"),
     );
@@ -62,6 +100,7 @@ export type WriteMarkdownPostsOptions = {
  */
 export function prepareMarkdownPosts(
   files: MarkdownFile[],
+  options: PrepareMarkdownOptions = {},
 ): PreparedMarkdownPost[] {
   if (files.length === 0) {
     throw new MarkdownImportError([
@@ -71,10 +110,30 @@ export function prepareMarkdownPosts(
 
   const problems: Array<{ path: string; message: string }> = [];
   const prepared: PreparedMarkdownPost[] = [];
+  const imageFiles = new Map(
+    (options.images ?? []).map((image) => [posix.normalize(image.path), image]),
+  );
+  const usedImages = new Set<string>();
   for (const file of files) {
     try {
       const post = parseMarkdownPost(file.content, file.path);
-      prepared.push({ post, rendered: renderMarkdownContent(post.body) });
+      const images = new Map<string, PreparedMarkdownImage>();
+      const rendered = renderMarkdownContent(post.body, (source) => {
+        const path = resolveImagePath(file.path, source);
+        const image = imageFiles.get(path);
+        if (!image) {
+          throw new UnsupportedMarkdownError(
+            `Image file is not in this import: ${path}`,
+          );
+        }
+        usedImages.add(path);
+        const prepared =
+          images.get(path) ??
+          prepareImage(image, path, post, options.publicUrl);
+        images.set(path, prepared);
+        return prepared.publicUrl;
+      });
+      prepared.push({ post, rendered, images: [...images.values()] });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // The parser prefixes its own message with the path; say it once.
@@ -84,6 +143,19 @@ export function prepareMarkdownPosts(
           ? message.slice(file.path.length + 1).trim()
           : message,
       });
+    }
+  }
+  // An image no article shows is most often a mistyped name.
+  // Reported only for a batch that is otherwise sound: a refused article
+  // leaves its own images unused.
+  if (problems.length === 0) {
+    for (const path of imageFiles.keys()) {
+      if (!usedImages.has(path)) {
+        problems.push({
+          path,
+          message: "No article in this import uses this image",
+        });
+      }
     }
   }
   if (problems.length > 0) {
@@ -103,7 +175,91 @@ export function prepareMarkdownPosts(
   return prepared;
 }
 
-/** Write prepared articles to `blog_posts`, marked as Markdown-sourced. */
+/** `source` as written in the article at `articlePath`, as an import path. */
+function resolveImagePath(articlePath: string, source: string) {
+  let decoded = source;
+  try {
+    decoded = decodeURIComponent(source);
+  } catch {
+    // Not percent-encoded; the name is taken as written.
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(decoded) || decoded.startsWith("/")) {
+    throw new UnsupportedMarkdownError(
+      `An image must be a file imported with the article, named by its path beside the article: ${source}`,
+    );
+  }
+  const path = posix.normalize(posix.join(posix.dirname(articlePath), decoded));
+  if (path.startsWith("..")) {
+    throw new UnsupportedMarkdownError(
+      `Image path leaves the imported folder: ${source}`,
+    );
+  }
+  return path;
+}
+
+function prepareImage(
+  image: MarkdownImageFile,
+  path: string,
+  post: ParsedMarkdownPost,
+  publicUrl: PrepareMarkdownOptions["publicUrl"],
+): PreparedMarkdownImage {
+  const contentType = sniffImageType(image.bytes);
+  if (!contentType) {
+    throw new UnsupportedMarkdownError(
+      `Image must be a PNG, JPEG, WebP or GIF file: ${path}`,
+    );
+  }
+  if (image.bytes.byteLength > MARKDOWN_IMAGE_MAX_BYTES) {
+    throw new UnsupportedMarkdownError(
+      `Image is larger than ${MARKDOWN_IMAGE_MAX_BYTES / 1024 / 1024} MB: ${path}`,
+    );
+  }
+  if (!publicUrl) {
+    throw new UnsupportedMarkdownError(
+      "Images need the public asset bucket (PUBLIC_S3_*), which this deployment does not have",
+    );
+  }
+  const sha256 = createHash("sha256").update(image.bytes).digest("hex");
+  const storageKey = buildBlogAssetStorageKey({
+    articleId: post.articleId,
+    locale: post.locale,
+    sha256,
+    fileName: posix.basename(path),
+  });
+  return {
+    path,
+    bytes: image.bytes,
+    contentType,
+    sha256,
+    storageKey,
+    publicUrl: publicUrl(storageKey),
+  };
+}
+
+/** The image type the bytes themselves say, whatever the file is called. */
+function sniffImageType(bytes: Uint8Array) {
+  const starts = (signature: number[], offset = 0) =>
+    signature.every((byte, index) => bytes[offset + index] === byte);
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return "image/png";
+  }
+  if (starts([0xff, 0xd8, 0xff])) {
+    return "image/jpeg";
+  }
+  if (starts([0x47, 0x49, 0x46, 0x38])) {
+    return "image/gif";
+  }
+  if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) {
+    return "image/webp";
+  }
+  return null;
+}
+
+/**
+ * Write prepared articles to `blog_posts`, marked as Markdown-sourced. An
+ * article's images are stored before its row, so a public article never
+ * points at a picture that is not there yet.
+ */
 export async function writeMarkdownPosts(
   prepared: PreparedMarkdownPost[],
   options: WriteMarkdownPostsOptions = {},
@@ -112,10 +268,31 @@ export async function writeMarkdownPosts(
   // needs no database connection.
   const {
     BLOG_SOURCE_MARKDOWN,
+    buildBlogAssetId,
     buildBlogPostId,
     getBlogPostStates,
+    pruneBlogAssets,
+    upsertBlogAsset,
     upsertBlogPost,
   } = await import("./repository");
+
+  const stored = new Map<string, { bucket: string }>();
+  if (prepared.some((entry) => entry.images.length > 0)) {
+    const { putPublicObject } = await import("../../shared/public-storage");
+    for (const image of prepared.flatMap((entry) => entry.images)) {
+      if (stored.has(image.storageKey)) {
+        continue;
+      }
+      const object = await putPublicObject({
+        key: image.storageKey,
+        body: Buffer.from(image.bytes),
+        contentType: image.contentType,
+        // The key carries the content hash, so the object never changes.
+        cacheControl: "public, max-age=31536000, immutable",
+      });
+      stored.set(image.storageKey, { bucket: object.bucket });
+    }
+  }
 
   const ids = prepared.map(({ post }) =>
     buildBlogPostId(post.articleId, post.locale),
@@ -125,7 +302,7 @@ export async function writeMarkdownPosts(
     : new Map<string, never>();
 
   const written: Array<{ id: string; created: boolean }> = [];
-  for (const [index, { post, rendered }] of prepared.entries()) {
+  for (const [index, { post, rendered, images }] of prepared.entries()) {
     const id = ids[index]!;
     const current = existing.get(id);
     await upsertBlogPost({
@@ -163,6 +340,34 @@ export async function writeMarkdownPosts(
         tags: post.tags,
       },
     });
+    const assetIds: string[] = [];
+    for (const image of images) {
+      const assetId = buildBlogAssetId({
+        postId: id,
+        kind: "content_image",
+        sha256: image.sha256,
+      });
+      await upsertBlogAsset({
+        id: assetId,
+        postId: id,
+        assetKind: "content_image",
+        asset: {
+          storageBucket: stored.get(image.storageKey)?.bucket ?? "",
+          storageKey: image.storageKey,
+          publicUrl: image.publicUrl,
+          contentType: image.contentType,
+          sizeBytes: image.bytes.byteLength,
+          sha256: image.sha256,
+          sourceUrlHash: createHash("sha256")
+            .update(`markdown:${image.path}`)
+            .digest("hex"),
+        },
+        altText: null,
+      });
+      assetIds.push(assetId);
+    }
+    // Images the article no longer shows stop being listed as its assets.
+    await pruneBlogAssets({ postId: id, keepAssetIds: assetIds });
     written.push({ id, created: !current });
   }
 
@@ -184,13 +389,28 @@ export async function importMarkdownBlog(
     throw new Error(`No .md files found under ${options.dir}`);
   }
 
+  const importPath = (path: string) =>
+    relative(options.dir, path).split(sep).join("/");
+  const imagePaths = await listFiles(options.dir, IMAGE_EXTENSIONS);
   const prepared = prepareMarkdownPosts(
     await Promise.all(
       paths.map(async (path) => ({
-        path: relative(options.dir, path),
+        path: importPath(path),
         content: await readFile(path, "utf8"),
       })),
     ),
+    {
+      images: await Promise.all(
+        imagePaths.map(async (path) => ({
+          path: importPath(path),
+          bytes: await readFile(path),
+        })),
+      ),
+      publicUrl:
+        imagePaths.length > 0
+          ? await publicUrlFor(validateOnly || dryRun)
+          : undefined,
+    },
   );
 
   const result: ImportMarkdownBlogResult = {
@@ -214,7 +434,24 @@ export async function importMarkdownBlog(
   return result;
 }
 
-async function listMarkdownFiles(dir: string): Promise<string[]> {
+/**
+ * How image addresses are built. A run that writes nothing needs no bucket:
+ * its addresses are stand-ins nobody is served.
+ */
+async function publicUrlFor(writesNothing: boolean) {
+  if (writesNothing) {
+    return (storageKey: string) => `https://assets.invalid/${storageKey}`;
+  }
+  const { isPublicStorageConfigured, publicObjectUrl } =
+    await import("../../shared/public-storage");
+  return isPublicStorageConfigured() ? publicObjectUrl : undefined;
+}
+
+function listMarkdownFiles(dir: string) {
+  return listFiles(dir, [".md"]);
+}
+
+async function listFiles(dir: string, extensions: string[]): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const files: string[] = [];
   for (const entry of entries) {
@@ -223,8 +460,13 @@ async function listMarkdownFiles(dir: string): Promise<string[]> {
     }
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      files.push(...(await listMarkdownFiles(path)));
-    } else if (entry.isFile() && entry.name.endsWith(".md")) {
+      files.push(...(await listFiles(path, extensions)));
+    } else if (
+      entry.isFile() &&
+      extensions.some((extension) =>
+        entry.name.toLowerCase().endsWith(extension),
+      )
+    ) {
       files.push(path);
     }
   }

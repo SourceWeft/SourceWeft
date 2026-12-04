@@ -21,6 +21,10 @@ import {
   listBlogArticlesForAdmin,
   setBlogPostStatus,
 } from "../../modules/blog/repository";
+import {
+  isPublicStorageConfigured,
+  publicObjectUrl,
+} from "../../shared/public-storage";
 import { ApiError, ApiResponse } from "../response/api-response";
 import { requireSkillMarketAdmin } from "./skills-market-admin";
 
@@ -126,7 +130,10 @@ export function registerBlogAdminRoutes(app: Hono) {
   app.post(`${BASE}/posts/:id/status`, async (c) => {
     await requireSkillMarketAdmin(c);
     const input = await body(c, setBlogAdminPostStatusRequestSchema);
-    const row = await setBlogPostStatus({ id: postId(c), status: input.status });
+    const row = await setBlogPostStatus({
+      id: postId(c),
+      status: input.status,
+    });
     if (!row) throw ApiError.notFound("Post not found");
     return ApiResponse.success(c, toDetail(row));
   });
@@ -138,7 +145,13 @@ export function registerBlogAdminRoutes(app: Hono) {
 
     let prepared: ReturnType<typeof prepareMarkdownPosts>;
     try {
-      prepared = prepareMarkdownPosts(input.files);
+      prepared = prepareMarkdownPosts(input.files, {
+        images: (input.images ?? []).map((image) => ({
+          path: image.path,
+          bytes: Buffer.from(image.contentBase64, "base64"),
+        })),
+        publicUrl: isPublicStorageConfigured() ? publicObjectUrl : undefined,
+      });
     } catch (error) {
       if (error instanceof MarkdownImportError) {
         throw ApiError.validation({ problems: error.problems });

@@ -170,6 +170,15 @@ function textFile(content: string, name: string) {
   return file;
 }
 
+// jsdom's File has no arrayBuffer() either.
+function imageFile(bytes: number[], name: string) {
+  const file = new File([new Uint8Array(bytes)], name, { type: "image/png" });
+  Object.defineProperty(file, "arrayBuffer", {
+    value: async () => new Uint8Array(bytes).buffer,
+  });
+  return file;
+}
+
 async function upload(files: File[] = [textFile("x", "en.md")]) {
   const input = container.querySelector<HTMLInputElement>(
     '[data-testid="blog-import-input"]',
@@ -335,14 +344,41 @@ test("importing files sends their text, reports the result and reloads", async (
     textFile("---\narticleId: a\n---\n正文", "zh-CN.md"),
   ]);
 
-  expect(api.importBlogMarkdown).toHaveBeenCalledWith([
-    { path: "en.md", content: "---\narticleId: a\n---\nBody" },
-    { path: "zh-CN.md", content: "---\narticleId: a\n---\n正文" },
-  ]);
+  expect(api.importBlogMarkdown).toHaveBeenCalledWith(
+    [
+      { path: "en.md", content: "---\narticleId: a\n---\nBody" },
+      { path: "zh-CN.md", content: "---\narticleId: a\n---\n正文" },
+    ],
+    [],
+  );
   expect(container.textContent).toContain(
     "Imported 2 files: 1 new, 1 updated.",
   );
   expect(views()).toEqual([DEFAULT_BLOG_VIEW, DEFAULT_BLOG_VIEW]);
+});
+
+test("importing sends image files apart from the articles, as base64", async () => {
+  api.listBlogAdminPosts.mockResolvedValue(response([]));
+  api.importBlogMarkdown.mockResolvedValue(imported);
+  await render();
+  await upload([textFile("Body", "en.md"), imageFile([1, 2, 250], "shot.png")]);
+
+  expect(api.importBlogMarkdown).toHaveBeenCalledWith(
+    [{ path: "en.md", content: "Body" }],
+    [{ path: "shot.png", contentBase64: btoa("\x01\x02\xfa") }],
+  );
+});
+
+test("an image over the size limit is refused before anything is sent", async () => {
+  api.listBlogAdminPosts.mockResolvedValue(response([]));
+  await render();
+  const large = imageFile([1], "huge.png");
+  Object.defineProperty(large, "size", { value: 4 * 1024 * 1024 + 1 });
+  await upload([textFile("Body", "en.md"), large]);
+
+  expect(api.importBlogMarkdown).not.toHaveBeenCalled();
+  expect(container.textContent).toContain("huge.png");
+  expect(container.textContent).toContain("This image is larger than 4 MB.");
 });
 
 test("an import goes to page 1, keeping the search and filter", async () => {

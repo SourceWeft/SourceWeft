@@ -44,14 +44,22 @@ export {
   setBlogPostStatus,
   pruneBlogAssets,
 } from "./repository";
-export type { BlogPostStatus, BlogAssetKind, BlogPostUpsertInput } from "./repository";
+export type {
+  BlogPostStatus,
+  BlogAssetKind,
+  BlogPostUpsertInput,
+} from "./repository";
 export { syncNotionBlog, parseSyncLocale } from "./sync";
 export type { SyncNotionBlogOptions, SyncNotionBlogResult } from "./sync";
-export { renderMarkdownContent, UnsupportedMarkdownError } from "./markdown-renderer";
+export {
+  renderMarkdownContent,
+  UnsupportedMarkdownError,
+} from "./markdown-renderer";
 export { parseMarkdownPost, validateMarkdownPosts } from "./markdown-source";
 export type { ParsedMarkdownPost } from "./markdown-source";
 export {
   importMarkdownBlog,
+  MARKDOWN_IMAGE_MAX_BYTES,
   MarkdownImportError,
   prepareMarkdownPosts,
   writeMarkdownPosts,
@@ -60,5 +68,6 @@ export type {
   ImportMarkdownBlogOptions,
   ImportMarkdownBlogResult,
   MarkdownFile,
+  MarkdownImageFile,
   PreparedMarkdownPost,
 } from "./import-markdown";
