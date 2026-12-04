@@ -28,17 +28,30 @@ iframe {
   opacity: 0.5;
 }
 
-#capture-bar {
+#panel-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 8px;
   align-items: center;
+  justify-content: flex-end;
   padding: 4px 8px;
   border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent);
   font-size: 12px;
 }
 
-#capture-bar button {
+/* Nothing to say and no entry to offer: the app gets the whole panel. */
+#panel-bar:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+#capture-bar {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+
+#panel-bar button {
   padding: 2px 10px;
 }
 
@@ -72,7 +85,8 @@ iframe {
 #retry[hidden],
 #ask[hidden],
 #capture-bar[hidden],
-#save-link[hidden] {
+#save-link[hidden],
+#browser-control[hidden] {
   display: none;
 }
 

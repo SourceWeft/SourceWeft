@@ -7,10 +7,13 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <div id="capture-bar" hidden>
-      <span id="capture-status" role="status"></span>
-      <button id="save-link" type="button" hidden></button>
-    </div>
+    <header id="panel-bar">
+      <div id="capture-bar" hidden>
+        <span id="capture-status" role="status"></span>
+        <button id="save-link" type="button" hidden></button>
+      </div>
+      <button id="browser-control" type="button" hidden></button>
+    </header>
     <section id="ask" role="dialog" aria-modal="true" hidden>
       <div id="ask-text"></div>
       <button id="ask-agree" type="button"></button>

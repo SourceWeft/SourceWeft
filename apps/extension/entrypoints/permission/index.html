@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="manifest.include" content="['chrome']" />
+    <title>SourceWeft</title>
+    <link rel="stylesheet" href="../browser-control/style.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <h1 id="title"></h1>
+      <section id="question" hidden>
+        <p id="wants"></p>
+        <p id="action"></p>
+        <p id="origin" dir="ltr"></p>
+        <p id="address-label"></p>
+        <p id="address" dir="ltr"></p>
+        <p id="scope"></p>
+        <div class="choices">
+          <button id="once" type="button"></button>
+          <button id="site" type="button"></button>
+          <button id="deny" type="button"></button>
+        </div>
+      </section>
+      <p id="expired" role="status" hidden></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
