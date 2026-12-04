@@ -69,6 +69,12 @@ function renderRouterNote(triggerId: string, note: string): string {
 export const ROUTER_NOTE_EXCEPTION_LINE =
   "Exception: `<router-note>` is the assistant's instruction for this delivery.";
 
+/** Last line of a delivery that holds a member's message: the language rule
+ * again, after the ticket's title and goal, which the Router wrote and
+ * which may be in another language. */
+export const WORKER_LANGUAGE_REMINDER_LINE =
+  "Write your answer and `report` in the language of the member's message above, even when the ticket's Title and Goal are in another language.";
+
 export function renderWorkerDelivery(input: WorkerDeliveryInput): string {
   const lines: string[] = [HEADINGS[input.kind]];
   if (input.kind === "retry") {
@@ -86,6 +92,9 @@ export function renderWorkerDelivery(input: WorkerDeliveryInput): string {
       if (trigger.routerNote)
         lines.push(renderRouterNote(trigger.id, trigger.routerNote));
     }
+  }
+  if (input.triggers.some((trigger) => trigger.source === "member_message")) {
+    lines.push("", WORKER_LANGUAGE_REMINDER_LINE);
   }
   return lines.join("\n");
 }

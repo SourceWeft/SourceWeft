@@ -255,16 +255,22 @@ async function routeRefusal(
   return null;
 }
 
+/** On every field a member or a worker reads, so the rule sits where the
+ * model fills them in: recent feed and related tickets in another language
+ * must not decide it. */
+const MEMBER_LANGUAGE_NOTE =
+  "In the language of the member's message it is about, even when the recent feed or related tickets are in another language.";
+
 const createTicketSchema = z.object({
-  title: z.string().trim().min(1).max(120),
-  goal: z.string().trim().min(1).max(2000),
+  title: z.string().trim().min(1).max(120).describe(MEMBER_LANGUAGE_NOTE),
+  goal: z.string().trim().min(1).max(2000).describe(MEMBER_LANGUAGE_NOTE),
   triggerIds: z.array(z.string().min(1)).min(1),
 });
 
 const routeToTicketSchema = z.object({
   ticketId: z.string().min(1),
   triggerIds: z.array(z.string().min(1)).min(1),
-  note: z.string().trim().max(2000).optional(),
+  note: z.string().trim().max(2000).optional().describe(MEMBER_LANGUAGE_NOTE),
 });
 
 const ignoreSchema = z.object({
@@ -273,7 +279,12 @@ const ignoreSchema = z.object({
 });
 
 const saySchema = z.object({
-  text: z.string().trim().min(1).max(ASSISTANT_LIMITS.routerSayMaxChars),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(ASSISTANT_LIMITS.routerSayMaxChars)
+    .describe(MEMBER_LANGUAGE_NOTE),
   replyToTriggerId: z.string().min(1).optional(),
 });
 

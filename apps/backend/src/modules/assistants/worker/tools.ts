@@ -110,10 +110,27 @@ export type WorkerReportStatus = (typeof WORKER_REPORT_STATUSES)[number];
 const REPORT_SUMMARY_MAX = 2000;
 const REPORT_QUESTION_MAX = 500;
 
+/** On the fields a member reads, so the rule sits where the model fills
+ * them in: a ticket whose title and goal are in another language must not
+ * decide the language of the report. */
+const REPORT_LANGUAGE_NOTE =
+  "In the language of the member's message for this ticket, even when the ticket's title, its goal or the sources are in another language.";
+
 const reportSchema = z.object({
   status: z.enum(WORKER_REPORT_STATUSES),
-  summary: z.string().trim().min(1).max(REPORT_SUMMARY_MAX),
-  question: z.string().trim().min(1).max(REPORT_QUESTION_MAX).optional(),
+  summary: z
+    .string()
+    .trim()
+    .min(1)
+    .max(REPORT_SUMMARY_MAX)
+    .describe(REPORT_LANGUAGE_NOTE),
+  question: z
+    .string()
+    .trim()
+    .min(1)
+    .max(REPORT_QUESTION_MAX)
+    .optional()
+    .describe(REPORT_LANGUAGE_NOTE),
 });
 
 /** Done or no longer needed: the ticket rests. Anything else needs a person. */
@@ -152,7 +169,7 @@ export function createReportTool(
     {
       name: "report",
       description:
-        "Report where this ticket stands. Call it when you finish or get stuck. status: ready (done), waiting (needs a person's answer; put it in question), blocked (stuck), failed, dropped (no longer needed). summary: the result itself when it fits in 2000 characters; otherwise a short abstract saying the full result is in your final answer in this ticket's conversation. question: one question for the member paying for this ticket (at most 500 characters); they are notified. 报告工单进展：完成或卡住时必须调用。summary 放得下（2000 字符以内）时写结果本身，否则写简短摘要，并说明完整结果在本工单对话里你的最终回答中。",
+        "Report where this ticket stands. Call it when you finish or get stuck. status: ready (done), waiting (needs a person's answer; put it in question), blocked (stuck), failed, dropped (no longer needed). summary: the result itself when it fits in 2000 characters; otherwise a short abstract saying the full result is in your final answer in this ticket's conversation. question: one question for the member paying for this ticket (at most 500 characters); they are notified. Write summary and question in the language of the member's message for this ticket.",
       schema: reportSchema,
     },
   );
