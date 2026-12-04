@@ -17,14 +17,28 @@ type Rendered = { html: string; text: string };
 const SITE_HOSTS = new Set(["sourceweft.com", "www.sourceweft.com"]);
 
 /**
+ * Where an image in the article is served from. `source` is the image's
+ * address as written; the resolver throws `UnsupportedMarkdownError` for one
+ * it cannot place.
+ */
+export type MarkdownImageResolver = (source: string) => string;
+
+/**
  * Markdown article body → the HTML shapes the Notion renderer produces, so the
  * article styles and the public pages treat both sources alike: `#`/`##` become
- * `<h2 id>`, deeper headings `<h3 id>`, tables sit in `.blog-table`, and raw
- * HTML in the source is shown as text, never emitted as markup.
+ * `<h2 id>`, deeper headings `<h3 id>`, tables sit in `.blog-table`, an image alone in its paragraph
+ * becomes a `<figure>`, and raw HTML in the source is shown as text, never
+ * emitted as markup.
  */
-export function renderMarkdownContent(markdown: string): RenderedBlogContent {
-  const rendered = renderBlocks(Lexer.lex(markdown));
-  const contentHtml = rendered.map((part) => part.html).filter(Boolean).join("\n");
+export function renderMarkdownContent(
+  markdown: string,
+  resolveImage: MarkdownImageResolver = refuseImage,
+): RenderedBlogContent {
+  const rendered = renderBlocks(Lexer.lex(markdown), resolveImage);
+  const contentHtml = rendered
+    .map((part) => part.html)
+    .filter(Boolean)
+    .join("\n");
   const contentText = compactText(
     rendered
       .map((part) => part.text)
@@ -43,11 +57,25 @@ export function renderMarkdownContent(markdown: string): RenderedBlogContent {
   };
 }
 
-function renderBlocks(tokens: Token[]): Rendered[] {
-  return tokens.map(renderBlock).filter((part) => part.html || part.text);
+const refuseImage: MarkdownImageResolver = () => {
+  throw new UnsupportedMarkdownError(
+    "This article has an image, and no image files came with it",
+  );
+};
+
+function renderBlocks(
+  tokens: Token[],
+  resolveImage: MarkdownImageResolver,
+): Rendered[] {
+  return tokens
+    .map((token) => renderBlock(token, resolveImage))
+    .filter((part) => part.html || part.text);
 }
 
-function renderBlock(token: Token): Rendered {
+function renderBlock(
+  token: Token,
+  resolveImage: MarkdownImageResolver,
+): Rendered {
   switch (token.type) {
     case "space":
       return { html: "", text: "" };
@@ -62,6 +90,10 @@ function renderBlock(token: Token): Rendered {
     }
     case "paragraph": {
       const paragraph = token as Tokens.Paragraph;
+      const image = soleImage(paragraph.tokens);
+      if (image) {
+        return renderFigure(image, resolveImage);
+      }
       return {
         html: `<p>${renderInline(paragraph.tokens)}</p>`,
         text: plainText(paragraph.tokens).trim(),
@@ -70,15 +102,22 @@ function renderBlock(token: Token): Rendered {
     case "text": {
       // A tight list item's content arrives as a block-level text token.
       const text = token as Tokens.Text;
+      const image = soleImage(text.tokens ?? []);
+      if (image) {
+        return renderFigure(image, resolveImage);
+      }
       return {
         html: renderInline(text.tokens ?? [text]),
         text: plainText(text.tokens ?? [text]).trim(),
       };
     }
     case "list":
-      return renderList(token as Tokens.List);
+      return renderList(token as Tokens.List, resolveImage);
     case "blockquote": {
-      const parts = renderBlocks((token as Tokens.Blockquote).tokens);
+      const parts = renderBlocks(
+        (token as Tokens.Blockquote).tokens,
+        resolveImage,
+      );
       return {
         html: `<blockquote>${parts.map((part) => part.html).join("\n")}</blockquote>`,
         text: joinText(parts),
@@ -115,7 +154,43 @@ function renderBlock(token: Token): Rendered {
   }
 }
 
-function renderList(list: Tokens.List): Rendered {
+/** The image of a paragraph that holds one image and nothing else. */
+function soleImage(tokens: Token[]): Tokens.Image | null {
+  const content = tokens.filter(
+    (token) => !(token.type === "text" && !(token as Tokens.Text).text.trim()),
+  );
+  return content.length === 1 && content[0]?.type === "image"
+    ? (content[0] as Tokens.Image)
+    : null;
+}
+
+/**
+ * `![alt](file "caption")` on its own line: the same `<figure>` the Notion
+ * renderer writes. The alt text is required, since an empty one tells a
+ * screen reader the picture is decoration.
+ */
+function renderFigure(
+  image: Tokens.Image,
+  resolveImage: MarkdownImageResolver,
+): Rendered {
+  const alt = decodeEntities(image.text).trim();
+  if (!alt) {
+    throw new UnsupportedMarkdownError(
+      `Image needs alt text, as ![what it shows](${image.href})`,
+    );
+  }
+  const caption = (image.title ?? "").trim();
+  const url = resolveImage(image.href);
+  return {
+    html: `<figure><img src="${escapeAttribute(url)}" alt="${escapeAttribute(alt)}">${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`,
+    text: caption,
+  };
+}
+
+function renderList(
+  list: Tokens.List,
+  resolveImage: MarkdownImageResolver,
+): Rendered {
   const tag = list.ordered ? "ol" : "ul";
   const start =
     list.ordered && typeof list.start === "number" && list.start !== 1
@@ -124,6 +199,7 @@ function renderList(list: Tokens.List): Rendered {
   const items = list.items.map((item) => {
     const parts = renderBlocks(
       item.tokens.filter((child) => child.type !== "checkbox"),
+      resolveImage,
     );
     const html = parts.map((part) => part.html).join("\n");
     const checkbox = item.task
@@ -174,7 +250,9 @@ function renderInlineToken(token: Token): string {
   switch (token.type) {
     case "text": {
       const text = token as Tokens.Text;
-      return text.tokens ? renderInline(text.tokens) : escapeHtml(literal(text));
+      return text.tokens
+        ? renderInline(text.tokens)
+        : escapeHtml(literal(text));
     }
     case "escape":
       return escapeHtml((token as Tokens.Escape).text);
@@ -194,7 +272,7 @@ function renderInlineToken(token: Token): string {
       return escapeHtml((token as Tokens.HTML).text);
     case "image":
       throw new UnsupportedMarkdownError(
-        "Images are not supported in Markdown articles yet",
+        "An image must be alone in its own paragraph, not inside a sentence, a link or a table",
       );
     default:
       throw new UnsupportedMarkdownError(

@@ -86,6 +86,11 @@ export type SetBlogAdminPostStatusRequest = z.infer<
   typeof setBlogAdminPostStatusRequestSchema
 >;
 
+/** The largest image file an import may carry, before base64. */
+export const BLOG_IMPORT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+/** The most image files one import may carry. */
+export const BLOG_IMPORT_MAX_IMAGES = 30;
+
 // POST /v1/blog/admin/import
 export const importBlogMarkdownRequestSchema = z.object({
   files: z
@@ -97,6 +102,20 @@ export const importBlogMarkdownRequestSchema = z.object({
     )
     .min(1)
     .max(100),
+  // The image files the articles show. An article names one by its path
+  // relative to the article's own: `![alt](shot.png)` beside `en.md`.
+  images: z
+    .array(
+      z.object({
+        path: z.string().min(1).max(300),
+        contentBase64: z
+          .string()
+          .min(1)
+          .max(Math.ceil(BLOG_IMPORT_IMAGE_MAX_BYTES / 3) * 4),
+      }),
+    )
+    .max(BLOG_IMPORT_MAX_IMAGES)
+    .optional(),
   // Validate and render only; nothing is written.
   dryRun: z.boolean().optional(),
 });

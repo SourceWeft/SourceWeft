@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Loader2, RefreshCw, Upload, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  BLOG_IMPORT_IMAGE_MAX_BYTES,
   blogAdminVisibilitySchema,
   type BlogAdminArticle,
   type ImportBlogMarkdownResponse,
@@ -58,6 +59,22 @@ type ImportState =
  * Every article as one table row, a page at a time; a row opens the article's
  * own page. What the list shows (page, search, status) lives in the address.
  */
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
+
+/** An article's picture, as opposed to the article's Markdown file. */
+function isImageFile(file: File) {
+  return file.type.startsWith("image/") || IMAGE_FILE.test(file.name);
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
+  }
+  return btoa(binary);
+}
+
 export function BlogAdmin() {
   const t = useTranslations("dashboardBlogAdmin");
   const locale = useLocale();
@@ -186,14 +203,40 @@ export function BlogAdmin() {
     if (files.length === 0) return;
     setImportState({ kind: "running" });
     try {
-      const payload = await Promise.all(
-        files.map(async (file) => ({
-          // A folder upload carries the relative path; a plain pick only the name.
-          path: file.webkitRelativePath || file.name,
-          content: await file.text(),
-        })),
+      // A folder upload carries the relative path; a plain pick only the name.
+      const pathOf = (file: File) => file.webkitRelativePath || file.name;
+      const articles = files.filter((file) => !isImageFile(file));
+      const pictures = files.filter(isImageFile);
+      const tooLarge = pictures.filter(
+        (file) => file.size > BLOG_IMPORT_IMAGE_MAX_BYTES,
       );
-      const result = await importBlogMarkdown(payload);
+      if (tooLarge.length > 0) {
+        setImportState({
+          kind: "failed",
+          message: t("import.failed"),
+          problems: tooLarge.map((file) => ({
+            path: pathOf(file),
+            message: t("import.imageTooLarge", {
+              megabytes: BLOG_IMPORT_IMAGE_MAX_BYTES / 1024 / 1024,
+            }),
+          })),
+        });
+        return;
+      }
+      const result = await importBlogMarkdown(
+        await Promise.all(
+          articles.map(async (file) => ({
+            path: pathOf(file),
+            content: await file.text(),
+          })),
+        ),
+        await Promise.all(
+          pictures.map(async (file) => ({
+            path: pathOf(file),
+            contentBase64: toBase64(new Uint8Array(await file.arrayBuffer())),
+          })),
+        ),
+      );
       setImportState({ kind: "done", result });
       afterImport.current();
     } catch (caught) {
@@ -228,7 +271,7 @@ export function BlogAdmin() {
             <RefreshCw className="size-4" />
           </Button>
           <input
-            accept=".md,text/markdown"
+            accept=".md,text/markdown,.png,.jpg,.jpeg,.webp,.gif"
             className="sr-only"
             data-testid="blog-import-input"
             multiple

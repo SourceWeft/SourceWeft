@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { config } from "../../shared/config";
 import { putPublicObject } from "../../shared/public-storage";
+import { buildBlogAssetStorageKey } from "./asset-key";
 import type { BlogLocale } from "./locales";
 
 export type UploadedBlogAsset = {
@@ -31,23 +32,15 @@ export function validatePublicS3Config() {
 
   const endpoint = new URL(config.publicS3.endpoint);
   if (!endpoint.hostname.endsWith(".r2.cloudflarestorage.com")) {
-    throw new Error("PUBLIC_S3_ENDPOINT must point to a Cloudflare R2 endpoint");
+    throw new Error(
+      "PUBLIC_S3_ENDPOINT must point to a Cloudflare R2 endpoint",
+    );
   }
 
   const baseUrl = new URL(config.publicS3.baseUrl);
   if (baseUrl.protocol !== "https:") {
     throw new Error("PUBLIC_S3_BASE_URL must be an HTTPS URL");
   }
-}
-
-function sanitizeFileName(fileName: string) {
-  const sanitized = fileName
-    .normalize("NFKD")
-    .replace(/[^a-zA-Z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 96);
-
-  return sanitized || "asset";
 }
 
 function fileNameFromUrl(url: string, fallback: string) {
@@ -62,20 +55,6 @@ function fileNameFromUrl(url: string, fallback: string) {
   }
 
   return fallback;
-}
-
-function buildStorageKey(input: {
-  articleId: string;
-  locale: BlogLocale;
-  sha256: string;
-  fileName: string;
-}) {
-  return [
-    "blog",
-    sanitizeFileName(input.articleId),
-    input.locale,
-    `${input.sha256}-${sanitizeFileName(input.fileName)}`,
-  ].join("/");
 }
 
 export async function downloadAndUploadBlogAsset(input: {
@@ -116,7 +95,7 @@ export async function downloadAndUploadBlogAsset(input: {
   const contentType =
     response.headers.get("content-type") || input.contentTypeHint || null;
   const fileName = fileNameFromUrl(input.sourceUrl, input.fallbackFileName);
-  const storageKey = buildStorageKey({
+  const storageKey = buildBlogAssetStorageKey({
     articleId: input.articleId,
     locale: input.locale,
     sha256,

@@ -4862,6 +4862,7 @@
       "button": "Import Markdown",
       "failed": "Could not import the files. Try again.",
       "refused": "Nothing was imported. Fix these files and upload them again.",
+      "imageTooLarge": "This image is larger than {megabytes} MB.",
       "done": "{count, plural, one {Imported # file} other {Imported # files}}: {created} new, {updated} updated.",
       "doneHint": "New articles are drafts until you publish them. Updated articles keep their current status."
     },

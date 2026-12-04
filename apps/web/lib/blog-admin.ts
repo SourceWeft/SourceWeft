@@ -43,7 +43,10 @@ export function getBlogAdminPost(id: string) {
   );
 }
 
-export function setBlogAdminPostStatus(id: string, status: BlogAdminPostStatus) {
+export function setBlogAdminPostStatus(
+  id: string,
+  status: BlogAdminPostStatus,
+) {
   return http.post<BlogAdminPostDetail>(
     `${BASE}/posts/${encodeURIComponent(id)}/status`,
     { status },
@@ -52,8 +55,12 @@ export function setBlogAdminPostStatus(id: string, status: BlogAdminPostStatus) 
 
 export function importBlogMarkdown(
   files: Array<{ path: string; content: string }>,
+  images: Array<{ path: string; contentBase64: string }> = [],
 ) {
-  return http.post<ImportBlogMarkdownResponse>(`${BASE}/import`, { files });
+  return http.post<ImportBlogMarkdownResponse>(`${BASE}/import`, {
+    files,
+    ...(images.length > 0 ? { images } : {}),
+  });
 }
 
 /** The per-file problems of a refused import, when the error carries them. */
