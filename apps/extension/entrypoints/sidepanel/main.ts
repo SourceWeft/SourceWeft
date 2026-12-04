@@ -9,9 +9,10 @@ import { targets } from "../../lib/targets";
 import { setUpCapture } from "./capture";
 
 const READY_TIMEOUT_MS = 30_000;
-const { appUrl, webOrigin } = targets(
-  (import.meta as unknown as { env: Record<string, string | undefined> }).env,
-);
+const env = (
+  import.meta as unknown as { env: Record<string, string | undefined> }
+).env;
+const { appUrl, webOrigin } = targets(env);
 
 const frame = document.getElementById("app") as HTMLIFrameElement;
 const status = document.getElementById("status") as HTMLElement;
@@ -68,6 +69,19 @@ window.addEventListener("offline", () => dispatch("offline"));
 window.addEventListener("online", () => {
   if (state === "offline") load();
 });
+
+if (env.BROWSER === "chrome") {
+  const control = document.getElementById(
+    "browser-control",
+  ) as HTMLButtonElement;
+  control.textContent = chrome.i18n.getMessage("browserControlEntry");
+  control.hidden = false;
+  control.addEventListener("click", () => {
+    void chrome.tabs.create({
+      url: chrome.runtime.getURL("/browser-control.html"),
+    });
+  });
+}
 
 retry.textContent = chrome.i18n.getMessage("retry");
 retry.addEventListener("click", load);

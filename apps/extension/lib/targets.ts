@@ -10,6 +10,7 @@ export function targets(env: TargetEnv) {
   return {
     appUrl: new URL("/dashboard", web).href,
     webOrigin: web.origin,
+    apiOrigin: api.origin,
     // Both are needed: without permission for the API as well, the framed web
     // app's requests go out without the session cookie.
     hostPermissions: [

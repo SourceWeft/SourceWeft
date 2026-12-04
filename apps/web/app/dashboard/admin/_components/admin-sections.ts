@@ -1,5 +1,6 @@
 import type { AdminOverviewResponse } from "@sourceweft/contracts";
 import {
+  ChartColumn,
   Flag,
   LayoutDashboard,
   LibraryBig,
@@ -43,6 +44,16 @@ export const ADMIN_OVERVIEW_SECTION: AdminSection = {
 };
 
 export const ADMIN_SECTION_GROUPS: readonly AdminSectionGroup[] = [
+  {
+    key: "data",
+    sections: [
+      {
+        key: "userMetrics",
+        href: "/dashboard/admin/data/users",
+        icon: ChartColumn,
+      },
+    ],
+  },
   {
     key: "market",
     sections: [

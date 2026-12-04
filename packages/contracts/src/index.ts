@@ -21,6 +21,7 @@ export * from "./skill-claims";
 export * from "./mcp-claims";
 export * from "./skill-market-events";
 export * from "./blog-admin";
+export * from "./admin-metrics";
 export * from "./admin-overview";
 export * from "./admin-paging";
 export * from "./admin-users";

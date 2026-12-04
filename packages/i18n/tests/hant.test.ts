@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import terms from "../glossary/zh-TW-terms.json" with { type: "json" };
 import { toTaiwanTraditional, zhTwGlossary } from "../src/hant.js";
 
 test("converts Simplified to Taiwan Traditional with Taiwan vocabulary", () => {
@@ -104,4 +105,18 @@ test("underscore, spelling and search use Taiwan wording", () => {
   assert.equal(toTaiwanTraditional("字母、数字和下划线"), "字母、數字和底線");
   assert.equal(toTaiwanTraditional("请检查拼写"), "請檢查拼字");
   assert.equal(toTaiwanTraditional("搜索更多用户和组织"), "搜尋更多使用者和組織");
+});
+
+test("text with private-use characters is not mistaken for a protected term", () => {
+  const icon = String.fromCharCode(0xe000);
+  assert.equal(toTaiwanTraditional(`图标 ${icon}`), `圖示 ${icon}`);
+  assert.ok(Object.keys(terms).length <= 32);
+});
+
+test("activity terms keep 活躍, which the glossary otherwise reads as in use", () => {
+  assert.equal(toTaiwanTraditional("活跃订阅"), "使用中訂閱");
+  assert.equal(
+    toTaiwanTraditional("日活跃、周活跃、长期活跃"),
+    "日活躍、週活躍、長期活躍",
+  );
 });

@@ -5015,6 +5015,7 @@
       "label": "Admin sections",
       "title": "Admin",
       "groups": {
+        "data": "Data",
         "market": "Market",
         "content": "Content",
         "users": "Users",
@@ -5029,7 +5030,8 @@
         "collections": "Collections",
         "blog": "Blog",
         "users": "Users",
-        "marketSettings": "Market settings"
+        "marketSettings": "Market settings",
+        "userMetrics": "Users & chats"
       },
       "backToApp": "Back to app",
       "pending": "{count} waiting"
@@ -5092,6 +5094,182 @@
       "previousPage": "Previous page",
       "nextPage": "Next page",
       "lastPage": "Last page"
+    },
+    "metrics": {
+      "title": "Users & conversations",
+      "description": "Who uses the product and how conversations go. Counts only.",
+      "period": "{from} to {to} · {timeZone} · administrators not counted",
+      "range": "Date range",
+      "days": "{count} days",
+      "refresh": "Reload the numbers",
+      "retry": "Try again",
+      "loading": "Loading the numbers…",
+      "loadFailed": "Could not load the numbers.",
+      "up": "up",
+      "down": "down",
+      "points": "{value} pts",
+      "comparedWith": "Compared with the {count} days before",
+      "lastDays": "Last {count} days",
+      "overviewTitle": "Usage",
+      "openDashboard": "Open the dashboard",
+      "headline": "Headline numbers",
+      "dau": "Daily active",
+      "dauYesterday": "Daily active (yesterday)",
+      "dauNote": "People who sent a message yesterday",
+      "wau": "Weekly active",
+      "wauNote": "Sent a message in the last 7 days",
+      "mau": "Monthly active",
+      "mauNote": "Sent a message in the last 30 days",
+      "stickiness": "Stickiness",
+      "stickinessNote": "Average daily active ÷ monthly active, last 30 days at most",
+      "longTerm": "Long-term active",
+      "longTermNote": "Active in at least 3 of the last 4 weeks",
+      "signups": "New sign-ups",
+      "signupsNote": "{rate} have a verified email",
+      "newConversations": "New conversations",
+      "newConversationsNote": "First message in this period",
+      "multiTurnShare": "Multi-turn share",
+      "multiTurnShareNote": "{count, plural, one {# conversation reached} other {# conversations reached}} 2 turns",
+      "activity": "Activity",
+      "byDay": "By day",
+      "activeTrend": "Daily, weekly and monthly active",
+      "composition": "Who was active each day",
+      "compositionNote": "New = signed up within 7 days",
+      "newActive": "New users",
+      "returningActive": "Earlier users",
+      "dailyTable": "Daily numbers as a table",
+      "date": "Date",
+      "multiTurn": "Multi-turn",
+      "retentionSection": "Long-term activity and retention",
+      "retentionSectionNote": "Segments and sign-up weeks are as of the end of the period",
+      "segments": "User segments",
+      "segmentsNote": "{count, plural, one {# registered user} other {# registered users}}, each counted once",
+      "segment": {
+        "longTerm": {
+          "label": "Long-term active",
+          "rule": "Active in at least 3 of the last 4 weeks"
+        },
+        "new": {
+          "label": "New",
+          "rule": "Active recently, signed up under 28 days ago"
+        },
+        "returning": {
+          "label": "Returning",
+          "rule": "Wrote in the last 7 days and not in the 21 before; signed up 28 days ago or more"
+        },
+        "occasional": {
+          "label": "Occasional",
+          "rule": "Everyone else active in the last 28 days"
+        },
+        "dormant": {
+          "label": "Dormant",
+          "rule": "Wrote before, nothing in the last 28 days"
+        },
+        "never": {
+          "label": "Never wrote",
+          "rule": "No message since signing up"
+        }
+      },
+      "longTermTrend": "Long-term active over time",
+      "longTermTrendNote": "As of each day",
+      "activation": "Activation",
+      "activationNote": "This period's sign-ups, in their first 7 days",
+      "activationStep": {
+        "signups": "Signed up",
+        "verified": "Verified email",
+        "firstMessage": "Sent a first message",
+        "multiTurn": "Had a multi-turn conversation",
+        "returned": "Asked again on another day"
+      },
+      "cohorts": "Retention by sign-up week",
+      "cohortsNote": "Week N = the Nth seven days after signing up; blank until the whole week has had them",
+      "signupWeek": "Week of",
+      "people": "People",
+      "week": "Week {number}",
+      "conversations": "Conversations",
+      "conversationsNote": "Only conversations people started; scheduled, assistant and sub-agent runs are left out",
+      "activeConversations": "Active conversations",
+      "activeConversationsNote": "Had a message in this period, however old",
+      "turns": "Messages sent (turns)",
+      "turnsNote": "One message is one turn",
+      "singleTurn": "Single-turn",
+      "singleTurnNote": "New conversations asked only once",
+      "multiTurnConversations": "Multi-turn (2 or more)",
+      "deepNote": "{count} of them have 5 or more",
+      "averageTurns": "Average turns",
+      "medianNote": "Median {value}",
+      "perActiveUser": "New conversations per active user",
+      "perActiveUserNote": "Over people who sent a message in this period",
+      "conversationTrend": "New and multi-turn conversations per day",
+      "distribution": "Turns per conversation",
+      "distributionNote": "{count, plural, one {# new conversation} other {# new conversations}} in this period",
+      "turnBucket": {
+        "one": "1 turn",
+        "two": "2 turns",
+        "threeToFour": "3–4 turns",
+        "fiveToNine": "5–9 turns",
+        "tenOrMore": "10 or more"
+      },
+      "otherUsage": "Other usage",
+      "sources": "New sources",
+      "artifacts": "Artifacts created",
+      "stillPresent": "Deleted ones are no longer counted",
+      "runFailureRate": "Chat run failure rate",
+      "runFailureRateNote": "Failed ÷ completed and failed",
+      "automatedConversations": "Automated conversations",
+      "automatedConversationsNote": "Scheduled, assistant and sub-agent",
+      "definitions": "How these are counted",
+      "definition": {
+        "range": {
+          "term": "Period",
+          "text": "The last 7, 30 or 90 full days in your time zone, ending yesterday. Compared with the same length just before; daily, weekly, monthly and long-term active compare the last day of each."
+        },
+        "active": {
+          "term": "Active",
+          "text": "Sent at least one message. Opening a page does not count. Weekly and monthly cover the 7 or 30 days up to the day shown."
+        },
+        "stickiness": {
+          "term": "Stickiness",
+          "text": "Average daily active over the period (its last 30 days for the 90-day range), divided by monthly active at its end."
+        },
+        "longTerm": {
+          "term": "Long-term active",
+          "text": "The 28 days up to a date split into four weeks; active in at least three."
+        },
+        "conversation": {
+          "term": "New conversation",
+          "text": "A conversation a person started whose first message falls in the period."
+        },
+        "turn": {
+          "term": "Turn",
+          "text": "One message sent. Editing and sending again is a new turn; regenerating a reply is not."
+        },
+        "multiTurn": {
+          "term": "Single, multi, deep",
+          "text": "1, 2 or more, and 5 or more turns, counted up to now. Recent conversations may still grow, so their multi-turn share reads low."
+        },
+        "returning": {
+          "term": "Segments",
+          "text": "Each user is in the first that fits: never wrote, dormant, long-term, new, returning, occasional."
+        },
+        "retention": {
+          "term": "Retention",
+          "text": "Of the people who signed up in a week, the share who sent a message in the Nth seven days after signing up."
+        },
+        "activation": {
+          "term": "Activation",
+          "text": "Each step is counted against all of the period's sign-ups. Email verification is as it stands now. Sign-ups under 7 days old keep the later steps low."
+        },
+        "excluded": {
+          "term": "Left out",
+          "text": "Administrators. Automated test accounts cannot be told apart yet and are counted."
+        },
+        "history": {
+          "term": "Deleted data",
+          "text": "Deleting a chat or workspace does not change activity or conversation numbers; deleting an account removes its records. Chats deleted before records began cannot be recovered."
+        }
+      },
+      "headlineNote": "Compared with the {count} days before; daily, weekly, monthly and long-term active compare the last day of each"
     }
   },
   "dashboardObservability": {
