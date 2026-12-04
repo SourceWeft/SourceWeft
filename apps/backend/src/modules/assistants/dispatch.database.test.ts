@@ -831,7 +831,7 @@ test("a worker_report in a batch reaches the Router with its ticket id, and its 
   assert.ok(line);
   assert.match(line, / source=worker_report /);
   assert.ok(line.includes(` member=false ticket=${reporting.id}>`));
-  const related = start.content.split("Related tickets / 相关工单:")[1] ?? "";
+  const related = start.content.split("Related tickets:")[1] ?? "";
   const lines = related.split("\n").filter((line) => line.includes(" | "));
   assert.equal(lines.length, 8);
   assert.ok(lines[0]!.startsWith(`${reporting.id} | Weekly digest | idle | `));

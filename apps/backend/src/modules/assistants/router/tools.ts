@@ -310,7 +310,7 @@ const recallSchema = z.object({
  */
 export async function resolveRouterToolsContext(
   ctx: OriginTurnContext,
-): Promise<RouterToolsContext> {
+): Promise<RouterToolsContext & { payerUserId: string | null }> {
   const assistantId = ctx.hostContext.assistantId;
   const batchKey = ctx.hostContext.batchKey;
   if (!assistantId || !batchKey) {
@@ -341,6 +341,8 @@ export async function resolveRouterToolsContext(
     assistantId,
     batchKey,
     batchTriggerIds: inEvalRows.map((row) => row.id),
+    // A batch holds one payer's events only (`router/batch.ts`).
+    payerUserId: inEvalRows[0]?.payerUserId ?? null,
   };
 }
 
@@ -433,7 +435,7 @@ export function createRouterTools(
     {
       name: "create_ticket",
       description:
-        "Create a new ticket from one or more events in this batch and assign it a worker. 为批次中的一个或多个事件创建新工单。triggerIds must all be from this batch and share one payer.",
+        "Create a new ticket from one or more events in this batch and assign it a worker. triggerIds must all be from this batch and share one payer.",
       schema: createTicketSchema,
     },
   );
@@ -502,7 +504,7 @@ export function createRouterTools(
     {
       name: "route_to_ticket",
       description:
-        "Route one or more events in this batch to an existing ticket, with a short note for whoever works it; the worker receives the note as your instruction for this delivery. Routing a worker_report back to its own ticket asks for rework. 把事件路由到一个已有工单，note 会作为你对这次交付的指示交给工作者。triggerIds must all be from this batch and paid for by the ticket's payer; ticketId must belong to this assistant and not be ended.",
+        "Route one or more events in this batch to an existing ticket, with a short note for whoever works it; the worker receives the note as your instruction for this delivery. Routing a worker_report back to its own ticket asks for rework. triggerIds must all be from this batch and paid for by the ticket's payer; ticketId must belong to this assistant and not be ended.",
       schema: routeToTicketSchema,
     },
   );
@@ -547,7 +549,7 @@ export function createRouterTools(
     {
       name: "ignore",
       description:
-        "Decide one or more events in this batch need no ticket and no reply. 忽略批次中不需要工单也不需要回复的事件，必须给出原因。",
+        "Decide one or more events in this batch need no ticket and no reply. A reason is required.",
       schema: ignoreSchema,
     },
   );
@@ -607,7 +609,7 @@ export function createRouterTools(
     {
       name: "say",
       description:
-        "Write one short message (at most 100 words) to the assistant's shared feed. Optionally reply to one event from this batch — if it is a member message, its author is notified. 向共享动态写一条不超过100词的消息，可选回复批次中的一个事件（成员消息会收到通知）。",
+        "Write one short message (at most 100 words) to the assistant's shared feed. Optionally reply to one event from this batch — if it is a member message, its author is notified.",
       schema: saySchema,
     },
   );
@@ -618,7 +620,7 @@ export function createRouterTools(
     {
       name: "recall",
       description:
-        "Look up a ticket, event, or feed item by its id (a prefix is enough), and get its full text plus the ids and one-line summaries of what it is linked to. 按 id（前缀即可）查工单、事件或动态，返回全文及关联对象。",
+        "Look up a ticket, event, or feed item by its id (a prefix is enough), and get its full text plus the ids and one-line summaries of what it is linked to.",
       schema: recallSchema,
     },
   );

@@ -56,6 +56,12 @@ export interface AssistantPorts {
     teamId: string;
     workspaceId: string;
   }): Promise<string[]>;
+  /**
+   * The English name of the language the person chose for the app
+   * ("Simplified Chinese"), or null when they left it on "system" — then
+   * nothing is known about their language and nothing is assumed.
+   */
+  chosenLanguage(userId: string): Promise<string | null>;
 }
 
 /** The production wiring. Loaded lazily, as agent-tasks/ports.ts does. */
@@ -136,5 +142,13 @@ export const assistantPorts: AssistantPorts = {
       includeContent: false,
     });
     return items.map((source) => source.id);
+  },
+
+  async chosenLanguage(userId) {
+    const { userSettingsService } = await import("../user-settings");
+    const { getLocaleMeta, isLocale } = await import("@sourceweft/i18n");
+    const { settings } = await userSettingsService.getUserSettings({ userId });
+    const language = settings.appearance.language;
+    return isLocale(language) ? getLocaleMeta(language).label : null;
   },
 };
