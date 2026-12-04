@@ -2663,7 +2663,9 @@
       "possibleEvidence": "可能的證據",
       "untitledSource": "未命名來源",
       "moreCount": "還有 {count} 個",
-      "noInlineCitations": "回答中未包含行內引用標記；這些來源是在產生過程中讀取或檢索的。"
+      "noInlineCitations": "回答中未包含行內引用標記；這些來源是在產生過程中讀取或檢索的。",
+      "remoteImageBlocked": "未載入來自 {host} 的圖片",
+      "loadImage": "載入圖片"
     },
     "sources": {
       "mentionedSource": "提及的來源"

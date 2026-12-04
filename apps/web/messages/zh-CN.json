@@ -2654,7 +2654,9 @@
       "possibleEvidence": "可能的证据",
       "untitledSource": "未命名来源",
       "moreCount": "还有 {count} 个",
-      "noInlineCitations": "回答中未包含内联引用标记；这些来源是在生成过程中读取或检索的。"
+      "noInlineCitations": "回答中未包含内联引用标记；这些来源是在生成过程中读取或检索的。",
+      "remoteImageBlocked": "未加载来自 {host} 的图片",
+      "loadImage": "加载图片"
     },
     "sources": {
       "mentionedSource": "提及的来源"

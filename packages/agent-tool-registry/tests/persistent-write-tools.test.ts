@@ -25,7 +25,7 @@ test("agentToolNamesMutatingMemory returns exactly the memory-domain tools", () 
 
 test("agentToolNamesWritingWorkfiles returns exactly the workfile_write tools", () => {
   const expected = AGENT_TOOLS.filter((tool) =>
-    tool.capabilities.includes("workfile_write"),
+    (tool.capabilities as readonly string[]).includes("workfile_write"),
   ).map((tool) => tool.name);
   const actual = agentToolNamesWritingWorkfiles();
   assert.deepEqual([...actual].sort(), [...expected].sort());

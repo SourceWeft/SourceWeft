@@ -83,7 +83,11 @@ import {
 } from "../web-tool-results-state";
 import { normalizeAssetUrl } from "./message-assets";
 import { MessageWebPageCard } from "./message-web-page-card";
-import { CitationAwareMessageResponse } from "./message-response";
+import { isBrowserToolCard } from "./browser-tool-card";
+import {
+  CitationAwareMessageResponse,
+  RemoteImageGuardContext,
+} from "./message-response";
 import {
   AssistantActivityPlaceholder,
   AssistantActivityRenderItems,
@@ -1616,6 +1620,24 @@ function MessageListContent({
         .flatMap((group) => group.versions.map((version) => version.id)),
     [messageGroups],
   );
+  // Once any turn in this chat has called a browser tool, the assistant markdown
+  // can carry a page-steered image whose load leaks data to a foreign host, so
+  // remote images are gated for every message here (Issue #810, I3). Derived
+  // from the tool calls already in the thread, the signal survives reload, a
+  // browser deselect (the calls remain), streaming (a browser call lands before
+  // the image it produced), and non-creator viewers of a widened chat (a
+  // redacted browser call still carries its tool name).
+  const chatUsedBrowser = useMemo(
+    () =>
+      messageGroups.some((group) =>
+        group.versions.some((version) =>
+          (version.toolCalls ?? []).some((toolCall) =>
+            isBrowserToolCard(toolCall.tool),
+          ),
+        ),
+      ),
+    [messageGroups],
+  );
   const { notes: savedNotes, markSaved } = useSavedNotes(
     workspaceId,
     assistantMessageIds,
@@ -1720,6 +1742,7 @@ function MessageListContent({
   }, []);
 
   return (
+    <RemoteImageGuardContext.Provider value={chatUsedBrowser}>
     <Conversation
       className="h-full min-h-0 flex-1 overflow-hidden [scrollbar-gutter:stable]"
       targetScrollTop={conversationScrollTop}
@@ -1837,5 +1860,6 @@ function MessageListContent({
       <ConversationKeyboardAnchor onBeforeScroll={releasePinnedUserTurn} />
       <ConversationScrollButton onBeforeScroll={releasePinnedUserTurn} />
     </Conversation>
+    </RemoteImageGuardContext.Provider>
   );
 }

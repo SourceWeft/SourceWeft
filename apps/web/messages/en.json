@@ -2663,7 +2663,9 @@
       "possibleEvidence": "Possible evidence",
       "untitledSource": "Untitled source",
       "moreCount": "+{count} more",
-      "noInlineCitations": "The answer did not include inline citation markers; these sources were read or retrieved during generation."
+      "noInlineCitations": "The answer did not include inline citation markers; these sources were read or retrieved during generation.",
+      "remoteImageBlocked": "Image from {host} not loaded",
+      "loadImage": "Load image"
     },
     "sources": {
       "mentionedSource": "Mentioned source"

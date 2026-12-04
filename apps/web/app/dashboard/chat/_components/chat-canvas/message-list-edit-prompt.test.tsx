@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import assert from "node:assert/strict";
-import { type PropsWithChildren } from "react";
+import { createContext, type PropsWithChildren } from "react";
 import { afterEach, test, vi } from "vitest";
 import { mountWithIntl, unmountAll } from "@/test/react";
 import { MessageList } from "./message-list";
@@ -18,6 +18,7 @@ vi.mock("./message-response", () => ({
   CitationAwareMessageResponse: ({ children }: PropsWithChildren) => (
     <div>{children}</div>
   ),
+  RemoteImageGuardContext: createContext(false),
 }));
 
 afterEach(unmountAll);
