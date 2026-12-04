@@ -1,11 +1,13 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 
+import { AdminCoreMetrics } from "./admin-core-metrics";
 import { useAdminOverview } from "./admin-overview-context";
 import { ADMIN_SECTION_GROUPS, type AdminSection } from "./admin-sections";
 import { AdminError, AdminHeader, AdminLoading } from "./admin-ui";
@@ -20,6 +22,12 @@ const BLOG_HREF = "/dashboard/admin/blog";
 export function AdminOverview() {
   const t = useTranslations("dashboardAdmin");
   const { overview, failed, refresh } = useAdminOverview();
+  // The page's reload button reads the usage numbers again too.
+  const [revision, setRevision] = React.useState(0);
+  const reload = () => {
+    setRevision((value) => value + 1);
+    refresh();
+  };
   const total = overview
     ? QUEUES.reduce((sum, section) => sum + section.pending!(overview), 0)
     : 0;
@@ -30,7 +38,7 @@ export function AdminOverview() {
         actions={
           <Button
             aria-label={t("overview.refresh")}
-            onClick={refresh}
+            onClick={reload}
             size="icon"
             variant="outline"
           >
@@ -40,6 +48,8 @@ export function AdminOverview() {
         description={t("overview.description")}
         title={t("overview.title")}
       />
+
+      <AdminCoreMetrics revision={revision} />
 
       {failed ? (
         <AdminError

@@ -126,6 +126,7 @@ test("an admin sees every section in the navigation, with the current one marked
     links.map((link) => [link.textContent, link.getAttribute("href")]),
   ).toEqual([
     ["Overview", "/dashboard/admin"],
+    ["Users & chats", "/dashboard/admin/data/users"],
     ["MCP review", "/dashboard/admin/market/mcp-review"],
     ["Skill review", "/dashboard/admin/market/skill-review"],
     ["Reports", "/dashboard/admin/market/reports"],
