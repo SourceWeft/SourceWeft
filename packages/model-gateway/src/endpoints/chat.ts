@@ -10,6 +10,7 @@ import {
   type FailoverRun,
 } from "../failover-policy";
 import { runBridgeChatComplete, runBridgeChatStream } from "../bridge/chat";
+import { stoppedByCaller } from "../bridge/stream-guards";
 import { runWithTargetFailover } from "./failover";
 import {
   buildGenerationErrorEvent,
@@ -219,7 +220,9 @@ export class ModelGatewayChatEndpoint {
             spanId: generation.spanId,
             endedAt: new Date().toISOString(),
             latencyMs: Date.now() - generation.startedAtMs,
-            errorCode: event.error.code,
+            errorCode: stoppedByCaller(options?.signal)
+              ? "CANCELLED"
+              : event.error.code,
             errorMessage: event.error.message,
             providerStatusCode: event.error.statusCode,
             providerRequestId: event.error.requestId,
@@ -260,6 +263,9 @@ export class ModelGatewayChatEndpoint {
             error,
             attributes: generation.start.attributes,
           }),
+          ...(stoppedByCaller(options?.signal)
+            ? { errorCode: "CANCELLED" }
+            : {}),
           usage: finalMetadata.usage,
           observation: finalMetadata.observation,
           providerFields: finalMetadata.providerFields,

@@ -3,6 +3,7 @@ import {
   ADMIN_METRICS_RANGES,
   type AdminMetricsCoreResponse,
   type AdminMetricsDays,
+  type AdminMetricsUsageResponse,
   type AdminMetricsUsersResponse,
 } from "@sourceweft/contracts";
 import { HttpClient } from "@sourceweft/sdk";
@@ -34,6 +35,13 @@ export function getAdminMetricsCore(days: AdminMetricsDays) {
 export function getAdminUserMetrics(days: AdminMetricsDays) {
   return http.get<AdminMetricsUsersResponse>(
     `/v1/admin/metrics/users?${metricsQuery(days)}`,
+  );
+}
+
+/** The usage-and-cost dashboard. 403 to anyone who is not an admin. */
+export function getAdminUsageMetrics(days: AdminMetricsDays) {
+  return http.get<AdminMetricsUsageResponse>(
+    `/v1/admin/metrics/usage?${metricsQuery(days)}`,
   );
 }
 

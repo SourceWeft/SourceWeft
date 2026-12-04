@@ -10,6 +10,7 @@ import {
 } from "../request-options";
 import {
   abortedAttemptError,
+  stoppedByCaller,
   createAttemptGuard,
   guardFinishReason,
   guardUsageFromError,
@@ -533,6 +534,12 @@ function createObservedLangChainChatModel(input: {
           error: surfaced,
           attributes: generation.start.attributes,
         }),
+        ...(stoppedByCaller(input.options?.signal)
+          ? {
+              errorCode: "CANCELLED",
+              errorMessage: "Chat call cancelled before completion",
+            }
+          : {}),
         ...(finishReason
           ? {
               finishReason,
@@ -853,10 +860,11 @@ async function* observeStream(input: {
       // A guard trip or timeout reaches this loop as the attempt signal's
       // reason — through a rejected next(), or through return() when the
       // consumer stopped iterating right after the trip. Either way the
-      // signal carries the verdict; only a consumer-initiated return with a
-      // live signal is a cancellation.
+      // signal carries the verdict. A consumer-initiated return with a live
+      // signal and a caller's abort are cancellations.
       const surfaced =
-        abortedAttemptError(input.signal) ?? (failed ? failure : undefined);
+        abortedAttemptError(input.signal) ??
+        (failed && !stoppedByCaller(input.signal) ? failure : undefined);
       const cancelled = surfaced === undefined;
       const guardReason = cancelled
         ? undefined

@@ -11,6 +11,7 @@ import {
   type DayCounts,
   MONTH_DAYS,
 } from "./activity";
+import { pair, periodDays, periodRange, share, shiftDay } from "./period";
 import {
   type MetricsScope,
   type NewConversationRow,
@@ -33,26 +34,6 @@ import {
  */
 
 type Input = AdminMetricsQuery & { now?: Date };
-
-/** `YYYY-MM-DD` moved by whole days; calendar arithmetic, no time zone. */
-function shiftDay(date: string, days: number): string {
-  const moved = new Date(`${date}T00:00:00Z`);
-  moved.setUTCDate(moved.getUTCDate() + days);
-  return moved.toISOString().slice(0, 10);
-}
-
-function share(part: number, whole: number): number | null {
-  return whole === 0 ? null : part / whole;
-}
-
-function pair<T>(current: T, previous: T) {
-  return { current, previous };
-}
-
-/** 1…`days`: the period's days, counted back from its end. */
-function periodDays(days: number): number[] {
-  return Array.from({ length: days }, (_, index) => index + 1);
-}
 
 /** What the headline numbers and the dashboard are both built from. */
 async function measure(input: Input) {
@@ -95,12 +76,7 @@ async function measure(input: Input) {
   const previous = started("previous");
 
   const response: AdminMetricsCoreResponse = {
-    range: {
-      days,
-      timeZone,
-      from: shiftDay(scope.today, -days),
-      to: shiftDay(scope.today, -1),
-    },
+    range: periodRange(scope.today, days, timeZone),
     core: {
       dau: pair(last.dau, before.dau),
       wau: pair(last.wau, before.wau),

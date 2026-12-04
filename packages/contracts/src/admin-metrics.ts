@@ -179,3 +179,105 @@ export const adminMetricsUsersResponseSchema = z.object({
 export type AdminMetricsUsersResponse = z.infer<
   typeof adminMetricsUsersResponseSchema
 >;
+
+/** Rows kept in the usage dashboard's lists. */
+export const ADMIN_USAGE_MODEL_LIMIT = 30;
+export const ADMIN_USAGE_USER_LIMIT = 10;
+
+const usd = z.number().nonnegative();
+const comparedUsd = z.object({ current: usd, previous: usd });
+/** Net units: a refund can arrive in a later period than its charge. */
+const comparedUnits = z.object({
+  current: z.number().int(),
+  previous: z.number().int(),
+});
+
+/** Platform calls grouped one way, over the current period. */
+const callGroup = z.object({
+  calls: count,
+  costUsd: usd,
+  /** `error / (ok + error)`; `null` when every call was cancelled. */
+  failedShare: ratio.nullable(),
+  /** Calls with no cost recorded, which `costUsd` therefore leaves out. */
+  missingCostCalls: count,
+  /** Of the successful calls; `null` when none reported a latency. */
+  p50LatencyMs: average.nullable(),
+  p95LatencyMs: average.nullable(),
+  inputTokens: count,
+  outputTokens: count,
+});
+
+const meteredUnits = z.object({
+  total: comparedUnits,
+  byFeature: z.array(
+    z.object({
+      feature: z.string(),
+      current: z.number().int(),
+      previous: z.number().int(),
+    }),
+  ),
+});
+
+/**
+ * `GET /v1/admin/metrics/usage`. "Platform" calls are those not made with a
+ * user's own key; money, shares and latencies cover only them. Administrators
+ * are included: what they spend is spent.
+ */
+export const adminMetricsUsageResponseSchema = z.object({
+  range: rangeSchema,
+  totals: z.object({
+    costUsd: comparedUsd,
+    calls: compared,
+    failedShare: comparedRatio,
+    missingCostCalls: compared,
+    inputTokens: compared,
+    outputTokens: compared,
+    /** Calls on users' own keys: counted, never costed. */
+    byokCalls: compared,
+  }),
+  /** Where this period's cost figures came from. */
+  costBasis: z.object({
+    reportedUsd: usd,
+    estimatedUsd: usd,
+    /** Still awaiting a receipt, never reconciled, or of unrecorded origin. */
+    unconfirmedUsd: usd,
+    pendingCalls: count,
+    reconcileFailedCalls: count,
+  }),
+  daily: z.array(
+    z.object({ date: day, costUsd: usd, calls: count, failedCalls: count }),
+  ),
+  providers: z.array(callGroup.extend({ provider: z.string().nullable() })),
+  /** The costliest models first, at most `ADMIN_USAGE_MODEL_LIMIT`. */
+  models: z.array(
+    callGroup.extend({
+      provider: z.string().nullable(),
+      model: z.string().nullable(),
+    }),
+  ),
+  /** The models beyond the limit, added up. */
+  otherModels: z.object({ models: count, calls: count, costUsd: usd }),
+  operations: z.array(callGroup.extend({ operation: z.string() })),
+  /** The users whose calls cost most, at most `ADMIN_USAGE_USER_LIMIT`. */
+  users: z.array(
+    z.object({
+      /** `null` for calls no user is recorded on. */
+      userId: z.string().nullable(),
+      name: z.string().nullable(),
+      email: z.string().nullable(),
+      calls: count,
+      costUsd: usd,
+    }),
+  ),
+  /** What users were metered; `null` where this deployment does not meter. */
+  billing: z
+    .object({
+      mode: z.enum(["shadow", "enforced"]),
+      credits: meteredUnits,
+      pages: meteredUnits,
+    })
+    .nullable(),
+});
+export type AdminMetricsUsageResponse = z.infer<
+  typeof adminMetricsUsageResponseSchema
+>;

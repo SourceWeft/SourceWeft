@@ -209,7 +209,8 @@ for (const entry of ["endpoint", "langchain"] as const) {
             const terminal = state.ends[0] ?? state.errors[0]!;
             assert.equal(terminal.usage?.totalTokens, 4);
             assert.equal(terminal.observation?.spanId, state.starts[0]!.spanId);
-            if (outcome === "return")
+            // Stopping is not a failure, however the stop reaches the stream.
+            if (outcome === "return" || outcome === "abort")
               assert.equal(state.errors[0]!.errorCode, "CANCELLED");
             if (outcome === "next-error")
               assert.match(
@@ -374,8 +375,64 @@ for (const entry of ["endpoint", "langchain"] as const) {
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(state.closes, 1);
     assert.equal(state.errors.length, 1);
+    assert.equal(state.errors[0]!.errorCode, "CANCELLED");
+  });
+
+  test(`${entry} records a caller's deadline as a timeout, not a cancellation`, async () => {
+    const controller = new AbortController();
+    const { config, state } = settings({
+      observed: true,
+      targets: 1,
+      model: () => ({
+        invoke: async () => undefined,
+        stream: async () => ({
+          [Symbol.asyncIterator](this: AsyncIterableIterator<unknown>) {
+            return this;
+          },
+          next: () => new Promise<never>(() => {}),
+          return: async () => ({ done: true as const, value: undefined }),
+        }),
+      }),
+    });
+    const iterator = await open(config, entry, controller.signal);
+    const next = iterator.next();
+    setImmediate(() =>
+      controller.abort(new DOMException("deadline", "TimeoutError")),
+    );
+    if (entry === "langchain") await assert.rejects(() => next);
+    else await next;
+    await iterator.return!();
+    assert.equal(state.errors.length, 1);
+    assert.notEqual(state.errors[0]!.errorCode, "CANCELLED");
   });
 }
+
+test("langchain records a stopped non-streaming call as cancelled", async () => {
+  const controller = new AbortController();
+  const { config, state } = settings({
+    observed: true,
+    targets: 1,
+    model: () => ({
+      invoke: async () => {
+        controller.abort();
+        throw Object.assign(new Error("Aborted"), { name: "AbortError" });
+      },
+      stream: async () => {
+        throw new Error("unused");
+      },
+    }),
+  });
+  const model = (await createLangChainChatModel({
+    modelAlias: "chat",
+    config,
+  })) as unknown as LangChainChatModelLike;
+  await assert.rejects(() =>
+    model.invoke("hello", { signal: controller.signal }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(state.errors.length, 1);
+  assert.equal(state.errors[0]!.errorCode, "CANCELLED");
+});
 
 for (const entry of ["endpoint", "langchain"] as const) {
   test(

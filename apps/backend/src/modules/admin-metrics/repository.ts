@@ -2,66 +2,27 @@ import {
   ADMIN_RETENTION_COHORTS,
   ADMIN_RETENTION_WEEKS,
 } from "@sourceweft/contracts";
-import { database } from "@sourceweft/db";
 import type { ActiveDay } from "./activity";
+import {
+  included,
+  includedOrNobody,
+  inCurrent,
+  inPrevious,
+  localDay,
+  type MetricsScope,
+  oneRow,
+  params,
+  rows,
+  startOfDay,
+} from "./sql";
 
 /**
- * Read-only counts behind the admin metrics (Issue #828). Activity and
- * conversation numbers come from `chat_activity`, so deleting a chat does not
- * rewrite them. Nothing here selects content.
- *
- * Every query starts with the same three parameters: `$1` the viewer's today
- * (the period ends where it starts), `$2` their time zone and `$3` the users
- * left out of every count.
+ * Read-only counts behind the users-and-conversations metrics (Issue #828).
+ * Activity and conversation numbers come from `chat_activity`, so deleting a
+ * chat does not rewrite them. Nothing here selects content.
  */
 
-export type MetricsScope = {
-  /** `YYYY-MM-DD` in `timeZone`; not itself part of the period. */
-  today: string;
-  timeZone: string;
-  excludedUserIds: readonly string[];
-};
-
-function params(scope: MetricsScope, ...rest: unknown[]): unknown[] {
-  return [scope.today, scope.timeZone, [...scope.excludedUserIds], ...rest];
-}
-
-/** The instant the viewer's day `days` before today begins. */
-function startOfDay(days: string): string {
-  return `((($1::date) - (${days}))::timestamp at time zone $2)`;
-}
-
-/** The viewer's calendar day of an instant. */
-function localDay(column: string): string {
-  return `((${column}) at time zone $2)::date`;
-}
-
-function included(column: string): string {
-  return `${column} <> all($3::text[])`;
-}
-
-/** For columns that may hold no user, such as system-created rows. */
-function includedOrNobody(column: string): string {
-  return `(${column} is null or ${included(column)})`;
-}
-
-/** `count(*)` filters for the period (`$4` days) and the one before it. */
-function inCurrent(column: string): string {
-  return `${column} >= ${startOfDay("$4::int")} and ${column} < ${startOfDay("0")}`;
-}
-
-function inPrevious(column: string): string {
-  return `${column} >= ${startOfDay("$4::int * 2")} and ${column} < ${startOfDay("$4::int")}`;
-}
-
-async function rows<Row>(text: string, values: unknown[]): Promise<Row[]> {
-  const result = await database.query(text, values);
-  return result.rows as Row[];
-}
-
-async function oneRow<Row>(text: string, values: unknown[]): Promise<Row> {
-  return (await rows<Row>(text, values))[0]!;
-}
+export type { MetricsScope } from "./sql";
 
 export async function readToday(now: Date, timeZone: string): Promise<string> {
   const row = await oneRow<{ today: string }>(

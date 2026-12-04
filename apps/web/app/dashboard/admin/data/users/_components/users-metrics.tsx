@@ -1,40 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
-  ADMIN_METRICS_DEFAULT_DAYS,
-  ADMIN_METRICS_RANGES,
   ADMIN_RETENTION_WEEKS,
-  type AdminMetricsDays,
   type AdminMetricsUsersResponse,
 } from "@sourceweft/contracts";
-import { Button } from "@sourceweft/ui-web/components/ui/button";
 
-import {
-  getAdminUserMetrics,
-  parseMetricsDays,
-} from "../../../../../../lib/admin-metrics";
-import {
-  AdminError,
-  AdminHeader,
-  AdminLoading,
-} from "../../../_components/admin-ui";
+import { getAdminUserMetrics } from "../../../../../../lib/admin-metrics";
 import {
   MetricCard,
   useMetricChanges,
   useMetricFormats,
 } from "../../../_components/metric-card";
-import { BarList, MetricSection, MetricTable, Panel } from "./panels";
-import { TrendChart } from "./trend-chart";
-
-type Loaded = {
-  days: AdminMetricsDays;
-  data: AdminMetricsUsersResponse | null;
-  failed: boolean;
-};
+import { MetricDefinitions, MetricsPage } from "../../_components/metrics-page";
+import {
+  BarList,
+  MetricSection,
+  MetricTable,
+  Panel,
+} from "../../_components/panels";
+import { TrendChart } from "../../_components/trend-chart";
 
 /**
  * Users and conversations (Issue #828): counts only, administrators left out.
@@ -42,94 +28,15 @@ type Loaded = {
  */
 export function UsersMetrics() {
   const t = useTranslations("dashboardAdmin.metrics");
-  const router = useRouter();
-  const pathname = usePathname();
-  const days = parseMetricsDays(useSearchParams().get("days"));
-  const [attempt, setAttempt] = React.useState(0);
-  const [loaded, setLoaded] = React.useState<Loaded | null>(null);
-
-  React.useEffect(() => {
-    // An older answer that arrives after a newer request is dropped.
-    let cancelled = false;
-    setLoaded(null);
-    void getAdminUserMetrics(days)
-      .then((data) => {
-        if (!cancelled) setLoaded({ days, data, failed: false });
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded({ days, data: null, failed: true });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [days, attempt]);
-
-  const current = loaded?.days === days ? loaded : null;
-  const reload = () => setAttempt((value) => value + 1);
-
   return (
-    <>
-      <AdminHeader
-        actions={
-          <>
-            <div aria-label={t("range")} className="flex gap-1" role="group">
-              {ADMIN_METRICS_RANGES.map((option) => (
-                <Button
-                  aria-pressed={option === days}
-                  key={option}
-                  onClick={() =>
-                    router.replace(
-                      option === ADMIN_METRICS_DEFAULT_DAYS
-                        ? pathname
-                        : `${pathname}?days=${option}`,
-                      { scroll: false },
-                    )
-                  }
-                  size="sm"
-                  variant={option === days ? "default" : "outline"}
-                >
-                  {t("days", { count: option })}
-                </Button>
-              ))}
-            </div>
-            <Button
-              aria-label={t("refresh")}
-              onClick={reload}
-              size="icon"
-              variant="outline"
-            >
-              <RefreshCw className="size-4" />
-            </Button>
-          </>
-        }
-        description={
-          current?.data
-            ? t("period", {
-                from: current.data.range.from,
-                to: current.data.range.to,
-                timeZone: current.data.range.timeZone,
-              })
-            : t("description")
-        }
-        title={t("title")}
-      />
-      {current?.failed ? (
-        <AdminError
-          action={
-            <Button onClick={reload} size="sm" variant="outline">
-              {t("retry")}
-            </Button>
-          }
-          className="mt-6"
-        >
-          {t("loadFailed")}
-        </AdminError>
-      ) : current?.data ? (
-        <Dashboard data={current.data} />
-      ) : (
-        <AdminLoading className="mt-4">{t("loading")}</AdminLoading>
-      )}
-    </>
+    <MetricsPage
+      description={t("description")}
+      load={getAdminUserMetrics}
+      period={(range) => t("period", range)}
+      title={t("title")}
+    >
+      {(data) => <Dashboard data={data} />}
+    </MetricsPage>
   );
 }
 
@@ -504,7 +411,7 @@ function Dashboard({ data }: { data: AdminMetricsUsersResponse }) {
         </div>
       </MetricSection>
 
-      <Definitions />
+      <MetricDefinitions keys={DEFINITIONS} namespace="definition" />
     </div>
   );
 }
@@ -537,24 +444,3 @@ const DEFINITIONS = [
   "excluded",
   "history",
 ] as const;
-
-function Definitions() {
-  const t = useTranslations("dashboardAdmin.metrics");
-  return (
-    <details className="rounded-xl border px-5 py-3">
-      <summary className="cursor-pointer text-sm font-medium">
-        {t("definitions")}
-      </summary>
-      <dl className="mt-3 flex flex-col divide-y text-sm">
-        {DEFINITIONS.map((key) => (
-          <div className="grid gap-1 py-2.5 sm:grid-cols-[10rem_1fr]" key={key}>
-            <dt className="font-medium">{t(`definition.${key}.term`)}</dt>
-            <dd className="text-muted-foreground">
-              {t(`definition.${key}.text`)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}

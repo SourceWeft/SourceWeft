@@ -127,6 +127,7 @@ test("an admin sees every section in the navigation, with the current one marked
   ).toEqual([
     ["Overview", "/dashboard/admin"],
     ["Users & chats", "/dashboard/admin/data/users"],
+    ["Usage & cost", "/dashboard/admin/data/usage"],
     ["MCP review", "/dashboard/admin/market/mcp-review"],
     ["Skill review", "/dashboard/admin/market/skill-review"],
     ["Reports", "/dashboard/admin/market/reports"],
