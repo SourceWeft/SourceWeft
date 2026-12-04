@@ -75,12 +75,28 @@ function isWorkspaceApiUrl(url: string) {
   return url.includes("/v1/workspaces/");
 }
 
+/** The address of a chat in the app, as past-chat search hands it to the model. */
+const CHAT_ID_IN_PATH =
+  /(\/dashboard\/chat\/)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+function isChatUrl(url: string) {
+  return url.search(CHAT_ID_IN_PATH) >= 0;
+}
+
+/**
+ * An answer may link or spell out the sharer's other chats. Those ids are not
+ * part of what is being shared, so they are blanked everywhere, code included.
+ */
+function maskChatIds(content: string) {
+  return content.replace(CHAT_ID_IN_PATH, "$1…");
+}
+
 /**
  * A public snapshot must not carry workspace or artifact ids. Any Markdown
  * image still pointing at an internal artifact after placement (its artifact
  * missing, not ready, not viewable or not an image) is reduced to its alt
- * text, and a link into the workspace API to its link text. Code is left
- * alone, like the citation rewrite.
+ * text, and a link into the workspace API or to a chat to its link text. Code
+ * is left alone, like the citation rewrite.
  */
 function stripInternalArtifactReferences(content: string) {
   return content
@@ -96,6 +112,7 @@ function stripInternalArtifactReferences(content: string) {
             )
             .replace(MARKDOWN_LINK, (markdown, text: string, url: string) =>
               isWorkspaceApiUrl(url) ||
+              isChatUrl(url) ||
               (url.startsWith("/") && referencedArtifactId(url))
                 ? text
                 : markdown,
@@ -194,7 +211,7 @@ export function buildChatSnapshot(input: {
           }))
         : [];
     const cited = footnotes.replace(
-      stripInternalArtifactReferences(placed.text),
+      maskChatIds(stripInternalArtifactReferences(placed.text)),
       records,
     );
     const citations = cited.added.map(({ n, record }) => ({

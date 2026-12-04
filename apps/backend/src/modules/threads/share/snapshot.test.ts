@@ -373,6 +373,37 @@ test("an internal artifact link is reduced to its text, while code and external 
   );
 });
 
+test("a link or path to another of the sharer's chats never carries its id", () => {
+  const id = "a0598918-c9ec-4ca2-8106-0d9913a63f43";
+  const result = snapshot([
+    message("u", { content: `see https://example.test/dashboard/chat/${id}` }),
+    message("a", {
+      role: "assistant",
+      content: [
+        `[Short answers](/dashboard/chat/${id})`,
+        `Link: /dashboard/chat/${id}.`,
+        `\`/dashboard/chat/${id}\``,
+        "[docs](https://example.com/dashboard/chat/help)",
+      ].join("\n\n"),
+    }),
+  ]);
+
+  assert.equal(JSON.stringify(result.messages).includes(id), false);
+  assert.equal(
+    result.messages[0]?.content,
+    "see https://example.test/dashboard/chat/…",
+  );
+  assert.equal(
+    result.messages[1]?.content,
+    [
+      "Short answers",
+      "Link: /dashboard/chat/….",
+      "`/dashboard/chat/…`",
+      "[docs](https://example.com/dashboard/chat/help)",
+    ].join("\n\n"),
+  );
+});
+
 const webPageContent = {
   version: 1,
   parts: [

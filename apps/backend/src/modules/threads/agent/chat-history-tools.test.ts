@@ -96,6 +96,13 @@ test("chat_search closes identity over the server and marks the result", async (
   ]);
 });
 
+test("chat_search tells the model to search in two languages at once and to stop early", () => {
+  const { search } = tools();
+
+  assert.match(search.description, /both the question's language and English/);
+  assert.match(search.description, /at most one more search/);
+});
+
 test("chat_search escapes untrusted title and snippet text", async () => {
   searchOwnThreads.mockResolvedValue([
     {

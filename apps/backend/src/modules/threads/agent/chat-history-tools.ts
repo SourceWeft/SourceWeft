@@ -46,9 +46,14 @@ const CHAT_SEARCH_DESCRIPTION =
   "the user worked on before. Pass keywords separated by spaces — a space " +
   "between every keyword, Chinese keywords included (text with no spaces is " +
   "treated as a single keyword). Ranks chats by how many of your keywords they " +
-  "match. Returns at most 10 chats; it does not return full conversations — use " +
+  "match. Matching is literal and an earlier chat may be in another language, " +
+  "so when the question is not in English, put keywords in both the question's " +
+  "language and English into one query (up to 8 keywords). If the results do " +
+  "not help, try at most one more search with other words, then say what you " +
+  "found. Returns at most 10 chats; it does not return full conversations — use " +
   "chat_read with a returned threadId for that. 搜索本用户自己以前的会话；关键词" +
-  "用空格分隔（中文也要分隔，否则整串算一个词）。";
+  "用空格分隔（中文也要分隔，否则整串算一个词）；旧会话可能是另一种语言，" +
+  "请在同一次查询里同时给出两种语言的关键词。";
 
 const CHAT_READ_DESCRIPTION =
   "Read the user and assistant messages of ONE of THIS user's own earlier chats, " +
