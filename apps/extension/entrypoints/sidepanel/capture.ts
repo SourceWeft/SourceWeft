@@ -188,6 +188,8 @@ export function setUpCapture(app: { post: (message: object) => void }) {
   const handle = async (request: CaptureRequest) => {
     saveLink.hidden = true;
     say("working");
+    // A declined capture says nothing, except when nothing was even asked.
+    let refusedAgain = false;
     const result = await runCapture(request, {
       rules: {
         isFresh,
@@ -201,8 +203,9 @@ export function setUpCapture(app: { post: (message: object) => void }) {
       hasConsent,
       askConsent,
       siteApproved: async (origin) => (await approvedSites()).includes(origin),
-      askSite: (origin) =>
-        unlessRefused(origin, () =>
+      askSite: (origin) => {
+        refusedAgain = refusals.blocked(origin);
+        return unlessRefused(origin, () =>
           ask(
             [
               chrome.i18n.getMessage("siteAsk", [
@@ -217,7 +220,8 @@ export function setUpCapture(app: { post: (message: object) => void }) {
               return true;
             },
           ),
-        ),
+        );
+      },
       watch: (tabId) => {
         let moved = false;
         const updated = (
@@ -264,7 +268,7 @@ export function setUpCapture(app: { post: (message: object) => void }) {
       deliver(result.message);
       return;
     }
-    say(ERRORS[result.error]);
+    say(refusedAgain ? "refusedRecently" : ERRORS[result.error]);
     if (result.error === "link_only") {
       saveLink.hidden = false;
       saveLink.onclick = () =>
