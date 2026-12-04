@@ -60,6 +60,37 @@ type HitlConnectorContext = {
   userId: string;
 };
 
+const EMPTY_GATED_TOOL_NAMES: ReadonlySet<string> = new Set();
+
+/**
+ * Whether the standing trust-rule gate may be consulted for this interrupt, or
+ * must be skipped so the person is asked. Two privacy boundaries skip it, each
+ * all-or-nothing — one action that must be asked forces the whole interrupt to
+ * the prompt:
+ *   - a sandbox action on a LOCAL execution target: the sandbox runs on the
+ *     user's own machine, so a standing rule must never run a command there; and
+ *   - any gated outward tool on a browser turn: the pages the chat reads are the
+ *     person's own, so an outward send (web, image, a networked sandbox
+ *     `execute`, a push into the sandbox, an MCP tool or a connector read) is
+ *     never auto-approved by a standing rule — on ANY execution target.
+ * A miss falls through and the trust gate runs exactly as before.
+ */
+export function trustGateConsultable(input: {
+  executionTargetKind: string | null | undefined;
+  interruptToolNames: readonly string[];
+  browserOutwardGatedToolNames: ReadonlySet<string>;
+}): boolean {
+  const localSandboxAction =
+    input.executionTargetKind === "local" &&
+    input.interruptToolNames.some((name) => isAgentToolDomain(name, "sandbox"));
+  const touchesBrowserGatedOutward =
+    input.browserOutwardGatedToolNames.size > 0 &&
+    input.interruptToolNames.some((name) =>
+      input.browserOutwardGatedToolNames.has(name),
+    );
+  return !localSandboxAction && !touchesBrowserGatedOutward;
+}
+
 export type HitlStreamHandlerResult =
   | { kind: "continue" }
   | {
@@ -197,27 +228,19 @@ export async function* handleHitlStreamChunk(input: {
   //
   // The same resume budget bounds this path: an auto-approved resume that keeps
   // re-interrupting must not loop forever just because a trust rule exists.
-  // A browser turn never lets a standing "always allow" auto-approve an
-  // outward send: if any interrupted action is a gated outward tool, the trust
-  // gate is skipped and the person is asked (the gate is all-or-nothing, so one
-  // gated action forces the prompt for the whole interrupt).
-  const browserGated = input.browserOutwardGatedToolNames;
-  const touchesBrowserGatedOutward =
-    !!browserGated &&
-    browserGated.size > 0 &&
-    hitlInterrupts.some((request) =>
-      request.actionRequests.some((action) => browserGated.has(action.name)),
-    );
+  // The trust gate is skipped for a local sandbox action and for any gated
+  // outward tool on a browser turn (see trustGateConsultable); in those cases
+  // the person is asked rather than auto-approved.
+  const interruptToolNames = hitlInterrupts.flatMap((request) =>
+    request.actionRequests.map((action) => action.name),
+  );
   if (
-    !(
-      input.prepared?.thread.executionTarget?.kind === "local" &&
-      hitlInterrupts.some((request) =>
-        request.actionRequests.some((action) =>
-          isAgentToolDomain(action.name, "sandbox"),
-        ),
-      )
-    ) &&
-    !touchesBrowserGatedOutward &&
+    trustGateConsultable({
+      executionTargetKind: input.prepared?.thread.executionTarget?.kind,
+      interruptToolNames,
+      browserOutwardGatedToolNames:
+        input.browserOutwardGatedToolNames ?? EMPTY_GATED_TOOL_NAMES,
+    }) &&
     input.autoApprovedHitlResumeCount < input.maxAutoApprovedHitlResumes
   ) {
     const trustedApproval = await resolveTrustedHitlApproval({

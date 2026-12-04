@@ -155,7 +155,7 @@ export type BrowserToolName = (typeof BROWSER_TOOL_NAMES)[number];
  * Task 8 wraps the page text a `browser_read` returns in a
  * `<browser_page url="…" title="…">…</browser_page>` block that lives inside a
  * field of that object (e.g. `{ "type": "browser_tool_result", "ok": true,
- * "action": "read", "text": "<browser_page …>…</browser_page>" }`); the whole
+ * "action": "read", "content": "<browser_page …>…</browser_page>" }`); the whole
  * object is replaced by `{ "type": "browser_tool_result", "redacted": true }`
  * for a non-creator, so neither the block nor the URL/title ever crosses.
  *

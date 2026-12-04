@@ -160,25 +160,35 @@ export async function endBrowserRunForThread(threadId: string): Promise<void> {
 }
 
 /**
- * The tools that send data outward and so need the person's approval on a
- * browser turn: web fetch/search, image generation, every MCP tool, and the
+ * The tools that send data off the SourceWeft server and so need the person's
+ * approval on a browser turn, overriding any "allow"/remembered/"always allow"
+ * setting and skipping the standing trust-rule gate: web fetch/search, image
+ * generation, the sandbox tools that reach outward, every MCP tool, and the
  * connector *read* actions (writes already gate). Only those actually bound
  * this turn are returned; a denied tool is never bound and so never appears.
+ *
+ * Sandbox: `execute` runs commands in the (possibly networked) provider sandbox
+ * and `prepare_sandbox_workspace` pushes workfile content — which may hold
+ * page-derived text — into that external sandbox, so both are gated. They are
+ * baseline-toolkit tools the host may name. `collect_sandbox_outputs` only
+ * pulls results back into SourceWeft, so it is deliberately not gated here.
  */
 export function browserOutwardToolNames(input: {
   boundToolNames: Iterable<string>;
   mcpToolNames: Iterable<string>;
   connectorReadToolNames: Iterable<string>;
 }): Set<string> {
-  // web_fetch / web_search are the agent's baseline web access, so the host may
-  // name them. Image generation is a pluggable capability — the host must not
-  // name it (the AGENT_TOOL_NAMES boundary guard), so it is found by its
-  // declared image-model requirement: that prompt goes out to an image provider.
+  // web_fetch / web_search / the sandbox tools are the agent's baseline access,
+  // so the host may name them. Image generation is a pluggable capability — the
+  // host must not name it (the AGENT_TOOL_NAMES boundary guard), so it is found
+  // by its declared image-model requirement: that prompt goes out to a provider.
   const imageTool = agentToolRequiredForModelKind("image");
   const outward = new Set<string>([
     AGENT_TOOL_NAMES.webFetch,
     AGENT_TOOL_NAMES.webSearch,
     ...(imageTool ? [imageTool] : []),
+    AGENT_TOOL_NAMES.execute,
+    AGENT_TOOL_NAMES.prepareSandboxWorkspace,
     ...input.mcpToolNames,
     ...input.connectorReadToolNames,
   ]);

@@ -2,6 +2,7 @@ import {
   readAgentRunStop,
   readAgentRunProgress,
   advanceAgentRunProgress,
+  isUserPausedFinishReason,
 } from "@sourceweft/contracts";
 import {
   agentCheckpointFromStepStopError,
@@ -120,6 +121,29 @@ function createAssistantSnapshotFlushWindow(
 }
 
 const TOOL_CONFIRMATION_FINISH_REASON = "tool_confirmation_requested";
+
+/**
+ * Whether a terminal commit should end a bound browser run. A run parked on the
+ * user is not over and must keep the browser's tabs: an approval pause commits
+ * as `waiting_for_approval`, and an ask-user question commits as a *completed*
+ * run (finish reason `user_question_requested`) that a follow-up run resumes —
+ * so the status alone cannot tell a question-pause from a real finish. Only a
+ * genuine terminal state (ordinary completed / failed / cancelled) ends it; the
+ * follow-up run that answers the question ends it when it truly finishes. An
+ * abandoned question (never answered, no follow-up run) therefore leaves the
+ * tabs marked until a later run on the thread ends.
+ */
+function browserRunEndsOnOutcome(input: {
+  terminalStatus: string;
+  finishReason: unknown;
+}): boolean {
+  if (input.terminalStatus === "waiting_for_approval") return false;
+  return !(
+    typeof input.finishReason === "string" &&
+    isUserPausedFinishReason(input.finishReason)
+  );
+}
+
 // Fallback cadence for detecting a cancel the pub/sub delivery may have missed
 // (a Stop that landed before the worker subscribed, or a dropped message).
 const CHAT_RUN_CANCEL_POLL_MS = 2000;
@@ -2664,8 +2688,11 @@ export async function processThreadChatRunJob(
       });
     }
 
-    runOutcome =
-      terminalStatus === "waiting_for_approval" ? "paused" : "ended";
+    // A run parked on the user is not over, so it must not end the bound browser
+    // run; only a real terminal state does (see browserRunEndsOnOutcome).
+    runOutcome = browserRunEndsOnOutcome({ terminalStatus, finishReason })
+      ? "ended"
+      : "paused";
     return {
       status: terminalStatus,
       runId: run.id,
@@ -2796,6 +2823,7 @@ export async function processThreadChatRunJob(
 }
 
 export const testExports = {
+  browserRunEndsOnOutcome,
   createAssistantSnapshotFlushWindow,
   snapshotWithFinalizedResult,
   buildSnapshotMetadata,

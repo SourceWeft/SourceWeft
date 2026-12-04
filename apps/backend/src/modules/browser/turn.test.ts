@@ -134,12 +134,15 @@ describe("computeBrowserTurn eligibility", () => {
 });
 
 describe("browserOutwardToolNames", () => {
-  it("gates web, image, every MCP tool and connector reads that are bound", () => {
+  it("gates web, image, outward sandbox tools, every MCP tool and connector reads that are bound", () => {
     const gated = browserOutwardToolNames({
       boundToolNames: [
         "web_fetch",
         "web_search",
         "generate_image",
+        "execute",
+        "prepare_sandbox_workspace",
+        "collect_sandbox_outputs",
         "read_file",
         "mcp__srv__list",
         "search_gmail",
@@ -150,19 +153,33 @@ describe("browserOutwardToolNames", () => {
     });
     expect([...gated].sort()).toEqual(
       [
+        "execute",
         "generate_image",
         "mcp__srv__list",
+        "prepare_sandbox_workspace",
         "search_gmail",
         "web_fetch",
         "web_search",
       ].sort(),
     );
+    // collect_sandbox_outputs only pulls results back in, so it is not gated.
+    expect(gated.has("collect_sandbox_outputs")).toBe(false);
     // Non-outward bound tools are never gated.
     expect(gated.has("read_file")).toBe(false);
     expect(gated.has("ls")).toBe(false);
     // Outward tools not actually bound are not gated.
     expect(gated.has("mcp__srv__unbound")).toBe(false);
     expect(gated.has("read_notion_unbound")).toBe(false);
+  });
+
+  it("gates the outward sandbox tools only when they are bound this turn", () => {
+    const gated = browserOutwardToolNames({
+      boundToolNames: ["read_file"],
+      mcpToolNames: [],
+      connectorReadToolNames: [],
+    });
+    expect(gated.has("execute")).toBe(false);
+    expect(gated.has("prepare_sandbox_workspace")).toBe(false);
   });
 });
 

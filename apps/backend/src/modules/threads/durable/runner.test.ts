@@ -102,6 +102,39 @@ test("all durable snapshot writers preserve one copy across approval, resume, an
   }
 });
 
+test("a bound browser run survives an approval or ask-user pause and ends only on a real finish", () => {
+  const { browserRunEndsOnOutcome } = testExports;
+  // An approval pause commits as waiting_for_approval — the browser stays.
+  assert.equal(
+    browserRunEndsOnOutcome({
+      terminalStatus: "waiting_for_approval",
+      finishReason: "tool_confirmation_requested",
+    }),
+    false,
+  );
+  // An ask-user question commits as a COMPLETED run; the status alone looks
+  // ended, but the finish reason marks it as parked on the user. The pre-fix
+  // logic (`waiting_for_approval ? paused : ended`) ended the browser here.
+  assert.equal(
+    browserRunEndsOnOutcome({
+      terminalStatus: "completed",
+      finishReason: "user_question_requested",
+    }),
+    false,
+  );
+  // A genuine terminal state ends the browser run, whatever the finish reason.
+  for (const terminalStatus of ["completed", "failed", "cancelled"] as const) {
+    assert.equal(
+      browserRunEndsOnOutcome({ terminalStatus, finishReason: "stop" }),
+      true,
+    );
+    assert.equal(
+      browserRunEndsOnOutcome({ terminalStatus, finishReason: undefined }),
+      true,
+    );
+  }
+});
+
 test("progress snapshots preserve committed accounting even when the snapshot is absent or stale", () => {
   const settled = { id: "settled", consumedCredits: 23 };
   const metadata = {
