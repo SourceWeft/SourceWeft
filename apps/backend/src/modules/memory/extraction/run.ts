@@ -45,7 +45,7 @@ export type RunMemoryExtractionResult = {
   reason?: string;
 };
 
-/** A workspace-scope memory row as loaded for the model's context. */
+/** A memory row as loaded for the model's context. */
 export type MemoryContextRow = {
   id: string;
   content: string;
@@ -69,6 +69,8 @@ export type ExtractModelInput = {
   userMessages: ExtractionUserMessage[];
   assistantExcerpts: ExtractionAssistantExcerpt[];
   existingMemories: MemoryRef[];
+  /** User-scope memories: shown so they are not repeated, never updated. */
+  everywhereMemories: MemoryRef[];
   recentlyDeleted: MemoryRef[];
 };
 
@@ -99,9 +101,15 @@ export type RunMemoryExtractionDeps = {
     since: Date;
     limit: number;
   }) => Promise<{ allowed: boolean; oldest: Date | null }>;
-  loadMemoryContext: (
-    actor: MemoryActor,
-  ) => Promise<{ live: MemoryContextRow[]; deleted: MemoryContextRow[] }>;
+  /**
+   * `live` is this workspace's memories, `everywhere` the live user-scope ones,
+   * `deleted` the recently removed ones of both scopes.
+   */
+  loadMemoryContext: (actor: MemoryActor) => Promise<{
+    live: MemoryContextRow[];
+    everywhere: MemoryContextRow[];
+    deleted: MemoryContextRow[];
+  }>;
   extract: (input: ExtractModelInput) => Promise<MemoryOperation[]>;
   apply: (
     actor: MemoryActor,
@@ -165,7 +173,7 @@ export function toErrorCode(error: unknown): string {
   return "EXTRACTION_FAILED";
 }
 
-/** The memories shown to the model: workspace-scope rows that are not BYOK. */
+/** The memories shown to the model: rows that are not BYOK. */
 export function selectModelInputMemories(
   rows: MemoryContextRow[],
 ): MemoryRef[] {
@@ -262,6 +270,9 @@ export async function runMemoryExtraction(
 
     const memoryContext = await d.loadMemoryContext(actor);
     const existingMemories = selectModelInputMemories(memoryContext.live);
+    const everywhereMemories = selectModelInputMemories(
+      memoryContext.everywhere,
+    );
     const recentlyDeleted = selectModelInputMemories(memoryContext.deleted);
     const inputMemoryIds = new Set(existingMemories.map((memory) => memory.id));
 
@@ -307,6 +318,7 @@ export async function runMemoryExtraction(
       userMessages: built.userMessages,
       assistantExcerpts: built.assistantExcerpts,
       existingMemories,
+      everywhereMemories,
       recentlyDeleted,
     });
     const result = await d.apply(actor, applyBatch, operations);

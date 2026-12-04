@@ -489,3 +489,42 @@ test("advanceCursor only ever moves forward, never backward", async () => {
   expect(row!.processedMessageId).toBe("m5");
   expect(row!.processedMessageCreatedAt.getTime()).toBe(later.getTime());
 });
+
+async function insertEverywhere(
+  actor: MemoryActor,
+  content: string,
+  overrides: { deletedAt?: Date; fromByok?: boolean } = {},
+) {
+  await schema.db.insert(schema.userMemories).values({
+    id: randomUUID(),
+    userId: actor.userId,
+    scope: "user",
+    content,
+    origin: "tool",
+    ...overrides,
+  });
+}
+
+test("an add repeating a memory that applies everywhere is dropped", async () => {
+  const { actor, threadId } = await freshScope();
+  // BYOK rows are never shown to the model, so only this check can catch them.
+  await insertEverywhere(actor, "Loves hiking in the mountains", {
+    fromByok: true,
+  });
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("loves hiking in the mountains.", "love hiking"),
+  ]);
+  expect(result).toMatchObject({ added: 0, dropped: 1, advanced: true });
+  expect(await liveWorkspace(actor)).toHaveLength(0);
+});
+
+test("a removed everywhere memory is not re-added to the workspace", async () => {
+  const { actor, threadId } = await freshScope();
+  await insertEverywhere(actor, "Loves hiking in the mountains", {
+    deletedAt: new Date(),
+  });
+  const result = await apply.applyMemoryOperations(actor, batch(threadId), [
+    addOp("Loves hiking in the mountains", "love hiking"),
+  ]);
+  expect(result).toMatchObject({ added: 0, dropped: 1, advanced: true });
+});
