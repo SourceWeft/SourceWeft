@@ -97,5 +97,173 @@
   },
   "rejectedNoComposer": {
     "message": "沒有可以附加的對話。"
+  },
+  "browserControlEntry": {
+    "message": "瀏覽器操作"
+  },
+  "controlTitle": {
+    "message": "瀏覽器操作"
+  },
+  "controlWhat": {
+    "message": "開啟後，在你選用這個瀏覽器的對話中，SourceWeft 可以使用它：開啟網頁、讀取內容、捲動和截圖，也包括你已登入的網站。"
+  },
+  "controlAsk": {
+    "message": "使用每個新網站前都會先徵求你的同意。為此，Chrome 會請你一次性允許這個擴充功能存取所有網站。"
+  },
+  "controlWhere": {
+    "message": "讀取的網頁文字和截圖會成為對話內容，並傳送給 SourceWeft，以及為你的對話產生回答的模型服務供應商。"
+  },
+  "controlDebugger": {
+    "message": "操作網頁時，Chrome 可能會顯示通知，說明 SourceWeft 正在對這個瀏覽器偵錯。"
+  },
+  "controlOff": {
+    "message": "瀏覽器操作目前已關閉。"
+  },
+  "controlOn": {
+    "message": "瀏覽器操作目前已開啟。"
+  },
+  "controlTurnOn": {
+    "message": "開啟"
+  },
+  "controlTurnOff": {
+    "message": "關閉"
+  },
+  "controlDeclined": {
+    "message": "Chrome 未授予存取所有網站的權限，因此瀏覽器操作維持關閉。"
+  },
+  "controlConnectionTitle": {
+    "message": "你的帳號"
+  },
+  "controlNotPaired": {
+    "message": "這個瀏覽器尚未連接到你的帳號。"
+  },
+  "controlRevoked": {
+    "message": "SourceWeft 已不再接受這個瀏覽器的連接。如要繼續使用，請重新連接。"
+  },
+  "controlConnected": {
+    "message": "已連接。"
+  },
+  "controlConnecting": {
+    "message": "正在連接……"
+  },
+  "controlPaused": {
+    "message": "瀏覽器操作關閉時不會連接。"
+  },
+  "controlConnect": {
+    "message": "連接"
+  },
+  "controlDisconnect": {
+    "message": "中斷連接"
+  },
+  "controlPairFailed": {
+    "message": "無法連接這個瀏覽器，請再試一次。"
+  },
+  "controlDisconnectNote": {
+    "message": "在這裡中斷連接只會刪除這個瀏覽器中儲存的憑證。帳號中仍會列出這個瀏覽器，直到你也在 SourceWeft 的「設定」→「瀏覽器」中將它中斷連接。"
+  },
+  "controlOpenApp": {
+    "message": "開啟 SourceWeft"
+  },
+  "siteTitle": {
+    "message": "要允許 SourceWeft 使用這個網站嗎？"
+  },
+  "siteWants": {
+    "message": "SourceWeft 想要："
+  },
+  "siteAction_tabs": {
+    "message": "查看它在這個網站開啟了哪些頁面"
+  },
+  "siteAction_navigate": {
+    "message": "開啟網頁"
+  },
+  "siteAction_read": {
+    "message": "讀取網頁"
+  },
+  "siteAction_scroll": {
+    "message": "捲動網頁"
+  },
+  "siteAction_wait": {
+    "message": "等待網頁載入"
+  },
+  "siteAction_screenshot": {
+    "message": "擷取網頁截圖"
+  },
+  "siteAction_handoff": {
+    "message": "將網頁切換到前景，交給你接手"
+  },
+  "siteFullAddress": {
+    "message": "完整網址"
+  },
+  "siteScope": {
+    "message": "允許後，可以在這個網站開啟網頁、讀取、捲動和截圖。「允許一次」的效力到這次回覆結束為止。"
+  },
+  "siteOnce": {
+    "message": "允許一次"
+  },
+  "siteAlways": {
+    "message": "一律允許這個網站"
+  },
+  "siteDeny": {
+    "message": "拒絕"
+  },
+  "siteExpired": {
+    "message": "這個要求已經結束，無法再透過這個視窗授予權限。可以關閉這個視窗。"
+  },
+  "controlAllowedTitle": {
+    "message": "一律允許的網站"
+  },
+  "controlAllowedEmpty": {
+    "message": "目前沒有。"
+  },
+  "controlBlockedTitle": {
+    "message": "已封鎖的網站"
+  },
+  "controlBlockedNote": {
+    "message": "封鎖網站時會一併封鎖其子網域。內建清單中的銀行、支付、成人和盜版網站一律封鎖。"
+  },
+  "controlBlockedEmpty": {
+    "message": "你尚未封鎖任何網站。"
+  },
+  "controlBlockLabel": {
+    "message": "要封鎖的網址"
+  },
+  "controlBlock": {
+    "message": "封鎖"
+  },
+  "controlBlockInvalid": {
+    "message": "請輸入網址，例如 example.com。"
+  },
+  "controlRemove": {
+    "message": "移除"
+  },
+  "controlActivityTitle": {
+    "message": "正在使用的頁面"
+  },
+  "controlActivityEmpty": {
+    "message": "目前沒有正在使用的頁面。"
+  },
+  "controlStop": {
+    "message": "停止"
+  },
+  "controlStoppedTitle": {
+    "message": "已停止的對話"
+  },
+  "controlStoppedEmpty": {
+    "message": "沒有。"
+  },
+  "controlResume": {
+    "message": "恢復"
+  },
+  "controlConversation": {
+    "message": "某個對話"
+  },
+  "menuHandToAgent": {
+    "message": "把這個頁面交給 SourceWeft"
+  },
+  "badgeUsing": {
+    "message": "SourceWeft 正在使用這個頁面"
+  },
+  "badgeStop": {
+    "message": "停止"
   }
 }

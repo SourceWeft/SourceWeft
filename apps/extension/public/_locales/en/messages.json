@@ -97,5 +97,173 @@
   },
   "rejectedNoComposer": {
     "message": "No chat is open to attach it to."
+  },
+  "browserControlEntry": {
+    "message": "Browser control"
+  },
+  "controlTitle": {
+    "message": "Browser control"
+  },
+  "controlWhat": {
+    "message": "When this is on, SourceWeft can use this browser in the chats where you choose it: open web pages, read them, scroll and take screenshots, including on sites you are signed in to."
+  },
+  "controlAsk": {
+    "message": "It asks you before using each new site. For this, Chrome asks you once to let the extension access all sites."
+  },
+  "controlWhere": {
+    "message": "The page text and screenshots it takes become part of the chat. They are sent to SourceWeft and to the model provider that answers your chat."
+  },
+  "controlDebugger": {
+    "message": "While it works on a page, Chrome may show a notice that SourceWeft is debugging this browser."
+  },
+  "controlOff": {
+    "message": "Browser control is off."
+  },
+  "controlOn": {
+    "message": "Browser control is on."
+  },
+  "controlTurnOn": {
+    "message": "Turn on"
+  },
+  "controlTurnOff": {
+    "message": "Turn off"
+  },
+  "controlDeclined": {
+    "message": "Chrome did not allow access to all sites, so browser control stays off."
+  },
+  "controlConnectionTitle": {
+    "message": "Your account"
+  },
+  "controlNotPaired": {
+    "message": "This browser is not connected to your account."
+  },
+  "controlRevoked": {
+    "message": "SourceWeft no longer accepts this browser's connection. Connect it again to keep using it."
+  },
+  "controlConnected": {
+    "message": "Connected."
+  },
+  "controlConnecting": {
+    "message": "Connecting…"
+  },
+  "controlPaused": {
+    "message": "Not connected while browser control is off."
+  },
+  "controlConnect": {
+    "message": "Connect"
+  },
+  "controlDisconnect": {
+    "message": "Disconnect"
+  },
+  "controlPairFailed": {
+    "message": "This browser could not be connected. Try again."
+  },
+  "controlDisconnectNote": {
+    "message": "Disconnecting here only deletes the credential kept in this browser. Your account still lists the browser until you also disconnect it in SourceWeft, under Settings, Browsers."
+  },
+  "controlOpenApp": {
+    "message": "Open SourceWeft"
+  },
+  "siteTitle": {
+    "message": "Allow SourceWeft to use this site?"
+  },
+  "siteWants": {
+    "message": "SourceWeft wants to:"
+  },
+  "siteAction_tabs": {
+    "message": "See which pages it has open here"
+  },
+  "siteAction_navigate": {
+    "message": "Open a page"
+  },
+  "siteAction_read": {
+    "message": "Read the page"
+  },
+  "siteAction_scroll": {
+    "message": "Scroll the page"
+  },
+  "siteAction_wait": {
+    "message": "Wait for the page to load"
+  },
+  "siteAction_screenshot": {
+    "message": "Take a screenshot of the page"
+  },
+  "siteAction_handoff": {
+    "message": "Bring the page forward for you to take over"
+  },
+  "siteFullAddress": {
+    "message": "Full address"
+  },
+  "siteScope": {
+    "message": "Allowing covers opening, reading, scrolling and screenshots on this site. \"Allow once\" lasts until the current reply ends."
+  },
+  "siteOnce": {
+    "message": "Allow once"
+  },
+  "siteAlways": {
+    "message": "Always allow this site"
+  },
+  "siteDeny": {
+    "message": "Deny"
+  },
+  "siteExpired": {
+    "message": "This request is no longer open, so nothing can be allowed from this window. You can close it."
+  },
+  "controlAllowedTitle": {
+    "message": "Sites you always allow"
+  },
+  "controlAllowedEmpty": {
+    "message": "None yet."
+  },
+  "controlBlockedTitle": {
+    "message": "Blocked sites"
+  },
+  "controlBlockedNote": {
+    "message": "A blocked site includes its subdomains. A built-in list of banking, payment, adult and piracy sites is always blocked."
+  },
+  "controlBlockedEmpty": {
+    "message": "You have not blocked any site."
+  },
+  "controlBlockLabel": {
+    "message": "Site address to block"
+  },
+  "controlBlock": {
+    "message": "Block"
+  },
+  "controlBlockInvalid": {
+    "message": "Enter a web address, such as example.com."
+  },
+  "controlRemove": {
+    "message": "Remove"
+  },
+  "controlActivityTitle": {
+    "message": "Tabs in use"
+  },
+  "controlActivityEmpty": {
+    "message": "No tab is in use right now."
+  },
+  "controlStop": {
+    "message": "Stop"
+  },
+  "controlStoppedTitle": {
+    "message": "Stopped conversations"
+  },
+  "controlStoppedEmpty": {
+    "message": "None."
+  },
+  "controlResume": {
+    "message": "Resume"
+  },
+  "controlConversation": {
+    "message": "A conversation"
+  },
+  "menuHandToAgent": {
+    "message": "Hand this tab to SourceWeft"
+  },
+  "badgeUsing": {
+    "message": "SourceWeft is using this tab"
+  },
+  "badgeStop": {
+    "message": "Stop"
   }
 }
