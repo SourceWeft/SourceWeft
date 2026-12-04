@@ -16,9 +16,20 @@ import {
   type DeliveryEvent,
   type WebEvent,
 } from "../../lib/delivery";
+import {
+  ARM_MS,
+  createCooldown,
+  createQueue,
+  isDeliberate,
+} from "../../lib/guards";
 import type { CaptureMessage } from "@sourceweft/contracts";
 
 const CONSENT_KEY = "captureConsent";
+const SITES_KEY = "captureSites";
+const NOTICE_MS = 6_000;
+const REFUSAL_MS = 30_000;
+// Notices that stay: one offers a button, one is still pending.
+const LASTING = new Set(["errorLinkOnly", "waitingForApp", "working"]);
 const ALL_SITES = { origins: ["<all_urls>"] };
 const RECEIPT_TIMEOUT_MS = 15_000;
 
@@ -45,16 +56,16 @@ const ERRORS: Record<CaptureError, string | null> = {
 
 /** Shows a consent or permission question; resolves with the answer. */
 function ask(
-  messageKeys: string[],
+  messages: string[],
   agreeKey: string,
   // Runs inside the click, where Chrome still accepts a permission request.
   onAgree: () => Promise<boolean>,
 ): Promise<boolean> {
   const view = byId("ask");
   byId("ask-text").replaceChildren(
-    ...messageKeys.map((key) => {
+    ...messages.map((message) => {
       const paragraph = document.createElement("p");
-      paragraph.textContent = text(key);
+      paragraph.textContent = message;
       return paragraph;
     }),
   );
@@ -63,8 +74,23 @@ function ask(
   agree.textContent = text(agreeKey);
   decline.textContent = text("decline");
   view.hidden = false;
+  // The app can raise this question, so Agree is not live at once, and the
+  // focus starts on the way out.
+  const shownAt = performance.now();
+  let pressedAt: number | undefined;
+  agree.disabled = true;
+  window.setTimeout(() => (agree.disabled = false), ARM_MS);
+  agree.onpointerdown = () => (pressedAt = performance.now());
+  decline.focus();
   return new Promise((resolve) => {
     agree.onclick = () => {
+      const meant = isDeliberate({
+        shownAt,
+        now: performance.now(),
+        pressedAt,
+      });
+      pressedAt = undefined;
+      if (!meant) return;
       const result = onAgree();
       view.hidden = true;
       void result.then(resolve, () => resolve(false));
@@ -76,7 +102,13 @@ function ask(
   });
 }
 
-export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
+async function approvedSites(): Promise<string[]> {
+  const stored = (await chrome.storage.local.get(SITES_KEY))[SITES_KEY];
+  return Array.isArray(stored) ? (stored as string[]) : [];
+}
+
+export function setUpCapture(app: { post: (message: object) => void }) {
+  const bar = byId("capture-bar");
   const status = byId("capture-status");
   const saveLink = byId<HTMLButtonElement>("save-link");
   let windowId: number | undefined;
@@ -87,8 +119,15 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
     { delivery: Delivery; message: CaptureMessage; timer?: number }
   >();
 
+  let notice: number | undefined;
+  // Nothing is shown unless there is something to say.
   const say = (key: string | null) => {
+    window.clearTimeout(notice);
     status.textContent = key ? text(key) : "";
+    bar.hidden = !key;
+    if (key && !LASTING.has(key)) {
+      notice = window.setTimeout(() => say(null), NOTICE_MS);
+    }
   };
 
   const apply = (id: string, event: DeliveryEvent) => {
@@ -123,9 +162,22 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
 
   const hasConsent = async () =>
     (await chrome.storage.local.get(CONSENT_KEY))[CONSENT_KEY] === 1;
+  const refusals = createCooldown(REFUSAL_MS, Date.now);
+  /** Asks unless the same question was just refused. */
+  const unlessRefused = async (key: string, put: () => Promise<boolean>) => {
+    if (refusals.blocked(key)) {
+      say("refusedRecently");
+      return false;
+    }
+    const agreed = await put();
+    if (!agreed) refusals.refuse(key);
+    return agreed;
+  };
+  // One question and one capture at a time, whoever asked.
+  const queue = createQueue();
   const askConsent = () =>
     ask(
-      ["consentWhat", "consentWhere", "consentVisible"],
+      ["consentWhat", "consentWhere", "consentVisible"].map(text),
       "consentAgree",
       async () => {
         await chrome.storage.local.set({ [CONSENT_KEY]: 1 });
@@ -148,6 +200,47 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
       newId: () => crypto.randomUUID(),
       hasConsent,
       askConsent,
+      siteApproved: async (origin) => (await approvedSites()).includes(origin),
+      askSite: (origin) =>
+        unlessRefused(origin, () =>
+          ask(
+            [
+              chrome.i18n.getMessage("siteAsk", [
+                // A plain-http site is shown as such: it is approved apart.
+                origin.replace(/^https:\/\//, ""),
+              ]),
+            ],
+            "permissionAllow",
+            async () => {
+              const sites = new Set([...(await approvedSites()), origin]);
+              await chrome.storage.local.set({ [SITES_KEY]: [...sites] });
+              return true;
+            },
+          ),
+        ),
+      watch: (tabId) => {
+        let moved = false;
+        const updated = (
+          id: number,
+          change: { url?: string; status?: string },
+        ) => {
+          if (id === tabId && (change.url || change.status === "loading")) {
+            moved = true;
+          }
+        };
+        const activated = (info: { windowId: number }) => {
+          if (info.windowId === windowId) moved = true;
+        };
+        chrome.tabs.onUpdated.addListener(updated);
+        chrome.tabs.onActivated.addListener(activated);
+        return {
+          moved: () => moved,
+          stop: () => {
+            chrome.tabs.onUpdated.removeListener(updated);
+            chrome.tabs.onActivated.removeListener(activated);
+          },
+        };
+      },
       tab: async (tabId) => {
         const tab = await chrome.tabs.get(tabId);
         return { url: tab.url, title: tab.title, active: tab.active };
@@ -175,67 +268,85 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
     if (result.error === "link_only") {
       saveLink.hidden = false;
       saveLink.onclick = () =>
-        void handle({
-          ...request,
-          action: "link",
-          linkUrl: request.pageUrl,
-          linkText: "",
-          at: Date.now(),
-        });
+        void queue(() =>
+          handle({
+            ...request,
+            action: "link",
+            linkUrl: request.pageUrl,
+            linkText: "",
+            at: Date.now(),
+          }),
+        );
     }
   };
 
-  // The panel's buttons grant no `activeTab`, so they need the all-sites
+  // A button in the app grants no `activeTab`, so it needs the all-sites
   // permission. Kept up to date here so a click can request it at once.
   const refreshPermission = async () => {
     allSites = await chrome.permissions.contains(ALL_SITES);
+    // The per-site answers go with the access, however it was withdrawn.
+    if (!allSites) await chrome.storage.local.remove(SITES_KEY);
   };
   chrome.permissions.onAdded.addListener(() => void refreshPermission());
   chrome.permissions.onRemoved.addListener(() => void refreshPermission());
   void refreshPermission();
 
-  const fromToolbar = async (action: CaptureAction) => {
-    if (!(await hasConsent()) && !(await askConsent())) return;
-    if (!allSites) {
-      allSites = await ask(["permissionWhy"], "permissionAllow", () =>
-        chrome.permissions.request(ALL_SITES),
+  const askForAllSites = async () => {
+    if (allSites) return true;
+    allSites = await unlessRefused("all-sites", async () => {
+      const granted = await ask(
+        [text("permissionWhy")],
+        "permissionAllow",
+        () => chrome.permissions.request(ALL_SITES),
       );
-      if (!allSites) {
-        say("permissionDeclined");
-        return;
-      }
-    }
-    const [tab] = await chrome.tabs.query({ active: true, windowId });
-    if (!tab?.id || windowId === undefined) return;
-    await handle({
-      action,
-      tabId: tab.id,
-      windowId,
-      pageUrl: tab.url ?? "",
-      fromToolbar: true,
-      at: Date.now(),
+      if (!granted) say("permissionDeclined");
+      return granted;
     });
+    return allSites;
   };
 
-  for (const [id, action, key] of [
-    ["read-page", "read", "toolbarRead"],
-    ["screenshot-page", "screenshot", "toolbarScreenshot"],
-  ] as const) {
-    const button = byId<HTMLButtonElement>(id);
-    button.textContent = text(key);
-    button.addEventListener("click", () => void fromToolbar(action));
-  }
+  // Further requests from the app are dropped while one is open.
+  let busy = false;
+  const fromApp = async (action: CaptureAction) => {
+    if (busy) return;
+    busy = true;
+    try {
+      await queue(async () => {
+        if (
+          !(await hasConsent()) &&
+          !(await unlessRefused("consent", askConsent))
+        ) {
+          return;
+        }
+        if (!(await askForAllSites())) return;
+        const [tab] = await chrome.tabs.query({ active: true, windowId });
+        if (!tab?.id || windowId === undefined) return;
+        await handle({
+          action,
+          tabId: tab.id,
+          windowId,
+          pageUrl: tab.url ?? "",
+          fromApp: true,
+          at: Date.now(),
+        });
+      });
+    } finally {
+      busy = false;
+    }
+  };
+
   saveLink.textContent = text("menuSaveLink");
 
   /** A menu click recorded for this window, taken once. */
-  const takeStashed = async () => {
-    const key = `capture:${windowId}`;
-    const request = (await chrome.storage.session.get(key))[key] as
-      CaptureRequest | undefined;
-    if (!request) return;
-    await chrome.storage.session.remove(key);
-    await handle(request);
-  };
+  const takeStashed = () =>
+    queue(async () => {
+      const key = `capture:${windowId}`;
+      const request = (await chrome.storage.session.get(key))[key] as
+        CaptureRequest | undefined;
+      if (!request) return;
+      await chrome.storage.session.remove(key);
+      await handle(request);
+    });
 
   void chrome.windows.getCurrent().then((current) => {
     windowId = current.id;
@@ -247,8 +358,12 @@ export function setUpCapture(app: { post: (message: CaptureMessage) => void }) {
 
   return {
     onWebEvent(event: WebEvent) {
-      if (event.type === "listening") {
+      if (event.type === "request") {
+        void fromApp(event.action);
+      } else if (event.type === "listening") {
         listening = event.listening;
+        if (listening)
+          app.post({ type: "sourceweft:capture-host", version: 1 });
         for (const id of [...waiting.keys()]) apply(id, event);
       } else {
         apply(event.id, event);

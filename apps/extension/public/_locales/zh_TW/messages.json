@@ -26,12 +26,6 @@
   "menuSaveLink": {
     "message": "將連結儲存為來源"
   },
-  "toolbarRead": {
-    "message": "讀取網頁"
-  },
-  "toolbarScreenshot": {
-    "message": "截圖"
-  },
   "consentWhat": {
     "message": "只有在你操作時，SourceWeft 才會讀取網頁：內文或選取的文字、網址，或目前可見畫面的截圖。"
   },
@@ -45,7 +39,7 @@
     "message": "同意"
   },
   "permissionWhy": {
-    "message": "面板中的按鈕需要讀取網站的權限，Chrome 只會詢問一次。右鍵選單和快速鍵不需要它。"
+    "message": "從對話框讀取網頁需要讀取網站的權限，Chrome 只會詢問一次。右鍵選單和快速鍵不需要它。"
   },
   "permissionAllow": {
     "message": "允許"
@@ -265,5 +259,16 @@
   },
   "badgeStop": {
     "message": "停止"
+  },
+  "siteAsk": {
+    "message": "允許讀取 $SITE$ 嗎？每個網站只詢問一次。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "refusedRecently": {
+    "message": "你剛才已拒絕，請稍後再試。"
   }
 }

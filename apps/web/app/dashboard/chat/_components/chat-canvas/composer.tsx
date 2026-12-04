@@ -106,6 +106,7 @@ import {
 import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
 import { ComposerCaptureSlot } from "./composer-capture";
+import { ComposerCaptureButtons } from "./composer-capture-buttons";
 import { ComposerInsertSlot } from "./composer-insert";
 import { ComposerWebPageCards } from "./composer-web-pages";
 import { useDictation } from "./dictation/use-dictation";
@@ -2580,6 +2581,7 @@ function ComposerBody({
                 ) : null}
 
                 <ComposerAddImageButton />
+                {webPagesKey ? <ComposerCaptureButtons /> : null}
 
                 {dictationWorkspaceId ? (
                   <ComposerDictationSlot

@@ -26,12 +26,6 @@
   "menuSaveLink": {
     "message": "保存链接为来源"
   },
-  "toolbarRead": {
-    "message": "读取网页"
-  },
-  "toolbarScreenshot": {
-    "message": "截图"
-  },
   "consentWhat": {
     "message": "只有在你操作时，SourceWeft 才读取网页：正文或选中的文字、网址，或当前可见画面的截图。"
   },
@@ -45,7 +39,7 @@
     "message": "同意"
   },
   "permissionWhy": {
-    "message": "面板里的按钮需要读取网站的权限，Chrome 只询问一次。右键菜单和快捷键不需要它。"
+    "message": "从对话框里读取网页需要读取网站的权限，Chrome 只询问一次。右键菜单和快捷键不需要它。"
   },
   "permissionAllow": {
     "message": "允许"
@@ -265,5 +259,16 @@
   },
   "badgeStop": {
     "message": "停止"
+  },
+  "siteAsk": {
+    "message": "允许读取 $SITE$ 吗？每个网站只询问一次。",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "refusedRecently": {
+    "message": "你刚拒绝过，请稍后再试。"
   }
 }

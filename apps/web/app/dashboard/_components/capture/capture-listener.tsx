@@ -4,12 +4,15 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   CAPTURE,
+  CAPTURE_HOST,
   CAPTURE_LISTEN,
+  CAPTURE_REQUEST,
   CAPTURE_RESULT,
   type CaptureMessage,
   captureMessageSchema,
   type CaptureRejection,
 } from "@sourceweft/contracts";
+import { setCaptureHost } from "../../../../lib/capture-host";
 import { extensionParentOrigin } from "../../../../lib/extension-host";
 import {
   type CaptureComposer,
@@ -39,8 +42,8 @@ function imageFile(dataUrl: string): File {
 }
 
 /**
- * Receives what the browser extension captured. It only ever receives: the app
- * has no message that asks the extension to read anything.
+ * Receives what the browser extension captured, and passes on the composer's
+ * requests. A request names no tab or address; the extension decides.
  */
 export function CaptureListener() {
   const router = useRouter();
@@ -87,6 +90,12 @@ export function CaptureListener() {
         return;
       }
       const data = event.data as { type?: unknown; id?: unknown } | null;
+      if (data?.type === CAPTURE_HOST) {
+        setCaptureHost((action) =>
+          post({ type: CAPTURE_REQUEST, version: 1, action }),
+        );
+        return;
+      }
       if (data?.type !== CAPTURE || typeof data.id !== "string") return;
       const { id } = data;
       if (seen.has(id)) return;
@@ -111,6 +120,7 @@ export function CaptureListener() {
     listen(true);
     return () => {
       window.removeEventListener("message", onMessage);
+      setCaptureHost(null);
       listen(false);
     };
   }, []);

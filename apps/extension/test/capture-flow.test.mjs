@@ -32,6 +32,7 @@ const request = (over = {}) => ({
 
 function harness(over = {}) {
   const calls = [];
+  const asked = [];
   const state = {
     consent: true,
     agrees: true,
@@ -51,6 +52,7 @@ function harness(over = {}) {
     };
   const deps = {
     rules,
+    watch: () => ({ moved: () => false, stop: () => undefined }),
     now: () => 2_000,
     newId: () => "id",
     hasConsent: record("hasConsent", () => state.consent),
@@ -61,8 +63,16 @@ function harness(over = {}) {
       "screenshot",
       (_windowId, format) => state.shots[format],
     ),
+    siteApproved: record("siteApproved", (origin) => {
+      asked.push(["known", origin]);
+      return state.known ?? false;
+    }),
+    askSite: record("askSite", (origin) => {
+      asked.push(["ask", origin]);
+      return state.allows ?? true;
+    }),
   };
-  return { calls, deps, state };
+  return { asked, calls, deps, state };
 }
 
 const touched = (calls) =>
@@ -181,10 +191,89 @@ test("an injection that fails is reported", async () => {
   assert.deepEqual(await runCapture(request(), deps), { error: "failed" });
 });
 
-test("from the toolbar, a page with no visible address is a restricted one", async () => {
+test("asked from the app, a page with no visible address is a restricted one", async () => {
   const { deps } = harness({ tab: { title: "", active: true } });
   assert.deepEqual(
-    await runCapture(request({ pageUrl: "", fromToolbar: true }), deps),
+    await runCapture(request({ pageUrl: "", fromApp: true }), deps),
     { error: "unsupported" },
   );
+});
+
+test("a request from the app reads a site only after it was allowed", async () => {
+  const first = harness();
+  const sent = await runCapture(request({ fromApp: true }), first.deps);
+  assert.equal(sent.message.text, "body");
+  assert.deepEqual(first.asked, [
+    ["known", "https://example.com"],
+    ["ask", "https://example.com"],
+  ]);
+  assert.ok(first.calls.indexOf("askSite") < first.calls.indexOf("read"));
+
+  const known = harness({ known: true });
+  await runCapture(
+    request({ fromApp: true, action: "screenshot" }),
+    known.deps,
+  );
+  assert.ok(!known.calls.includes("askSite"));
+});
+
+test("a site that is not allowed is neither read nor captured", async () => {
+  for (const action of ["read", "screenshot"]) {
+    const { calls, deps } = harness({ allows: false });
+    assert.deepEqual(
+      await runCapture(request({ fromApp: true, action }), deps),
+      { error: "declined" },
+    );
+    assert.deepEqual(touched(calls), ["tab"]);
+  }
+});
+
+test("a tab that moved while the question was open is not read", async () => {
+  const { calls, deps, state } = harness();
+  deps.askSite = async () => {
+    state.tab = { url: "https://other.example/", title: "B", active: true };
+    return true;
+  };
+  assert.deepEqual(await runCapture(request({ fromApp: true }), deps), {
+    error: "page_changed",
+  });
+  assert.ok(!calls.includes("read"));
+});
+
+test("a menu click is its own permission for the site", async () => {
+  const { calls, deps } = harness();
+  await runCapture(request(), deps);
+  assert.ok(!calls.includes("askSite") && !calls.includes("siteApproved"));
+});
+
+test("text from another page than the one asked about is dropped", async () => {
+  for (const url of ["https://other.example/a", "https://example.com/b"]) {
+    const { deps } = harness({
+      read: { url, title: "X", selection: "", articleText: "secret" },
+    });
+    assert.deepEqual(await runCapture(request({ fromApp: true }), deps), {
+      error: "page_changed",
+    });
+  }
+  const hash = harness({
+    read: { url: URL_A + "#part", title: "A", selection: "", articleText: "b" },
+  });
+  assert.equal((await runCapture(request(), hash.deps)).message.text, "b");
+});
+
+test("a screenshot is dropped if the tab moved at all while it was taken", async () => {
+  const { deps } = harness();
+  let moved = false;
+  let stopped = 0;
+  deps.watch = () => ({ moved: () => moved, stop: () => void (stopped += 1) });
+  const original = deps.screenshot;
+  deps.screenshot = async (...args) => {
+    // Away and back again: the address afterwards looks unchanged.
+    moved = true;
+    return original(...args);
+  };
+  assert.deepEqual(await runCapture(request({ action: "screenshot" }), deps), {
+    error: "page_changed",
+  });
+  assert.equal(stopped, 1);
 });

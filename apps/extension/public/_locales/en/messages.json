@@ -26,12 +26,6 @@
   "menuSaveLink": {
     "message": "Save link as source"
   },
-  "toolbarRead": {
-    "message": "Read page"
-  },
-  "toolbarScreenshot": {
-    "message": "Screenshot"
-  },
   "consentWhat": {
     "message": "SourceWeft reads a page only when you ask: its text or your selection, its address, or a screenshot of what you see."
   },
@@ -45,7 +39,7 @@
     "message": "Agree"
   },
   "permissionWhy": {
-    "message": "The buttons in this panel need permission to read sites. Chrome will ask once. The menu and the shortcut work without it."
+    "message": "Reading pages from the chat box needs permission to read sites. Chrome asks once. The right-click menu and the shortcut work without it."
   },
   "permissionAllow": {
     "message": "Allow"
@@ -265,5 +259,16 @@
   },
   "badgeStop": {
     "message": "Stop"
+  },
+  "siteAsk": {
+    "message": "Allow reading $SITE$? SourceWeft asks once for each site.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "refusedRecently": {
+    "message": "You just declined this. Try again in a moment."
   }
 }

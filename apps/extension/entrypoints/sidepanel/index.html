@@ -7,11 +7,11 @@
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <header id="toolbar">
-      <button id="read-page" type="button"></button>
-      <button id="screenshot-page" type="button"></button>
-      <button id="save-link" type="button" hidden></button>
-      <span id="capture-status" role="status"></span>
+    <header id="panel-bar">
+      <div id="capture-bar" hidden>
+        <span id="capture-status" role="status"></span>
+        <button id="save-link" type="button" hidden></button>
+      </div>
       <button id="browser-control" type="button" hidden></button>
     </header>
     <section id="ask" role="dialog" aria-modal="true" hidden>
