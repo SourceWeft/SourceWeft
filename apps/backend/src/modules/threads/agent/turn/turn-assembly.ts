@@ -33,6 +33,7 @@ import {
 import { createChatHistoryAgentTools } from "../chat-history-tools";
 import { createBrowserAgentTools } from "../browser/tools";
 import {
+  browserConnectorWriteToolNames,
   browserOutwardInterruptConfigs,
   browserOutwardToolNames,
   markBrowserUsed,
@@ -1314,6 +1315,18 @@ export async function buildThreadAgentAssembly(
   const browserOutwardGates = browserOutwardInterruptConfigs(
     browserOutwardNames,
   );
+  // Connector WRITE tools keep their own connector approval card (they are in
+  // `connectorInterruptOn`) and are deliberately NOT added to the browser outward
+  // gates. But on a browser turn they still join the trust-suppression set so a
+  // standing trust rule cannot silently auto-approve one; the hitl handler
+  // applies that set to the root and the general-purpose child alike (explore and
+  // plan never receive connector tools). Off a browser turn it is empty.
+  const browserConnectorWriteNames = browserConnectorWriteToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
+    connectorActionToolNames: connectorActionTools.map((tool) => tool.name),
+    connectorInterruptToolNames: Object.keys(connectorInterruptOn),
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
   // With nobody present a tool that would ask for approval is not offered at
   // all, so the turn has no approval to wait for and nothing to auto-approve.
   // An unattended turn therefore gets no browser outward gate here; instead the
@@ -1711,11 +1724,16 @@ export async function buildThreadAgentAssembly(
     baseConfig,
     runConfig,
     runAgentStream,
-    // Gated only on an attended browser turn; a restricted turn removes them
-    // instead of gating, so there is nothing for the trust gate to skip.
+    // Gated only on an attended browser turn; a restricted turn removes the
+    // outward tools instead of gating, so there is nothing for the trust gate to
+    // skip. Connector writes keep their own interrupt card but still join this
+    // set so a standing trust rule cannot silently auto-approve them.
     browserOutwardGatedToolNames: restricted
       ? new Set<string>()
-      : browserOutwardNames,
+      : new Set<string>([
+          ...browserOutwardNames,
+          ...browserConnectorWriteNames,
+        ]),
   };
 }
 

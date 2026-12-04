@@ -8,7 +8,7 @@ import {
 import type { ThreadOrigin } from "@sourceweft/contracts";
 import {
   AGENT_TOOL_NAMES,
-  agentToolRequiredForModelKind,
+  agentToolNamesRequiringModelProvider,
 } from "@sourceweft/agent-tool-registry";
 import { isHostOwnedThreadOrigin } from "../threads/thread/host-owned";
 import { endBrowserRun } from "./calls";
@@ -179,14 +179,17 @@ export function browserOutwardToolNames(input: {
   connectorReadToolNames: Iterable<string>;
 }): Set<string> {
   // web_fetch / web_search / the sandbox tools are the agent's baseline access,
-  // so the host may name them. Image generation is a pluggable capability — the
-  // host must not name it (the AGENT_TOOL_NAMES boundary guard), so it is found
-  // by its declared image-model requirement: that prompt goes out to a provider.
-  const imageTool = agentToolRequiredForModelKind("image");
+  // so the host may name them. Tools that call an external model provider are
+  // pluggable capabilities — the host must not name them (the AGENT_TOOL_NAMES
+  // boundary guard), so they are found by their declared model-provider
+  // requirement. Every such tool (image generation, narration/TTS, vision
+  // validators, …) sends its input out to a provider, so all of them are gated,
+  // not only the first image tool.
+  const modelProviderTools = agentToolNamesRequiringModelProvider();
   const outward = new Set<string>([
     AGENT_TOOL_NAMES.webFetch,
     AGENT_TOOL_NAMES.webSearch,
-    ...(imageTool ? [imageTool] : []),
+    ...modelProviderTools,
     AGENT_TOOL_NAMES.execute,
     AGENT_TOOL_NAMES.prepareSandboxWorkspace,
     ...input.mcpToolNames,
@@ -196,6 +199,33 @@ export function browserOutwardToolNames(input: {
   const gated = new Set<string>();
   for (const name of outward) if (bound.has(name)) gated.add(name);
   return gated;
+}
+
+/**
+ * Connector WRITE tools bound this turn. They already interrupt through their
+ * own connector approval card (they are in `connectorInterruptOn`), so they are
+ * deliberately NOT returned by {@link browserOutwardToolNames} and NOT given the
+ * generic browser outward gate. But the one standing bypass — an agent-tool
+ * trust rule ("remember"/"always allow") — could still auto-approve a write
+ * (e.g. a mail send) without the person seeing that card. On a browser turn the
+ * trust gate must be suppressed for them too, so they join the gated-name set
+ * (trust suppression only). Off a browser turn this is empty: a trust rule may
+ * auto-approve a connector write exactly as before.
+ */
+export function browserConnectorWriteToolNames(input: {
+  isBrowserTurn: boolean;
+  connectorActionToolNames: Iterable<string>;
+  connectorInterruptToolNames: Iterable<string>;
+  boundToolNames: Iterable<string>;
+}): Set<string> {
+  if (!input.isBrowserTurn) return new Set<string>();
+  const interrupts = new Set(input.connectorInterruptToolNames);
+  const bound = new Set(input.boundToolNames);
+  const result = new Set<string>();
+  for (const name of input.connectorActionToolNames) {
+    if (interrupts.has(name) && bound.has(name)) result.add(name);
+  }
+  return result;
 }
 
 export const BROWSER_OUTWARD_APPROVAL_DESCRIPTION =

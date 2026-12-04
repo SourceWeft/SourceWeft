@@ -181,6 +181,34 @@ describe("browserOutwardToolNames", () => {
     expect(gated.has("execute")).toBe(false);
     expect(gated.has("prepare_sandbox_workspace")).toBe(false);
   });
+
+  it("gates every tool that calls an external model provider, not only image generation", () => {
+    // Each of these declares a `requirements.modelKind` (image / tts / vision),
+    // so each sends its input out to a provider. Before the generic lookup only
+    // the first image tool was gated; a bound narration (tts) or vision
+    // validator slipped through. All of them must now gate when bound.
+    const gated = browserOutwardToolNames({
+      boundToolNames: [
+        "generate_image",
+        "generate_video_assets",
+        "generate_video_narration",
+        "validate_video_presentation",
+        "review_html_visuals",
+        "review_deck_visuals",
+        "read_file",
+      ],
+      mcpToolNames: [],
+      connectorReadToolNames: [],
+    });
+    expect(gated.has("generate_image")).toBe(true);
+    expect(gated.has("generate_video_assets")).toBe(true);
+    expect(gated.has("generate_video_narration")).toBe(true);
+    expect(gated.has("validate_video_presentation")).toBe(true);
+    expect(gated.has("review_html_visuals")).toBe(true);
+    expect(gated.has("review_deck_visuals")).toBe(true);
+    // A read-only tool with no model-provider requirement is still not gated.
+    expect(gated.has("read_file")).toBe(false);
+  });
 });
 
 describe("browserOutwardInterruptConfigs", () => {

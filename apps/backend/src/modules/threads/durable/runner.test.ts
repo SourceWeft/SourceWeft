@@ -115,6 +115,10 @@ test("a bound browser run survives an approval or ask-user pause and ends only o
   // An ask-user question commits as a COMPLETED run; the status alone looks
   // ended, but the finish reason marks it as parked on the user. The pre-fix
   // logic (`waiting_for_approval ? paused : ended`) ended the browser here.
+  // Both the normal commit path and the post-commit failure path (the catch
+  // branch, which runs when a step such as Redis delivery throws after the
+  // commit landed) reuse this one decision, so a throw after an ask-user commit
+  // no longer ends the browser.
   assert.equal(
     browserRunEndsOnOutcome({
       terminalStatus: "completed",

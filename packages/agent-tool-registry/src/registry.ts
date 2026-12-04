@@ -393,6 +393,22 @@ export function agentToolRequiredForModelKind(kind: AgentToolModelKind) {
 }
 
 /**
+ * Every tool that calls an external model provider, identified generically by a
+ * declared `requirements.modelKind` (image / tts / vision / …) rather than by a
+ * hard-coded name. Unlike {@link agentToolRequiredForModelKind}, which returns
+ * only the first tool of a single kind, this returns the complete set across all
+ * kinds — so callers that must treat provider-bound tools uniformly (e.g. the
+ * browser outward-data gate) cannot miss a second image tool or a tts/vision
+ * tool. Reads the declared property only; it never names a pluggable tool, so
+ * the registry boundary guard stays green.
+ */
+export function agentToolNamesRequiringModelProvider(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => getAgentToolRequirements(tool)?.modelKind != null)
+    .map((tool) => tool.name);
+}
+
+/**
  * Generic connector-related capabilities that are not connector type identifiers.
  * Connector type capabilities (like "notion", "slack") are added to
  * {@link AgentToolCapability} per connector and resolved dynamically.

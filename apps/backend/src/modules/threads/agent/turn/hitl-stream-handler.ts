@@ -70,9 +70,11 @@ const EMPTY_GATED_TOOL_NAMES: ReadonlySet<string> = new Set();
  *   - a sandbox action on a LOCAL execution target: the sandbox runs on the
  *     user's own machine, so a standing rule must never run a command there; and
  *   - any gated outward tool on a browser turn: the pages the chat reads are the
- *     person's own, so an outward send (web, image, a networked sandbox
- *     `execute`, a push into the sandbox, an MCP tool or a connector read) is
- *     never auto-approved by a standing rule — on ANY execution target.
+ *     person's own, so an outward send (web, a model-provider call such as image
+ *     generation, a networked sandbox `execute`, a push into the sandbox, an MCP
+ *     tool, a connector read, or a connector write) is never auto-approved by a
+ *     standing rule — on ANY execution target. (A connector write keeps its own
+ *     approval card; only its standing-rule bypass is suppressed here.)
  * A miss falls through and the trust gate runs exactly as before.
  */
 export function trustGateConsultable(input: {

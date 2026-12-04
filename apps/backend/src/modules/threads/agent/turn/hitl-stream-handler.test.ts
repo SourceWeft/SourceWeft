@@ -11,6 +11,7 @@ import {
 } from "../../../../test/turn-stream-collectors";
 import { createTurnRuntime } from "./turn-runtime";
 import { trustGateConsultable } from "./hitl-stream-handler";
+import { browserConnectorWriteToolNames } from "../../../browser/turn";
 
 test("the trust gate is skipped for a gated outward tool on a browser turn, on any execution target", () => {
   // A networked sandbox `execute` can send page-derived data off the server, so
@@ -70,6 +71,48 @@ test("the trust gate is unchanged off a browser turn and keeps the local-sandbox
       executionTargetKind: "cloud",
       interruptToolNames: ["read_file"],
       browserOutwardGatedToolNames: new Set(),
+    }),
+    true,
+  );
+});
+
+test("a standing trust rule cannot auto-approve a connector write on a browser turn, but still can off one", () => {
+  // A connector write (e.g. a mail send) keeps its own approval card, but the
+  // standing trust rule could otherwise bypass that card. On a browser turn the
+  // write joins the trust-suppression set, so the gate is skipped and the person
+  // is asked; off a browser turn the set is empty and the rule applies as before.
+  const connectorActionToolNames = ["send_email", "search_gmail"];
+  const connectorInterruptToolNames = ["send_email"]; // only the write gates
+  const boundToolNames = ["send_email", "search_gmail", "web_fetch"];
+
+  const onBrowserTurn = browserConnectorWriteToolNames({
+    isBrowserTurn: true,
+    connectorActionToolNames,
+    connectorInterruptToolNames,
+    boundToolNames,
+  });
+  assert.deepEqual([...onBrowserTurn], ["send_email"]);
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["send_email"],
+      browserOutwardGatedToolNames: onBrowserTurn,
+    }),
+    false,
+  );
+
+  const offBrowserTurn = browserConnectorWriteToolNames({
+    isBrowserTurn: false,
+    connectorActionToolNames,
+    connectorInterruptToolNames,
+    boundToolNames,
+  });
+  assert.equal(offBrowserTurn.size, 0);
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["send_email"],
+      browserOutwardGatedToolNames: offBrowserTurn,
     }),
     true,
   );

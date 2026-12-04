@@ -2205,6 +2205,12 @@ export async function processThreadChatRunJob(
   // pauses it (approval/askUser) or was a no-op. The browser is told the run is
   // over only when it truly ends, so its tabs are not cleaned up mid-approval.
   let runOutcome: "ended" | "paused" | "skipped" = "skipped";
+  // The finish reason as it was committed, hoisted so the post-commit failure
+  // path (catch) can reuse the same browser end/pause decision as the normal
+  // path. An ask-user question commits a *completed* run whose finish reason is
+  // `user_question_requested`; if a later step (e.g. Redis delivery) throws, the
+  // catch must still treat that commit as a pause, not an end, for the browser.
+  let committedFinishReason: unknown = undefined;
   let assistantMessagePersisted = false;
   // The run's own metered-call credits (never preflight), read off whichever
   // assistant message the turn actually persisted — success or error, both
@@ -2536,6 +2542,9 @@ export async function processThreadChatRunJob(
       typeof finalSnapshot.finishReason === "string"
         ? finalSnapshot.finishReason
         : persistedFinishReason;
+    // Record it before the commit so a post-commit throw (handled in catch) can
+    // reuse browserRunEndsOnOutcome instead of defaulting the browser to ended.
+    committedFinishReason = finishReason;
     const isWaitingForApproval =
       terminalStatus === "completed" &&
       finishReason === TOOL_CONFIRMATION_FINISH_REASON;
@@ -2729,7 +2738,15 @@ export async function processThreadChatRunJob(
         status: current.status,
         error: error instanceof Error ? error.message : String(error),
       });
-      runOutcome = "ended";
+      // Match the normal path: a committed ask-user question is a *completed*
+      // run that only pauses the browser, so do not end it just because a later
+      // step threw after the commit landed.
+      runOutcome = browserRunEndsOnOutcome({
+        terminalStatus: current.status,
+        finishReason: committedFinishReason,
+      })
+        ? "ended"
+        : "paused";
       return {
         status: current.status as TerminalRunStatus,
         runId: current.id,
