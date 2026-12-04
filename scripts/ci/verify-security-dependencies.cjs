@@ -340,14 +340,15 @@ assert.throws(
   /Invalid character/,
 );
 
-// GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-qm7q-q8h9-jg8q and their
-// low-severity siblings need a DOM, which neither consumer brings to Node, so both DOMPurify
-// consumers are held to the reviewed release.
+// GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr, GHSA-qm7q-q8h9-jg8q,
+// GHSA-hrxw-jjj6-2g2j and their low-severity siblings need a DOM, which neither
+// consumer brings to Node, so both DOMPurify consumers are held to the reviewed
+// release.
 const preview = createRequire(path.join(root, "packages/preview/package.json"));
 const fileViewer = createRequire(
   preview.resolve("@file-viewer/core/package.json"),
 );
-patchedDependency(fileViewer, "dompurify", "3.4.18");
+patchedDependency(fileViewer, "dompurify", "3.5.0");
 // @streamdown/mermaid is ESM-only and exports no package.json.
 const streamdownMermaid = createRequire(
   fs.realpathSync(
@@ -355,7 +356,7 @@ const streamdownMermaid = createRequire(
   ),
 );
 const mermaid = createRequire(streamdownMermaid.resolve("mermaid"));
-patchedDependency(mermaid, "dompurify", "3.4.18");
+patchedDependency(mermaid, "dompurify", "3.5.0");
 
 console.log(
   "Patched npm dependency versions and their advisory regressions passed.",
