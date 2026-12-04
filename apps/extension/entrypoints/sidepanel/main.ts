@@ -70,19 +70,6 @@ window.addEventListener("online", () => {
   if (state === "offline") load();
 });
 
-if (env.BROWSER === "chrome") {
-  const control = document.getElementById(
-    "browser-control",
-  ) as HTMLButtonElement;
-  control.textContent = chrome.i18n.getMessage("browserControlEntry");
-  control.hidden = false;
-  control.addEventListener("click", () => {
-    void chrome.tabs.create({
-      url: chrome.runtime.getURL("/browser-control.html"),
-    });
-  });
-}
-
 retry.textContent = chrome.i18n.getMessage("retry");
 retry.addEventListener("click", load);
 load();

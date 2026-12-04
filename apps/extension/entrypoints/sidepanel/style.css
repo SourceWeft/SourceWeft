@@ -38,7 +38,7 @@ iframe {
   font-size: 12px;
 }
 
-/* Nothing to say and no entry to offer: the app gets the whole panel. */
+/* Nothing to say: the app gets the whole panel. */
 #panel-bar:not(:has(> :not([hidden]))) {
   display: none;
 }
@@ -85,8 +85,7 @@ iframe {
 #retry[hidden],
 #ask[hidden],
 #capture-bar[hidden],
-#save-link[hidden],
-#browser-control[hidden] {
+#save-link[hidden] {
   display: none;
 }
 

@@ -9,10 +9,14 @@ export const MANIFEST_ACCESS = {
   commands: { _execute_action: {} },
 };
 
+/** The page that turns browser control on and shows what it may use. */
+export const CONTROL_PAGE = "browser-control.html";
+
 /**
  * Browser control (Issue #810) is in the Chrome build only. `debugger` needs
  * Chrome 125 to reach cross-origin frames; `alarms` brings a stopped worker
- * back to its connection.
+ * back to its connection. Its page is the extension's options page, so the
+ * icon's own menu and Chrome's extension settings both lead to it.
  */
 export function manifestAccess(browser: string) {
   if (browser !== "chrome")
@@ -27,5 +31,6 @@ export function manifestAccess(browser: string) {
       "tabGroups",
       "alarms",
     ],
+    options_ui: { page: CONTROL_PAGE, open_in_tab: true },
   };
 }

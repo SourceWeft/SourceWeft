@@ -607,8 +607,14 @@ test("only the Chrome build may control the browser", () => {
     "tabGroups",
     "alarms",
   ]);
+  // Its page is reached as the options page, not from a button in the panel.
+  assert.deepEqual(chrome.options_ui, {
+    page: "browser-control.html",
+    open_in_tab: true,
+  });
   const edge = manifestAccess("edge");
   assert.equal(edge.minimum_chrome_version, "116");
+  assert.equal("options_ui" in edge, false);
   assert.deepEqual(edge.permissions, [
     "contextMenus",
     "activeTab",
