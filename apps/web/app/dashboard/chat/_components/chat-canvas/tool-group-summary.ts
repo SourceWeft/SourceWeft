@@ -38,6 +38,7 @@ export type ToolActivityCategory =
   | { key: "search-files"; kind: "search-files" }
   | { key: "skill"; kind: "skill" }
   | { key: "web"; kind: "web" }
+  | { key: "browser"; kind: "browser" }
   | { key: "sources"; kind: "sources" }
   | { key: "chat-search"; kind: "chat-search" }
   | { key: "chat-read"; kind: "chat-read" }
@@ -95,6 +96,9 @@ export function getToolActivityCategory(
   if (isAgentToolDomain(tool, "web")) {
     return { key: "web", kind: "web" };
   }
+  if (isAgentToolDomain(tool, "browser")) {
+    return { key: "browser", kind: "browser" };
+  }
   if (isAgentToolDomain(tool, "retrieval")) {
     return { key: "sources", kind: "sources" };
   }
@@ -135,6 +139,8 @@ function formatCategory(tally: CategoryTally, t: Translate) {
       return t("toolGroup.skill");
     case "web":
       return t("toolGroup.web");
+    case "browser":
+      return t("toolGroup.browser");
     case "sources":
       return t("toolGroup.sources");
     case "chat-search":

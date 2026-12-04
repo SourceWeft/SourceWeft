@@ -166,6 +166,15 @@ test("a host-owned conversation is refused", async () => {
   }
 });
 
+test("a scheduled-task conversation is refused", async () => {
+  const deviceId = await makeDevice(creatorId);
+  const threadId = await makeThread({ origin: "scheduled" });
+  await assert.rejects(
+    binding.setThreadBrowser(creatorId, threadId, deviceId),
+    { statusCode: 409, code: "BROWSER_BINDING_SCHEDULED" },
+  );
+});
+
 test("a device that is not the caller's own live browser is refused", async () => {
   const threadId = await makeThread({});
   const othersDevice = await makeDevice(otherId);

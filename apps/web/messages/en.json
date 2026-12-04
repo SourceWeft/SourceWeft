@@ -2483,6 +2483,36 @@
       "notFound": "That past chat could not be found",
       "invalidCursor": "That page of the past chat is no longer valid"
     },
+    "browser": {
+      "failed": "Browser action failed",
+      "redacted": "Browser activity hidden",
+      "awaiting": "Waiting for you to allow the site in your browser",
+      "action": {
+        "tabs": "Listed browser tabs",
+        "navigate": "Opened a page",
+        "read": "Read a page",
+        "scroll": "Scrolled the page",
+        "wait": "Waited for the page",
+        "screenshot": "Captured a screenshot",
+        "handoff": "Handed the tab to you"
+      },
+      "error": {
+        "offline": "Your browser is offline. Open Chrome with the SourceWeft extension connected.",
+        "notAllowed": "This browser action was not permitted.",
+        "permissionTimeout": "The site-permission prompt was not answered in time.",
+        "siteBlocked": "This site is on the browser's block list.",
+        "staleRef": "The page changed and needs to be read again.",
+        "restrictedPage": "This page cannot be read in the browser.",
+        "stopped": "You stopped the browser for this chat.",
+        "handoffRequired": "This page needs you to take over.",
+        "timeout": "The browser did not respond in time.",
+        "cancelled": "The browser action was cancelled.",
+        "resultUnavailable": "The browser result was no longer available.",
+        "outcomeUnknown": "The browser connection changed, so the outcome is unknown.",
+        "visionUnavailable": "This chat model cannot view images.",
+        "generic": "The browser action did not complete."
+      }
+    },
     "toolCard": {
       "status": {
         "running": "Running",
@@ -2525,6 +2555,7 @@
       "searchFiles": "searched files",
       "skill": "loaded skill instructions",
       "web": "searched the web",
+      "browser": "used your browser",
       "sources": "searched your sources",
       "used": "used {name}",
       "more": "{count} more",

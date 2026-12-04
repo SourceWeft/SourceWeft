@@ -2474,6 +2474,36 @@
       "notFound": "找不到该历史对话",
       "invalidCursor": "该历史对话的这一页已失效"
     },
+    "browser": {
+      "failed": "浏览器操作失败",
+      "redacted": "浏览器活动已隐藏",
+      "awaiting": "等待你在浏览器中允许访问该网站",
+      "action": {
+        "tabs": "列出了浏览器标签页",
+        "navigate": "开启了一个页面",
+        "read": "读取了一个页面",
+        "scroll": "滚动了页面",
+        "wait": "等待页面加载",
+        "screenshot": "截取了屏幕截图",
+        "handoff": "把标签页交还给你"
+      },
+      "error": {
+        "offline": "你的浏览器处于离线状态。请打开已连接 SourceWeft 扩展的 Chrome。",
+        "notAllowed": "该浏览器操作未被允许。",
+        "permissionTimeout": "网站权限请求未在规定时间内得到响应。",
+        "siteBlocked": "该网站在浏览器的屏蔽列表中。",
+        "staleRef": "页面已发生变化，需要重新读取。",
+        "restrictedPage": "该页面无法在浏览器中读取。",
+        "stopped": "你已停止该对话的浏览器。",
+        "handoffRequired": "该页面需要你来接管。",
+        "timeout": "浏览器未在规定时间内响应。",
+        "cancelled": "浏览器操作已取消。",
+        "resultUnavailable": "浏览器结果已无法使用。",
+        "outcomeUnknown": "浏览器连接发生变化，结果未知。",
+        "visionUnavailable": "该对话模型无法查看图片。",
+        "generic": "该浏览器操作未能完成。"
+      }
+    },
     "toolCard": {
       "status": {
         "running": "运行中",
@@ -2516,6 +2546,7 @@
       "searchFiles": "搜索了文件",
       "skill": "加载了技能说明",
       "web": "搜索了网页",
+      "browser": "使用了你的浏览器",
       "sources": "检索了资料源",
       "used": "使用了 {name}",
       "more": "其他 {count} 项",

@@ -2483,6 +2483,36 @@
       "notFound": "找不到該歷史對話",
       "invalidCursor": "該歷史對話的這一頁已失效"
     },
+    "browser": {
+      "failed": "瀏覽器操作失敗",
+      "redacted": "瀏覽器活動已隱藏",
+      "awaiting": "等待你在瀏覽器中允許存取該網站",
+      "action": {
+        "tabs": "列出了瀏覽器分頁",
+        "navigate": "開啟了一個頁面",
+        "read": "讀取了一個頁面",
+        "scroll": "捲動了頁面",
+        "wait": "等待頁面載入",
+        "screenshot": "擷取了螢幕截圖",
+        "handoff": "把分頁交還給你"
+      },
+      "error": {
+        "offline": "你的瀏覽器處於離線狀態。請開啟已連接 SourceWeft 擴充功能的 Chrome。",
+        "notAllowed": "該瀏覽器操作未被允許。",
+        "permissionTimeout": "網站權限請求未在規定時間內得到回應。",
+        "siteBlocked": "該網站在瀏覽器的封鎖清單中。",
+        "staleRef": "頁面已發生變化，需要重新讀取。",
+        "restrictedPage": "該頁面無法在瀏覽器中讀取。",
+        "stopped": "你已停止該對話的瀏覽器。",
+        "handoffRequired": "該頁面需要你來接管。",
+        "timeout": "瀏覽器未在規定時間內回應。",
+        "cancelled": "瀏覽器操作已取消。",
+        "resultUnavailable": "瀏覽器結果已無法使用。",
+        "outcomeUnknown": "瀏覽器連接發生變化，結果未知。",
+        "visionUnavailable": "該對話模型無法檢視圖片。",
+        "generic": "該瀏覽器操作未能完成。"
+      }
+    },
     "toolCard": {
       "status": {
         "running": "執行中",
@@ -2525,6 +2555,7 @@
       "searchFiles": "搜尋了檔案",
       "skill": "載入了技能說明",
       "web": "搜尋了網頁",
+      "browser": "使用了你的瀏覽器",
       "sources": "檢索了資料來源",
       "used": "使用了 {name}",
       "more": "其他 {count} 項",

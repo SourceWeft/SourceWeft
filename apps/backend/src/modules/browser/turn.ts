@@ -1,0 +1,216 @@
+import { and, eq, isNull } from "drizzle-orm";
+import {
+  browserDevices,
+  db,
+  threadBrowserBindings,
+  threads,
+} from "@sourceweft/db";
+import type { ThreadOrigin } from "@sourceweft/contracts";
+import {
+  AGENT_TOOL_NAMES,
+  agentToolRequiredForModelKind,
+} from "@sourceweft/agent-tool-registry";
+import { isHostOwnedThreadOrigin } from "../threads/thread/host-owned";
+import { endBrowserRun } from "./calls";
+
+/**
+ * Per-turn browser facts for the agent assembly (Issue #810): whether the
+ * browser tools may bind, and whether outward-sending tools must be gated this
+ * turn. Nothing here is chosen by the model.
+ */
+
+type BrowserTurnThread = {
+  id: string;
+  createdBy: string | null;
+  visibility: "private" | "workspace" | "public_link";
+  parentThreadId: string | null;
+  origin: ThreadOrigin;
+};
+
+export type BrowserTurn = {
+  /**
+   * The device the read-only browser tools should run against, or null when
+   * this turn may not use a browser. Only set when every binding condition
+   * holds at turn time — the actor is the creator and binding user, the chat is
+   * still private and top-level, the origin is not scheduled/host-owned, and
+   * the turn is attended and not a replace-tools turn.
+   */
+  boundDeviceId: string | null;
+  /**
+   * True when this is a "browser turn" for the outward-tool gate: the chat has
+   * a browser selected OR `threads.browser_used_at` is set. Decided once per
+   * turn, independent of who the actor is, so a shared or scheduled follow-up
+   * on a chat that touched a browser still gates outward sends.
+   */
+  isBrowserTurn: boolean;
+};
+
+async function loadBrowserTurnState(threadId: string): Promise<{
+  usedAt: Date | null;
+  bindingUserId: string | null;
+  deviceId: string | null;
+  deviceRevoked: boolean;
+} | null> {
+  const [row] = await db
+    .select({
+      usedAt: threads.browserUsedAt,
+      bindingUserId: threadBrowserBindings.userId,
+      deviceId: browserDevices.id,
+      revokedAt: browserDevices.revokedAt,
+    })
+    .from(threads)
+    .leftJoin(
+      threadBrowserBindings,
+      eq(threadBrowserBindings.threadId, threads.id),
+    )
+    .leftJoin(
+      browserDevices,
+      eq(browserDevices.id, threadBrowserBindings.deviceId),
+    )
+    .where(eq(threads.id, threadId))
+    .limit(1);
+  if (!row) return null;
+  return {
+    usedAt: row.usedAt ?? null,
+    bindingUserId: row.bindingUserId ?? null,
+    deviceId: row.deviceId ?? null,
+    deviceRevoked: row.revokedAt !== null,
+  };
+}
+
+type BrowserTurnState = {
+  usedAt: Date | null;
+  bindingUserId: string | null;
+  deviceId: string | null;
+  deviceRevoked: boolean;
+};
+
+/**
+ * The pure binding/gating decision, given the loaded state. Separated from the
+ * DB read so the whole eligibility matrix is testable without a database.
+ */
+export function computeBrowserTurn(
+  state: BrowserTurnState | null,
+  input: {
+    userId: string;
+    thread: BrowserTurnThread;
+    unattended: boolean;
+    replaceTools: boolean;
+  },
+): BrowserTurn {
+  if (!state) return { boundDeviceId: null, isBrowserTurn: false };
+  const { userId, thread } = input;
+
+  const isBrowserTurn = state.usedAt !== null || state.bindingUserId !== null;
+
+  // A binding row is not proof: the chat must still be private and top-level,
+  // the actor must be the creator and the binding's owner, the origin must be
+  // an ordinary chat, and nobody-present / replace-tools turns never bind.
+  const eligible =
+    !input.unattended &&
+    !input.replaceTools &&
+    thread.createdBy === userId &&
+    thread.visibility === "private" &&
+    thread.parentThreadId === null &&
+    thread.origin !== "scheduled" &&
+    !isHostOwnedThreadOrigin(thread.origin);
+
+  const boundDeviceId =
+    eligible &&
+    state.bindingUserId === userId &&
+    state.deviceId !== null &&
+    !state.deviceRevoked
+      ? state.deviceId
+      : null;
+
+  return { boundDeviceId, isBrowserTurn };
+}
+
+export async function resolveBrowserTurn(input: {
+  userId: string;
+  thread: BrowserTurnThread;
+  unattended: boolean;
+  replaceTools: boolean;
+}): Promise<BrowserTurn> {
+  const state = await loadBrowserTurnState(input.thread.id);
+  return computeBrowserTurn(state, input);
+}
+
+/** Record `threads.browser_used_at` on the first successful browser call of any
+ * action. Idempotent — only the first write sticks. Best-effort at the caller. */
+export async function markBrowserUsed(threadId: string): Promise<void> {
+  await db
+    .update(threads)
+    .set({ browserUsedAt: new Date() })
+    .where(and(eq(threads.id, threadId), isNull(threads.browserUsedAt)));
+}
+
+/**
+ * Tell the extension the run is over for a chat that is bound to a browser, so
+ * it cleans up its tabs. Best-effort: a chat with no binding does nothing, and
+ * a failure never changes the run's outcome (the caller swallows it).
+ */
+export async function endBrowserRunForThread(threadId: string): Promise<void> {
+  const [row] = await db
+    .select({ deviceId: threadBrowserBindings.deviceId })
+    .from(threadBrowserBindings)
+    .where(eq(threadBrowserBindings.threadId, threadId))
+    .limit(1);
+  if (row?.deviceId) await endBrowserRun(row.deviceId, threadId);
+}
+
+/**
+ * The tools that send data outward and so need the person's approval on a
+ * browser turn: web fetch/search, image generation, every MCP tool, and the
+ * connector *read* actions (writes already gate). Only those actually bound
+ * this turn are returned; a denied tool is never bound and so never appears.
+ */
+export function browserOutwardToolNames(input: {
+  boundToolNames: Iterable<string>;
+  mcpToolNames: Iterable<string>;
+  connectorReadToolNames: Iterable<string>;
+}): Set<string> {
+  // web_fetch / web_search are the agent's baseline web access, so the host may
+  // name them. Image generation is a pluggable capability — the host must not
+  // name it (the AGENT_TOOL_NAMES boundary guard), so it is found by its
+  // declared image-model requirement: that prompt goes out to an image provider.
+  const imageTool = agentToolRequiredForModelKind("image");
+  const outward = new Set<string>([
+    AGENT_TOOL_NAMES.webFetch,
+    AGENT_TOOL_NAMES.webSearch,
+    ...(imageTool ? [imageTool] : []),
+    ...input.mcpToolNames,
+    ...input.connectorReadToolNames,
+  ]);
+  const bound = new Set(input.boundToolNames);
+  const gated = new Set<string>();
+  for (const name of outward) if (bound.has(name)) gated.add(name);
+  return gated;
+}
+
+export const BROWSER_OUTWARD_APPROVAL_DESCRIPTION =
+  "This chat drives the person's own browser, so the pages it reads are " +
+  "private to them. Sending any of it outward — a web search or fetch, image " +
+  "generation, an MCP tool, or a connector read — needs the person's approval " +
+  "each time, however this tool was set up.";
+
+export type BrowserOutwardInterruptConfig = {
+  allowedDecisions: Array<"approve" | "reject">;
+  description: string;
+};
+
+/** interruptOn entries that force a human decision for the outward tools on a
+ * browser turn. Added on top of the turn's gates, so a tool normally allowed
+ * (or remembered / "always allow") still interrupts. */
+export function browserOutwardInterruptConfigs(
+  names: Iterable<string>,
+): Record<string, BrowserOutwardInterruptConfig> {
+  const configs: Record<string, BrowserOutwardInterruptConfig> = {};
+  for (const name of names) {
+    configs[name] = {
+      allowedDecisions: ["approve", "reject"],
+      description: BROWSER_OUTWARD_APPROVAL_DESCRIPTION,
+    };
+  }
+  return configs;
+}

@@ -206,3 +206,46 @@ export const browserActionArgsSchemas = {
   screenshot: z.strictObject({ tabId }),
   handoff: z.strictObject({ tabId, reason: z.string().min(1).max(1000) }),
 } satisfies Record<BrowserAction, z.ZodType>;
+
+/**
+ * The model-facing input schema for `browser_navigate`. Every agent tool's
+ * input schema must be an object at its root, but the wire `navigate` args are
+ * a top-level `z.union` (URL XOR history direction) that several providers
+ * reject as a tool schema. So the model sees one object — an optional `tabId`,
+ * an optional `url`, and an optional `direction` — refined to require exactly
+ * one of `url` / `direction`. {@link toBrowserNavigateWireArgs} folds it back
+ * into the wire union before it reaches the gateway.
+ */
+export const browserNavigateModelArgsSchema = z
+  .strictObject({
+    tabId: tabId.optional(),
+    url: z.url({ protocol: /^https?$/ }).max(8192).optional(),
+    direction: z.enum(["back", "forward"]).optional(),
+  })
+  .refine(
+    (value) => (value.url === undefined) !== (value.direction === undefined),
+    {
+      message: "Provide exactly one of url or direction.",
+    },
+  );
+export type BrowserNavigateModelArgs = z.infer<
+  typeof browserNavigateModelArgsSchema
+>;
+
+/**
+ * Fold the model's object-root navigate args into the wire union the gateway
+ * expects. Assumes the value already passed
+ * {@link browserNavigateModelArgsSchema} (exactly one of url / direction set).
+ */
+export function toBrowserNavigateWireArgs(
+  value: BrowserNavigateModelArgs,
+): Record<string, unknown> {
+  if (value.url !== undefined) {
+    return value.tabId === undefined
+      ? { url: value.url }
+      : { tabId: value.tabId, url: value.url };
+  }
+  return value.tabId === undefined
+    ? { direction: value.direction }
+    : { tabId: value.tabId, direction: value.direction };
+}

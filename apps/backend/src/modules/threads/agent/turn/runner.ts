@@ -547,6 +547,8 @@ export async function* invokeDeepAgentTurn(input: {
             threadId: input.prepared.thread.id,
             userId: input.prepared.userId,
             workspaceId: input.prepared.workspace.id,
+            browserOutwardGatedToolNames:
+              agentAssembly.browserOutwardGatedToolNames,
           });
           if (result.kind === "replace-stream") {
             stream = result.stream;

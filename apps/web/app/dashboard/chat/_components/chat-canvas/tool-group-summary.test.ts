@@ -220,6 +220,19 @@ test("actual Microsoft Learn persisted search and fetch summaries exclude execut
   }
 });
 
+test("browser tools summarize as using your browser, localized", () => {
+  assert.equal(
+    getToolActivityCategory(call("browser_read")).kind,
+    "browser",
+  );
+  assert.equal(
+    summarize([call("browser_navigate"), call("browser_read")]),
+    "Used your browser",
+  );
+  assert.equal(summarize([call("browser_read")], "zh-CN"), "使用了你的浏览器");
+  assert.equal(summarize([call("browser_read")], "zh-TW"), "使用了你的瀏覽器");
+});
+
 test("past-chat tools read as searching and reading past chats", () => {
   assert.equal(summarize([call("chat_search")]), "Searched past chats");
   assert.equal(

@@ -88,6 +88,9 @@ export async function* handleHitlStreamChunk(input: {
   threadId: string;
   userId: string;
   workspaceId: string;
+  /** Outward-sending tools gated because the chat uses a browser. An interrupt
+   * touching one of these is never auto-approved by a standing trust rule. */
+  browserOutwardGatedToolNames?: ReadonlySet<string>;
 }): AsyncGenerator<DeepAgentTurnEvent, HitlStreamHandlerResult> {
   const { runtime } = input;
   const payloadToolCalls = extractToolCallsFromUpdates(input.payload);
@@ -194,6 +197,17 @@ export async function* handleHitlStreamChunk(input: {
   //
   // The same resume budget bounds this path: an auto-approved resume that keeps
   // re-interrupting must not loop forever just because a trust rule exists.
+  // A browser turn never lets a standing "always allow" auto-approve an
+  // outward send: if any interrupted action is a gated outward tool, the trust
+  // gate is skipped and the person is asked (the gate is all-or-nothing, so one
+  // gated action forces the prompt for the whole interrupt).
+  const browserGated = input.browserOutwardGatedToolNames;
+  const touchesBrowserGatedOutward =
+    !!browserGated &&
+    browserGated.size > 0 &&
+    hitlInterrupts.some((request) =>
+      request.actionRequests.some((action) => browserGated.has(action.name)),
+    );
   if (
     !(
       input.prepared?.thread.executionTarget?.kind === "local" &&
@@ -203,6 +217,7 @@ export async function* handleHitlStreamChunk(input: {
         ),
       )
     ) &&
+    !touchesBrowserGatedOutward &&
     input.autoApprovedHitlResumeCount < input.maxAutoApprovedHitlResumes
   ) {
     const trustedApproval = await resolveTrustedHitlApproval({

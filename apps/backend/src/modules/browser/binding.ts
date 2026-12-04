@@ -24,6 +24,8 @@ import { isBrowserDeviceOnline } from "./pairing";
  *   with a public link), so page content a bound browser returns can never be
  *   served to another member;
  * - a sub-agent conversation (its turns run `root_only`-free, unattended-style);
+ * - a scheduled-task conversation (its turns run unattended, with no creator
+ *   present to answer a site-permission prompt);
  * - a host-owned conversation (the workspace assistant's Router/ticket threads);
  * - a device that is not the caller's own, live (non-revoked) browser.
  */
@@ -102,6 +104,13 @@ export async function setThreadBrowser(
       409,
       "BROWSER_BINDING_SUBAGENT",
       "A browser cannot be chosen for a sub-agent conversation.",
+    );
+  }
+  if (thread.origin === "scheduled") {
+    throw new ApiError(
+      409,
+      "BROWSER_BINDING_SCHEDULED",
+      "A browser cannot be chosen for a scheduled-task conversation, which runs unattended.",
     );
   }
   if (isHostOwnedThreadOrigin(thread.origin)) {

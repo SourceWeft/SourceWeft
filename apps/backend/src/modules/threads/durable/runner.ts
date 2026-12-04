@@ -41,6 +41,7 @@ import {
 } from "./reasoning-bounds";
 import { ContentThreadStreamService } from "../stream/service";
 import { ContentThreadTurnService } from "../turn/service";
+import { endBrowserRunForThread } from "../../browser/turn";
 import {
   appendAssistantContinuationContent,
   preserveAssistantMetadataForContinuation,
@@ -2176,6 +2177,10 @@ export async function processThreadChatRunJob(
   let terminalStatus: DurableRunJobStatus = "completed";
   let terminalErrorCode: string | null = null;
   let terminalErrorMessage: string | null = null;
+  // Whether this invocation ends the run (completed/failed/cancelled) or merely
+  // pauses it (approval/askUser) or was a no-op. The browser is told the run is
+  // over only when it truly ends, so its tabs are not cleaned up mid-approval.
+  let runOutcome: "ended" | "paused" | "skipped" = "skipped";
   let assistantMessagePersisted = false;
   // The run's own metered-call credits (never preflight), read off whichever
   // assistant message the turn actually persisted — success or error, both
@@ -2659,6 +2664,8 @@ export async function processThreadChatRunJob(
       });
     }
 
+    runOutcome =
+      terminalStatus === "waiting_for_approval" ? "paused" : "ended";
     return {
       status: terminalStatus,
       runId: run.id,
@@ -2695,6 +2702,7 @@ export async function processThreadChatRunJob(
         status: current.status,
         error: error instanceof Error ? error.message : String(error),
       });
+      runOutcome = "ended";
       return {
         status: current.status as TerminalRunStatus,
         runId: current.id,
@@ -2707,6 +2715,8 @@ export async function processThreadChatRunJob(
       !current ||
       (current.status !== "running" && current.status !== "cancel_requested")
     ) {
+      runOutcome =
+        current?.status === "waiting_for_approval" ? "paused" : "skipped";
       return {
         status:
           current?.status === "waiting_for_approval"
@@ -2755,6 +2765,7 @@ export async function processThreadChatRunJob(
       finishRun: durableChatRunService.finishRun.bind(durableChatRunService),
       consumedCredits: runConsumedCredits ?? 0,
     });
+    runOutcome = "ended";
     return {
       status: isTerminalRunStatus(finalRun.status)
         ? (finalRun.status as TerminalRunStatus)
@@ -2769,6 +2780,18 @@ export async function processThreadChatRunJob(
     clearInterval(cancelPoll);
     stopLocalMonitor();
     await unsubscribeCancel().catch(() => {});
+    // The run is over (not merely paused for approval/askUser): tell a bound
+    // browser so it cleans up its tabs. Best-effort — a failure here must never
+    // change the run's committed outcome.
+    if (runOutcome === "ended") {
+      await endBrowserRunForThread(run.threadId).catch((error) => {
+        logger.warn("Failed to end browser run at terminal state", {
+          runId: run.id,
+          threadId: run.threadId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }
   }
 }
 

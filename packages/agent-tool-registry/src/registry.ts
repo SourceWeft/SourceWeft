@@ -35,6 +35,15 @@ import {
   MEMORY_FORGET_TOOL_NAME,
   MEMORY_SAVE_TOOL_NAME,
 } from "@sourceweft/contracts/agent-tools";
+import {
+  BROWSER_HANDOFF_TOOL_NAME,
+  BROWSER_NAVIGATE_TOOL_NAME,
+  BROWSER_READ_TOOL_NAME,
+  BROWSER_SCREENSHOT_TOOL_NAME,
+  BROWSER_SCROLL_TOOL_NAME,
+  BROWSER_TABS_TOOL_NAME,
+  BROWSER_WAIT_TOOL_NAME,
+} from "@sourceweft/contracts/browser";
 
 /**
  * Proactive clarifying-question tool. It interrupts from inside its own tool
@@ -137,6 +146,61 @@ export const chatReadAgentTool = defineAgentTool({
   executionScope: "root_only",
 });
 
+/**
+ * The read-only browser tools (Issue #810). Like memory and chat-history, their
+ * definitions live here but their runnable instances are built per turn in the
+ * backend (`modules/threads/agent/browser/tools.ts`) with the thread's bound
+ * device, run and user closed over — the schema carries none of that. Every one
+ * is `root_only` (so no sub-agent ever receives one) and
+ * `executionTimeoutMs: 200_000` (above the gateway's 180s call deadline, so the
+ * gateway's own error code surfaces first). `default: "off"`: they are bound
+ * only on an eligible attended turn whose creator chose a browser, never by the
+ * default-enabling path. `defaultPermission: "allow"` — these reads are not
+ * themselves gated for approval; the turn gates the *outward* tools instead.
+ */
+const browserAgentTool = <const Name extends string>(name: Name) =>
+  defineAgentTool({
+    id: name,
+    name,
+    domain: "browser",
+    capabilities: [],
+    activation: {
+      default: "off",
+      userControl: "none",
+      skill: { declarable: false, activates: false },
+    },
+    defaultPermission: "allow",
+    riskLevel: "low",
+    executionScope: "root_only",
+    executionTimeoutMs: 200_000,
+  });
+
+export const browserTabsAgentTool = browserAgentTool(BROWSER_TABS_TOOL_NAME);
+export const browserNavigateAgentTool = browserAgentTool(
+  BROWSER_NAVIGATE_TOOL_NAME,
+);
+export const browserReadAgentTool = browserAgentTool(BROWSER_READ_TOOL_NAME);
+export const browserScrollAgentTool = browserAgentTool(
+  BROWSER_SCROLL_TOOL_NAME,
+);
+export const browserWaitAgentTool = browserAgentTool(BROWSER_WAIT_TOOL_NAME);
+export const browserScreenshotAgentTool = browserAgentTool(
+  BROWSER_SCREENSHOT_TOOL_NAME,
+);
+export const browserHandoffAgentTool = browserAgentTool(
+  BROWSER_HANDOFF_TOOL_NAME,
+);
+
+export const BROWSER_AGENT_TOOLS = [
+  browserTabsAgentTool,
+  browserNavigateAgentTool,
+  browserReadAgentTool,
+  browserScrollAgentTool,
+  browserWaitAgentTool,
+  browserScreenshotAgentTool,
+  browserHandoffAgentTool,
+] as const;
+
 /** Tools implemented by the host agent stack rather than a capability package. */
 export const LOCAL_AGENT_TOOLS = [
   askUserAgentTool,
@@ -144,6 +208,7 @@ export const LOCAL_AGENT_TOOLS = [
   memoryForgetAgentTool,
   chatSearchAgentTool,
   chatReadAgentTool,
+  ...BROWSER_AGENT_TOOLS,
 ] as const;
 
 export const AGENT_TOOLS = [

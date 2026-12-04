@@ -17,7 +17,11 @@ export type AgentToolDomain =
   | "memory"
   // The caller's own earlier chats: chat_search / chat_read. Distinct from
   // `memory` (the user_memories store) — this reads past conversation text.
-  | "history";
+  | "history"
+  // The read-only browser tools (Issue #810) that drive the user's own Chrome
+  // through the browser gateway: browser_tabs / navigate / read / scroll / wait
+  // / screenshot / handoff.
+  | "browser";
 
 export type AgentToolCapability =
   | "artifact"

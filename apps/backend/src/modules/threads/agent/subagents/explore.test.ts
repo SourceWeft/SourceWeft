@@ -67,3 +67,16 @@ test("explore carries a filesystem middleware for working-file reads", () => {
   const sub = build();
   assert.ok((sub.middleware ?? []).length >= 1);
 });
+
+test("explore defaults to no HITL but takes the browser outward gates when given", () => {
+  assert.deepEqual(build().interruptOn, {});
+  const gated = createExploreSubagent({
+    availableTools: [],
+    backend: new StateBackend({ state: { files: {} } } as never),
+    middleware: [],
+    interruptOn: {
+      web_fetch: { allowedDecisions: ["approve", "reject"], description: "x" },
+    },
+  });
+  assert.deepEqual(Object.keys(gated.interruptOn ?? {}), ["web_fetch"]);
+});
