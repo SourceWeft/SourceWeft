@@ -1,6 +1,7 @@
 import type { AdminOverviewResponse } from "@sourceweft/contracts";
 import {
   ChartColumn,
+  Coins,
   Flag,
   LayoutDashboard,
   LibraryBig,
@@ -51,6 +52,11 @@ export const ADMIN_SECTION_GROUPS: readonly AdminSectionGroup[] = [
         key: "userMetrics",
         href: "/dashboard/admin/data/users",
         icon: ChartColumn,
+      },
+      {
+        key: "usageMetrics",
+        href: "/dashboard/admin/data/usage",
+        icon: Coins,
       },
     ],
   },

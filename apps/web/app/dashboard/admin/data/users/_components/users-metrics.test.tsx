@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
 // jsdom draws no canvas.
-vi.mock("./trend-chart", () => ({
+vi.mock("../../_components/trend-chart", () => ({
   TrendChart: ({ title }: { title: string }) => <p>chart: {title}</p>,
 }));
 

@@ -527,6 +527,18 @@ export function abortedAttemptError(
   return undefined;
 }
 
+/**
+ * Whether a call ended because its caller stopped it, which is a cancellation
+ * and not a failure. A guard trip or a deadline, the gateway's or the
+ * caller's, is not.
+ */
+export function stoppedByCaller(signal: AbortSignal | undefined): boolean {
+  if (!signal?.aborted || abortedAttemptError(signal) !== undefined)
+    return false;
+  const reason: unknown = signal.reason;
+  return !(reason instanceof DOMException && reason.name === "TimeoutError");
+}
+
 /** `usage_metadata` a guard saw before tripping, if any. */
 export function guardUsageFromError(error: unknown): unknown {
   if (!ModelGatewayError.isInstance(error)) return undefined;

@@ -5033,7 +5033,8 @@
         "blog": "部落格",
         "users": "使用者",
         "marketSettings": "市場設定",
-        "userMetrics": "使用者與對話"
+        "userMetrics": "使用者與對話",
+        "usageMetrics": "用量與成本"
       },
       "backToApp": "返回應用",
       "pending": "{count} 項待處理"
@@ -5098,6 +5099,117 @@
       "lastPage": "最後一頁"
     },
     "metrics": {
+      "usage": {
+        "title": "用量與成本",
+        "description": "模型呼叫讓平臺花了多少錢、呼叫得怎麼樣。",
+        "period": "{from} 至 {to} · {timeZone} · 含管理員",
+        "coverage": "這裡是平臺記錄到的模型呼叫，不是供應商帳單，也還沒有和帳單核對過。沒有計入：對話中檢索資料時的查詢向量、語音聽寫、OCR 與 PDF 解析、網頁搜尋與抓取、市場目錄的背景任務、後來被刪除的工作區裡的呼叫，以及訪客發起的部分呼叫。YouTube 影片轉錄通常沒有記錄成本，只會算在沒有成本記錄的呼叫裡。",
+        "platformCost": "平臺模型成本",
+        "platformCostNote": "美元，使用平臺金鑰的呼叫",
+        "platformCalls": "平臺呼叫次數",
+        "byokNote": "另有 {count, number} 次使用使用者自帶金鑰",
+        "failedShare": "失敗佔比",
+        "failedShareNote": "失敗 ÷（成功 + 失敗）",
+        "missingCost": "沒有成本記錄的呼叫",
+        "missingCostNote": "所有成本數字都不含這些呼叫",
+        "inputTokens": "輸入 token",
+        "outputTokens": "輸出 token",
+        "trend": "趨勢",
+        "costTrend": "每天成本",
+        "callTrend": "每天呼叫次數",
+        "cost": "成本",
+        "calls": "呼叫次數",
+        "failedCalls": "失敗次數",
+        "costShare": "成本佔比",
+        "p50": "耗時中位數",
+        "p95": "95 分位耗時",
+        "missing": "缺成本",
+        "breakdown": "錢花在哪裡",
+        "breakdownNote": "本期的平臺呼叫，按成本從高到低",
+        "byProvider": "按供應商",
+        "provider": "供應商",
+        "byModel": "按模型",
+        "model": "模型",
+        "byOperation": "按操作",
+        "operation": "操作",
+        "otherModels": "未列出：另外 {count, number} 個模型，{calls, number} 次呼叫，{cost}",
+        "unrecorded": "未記錄",
+        "noCalls": "本期沒有呼叫。",
+        "sourceAndSpenders": "成本來源與使用者",
+        "basis": "成本數字的來源",
+        "basisNote": "{pending, number} 次呼叫在等回執；{failed, number} 次對帳失敗",
+        "basisKind": {
+          "reported": {
+            "label": "供應商提供",
+            "rule": "隨呼叫結果一起提供，或事後取到回執的"
+          },
+          "estimated": {
+            "label": "估算",
+            "rule": "按價格表計算"
+          },
+          "unconfirmed": {
+            "label": "未確認",
+            "rule": "在等回執、對帳失敗，或來源沒有記錄"
+          }
+        },
+        "spenders": "成本最高的使用者",
+        "spendersNote": "最多 10 人，只算平臺呼叫",
+        "user": "使用者",
+        "noUser": "沒有記錄使用者",
+        "deletedUser": "已刪除的使用者 {id}",
+        "noSpend": "本期沒有記錄到成本。",
+        "metering": "使用者側計量",
+        "notMetered": "這個部署不記錄點數和頁數。",
+        "meteringMode": {
+          "shadow": "計費處於影子模式：記錄用量，但不會因為餘額不足拒絕使用者",
+          "enforced": "計費已啟用"
+        },
+        "credits": "消耗點數",
+        "pages": "消耗頁數",
+        "netNote": "已扣除退還部分",
+        "byFeature": "按功能",
+        "feature": "功能",
+        "thisPeriod": "本期",
+        "periodBefore": "上一期",
+        "definition": {
+          "range": {
+            "term": "時間段",
+            "text": "按你所在時區的完整天，截至昨天。呼叫記在開始的那一天。"
+          },
+          "call": {
+            "term": "呼叫",
+            "text": "一次已經結束的模型供應商請求。每輪對話的彙總記錄不重複計算。"
+          },
+          "platform": {
+            "term": "平臺呼叫",
+            "text": "沒有使用使用者自帶金鑰的呼叫。成本、失敗佔比和耗時只統計這些。"
+          },
+          "cost": {
+            "term": "成本",
+            "text": "每次呼叫記錄的美元成本，包括被收費的失敗呼叫。事後到達的回執會改變最近幾天的數字。"
+          },
+          "failed": {
+            "term": "失敗佔比",
+            "text": "成功和失敗的呼叫裡失敗的比例。取消的呼叫兩邊都不算；不過本頁上線前被中途停止的對話，可能記成了失敗。"
+          },
+          "latency": {
+            "term": "耗時",
+            "text": "成功呼叫花費的時間：中位數，以及 95% 的呼叫在此時間內完成。"
+          },
+          "users": {
+            "term": "管理員",
+            "text": "和使用者頁面不同，這裡包含管理員，因為他們的呼叫同樣要付費。"
+          },
+          "metered": {
+            "term": "點數與頁數",
+            "text": "從使用者餘額中扣除的數量減去退還部分，按記帳日期統計。它不是成本，和成本數字也不能逐條對應。"
+          },
+          "gaps": {
+            "term": "歷史資料",
+            "text": "刪除工作區會一併刪掉它的呼叫記錄，過去的數字可能變小。"
+          }
+        }
+      },
       "title": "使用者與對話",
       "description": "誰在使用產品、對話進行得怎麼樣。只有計數。",
       "period": "{from} 至 {to} · {timeZone} · 不含管理員",

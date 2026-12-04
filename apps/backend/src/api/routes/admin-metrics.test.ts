@@ -9,6 +9,15 @@ const mocks = vi.hoisted(() => ({
   admin: true,
   core: vi.fn(),
   users: vi.fn(),
+  usage: vi.fn(),
+  billing: { available: false, mode: null as string | null },
+}));
+
+vi.mock("../../billing-host/bindings", () => ({
+  getBillingDeploymentCapabilities: () => ({ billing: mocks.billing }),
+}));
+vi.mock("../../modules/admin-metrics/usage-service", () => ({
+  getAdminUsageMetrics: mocks.usage,
 }));
 
 vi.mock("../middleware/auth-session", () => ({
@@ -50,11 +59,41 @@ const core = {
   },
 };
 
+const noUsage = { current: 0, previous: 0 };
+const usage = {
+  range: core.range,
+  totals: {
+    costUsd: noUsage,
+    calls: noUsage,
+    failedShare: empty,
+    missingCostCalls: noUsage,
+    inputTokens: noUsage,
+    outputTokens: noUsage,
+    byokCalls: noUsage,
+  },
+  costBasis: {
+    reportedUsd: 0,
+    estimatedUsd: 0,
+    unconfirmedUsd: 0,
+    pendingCalls: 0,
+    reconcileFailedCalls: 0,
+  },
+  daily: [],
+  providers: [],
+  models: [],
+  otherModels: { models: 0, calls: 0, costUsd: 0 },
+  operations: [],
+  users: [],
+  billing: null,
+};
+
 beforeEach(() => {
   mocks.session.mockReset().mockResolvedValue({ user: { id: "admin_1" } });
   mocks.admin = true;
   mocks.core.mockReset().mockResolvedValue(core);
   mocks.users.mockReset();
+  mocks.usage.mockReset().mockResolvedValue(usage);
+  mocks.billing = { available: false, mode: null };
 });
 
 test("an admin gets the headline numbers, uncached, with 30 days of UTC by default", async () => {
@@ -86,7 +125,7 @@ test("an unknown range or time zone, or a bare offset, is refused", async () => 
     "timeZone=Mars/Base",
     `timeZone=${encodeURIComponent("+08:00")}`,
   ]) {
-    for (const path of ["core", "users"]) {
+    for (const path of ["core", "users", "usage"]) {
       const response = await createTestApp().request(
         `/v1/admin/metrics/${path}?${query}`,
       );
@@ -95,10 +134,11 @@ test("an unknown range or time zone, or a bare offset, is refused", async () => 
   }
   assert.equal(mocks.core.mock.calls.length, 0);
   assert.equal(mocks.users.mock.calls.length, 0);
+  assert.equal(mocks.usage.mock.calls.length, 0);
 });
 
 test("signed out is 401 and a non-admin is 403, before anything is read", async () => {
-  for (const path of ["core", "users"]) {
+  for (const path of ["core", "users", "usage"]) {
     const url = `/v1/admin/metrics/${path}?days=bad`;
     mocks.session.mockResolvedValue(null);
     assert.equal((await createTestApp().request(url)).status, 401);
@@ -110,4 +150,25 @@ test("signed out is 401 and a non-admin is 403, before anything is read", async 
   }
   assert.equal(mocks.core.mock.calls.length, 0);
   assert.equal(mocks.users.mock.calls.length, 0);
+  assert.equal(mocks.usage.mock.calls.length, 0);
+});
+
+test("usage is metered only where billing records it", async () => {
+  for (const [billing, billingMode] of [
+    [{ available: false, mode: null }, null],
+    [{ available: true, mode: "disabled" }, null],
+    [{ available: true, mode: "shadow" }, "shadow"],
+    [{ available: true, mode: "enforced" }, "enforced"],
+  ] as const) {
+    mocks.billing = { ...billing };
+    const response = await createTestApp().request("/v1/admin/metrics/usage");
+
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(mocks.usage.mock.lastCall![0], {
+      days: 30,
+      timeZone: "UTC",
+      billingMode,
+    });
+  }
 });

@@ -5024,7 +5024,8 @@
         "blog": "博客",
         "users": "用户",
         "marketSettings": "市场设置",
-        "userMetrics": "用户与对话"
+        "userMetrics": "用户与对话",
+        "usageMetrics": "用量与成本"
       },
       "backToApp": "返回应用",
       "pending": "{count} 项待处理"
@@ -5089,6 +5090,117 @@
       "lastPage": "最后一页"
     },
     "metrics": {
+      "usage": {
+        "title": "用量与成本",
+        "description": "模型调用让平台花了多少钱、调用得怎么样。",
+        "period": "{from} 至 {to} · {timeZone} · 含管理员",
+        "coverage": "这里是平台记录到的模型调用，不是供应商账单，也还没有和账单核对过。没有计入：对话中检索资料时的查询向量、语音听写、OCR 与 PDF 解析、网页搜索与抓取、市场目录的后台任务、后来被删除的工作区里的调用，以及访客发起的部分调用。YouTube 视频转写通常没有记录成本，只会算在没有成本记录的调用里。",
+        "platformCost": "平台模型成本",
+        "platformCostNote": "美元，使用平台密钥的调用",
+        "platformCalls": "平台调用次数",
+        "byokNote": "另有 {count, number} 次使用用户自带密钥",
+        "failedShare": "失败占比",
+        "failedShareNote": "失败 ÷（成功 + 失败）",
+        "missingCost": "没有成本记录的调用",
+        "missingCostNote": "所有成本数字都不含这些调用",
+        "inputTokens": "输入 token",
+        "outputTokens": "输出 token",
+        "trend": "趋势",
+        "costTrend": "每天成本",
+        "callTrend": "每天调用次数",
+        "cost": "成本",
+        "calls": "调用次数",
+        "failedCalls": "失败次数",
+        "costShare": "成本占比",
+        "p50": "耗时中位数",
+        "p95": "95 分位耗时",
+        "missing": "缺成本",
+        "breakdown": "钱花在哪里",
+        "breakdownNote": "本期的平台调用，按成本从高到低",
+        "byProvider": "按供应商",
+        "provider": "供应商",
+        "byModel": "按模型",
+        "model": "模型",
+        "byOperation": "按操作",
+        "operation": "操作",
+        "otherModels": "未列出：另外 {count, number} 个模型，{calls, number} 次调用，{cost}",
+        "unrecorded": "未记录",
+        "noCalls": "本期没有调用。",
+        "sourceAndSpenders": "成本来源与用户",
+        "basis": "成本数字的来源",
+        "basisNote": "{pending, number} 次调用在等回执；{failed, number} 次对账失败",
+        "basisKind": {
+          "reported": {
+            "label": "供应商提供",
+            "rule": "随调用结果一起提供，或事后取到回执的"
+          },
+          "estimated": {
+            "label": "估算",
+            "rule": "按价格表计算"
+          },
+          "unconfirmed": {
+            "label": "未确认",
+            "rule": "在等回执、对账失败，或来源没有记录"
+          }
+        },
+        "spenders": "成本最高的用户",
+        "spendersNote": "最多 10 人，只算平台调用",
+        "user": "用户",
+        "noUser": "没有记录用户",
+        "deletedUser": "已删除的用户 {id}",
+        "noSpend": "本期没有记录到成本。",
+        "metering": "用户侧计量",
+        "notMetered": "这个部署不记录积分和页数。",
+        "meteringMode": {
+          "shadow": "计费处于影子模式：记录用量，但不会因为余额不足拒绝用户",
+          "enforced": "计费已启用"
+        },
+        "credits": "消耗积分",
+        "pages": "消耗页数",
+        "netNote": "已扣除退还部分",
+        "byFeature": "按功能",
+        "feature": "功能",
+        "thisPeriod": "本期",
+        "periodBefore": "上一期",
+        "definition": {
+          "range": {
+            "term": "时间段",
+            "text": "按你所在时区的完整天，截至昨天。调用记在开始的那一天。"
+          },
+          "call": {
+            "term": "调用",
+            "text": "一次已经结束的模型供应商请求。每轮对话的汇总记录不重复计算。"
+          },
+          "platform": {
+            "term": "平台调用",
+            "text": "没有使用用户自带密钥的调用。成本、失败占比和耗时只统计这些。"
+          },
+          "cost": {
+            "term": "成本",
+            "text": "每次调用记录的美元成本，包括被收费的失败调用。事后到达的回执会改变最近几天的数字。"
+          },
+          "failed": {
+            "term": "失败占比",
+            "text": "成功和失败的调用里失败的比例。取消的调用两边都不算；不过本页上线前被中途停止的对话，可能记成了失败。"
+          },
+          "latency": {
+            "term": "耗时",
+            "text": "成功调用花费的时间：中位数，以及 95% 的调用在此时间内完成。"
+          },
+          "users": {
+            "term": "管理员",
+            "text": "和用户页面不同，这里包含管理员，因为他们的调用同样要付费。"
+          },
+          "metered": {
+            "term": "积分与页数",
+            "text": "从用户余额中扣除的数量减去退还部分，按记账日期统计。它不是成本，和成本数字也不能逐条对应。"
+          },
+          "gaps": {
+            "term": "历史数据",
+            "text": "删除工作区会一并删掉它的调用记录，过去的数字可能变小。"
+          }
+        }
+      },
       "title": "用户与对话",
       "description": "谁在使用产品、对话进行得怎么样。只有计数。",
       "period": "{from} 至 {to} · {timeZone} · 不含管理员",

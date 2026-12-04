@@ -3,12 +3,15 @@ import {
   adminMetricsCoreResponseSchema,
   type AdminMetricsQuery,
   adminMetricsQuerySchema,
+  adminMetricsUsageResponseSchema,
   adminMetricsUsersResponseSchema,
 } from "@sourceweft/contracts";
+import { getBillingDeploymentCapabilities } from "../../billing-host/bindings";
 import {
   getAdminMetricsCore,
   getAdminUserMetrics,
 } from "../../modules/admin-metrics/service";
+import { getAdminUsageMetrics } from "../../modules/admin-metrics/usage-service";
 import { ApiError, ApiResponse } from "../response/api-response";
 import { requireSkillMarketAdmin } from "./skills-market-admin";
 
@@ -20,6 +23,15 @@ async function readAdminQuery(c: Context): Promise<AdminMetricsQuery> {
     throw ApiError.validation(input.error.flatten() as Record<string, unknown>);
   }
   return input.data;
+}
+
+/** How this deployment meters users; `null` when it records nothing. */
+function meteringMode(): "shadow" | "enforced" | null {
+  const { billing } = getBillingDeploymentCapabilities();
+  if (!billing.available) return null;
+  return billing.mode === "shadow" || billing.mode === "enforced"
+    ? billing.mode
+    : null;
 }
 
 /**
@@ -44,6 +56,19 @@ export function registerAdminMetricsRoutes(app: Hono) {
     return ApiResponse.success(
       c,
       adminMetricsUsersResponseSchema.parse(metrics),
+    );
+  });
+
+  app.get("/v1/admin/metrics/usage", async (c) => {
+    const query = await readAdminQuery(c);
+    const metrics = await getAdminUsageMetrics({
+      ...query,
+      billingMode: meteringMode(),
+    });
+    c.header("Cache-Control", "no-store");
+    return ApiResponse.success(
+      c,
+      adminMetricsUsageResponseSchema.parse(metrics),
     );
   });
 }

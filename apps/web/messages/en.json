@@ -5033,7 +5033,8 @@
         "blog": "Blog",
         "users": "Users",
         "marketSettings": "Market settings",
-        "userMetrics": "Users & chats"
+        "userMetrics": "Users & chats",
+        "usageMetrics": "Usage & cost"
       },
       "backToApp": "Back to app",
       "pending": "{count} waiting"
@@ -5098,6 +5099,117 @@
       "lastPage": "Last page"
     },
     "metrics": {
+      "usage": {
+        "title": "Usage & cost",
+        "description": "What model calls cost the platform and how they went.",
+        "period": "{from} to {to} · {timeZone} · administrators included",
+        "coverage": "These are the model calls the platform recorded, not a supplier's invoice, and they have not been reconciled with one. Not in them: searching sources during a chat (query embeddings), dictation, OCR and PDF parsing, web search and fetch, background jobs for the market catalog, calls made in workspaces that were later deleted, and some calls made by guests. YouTube video transcription usually has no recorded cost, so it only shows among the calls without one.",
+        "platformCost": "Platform model cost",
+        "platformCostNote": "US dollars, on the platform's keys",
+        "platformCalls": "Platform calls",
+        "byokNote": "Another {count, number} on users' own keys",
+        "failedShare": "Failed share",
+        "failedShareNote": "Failed ÷ (succeeded + failed)",
+        "missingCost": "Calls without a cost",
+        "missingCostNote": "Left out of every cost figure",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "trend": "Trend",
+        "costTrend": "Cost per day",
+        "callTrend": "Calls per day",
+        "cost": "Cost",
+        "calls": "Calls",
+        "failedCalls": "Failed calls",
+        "costShare": "Share of cost",
+        "p50": "Median time",
+        "p95": "95th percentile",
+        "missing": "No cost",
+        "breakdown": "Where the money goes",
+        "breakdownNote": "Platform calls in this period, costliest first",
+        "byProvider": "By provider",
+        "provider": "Provider",
+        "byModel": "By model",
+        "model": "Model",
+        "byOperation": "By operation",
+        "operation": "Operation",
+        "otherModels": "Not listed: {count, number} more models, {calls, number} calls, {cost}",
+        "unrecorded": "Not recorded",
+        "noCalls": "No calls in this period.",
+        "sourceAndSpenders": "Cost sources and users",
+        "basis": "Where the cost figures come from",
+        "basisNote": "{pending, number} calls await a receipt; {failed, number} could not be reconciled",
+        "basisKind": {
+          "reported": {
+            "label": "Reported by the provider",
+            "rule": "In the response, or from a receipt fetched later"
+          },
+          "estimated": {
+            "label": "Estimated",
+            "rule": "Worked out from a price list"
+          },
+          "unconfirmed": {
+            "label": "Unconfirmed",
+            "rule": "Awaiting a receipt, never reconciled, or of unrecorded origin"
+          }
+        },
+        "spenders": "Highest cost by user",
+        "spendersNote": "Up to 10, platform calls only",
+        "user": "User",
+        "noUser": "No user recorded",
+        "deletedUser": "Deleted user {id}",
+        "noSpend": "No recorded cost in this period.",
+        "metering": "Metered from users",
+        "notMetered": "This deployment does not record credits or pages.",
+        "meteringMode": {
+          "shadow": "Billing runs in shadow mode: usage is recorded but nobody is refused for a low balance",
+          "enforced": "Billing is enforced"
+        },
+        "credits": "Credits used",
+        "pages": "Pages used",
+        "netNote": "Net of refunds",
+        "byFeature": "By feature",
+        "feature": "Feature",
+        "thisPeriod": "This period",
+        "periodBefore": "Period before",
+        "definition": {
+          "range": {
+            "term": "Period",
+            "text": "Full days in your time zone, ending yesterday. A call belongs to the day it started."
+          },
+          "call": {
+            "term": "Call",
+            "text": "One finished request to a model provider. The per-turn summary records are not counted again."
+          },
+          "platform": {
+            "term": "Platform call",
+            "text": "Any call not made with a user's own key. Only these carry cost, failed share and times."
+          },
+          "cost": {
+            "term": "Cost",
+            "text": "The recorded cost of each call in US dollars, including failed calls that were charged. Later receipts can change recent figures."
+          },
+          "failed": {
+            "term": "Failed share",
+            "text": "Failed calls out of those that succeeded or failed. Cancelled calls are in neither, though chats stopped before this page was introduced may be recorded as failures."
+          },
+          "latency": {
+            "term": "Times",
+            "text": "How long successful calls took: the median, and the time 95% finished within."
+          },
+          "users": {
+            "term": "Administrators",
+            "text": "Included here, unlike on the users page, because their calls are paid for too."
+          },
+          "metered": {
+            "term": "Credits and pages",
+            "text": "What was taken from users' balances, less refunds, by the day recorded. It is not a cost and does not match the cost figures line by line."
+          },
+          "gaps": {
+            "term": "History",
+            "text": "Deleting a workspace removes its call records, so past figures can go down."
+          }
+        }
+      },
       "title": "Users & conversations",
       "description": "Who uses the product and how conversations go. Counts only.",
       "period": "{from} to {to} · {timeZone} · administrators not counted",

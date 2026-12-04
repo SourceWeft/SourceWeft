@@ -27,10 +27,13 @@ export function TrendChart({
   title,
   dates,
   series,
+  formatValue,
 }: {
   title: string;
   dates: string[];
   series: TrendSeries[];
+  /** For values that are not whole counts. Must keep its identity. */
+  formatValue?: (value: number) => string;
 }) {
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
@@ -82,13 +85,28 @@ export function TrendChart({
             maintainAspectRatio: false,
             // One tooltip for the day under the pointer, listing every series.
             interaction: { mode: "index", intersect: false },
+            plugins: formatValue
+              ? {
+                  tooltip: {
+                    callbacks: {
+                      label: (item) =>
+                        `${item.dataset.label}: ${formatValue(Number(item.parsed.y))}`,
+                    },
+                  },
+                }
+              : undefined,
             scales: {
               x: { ...axis, grid: { display: false } },
               y: {
                 ...axis,
                 beginAtZero: true,
                 grid: { color: colors.grid },
-                ticks: { ...axis.ticks, precision: 0 },
+                ticks: formatValue
+                  ? {
+                      ...axis.ticks,
+                      callback: (value) => formatValue(Number(value)),
+                    }
+                  : { ...axis.ticks, precision: 0 },
               },
             },
           },
@@ -100,7 +118,7 @@ export function TrendChart({
       cancelled = true;
       destroy?.();
     };
-  }, [colors, dates, series]);
+  }, [colors, dates, formatValue, series]);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
