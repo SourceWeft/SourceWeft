@@ -5008,6 +5008,7 @@
       "label": "管理分区",
       "title": "管理中心",
       "groups": {
+        "data": "数据",
         "market": "市场",
         "content": "内容",
         "users": "用户",
@@ -5022,7 +5023,8 @@
         "collections": "合集",
         "blog": "博客",
         "users": "用户",
-        "marketSettings": "市场设置"
+        "marketSettings": "市场设置",
+        "userMetrics": "用户与对话"
       },
       "backToApp": "返回应用",
       "pending": "{count} 项待处理"
@@ -5085,6 +5087,182 @@
       "previousPage": "上一页",
       "nextPage": "下一页",
       "lastPage": "最后一页"
+    },
+    "metrics": {
+      "title": "用户与对话",
+      "description": "谁在使用产品、对话进行得怎么样。只有计数。",
+      "period": "{from} 至 {to} · {timeZone} · 不含管理员",
+      "range": "时间范围",
+      "days": "{count} 天",
+      "refresh": "重新读取数字",
+      "retry": "重试",
+      "loading": "正在读取数字…",
+      "loadFailed": "无法读取数字。",
+      "up": "上升",
+      "down": "下降",
+      "points": "{value} 个百分点",
+      "headlineNote": "与此前的 {count} 天相比；日活跃、周活跃、月活跃和长期活跃比较两段各自的最后一天",
+      "comparedWith": "与此前的 {count} 天相比",
+      "lastDays": "近 {count} 天",
+      "overviewTitle": "使用情况",
+      "openDashboard": "打开看板",
+      "headline": "核心指标",
+      "dau": "日活跃",
+      "dauYesterday": "日活跃（昨天）",
+      "dauNote": "昨天发过消息的人数",
+      "wau": "周活跃",
+      "wauNote": "近 7 天发过消息",
+      "mau": "月活跃",
+      "mauNote": "近 30 天发过消息",
+      "stickiness": "黏性",
+      "stickinessNote": "日均日活跃 ÷ 月活跃，最多取最后 30 天",
+      "longTerm": "长期活跃",
+      "longTermNote": "近 4 周里至少 3 周发过消息",
+      "signups": "新注册",
+      "signupsNote": "其中 {rate} 已验证邮箱",
+      "newConversations": "新对话",
+      "newConversationsNote": "首条消息在本期",
+      "multiTurnShare": "多轮对话占比",
+      "multiTurnShareNote": "{count} 个对话达到 2 轮",
+      "activity": "活跃趋势",
+      "byDay": "按天",
+      "activeTrend": "日活跃、周活跃、月活跃",
+      "composition": "每天活跃的人",
+      "compositionNote": "新用户指注册 7 天内",
+      "newActive": "新用户",
+      "returningActive": "更早注册的用户",
+      "dailyTable": "按天数据表",
+      "date": "日期",
+      "multiTurn": "多轮对话",
+      "retentionSection": "长期活跃与留存",
+      "retentionSectionNote": "分层和注册周以本期末为准",
+      "segments": "用户分层",
+      "segmentsNote": "已注册用户 {count} 人，每人只算一层",
+      "segment": {
+        "longTerm": {
+          "label": "长期活跃",
+          "rule": "近 4 周里至少 3 周发过消息"
+        },
+        "new": {
+          "label": "新用户",
+          "rule": "近期有消息，注册不足 28 天"
+        },
+        "returning": {
+          "label": "重新活跃",
+          "rule": "注册满 28 天，近 7 天发过消息，此前 21 天没有"
+        },
+        "occasional": {
+          "label": "偶尔活跃",
+          "rule": "其余近 28 天发过消息的人"
+        },
+        "dormant": {
+          "label": "沉睡",
+          "rule": "发过消息，但近 28 天没有"
+        },
+        "never": {
+          "label": "从未发消息",
+          "rule": "注册后一条消息都没发过"
+        }
+      },
+      "longTermTrend": "长期活跃趋势",
+      "longTermTrendNote": "每天时点的人数",
+      "activation": "激活",
+      "activationNote": "本期注册的人，注册后 7 天内",
+      "activationStep": {
+        "signups": "注册",
+        "verified": "验证邮箱",
+        "firstMessage": "发出首条消息",
+        "multiTurn": "有过多轮对话",
+        "returned": "改天又回来提问"
+      },
+      "cohorts": "注册周留存",
+      "cohortsNote": "第 N 周指注册后第 N 个 7 天；整组都过完才显示",
+      "signupWeek": "注册周",
+      "people": "人数",
+      "week": "第 {number} 周",
+      "conversations": "对话",
+      "conversationsNote": "只统计用户本人发起的对话，不含定时任务、助手和子代理",
+      "activeConversations": "活跃对话",
+      "activeConversationsNote": "本期有消息的对话，含旧对话",
+      "turns": "用户消息（轮次）",
+      "turnsNote": "一条用户消息记一轮",
+      "singleTurn": "单轮对话",
+      "singleTurnNote": "新对话里只问了一次",
+      "multiTurnConversations": "多轮对话（2 轮以上）",
+      "deepNote": "其中 {count} 个达到 5 轮以上",
+      "averageTurns": "平均轮次",
+      "medianNote": "中位数 {value}",
+      "perActiveUser": "人均新对话",
+      "perActiveUserNote": "按本期发过消息的人数计算",
+      "conversationTrend": "每天的新对话与多轮对话",
+      "distribution": "轮次分布",
+      "distributionNote": "本期新对话 {count} 个",
+      "turnBucket": {
+        "one": "1 轮",
+        "two": "2 轮",
+        "threeToFour": "3–4 轮",
+        "fiveToNine": "5–9 轮",
+        "tenOrMore": "10 轮以上"
+      },
+      "otherUsage": "其他使用量",
+      "sources": "新增资料",
+      "artifacts": "生成产物",
+      "stillPresent": "已删除的不再计入",
+      "runFailureRate": "对话运行失败率",
+      "runFailureRateNote": "失败 ÷（完成 + 失败）",
+      "automatedConversations": "自动运行对话",
+      "automatedConversationsNote": "定时任务、助手和子代理",
+      "definitions": "指标说明",
+      "definition": {
+        "range": {
+          "term": "时间段",
+          "text": "按你所在时区，截至昨天的 7、30 或 90 个完整天。与紧邻的上一段同样长度的时间相比；日活跃、周活跃、月活跃和长期活跃比较两段各自的最后一天。"
+        },
+        "active": {
+          "term": "活跃用户",
+          "text": "发过至少一条消息，只打开页面不算。周活跃、月活跃指截至当天的近 7 天、30 天。"
+        },
+        "stickiness": {
+          "term": "黏性",
+          "text": "时间段内日均日活跃（90 天视图取最后 30 天）除以期末月活跃。"
+        },
+        "longTerm": {
+          "term": "长期活跃",
+          "text": "把截至某天的 28 天分成 4 周，至少 3 周发过消息。"
+        },
+        "conversation": {
+          "term": "新对话",
+          "text": "用户本人发起、首条消息落在时间段内的对话。"
+        },
+        "turn": {
+          "term": "轮次",
+          "text": "发一条消息记一轮。编辑后重发算新的一轮，重新生成回答不算。"
+        },
+        "multiTurn": {
+          "term": "单轮、多轮、深度",
+          "text": "1 轮、2 轮及以上、5 轮及以上，累计到现在。最近的对话可能还会继续，所以多轮占比偏低。"
+        },
+        "returning": {
+          "term": "分层",
+          "text": "每个用户归入第一个符合的层：从未发消息、沉睡、长期活跃、新用户、重新活跃、偶尔活跃。"
+        },
+        "retention": {
+          "term": "留存",
+          "text": "同一周注册的人里，在注册后第 N 个 7 天内发过消息的比例。"
+        },
+        "activation": {
+          "term": "激活",
+          "text": "每一步都按本期全部注册人数计算。邮箱验证取当前状态。注册不足 7 天的人会让后几步偏低。"
+        },
+        "excluded": {
+          "term": "排除",
+          "text": "管理员。自动化测试账号目前无法区分，会计入。"
+        },
+        "history": {
+          "term": "删除的数据",
+          "text": "删除对话或工作区不改变活跃和对话数字；删除账号会清掉其记录。开始记录前已删除的对话无法找回。"
+        }
+      }
     }
   },
   "dashboardObservability": {
