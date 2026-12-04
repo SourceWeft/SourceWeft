@@ -267,7 +267,8 @@ test("models past the limit are added up rather than dropped", async () => {
 
 test("the heaviest users include administrators and calls with no user", async () => {
   await schema.database.query(
-    `insert into "user" (id, name, email) values ($1, 'Admin', 'admin@example.test')`,
+    `insert into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+     values ($1, 'Admin', 'admin@example.test', true, now(), now())`,
     [ADMIN],
   );
   await call({ userId: ADMIN, providerCostUsd: "3" });
