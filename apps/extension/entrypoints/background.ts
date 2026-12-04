@@ -14,6 +14,8 @@ const MENUS: Array<{
 
 /** Browser control (Chrome only) adds this item alongside the stage-2 menus. */
 const HAND_TO_AGENT = "handToAgent";
+/** And this one to the icon's own menu: the way to its page. */
+const OPEN_CONTROL = "openBrowserControl";
 
 export default defineBackground({
   main() {
@@ -44,18 +46,28 @@ export default defineBackground({
             contexts,
           });
         }
-        if (isChrome)
+        if (isChrome) {
           chrome.contextMenus.create({
             id: HAND_TO_AGENT,
             title: chrome.i18n.getMessage("menuHandToAgent"),
             contexts: ["page"],
           });
+          chrome.contextMenus.create({
+            id: OPEN_CONTROL,
+            title: chrome.i18n.getMessage("browserControlEntry"),
+            contexts: ["action"],
+          });
+        }
       });
     });
 
     // The worker reads no page. It records what was asked; the panel does it,
     // after consent, with the access this click granted.
     chrome.contextMenus.onClicked.addListener((info, tab) => {
+      if (info.menuItemId === OPEN_CONTROL) {
+        void chrome.runtime.openOptionsPage();
+        return;
+      }
       if (!tab?.id) return;
       // Handing a tab to the agent moves it into the agent group; no capture.
       if (info.menuItemId === HAND_TO_AGENT) {

@@ -63,8 +63,9 @@ once for each site, in its own interface, and reads only the active tab.
 
 ## Browser control
 
-Chrome 125 or later only; the Edge build has none of it. A button at the top of
-the panel opens its page. Turning it on asks for the optional all-sites
+Chrome 125 or later only; the Edge build has none of it. Its page is the extension's
+options page: "Browser control" in the icon's right-click menu opens it, as does
+Chrome's own Options item. Turning it on asks for the optional all-sites
 permission, and connecting pairs the browser with the signed-in account (PKCE, through
 `chrome.identity`). The credential is kept in `storage.local` and is good only
 for the browser gateway, a WebSocket the service worker holds open while browser
