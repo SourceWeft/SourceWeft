@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { z } from "zod";
 import { ASSISTANT_LIMITS } from "./limits";
 import { ROUTER_PROMPT, renderRouterPrompt } from "./router/prompt";
 import { WORKER_PROMPT, renderWorkerPrompt } from "./worker/prompt";
-import { renderBatch } from "./router/render";
-import { renderWorkerDelivery } from "./worker/render";
+import {
+  renderBatch,
+  ROUTER_LANGUAGE_REMINDER_LINE,
+  type RenderTrigger,
+} from "./router/render";
+import { createRouterTools } from "./router/tools";
+import {
+  renderWorkerDelivery,
+  WORKER_LANGUAGE_REMINDER_LINE,
+} from "./worker/render";
+import { createReportTool } from "./worker/tools";
 
 /** Chinese, Japanese and Korean letters. */
 const CJK =
@@ -126,4 +136,78 @@ test("a member who left the app language on system gets no assumed language", ()
   const worker = renderWorkerPrompt(TICKET, { fallbackLanguage: null });
   assert.doesNotMatch(worker, /chose for the app/);
   assert.equal(worker, renderWorkerPrompt(TICKET));
+});
+
+const MEMBER_MESSAGE: RenderTrigger = {
+  id: "trig-m",
+  source: "member_message",
+  author: "Ada",
+  text: "What is this note about?",
+  ticketId: null,
+};
+const REPORT: RenderTrigger = {
+  id: "trig-r",
+  source: "worker_report",
+  author: null,
+  text: "ready: done",
+  ticketId: "ticket-1",
+};
+
+test("a batch with a member's message ends with the language rule, after the feed and related tickets that may be in another language", () => {
+  const batch = renderBatch({
+    triggers: [MEMBER_MESSAGE],
+    feedItems: [{ id: "f1", kind: "member_message", text: "hi" }],
+    relatedTickets: [
+      { id: "t1", title: "T", stage: "idle", lastReportSummary: null },
+    ],
+  });
+  assert.ok(batch.endsWith(`\n\n${ROUTER_LANGUAGE_REMINDER_LINE}`));
+  assert.doesNotMatch(
+    renderBatch({ triggers: [REPORT], feedItems: [], relatedTickets: [] }),
+    /language/,
+  );
+});
+
+test("a delivery with a member's message ends with the language rule, after the ticket's title and goal that may be in another language", () => {
+  const delivery = renderWorkerDelivery({
+    kind: "initial",
+    ticket: TICKET,
+    triggers: [MEMBER_MESSAGE],
+    consecutiveFailures: 0,
+  });
+  assert.ok(delivery.endsWith(`\n\n${WORKER_LANGUAGE_REMINDER_LINE}`));
+  assert.doesNotMatch(
+    renderWorkerDelivery({
+      kind: "append",
+      ticket: TICKET,
+      triggers: [REPORT],
+      consecutiveFailures: 0,
+    }),
+    /language/,
+  );
+});
+
+test("the tools say on each field a member reads which language to write it in, and say nothing in another language", () => {
+  const routerTools = createRouterTools({} as never, {} as never);
+  const report = createReportTool({} as never, {} as never);
+  const described = (tool: unknown) =>
+    JSON.stringify([
+      (tool as { description: string }).description,
+      z.toJSONSchema((tool as { schema: z.ZodType }).schema),
+    ]);
+  const byName = new Map(
+    routerTools.map((tool) => [tool.name, described(tool)] as const),
+  );
+  for (const text of [...byName.values(), described(report)]) {
+    assert.doesNotMatch(text, CJK);
+  }
+  const memberLanguage = /In the language of the member's message/g;
+  assert.equal(byName.get("create_ticket")?.match(memberLanguage)?.length, 2);
+  assert.equal(byName.get("route_to_ticket")?.match(memberLanguage)?.length, 1);
+  assert.equal(byName.get("say")?.match(memberLanguage)?.length, 1);
+  assert.equal(described(report).match(memberLanguage)?.length, 2);
+  assert.match(
+    report.description,
+    /summary and question in the language of the member's message/,
+  );
 });
