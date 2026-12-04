@@ -12,7 +12,7 @@ overrides:
   qs: 6.16.1
   systeminformation: 5.33.16
   '@xmldom/xmldom': 0.8.15
-  dompurify: 3.4.18
+  dompurify: 3.5.0
   axios: ^1.20.0
   '@grpc/grpc-js': ^1.14.5
   protobufjs@8: ^8.4.1
@@ -7613,8 +7613,8 @@ packages:
     resolution: {integrity: sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg==}
     engines: {node: '>=20.19.0'}
 
-  dompurify@3.4.18:
-    resolution: {integrity: sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -12853,11 +12853,11 @@ snapshots:
 
   '@file-viewer/core@3.0.3':
     dependencies:
-      dompurify: 3.4.18
+      dompurify: 3.5.0
 
   '@file-viewer/doc@3.0.3':
     dependencies:
-      dompurify: 3.4.18
+      dompurify: 3.5.0
 
   '@file-viewer/docx@0.3.31':
     dependencies:
@@ -12868,7 +12868,7 @@ snapshots:
   '@file-viewer/pptx@3.0.3':
     dependencies:
       dingbat-to-unicode: 1.0.1
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       jszip: 3.10.2
       tinycolor2: 1.6.0
       utif: 3.1.0
@@ -12928,7 +12928,7 @@ snapshots:
     dependencies:
       '@file-viewer/core': 3.0.3
       '@prettier/plugin-xml': 3.4.2(prettier@3.9.6)
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       highlight.js: 11.12.0
       marked: 18.0.12
       prettier: 3.9.6
@@ -17110,7 +17110,7 @@ snapshots:
     dependencies:
       domelementtype: 3.0.0
 
-  dompurify@3.4.18:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -19043,7 +19043,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.21
-      dompurify: 3.4.18
+      dompurify: 3.5.0
       es-toolkit: 1.50.0
       katex: 0.18.10
       khroma: 2.1.0
