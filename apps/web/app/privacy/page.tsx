@@ -99,6 +99,17 @@ const sections = [
     ],
   },
   {
+    title: "Browser Extension",
+    body: [
+      "The SourceWeft browser extension shows SourceWeft in the browser's side panel and works with the pages you choose.",
+      "The extension reads a page only when you ask: when you attach a page's text, your selection, or a screenshot to a chat, or save a page or link as a source. It asks for your agreement the first time. If you turn on browser control and connect the browser to your account, SourceWeft can also open pages, read them, scroll, and take screenshots in that browser, in the chats where you choose it and on sites you have allowed. Browser control is off until you turn it on, and it asks you before using each new site.",
+      "The text, address, and screenshots of those pages are sent to SourceWeft. To produce an answer, SourceWeft sends them to the AI model provider that runs the model for that conversation. Page content used in a conversation becomes part of that conversation and follows the conversation's normal retention and AI processing settings; a page saved as a source is kept like your other sources. If a conversation is shared with a workspace, its members can read what you attached to it, including text from pages that need your sign-in.",
+      "Browser control leaves passwords, one-time codes, payment card numbers, and identity numbers out of what it reads. It never uses a built-in list of banking, payment, adult, and piracy sites, and you can block more sites.",
+      "The extension keeps your choices in your browser: your agreement, the sites you allowed or blocked, whether browser control is on, the credential that connects that browser to your account, and the state of the tabs and conversations browser control is using. Removing the extension deletes them. Your account lists each browser you connect until you disconnect it in Settings.",
+      "You can stop browser control from the page, from the extension, or from the browser's debugging notice, turn it off, disconnect the browser, or remove the extension at any time. The extension contains no advertising or analytics code.",
+    ],
+  },
+  {
     title: "Data Retention",
     body: [
       "We retain information for as long as needed to provide the service, maintain business records, comply with legal obligations, resolve disputes, and enforce agreements. You may delete workspace content or request account deletion where available, subject to legal, security, and backup retention requirements.",
