@@ -107,6 +107,7 @@ const sections = [
       "Browser control leaves passwords, one-time codes, payment card numbers, and identity numbers out of what it reads. It never uses a built-in list of banking, payment, adult, and piracy sites, and you can block more sites.",
       "The extension keeps your choices in your browser: your agreement, the sites you allowed or blocked, whether browser control is on, the credential that connects that browser to your account, and the state of the tabs and conversations browser control is using. Removing the extension deletes them. Your account lists each browser you connect until you disconnect it in Settings.",
       "You can stop browser control from the page, from the extension, or from the browser's debugging notice, turn it off, disconnect the browser, or remove the extension at any time. The extension contains no advertising or analytics code.",
+      "SourceWeft's use of information received through the browser extension adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.",
     ],
   },
   {
