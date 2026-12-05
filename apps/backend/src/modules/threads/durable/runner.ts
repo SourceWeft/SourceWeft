@@ -2,6 +2,7 @@ import {
   readAgentRunStop,
   readAgentRunProgress,
   advanceAgentRunProgress,
+  isUserPausedFinishReason,
 } from "@sourceweft/contracts";
 import {
   agentCheckpointFromStepStopError,
@@ -41,6 +42,7 @@ import {
 } from "./reasoning-bounds";
 import { ContentThreadStreamService } from "../stream/service";
 import { ContentThreadTurnService } from "../turn/service";
+import { endBrowserRunForThread } from "../../browser/turn";
 import {
   appendAssistantContinuationContent,
   preserveAssistantMetadataForContinuation,
@@ -119,6 +121,29 @@ function createAssistantSnapshotFlushWindow(
 }
 
 const TOOL_CONFIRMATION_FINISH_REASON = "tool_confirmation_requested";
+
+/**
+ * Whether a terminal commit should end a bound browser run. A run parked on the
+ * user is not over and must keep the browser's tabs: an approval pause commits
+ * as `waiting_for_approval`, and an ask-user question commits as a *completed*
+ * run (finish reason `user_question_requested`) that a follow-up run resumes —
+ * so the status alone cannot tell a question-pause from a real finish. Only a
+ * genuine terminal state (ordinary completed / failed / cancelled) ends it; the
+ * follow-up run that answers the question ends it when it truly finishes. An
+ * abandoned question (never answered, no follow-up run) therefore leaves the
+ * tabs marked until a later run on the thread ends.
+ */
+function browserRunEndsOnOutcome(input: {
+  terminalStatus: string;
+  finishReason: unknown;
+}): boolean {
+  if (input.terminalStatus === "waiting_for_approval") return false;
+  return !(
+    typeof input.finishReason === "string" &&
+    isUserPausedFinishReason(input.finishReason)
+  );
+}
+
 // Fallback cadence for detecting a cancel the pub/sub delivery may have missed
 // (a Stop that landed before the worker subscribed, or a dropped message).
 const CHAT_RUN_CANCEL_POLL_MS = 2000;
@@ -2176,6 +2201,16 @@ export async function processThreadChatRunJob(
   let terminalStatus: DurableRunJobStatus = "completed";
   let terminalErrorCode: string | null = null;
   let terminalErrorMessage: string | null = null;
+  // Whether this invocation ends the run (completed/failed/cancelled) or merely
+  // pauses it (approval/askUser) or was a no-op. The browser is told the run is
+  // over only when it truly ends, so its tabs are not cleaned up mid-approval.
+  let runOutcome: "ended" | "paused" | "skipped" = "skipped";
+  // The finish reason as it was committed, hoisted so the post-commit failure
+  // path (catch) can reuse the same browser end/pause decision as the normal
+  // path. An ask-user question commits a *completed* run whose finish reason is
+  // `user_question_requested`; if a later step (e.g. Redis delivery) throws, the
+  // catch must still treat that commit as a pause, not an end, for the browser.
+  let committedFinishReason: unknown = undefined;
   let assistantMessagePersisted = false;
   // The run's own metered-call credits (never preflight), read off whichever
   // assistant message the turn actually persisted — success or error, both
@@ -2507,6 +2542,9 @@ export async function processThreadChatRunJob(
       typeof finalSnapshot.finishReason === "string"
         ? finalSnapshot.finishReason
         : persistedFinishReason;
+    // Record it before the commit so a post-commit throw (handled in catch) can
+    // reuse browserRunEndsOnOutcome instead of defaulting the browser to ended.
+    committedFinishReason = finishReason;
     const isWaitingForApproval =
       terminalStatus === "completed" &&
       finishReason === TOOL_CONFIRMATION_FINISH_REASON;
@@ -2659,6 +2697,11 @@ export async function processThreadChatRunJob(
       });
     }
 
+    // A run parked on the user is not over, so it must not end the bound browser
+    // run; only a real terminal state does (see browserRunEndsOnOutcome).
+    runOutcome = browserRunEndsOnOutcome({ terminalStatus, finishReason })
+      ? "ended"
+      : "paused";
     return {
       status: terminalStatus,
       runId: run.id,
@@ -2695,6 +2738,15 @@ export async function processThreadChatRunJob(
         status: current.status,
         error: error instanceof Error ? error.message : String(error),
       });
+      // Match the normal path: a committed ask-user question is a *completed*
+      // run that only pauses the browser, so do not end it just because a later
+      // step threw after the commit landed.
+      runOutcome = browserRunEndsOnOutcome({
+        terminalStatus: current.status,
+        finishReason: committedFinishReason,
+      })
+        ? "ended"
+        : "paused";
       return {
         status: current.status as TerminalRunStatus,
         runId: current.id,
@@ -2707,6 +2759,8 @@ export async function processThreadChatRunJob(
       !current ||
       (current.status !== "running" && current.status !== "cancel_requested")
     ) {
+      runOutcome =
+        current?.status === "waiting_for_approval" ? "paused" : "skipped";
       return {
         status:
           current?.status === "waiting_for_approval"
@@ -2755,6 +2809,7 @@ export async function processThreadChatRunJob(
       finishRun: durableChatRunService.finishRun.bind(durableChatRunService),
       consumedCredits: runConsumedCredits ?? 0,
     });
+    runOutcome = "ended";
     return {
       status: isTerminalRunStatus(finalRun.status)
         ? (finalRun.status as TerminalRunStatus)
@@ -2769,10 +2824,23 @@ export async function processThreadChatRunJob(
     clearInterval(cancelPoll);
     stopLocalMonitor();
     await unsubscribeCancel().catch(() => {});
+    // The run is over (not merely paused for approval/askUser): tell a bound
+    // browser so it cleans up its tabs. Best-effort — a failure here must never
+    // change the run's committed outcome.
+    if (runOutcome === "ended") {
+      await endBrowserRunForThread(run.threadId).catch((error) => {
+        logger.warn("Failed to end browser run at terminal state", {
+          runId: run.id,
+          threadId: run.threadId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+    }
   }
 }
 
 export const testExports = {
+  browserRunEndsOnOutcome,
   createAssistantSnapshotFlushWindow,
   snapshotWithFinalizedResult,
   buildSnapshotMetadata,

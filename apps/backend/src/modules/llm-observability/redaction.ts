@@ -37,12 +37,17 @@ export function isSensitiveKey(key: string) {
 
 /**
  * A private chat tool result carries a member's private text: the memory tools
- * echo long-term memory, and `chat_search` / `chat_read` return text from the
- * member's other private chats. Each result wears its own type marker.
+ * echo long-term memory, `chat_search` / `chat_read` return text from the
+ * member's other private chats, and the `browser_*` tools return page text,
+ * URLs and titles from the member's own browser. Each result wears its own type
+ * marker. The literals mirror the contracts constants (`MEMORY_TOOL_RESULT_TYPE`,
+ * `CHAT_HISTORY_TOOL_RESULT_TYPE`, `BROWSER_TOOL_RESULT_TYPE`); the
+ * private-tool-markers test pins this set to them.
  */
 const PRIVATE_TOOL_RESULT_MARKERS: ReadonlySet<string> = new Set([
   "memory_tool_result",
   "chat_history_result",
+  "browser_tool_result",
 ]);
 
 function privateToolResultMarker(

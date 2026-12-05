@@ -35,6 +35,15 @@ import {
   MEMORY_FORGET_TOOL_NAME,
   MEMORY_SAVE_TOOL_NAME,
 } from "@sourceweft/contracts/agent-tools";
+import {
+  BROWSER_HANDOFF_TOOL_NAME,
+  BROWSER_NAVIGATE_TOOL_NAME,
+  BROWSER_READ_TOOL_NAME,
+  BROWSER_SCREENSHOT_TOOL_NAME,
+  BROWSER_SCROLL_TOOL_NAME,
+  BROWSER_TABS_TOOL_NAME,
+  BROWSER_WAIT_TOOL_NAME,
+} from "@sourceweft/contracts/browser";
 
 /**
  * Proactive clarifying-question tool. It interrupts from inside its own tool
@@ -137,6 +146,61 @@ export const chatReadAgentTool = defineAgentTool({
   executionScope: "root_only",
 });
 
+/**
+ * The read-only browser tools (Issue #810). Like memory and chat-history, their
+ * definitions live here but their runnable instances are built per turn in the
+ * backend (`modules/threads/agent/browser/tools.ts`) with the thread's bound
+ * device, run and user closed over — the schema carries none of that. Every one
+ * is `root_only` (so no sub-agent ever receives one) and
+ * `executionTimeoutMs: 200_000` (above the gateway's 180s call deadline, so the
+ * gateway's own error code surfaces first). `default: "off"`: they are bound
+ * only on an eligible attended turn whose creator chose a browser, never by the
+ * default-enabling path. `defaultPermission: "allow"` — these reads are not
+ * themselves gated for approval; the turn gates the *outward* tools instead.
+ */
+const browserAgentTool = <const Name extends string>(name: Name) =>
+  defineAgentTool({
+    id: name,
+    name,
+    domain: "browser",
+    capabilities: [],
+    activation: {
+      default: "off",
+      userControl: "none",
+      skill: { declarable: false, activates: false },
+    },
+    defaultPermission: "allow",
+    riskLevel: "low",
+    executionScope: "root_only",
+    executionTimeoutMs: 200_000,
+  });
+
+export const browserTabsAgentTool = browserAgentTool(BROWSER_TABS_TOOL_NAME);
+export const browserNavigateAgentTool = browserAgentTool(
+  BROWSER_NAVIGATE_TOOL_NAME,
+);
+export const browserReadAgentTool = browserAgentTool(BROWSER_READ_TOOL_NAME);
+export const browserScrollAgentTool = browserAgentTool(
+  BROWSER_SCROLL_TOOL_NAME,
+);
+export const browserWaitAgentTool = browserAgentTool(BROWSER_WAIT_TOOL_NAME);
+export const browserScreenshotAgentTool = browserAgentTool(
+  BROWSER_SCREENSHOT_TOOL_NAME,
+);
+export const browserHandoffAgentTool = browserAgentTool(
+  BROWSER_HANDOFF_TOOL_NAME,
+);
+
+export const BROWSER_AGENT_TOOLS = [
+  browserTabsAgentTool,
+  browserNavigateAgentTool,
+  browserReadAgentTool,
+  browserScrollAgentTool,
+  browserWaitAgentTool,
+  browserScreenshotAgentTool,
+  browserHandoffAgentTool,
+] as const;
+
 /** Tools implemented by the host agent stack rather than a capability package. */
 export const LOCAL_AGENT_TOOLS = [
   askUserAgentTool,
@@ -144,6 +208,7 @@ export const LOCAL_AGENT_TOOLS = [
   memoryForgetAgentTool,
   chatSearchAgentTool,
   chatReadAgentTool,
+  ...BROWSER_AGENT_TOOLS,
 ] as const;
 
 export const AGENT_TOOLS = [
@@ -325,6 +390,51 @@ export function agentToolRequiredForModelKind(kind: AgentToolModelKind) {
       (tool) => getAgentToolRequirements(tool)?.modelKind === kind,
     )?.name ?? null
   );
+}
+
+/**
+ * Every tool that calls an external model provider, identified generically by a
+ * declared `requirements.modelKind` (image / tts / vision / …) rather than by a
+ * hard-coded name. Unlike {@link agentToolRequiredForModelKind}, which returns
+ * only the first tool of a single kind, this returns the complete set across all
+ * kinds — so callers that must treat provider-bound tools uniformly (e.g. the
+ * browser outward-data gate) cannot miss a second image tool or a tts/vision
+ * tool. Reads the declared property only; it never names a pluggable tool, so
+ * the registry boundary guard stays green.
+ */
+export function agentToolNamesRequiringModelProvider(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => getAgentToolRequirements(tool)?.modelKind != null)
+    .map((tool) => tool.name);
+}
+
+/**
+ * The memory-mutating tools, identified generically by their `memory` domain
+ * (the `user_memories` store) rather than by name. A page the agent is driving
+ * must not be able to write the person's long-term memory without their
+ * approval, so on a browser turn these are forced to a prompt and never
+ * auto-approved by a standing trust rule (Issue #810, I2). Reads the declared
+ * domain only, so the registry boundary guard stays green.
+ */
+export function agentToolNamesMutatingMemory(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => tool.domain === "memory")
+    .map((tool) => tool.name);
+}
+
+/**
+ * Every tool that writes a persistent working file or artifact, identified
+ * generically by its declared `workfile_write` capability rather than by name
+ * (`write_file`, `edit_file`, `publish_artifact`, …). On a browser turn a page's
+ * injected instructions must not be able to persist content through a standing
+ * trust rule, so these are excluded from trust-rule auto-approval (Issue #810,
+ * I2). Reads the declared capability only, so the registry boundary guard stays
+ * green.
+ */
+export function agentToolNamesWritingWorkfiles(): readonly string[] {
+  return allAgentTools()
+    .filter((tool) => tool.capabilities.includes("workfile_write"))
+    .map((tool) => tool.name);
 }
 
 /**

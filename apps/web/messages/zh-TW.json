@@ -1110,6 +1110,7 @@
       "memoryOnToast": "本對話現在會使用記憶。",
       "memoryOffToast": "本對話不再使用記憶。",
       "memoryError": "無法更改此對話的記憶設定。",
+      "browserError": "無法更改此對話的瀏覽器設定。",
       "anyoneWithLink": "任何擁有連結的人",
       "visibleToWorkspace": "對工作區可見",
       "sourceCount": "{count} 個來源",
@@ -2228,7 +2229,14 @@
       "subagents": "子代理程式",
       "moreActions": "更多操作",
       "memoryOn": "在本對話使用記憶",
-      "memoryOff": "本對話不使用記憶"
+      "memoryOff": "本對話不使用記憶",
+      "browser": {
+        "label": "本對話使用的瀏覽器",
+        "heading": "在本對話使用瀏覽器",
+        "none": "不使用瀏覽器",
+        "online": "線上",
+        "offline": "離線"
+      }
     },
     "modelSelector": {
       "type": {
@@ -2475,6 +2483,36 @@
       "notFound": "找不到該歷史對話",
       "invalidCursor": "該歷史對話的這一頁已失效"
     },
+    "browser": {
+      "failed": "瀏覽器操作失敗",
+      "redacted": "瀏覽器活動已隱藏",
+      "awaiting": "等待你在瀏覽器中允許存取該網站",
+      "action": {
+        "tabs": "列出了瀏覽器分頁",
+        "navigate": "開啟了一個頁面",
+        "read": "讀取了一個頁面",
+        "scroll": "捲動了頁面",
+        "wait": "等待頁面載入",
+        "screenshot": "擷取了螢幕截圖",
+        "handoff": "把分頁交還給你"
+      },
+      "error": {
+        "offline": "你的瀏覽器處於離線狀態。請開啟已連接 SourceWeft 擴充功能的 Chrome。",
+        "notAllowed": "該瀏覽器操作未被允許。",
+        "permissionTimeout": "網站權限請求未在規定時間內得到回應。",
+        "siteBlocked": "該網站在瀏覽器的封鎖清單中。",
+        "staleRef": "頁面已發生變化，需要重新讀取。",
+        "restrictedPage": "該頁面無法在瀏覽器中讀取。",
+        "stopped": "你已停止該對話的瀏覽器。",
+        "handoffRequired": "該頁面需要你來接管。",
+        "timeout": "瀏覽器未在規定時間內回應。",
+        "cancelled": "瀏覽器操作已取消。",
+        "resultUnavailable": "瀏覽器結果已無法使用。",
+        "outcomeUnknown": "瀏覽器連接發生變化，結果未知。",
+        "visionUnavailable": "該對話模型無法檢視圖片。",
+        "generic": "該瀏覽器操作未能完成。"
+      }
+    },
     "toolCard": {
       "status": {
         "running": "執行中",
@@ -2517,6 +2555,7 @@
       "searchFiles": "搜尋了檔案",
       "skill": "載入了技能說明",
       "web": "搜尋了網頁",
+      "browser": "使用了你的瀏覽器",
       "sources": "檢索了資料來源",
       "used": "使用了 {name}",
       "more": "其他 {count} 項",
@@ -2624,7 +2663,9 @@
       "possibleEvidence": "可能的證據",
       "untitledSource": "未命名來源",
       "moreCount": "還有 {count} 個",
-      "noInlineCitations": "回答中未包含行內引用標記；這些來源是在產生過程中讀取或檢索的。"
+      "noInlineCitations": "回答中未包含行內引用標記；這些來源是在產生過程中讀取或檢索的。",
+      "remoteImageBlocked": "未載入來自 {host} 的圖片",
+      "loadImage": "載入圖片"
     },
     "sources": {
       "mentionedSource": "提及的來源"

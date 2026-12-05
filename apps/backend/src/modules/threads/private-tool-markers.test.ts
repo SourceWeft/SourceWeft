@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
+import { BROWSER_TOOL_RESULT_TYPE } from "@sourceweft/contracts/browser";
 import { CHAT_HISTORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/chat-history";
 import { MEMORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/memory";
 import { PRIVATE_TOOL_RESULT_MARKERS } from "./private-tool-redaction";
@@ -10,12 +11,13 @@ import { redactValue } from "../llm-observability/redaction";
 // backend set (private-tool-redaction), the gateway string redactor (observe/
 // redact.ts) and the generic observability redactor (llm-observability/
 // redaction.ts) — because the gateway package cannot import contracts. This
-// pins every copy to the two contracts constants, so a new result type cannot be
+// pins every copy to the contracts constants, so a new result type cannot be
 // added to one and silently missed by another.
 
 const CONTRACT_MARKERS = new Set([
   MEMORY_TOOL_RESULT_TYPE,
   CHAT_HISTORY_TOOL_RESULT_TYPE,
+  BROWSER_TOOL_RESULT_TYPE,
 ]);
 
 test("the backend private-tool marker set equals the contracts constants", () => {

@@ -10,6 +10,7 @@ import {
   TaskTrigger,
 } from "@sourceweft/ui-web/components/ai-elements/task";
 import { MessageResponse } from "@sourceweft/ui-web/components/ai-elements/message";
+import { MarkdownImage } from "./message-response";
 import type { ToolCallRecord } from "./types";
 import { parseDelegateToolCall } from "./delegate-tool-card-state";
 import { isStoppedToolCall } from "./settle-ended-run";
@@ -91,7 +92,15 @@ export function DelegateToolCard({ toolCall }: { toolCall: ToolCallRecord }) {
         {view.prompt.length > 0 ? <TaskItem>{view.prompt}</TaskItem> : null}
         {view.report ? (
           <TaskItem>
-            <MessageResponse>{view.report}</MessageResponse>
+            <MessageResponse
+              components={{
+                img: ({ alt, className, src }) => (
+                  <MarkdownImage alt={alt} className={className} src={src} />
+                ),
+              }}
+            >
+              {view.report}
+            </MessageResponse>
           </TaskItem>
         ) : view.status === "running" ? (
           <TaskItem>{t("common.working")}</TaskItem>

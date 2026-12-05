@@ -7,7 +7,9 @@
  *
  * - **Read-only** — same deny-write scope as `explore`.
  * - **No `model` override** — inherits the parent's billed gateway model.
- * - **Explicit empty `interruptOn`** — no inherited HITL.
+ * - **`interruptOn` defaults to empty** — no inherited HITL, except the
+ *   outward-tool gates the parent passes in on a browser turn, so a delegate
+ *   cannot send page-derived data outward without the same approval.
  */
 import type { AnyBackendProtocol, SubAgent } from "deepagents";
 import type { AgentMiddleware } from "langchain";
@@ -84,6 +86,7 @@ export function createPlanSubagent(input: {
   backend: AnyBackendProtocol;
   workingDirectory?: string;
   middleware: readonly AgentMiddleware[];
+  interruptOn?: Record<string, unknown>;
 }): SubAgent {
   return {
     name: PLAN_SUBAGENT_NAME,
@@ -97,6 +100,6 @@ export function createPlanSubagent(input: {
       workingDirectory: input.workingDirectory,
       middleware: input.middleware,
     }),
-    interruptOn: {},
+    interruptOn: (input.interruptOn ?? {}) as SubAgent["interruptOn"],
   };
 }

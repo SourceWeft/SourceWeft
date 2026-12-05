@@ -1,7 +1,9 @@
 import type {
   CreateBrowserPairingRequest,
   CreateBrowserPairingResponse,
+  GetThreadBrowserResponse,
   ListBrowserDevicesResponse,
+  SetThreadBrowserRequest,
 } from "@sourceweft/contracts/browser";
 import { HttpClient } from "./http-client";
 
@@ -27,6 +29,21 @@ export class BrowserDevicesClient {
   revoke(deviceId: string) {
     return this.http.delete<{ revoked: true }>(
       `/v1/browser-devices/${encodeURIComponent(deviceId)}`,
+    );
+  }
+
+  /** The browser a chat uses; only its creator gets a non-null binding. */
+  getThreadBrowser(threadId: string) {
+    return this.http.get<GetThreadBrowserResponse>(
+      `/v1/browser-devices/threads/${encodeURIComponent(threadId)}`,
+    );
+  }
+
+  /** Choose a chat's browser, or clear it with `deviceId: null`. */
+  setThreadBrowser(threadId: string, input: SetThreadBrowserRequest) {
+    return this.http.put<GetThreadBrowserResponse>(
+      `/v1/browser-devices/threads/${encodeURIComponent(threadId)}`,
+      input,
     );
   }
 }

@@ -31,6 +31,16 @@ import {
   loadRuntimeMemories,
 } from "../../../memory";
 import { createChatHistoryAgentTools } from "../chat-history-tools";
+import { createBrowserAgentTools } from "../browser/tools";
+import {
+  browserConnectorWriteToolNames,
+  browserMemoryMutationToolNames,
+  browserOutwardInterruptConfigs,
+  browserOutwardToolNames,
+  browserPersistentWriteToolNames,
+  markBrowserUsed,
+  resolveBrowserTurn,
+} from "../../../browser/turn";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -774,6 +784,13 @@ export interface ThreadAgentAssembly {
   runAgentStream: (
     messages: Array<{ role: "user"; content: unknown }>,
   ) => Promise<unknown>;
+  /**
+   * The outward-sending tools gated this turn because the chat uses a browser
+   * (empty otherwise). The HITL trust gate must not auto-approve an interrupt
+   * that touches one of these — a standing "always allow" never silently sends
+   * page-derived data out of a browser chat.
+   */
+  browserOutwardGatedToolNames: ReadonlySet<string>;
 }
 
 /**
@@ -1241,6 +1258,31 @@ export async function buildThreadAgentAssembly(
     isHostOwnedThreadOrigin(prepared.thread.origin)
       ? []
       : await buildMemoryAgentToolsForTurn({ prepared, llm });
+  // The read-only browser tools (Issue #810), bound only when the creator chose
+  // a browser for this attended, private, top-level chat. `root_only` keeps
+  // them off every sub-agent. `isBrowserTurn` is wider than `boundDeviceId`: it
+  // also fires when the chat has used a browser before, which gates the outward
+  // tools even on a scheduled or shared follow-up.
+  const browserTurn = await resolveBrowserTurn({
+    userId: prepared.userId,
+    thread: prepared.thread,
+    unattended: prepared.unattended === true,
+    replaceTools: turnToolsReplacedByOrigin(prepared),
+  });
+  const browserSupportsImageInput =
+    (prepared.chatProfile.configJson as Record<string, unknown> | null)
+      ?.supportsImageInput === true;
+  const browserTools = browserTurn.boundDeviceId
+    ? createBrowserAgentTools({
+        deviceId: browserTurn.boundDeviceId,
+        userId: prepared.userId,
+        threadId: prepared.thread.id,
+        runId: prepared.threadRunId ?? prepared.runTraceId,
+        supportsImageInput: browserSupportsImageInput,
+        images: fileImages,
+        markUsed: () => markBrowserUsed(prepared.thread.id),
+      })
+    : [];
   // A persona-owned thread binds only the persona's allowlisted tools. The
   // permissions already deny registry tools it may not use; this pass also drops
   // connector, MCP, and sandbox tools, which are bound under their own names.
@@ -1252,18 +1294,71 @@ export async function buildThreadAgentAssembly(
       ...filterAllowedTools(prepared, capabilityTools),
       ...filterAllowedTools(prepared, skillTools),
       ...filterAllowedTools(prepared, memoryTools),
+      ...filterAllowedTools(prepared, browserTools),
       ...connectorActionTools,
       ...mcpTools,
       ...(sandboxRuntime?.tools ?? []),
     ]),
   );
+  // On a browser turn every outward-sending tool bound this turn needs
+  // approval, overriding any "allow"/remembered/"always allow" setting. Connector
+  // writes already gate (they are in `connectorInterruptOn`); the reads are the
+  // ones without a gate yet. A denied tool is already dropped by
+  // `filterAllowedTools`, so it never lands here — deny stays deny.
+  const browserOutwardNames = browserTurn.isBrowserTurn
+    ? browserOutwardToolNames({
+        boundToolNames: attendedTools.map((tool) => tool.name),
+        mcpToolNames: mcpTools.map((tool) => tool.name),
+        connectorReadToolNames: connectorActionTools
+          .map((tool) => tool.name)
+          .filter((name) => !(name in connectorInterruptOn)),
+      })
+    : new Set<string>();
+  // Memory writes (`memory_save` / `memory_forget`) are `allow` by default, so a
+  // page the agent is driving could write the person's long-term memory with no
+  // prompt. On a browser turn they are forced to the prompt (joined to the
+  // outward gates below) AND excluded from trust-rule auto-approval (joined to
+  // the gated-name set). Only those bound this turn (a memory-eligible browser
+  // turn) appear; off a browser turn this is empty.
+  const browserMemoryMutationNames = browserMemoryMutationToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
+  const browserOutwardGates = browserOutwardInterruptConfigs(
+    new Set<string>([...browserOutwardNames, ...browserMemoryMutationNames]),
+  );
+  // Connector WRITE tools keep their own connector approval card (they are in
+  // `connectorInterruptOn`) and are deliberately NOT added to the browser outward
+  // gates. But on a browser turn they still join the trust-suppression set so a
+  // standing trust rule cannot silently auto-approve one; the hitl handler
+  // applies that set to the root and the general-purpose child alike (explore and
+  // plan never receive connector tools). Off a browser turn it is empty.
+  const browserConnectorWriteNames = browserConnectorWriteToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
+    connectorActionToolNames: connectorActionTools.map((tool) => tool.name),
+    connectorInterruptToolNames: Object.keys(connectorInterruptOn),
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
+  // File / artifact / VFS writers that already ask by default but whose standing
+  // trust-rule auto-approval must be suppressed on a browser turn (trust
+  // suppression only — they keep their own prompt and are not added to the
+  // outward gates). Off a browser turn it is empty.
+  const browserPersistentWriteNames = browserPersistentWriteToolNames({
+    isBrowserTurn: browserTurn.isBrowserTurn,
+    boundToolNames: attendedTools.map((tool) => tool.name),
+  });
   // With nobody present a tool that would ask for approval is not offered at
   // all, so the turn has no approval to wait for and nothing to auto-approve.
+  // An unattended turn therefore gets no browser outward gate here; instead the
+  // outward tools are removed from its bound set below.
+  const browserTurnRestricted =
+    Boolean(prepared.unattended) || turnToolsReplacedByOrigin(prepared);
   const approvalGates = {
     ...(sandboxRuntime?.interruptOn ?? {}),
     ...(mcpToolRuntime?.interruptOn ?? {}),
     ...connectorInterruptOn,
     ...createSkillToolInterruptConfigs(),
+    ...(browserTurnRestricted ? {} : browserOutwardGates),
   };
   // A conversation a host owns (see origin-providers.ts) adds its provider's
   // tools: instead of the turn's own (a Router) or next to them (a Worker).
@@ -1285,12 +1380,19 @@ export async function buildThreadAgentAssembly(
   // askUser policy even if a person is somehow present: its provider's tools
   // are the whole of what it may do.
   const restricted = Boolean(prepared.unattended) || replaceTools;
-  const boundTools = prepared.unattended
+  const unattendedBoundTools = prepared.unattended
     ? filterToolsForUnattendedRun(turnTools, {
         gatedToolNames: new Set(Object.keys(approvalGates)),
         extraAllowed: new Set(originTools.map((tool) => tool.name)),
       })
     : turnTools;
+  // An unattended turn on a chat that uses a browser cannot ask anyone to
+  // approve an outward send, so those tools are not offered at all rather than
+  // left ungated.
+  const boundTools =
+    browserTurn.isBrowserTurn && restricted
+      ? unattendedBoundTools.filter((tool) => !browserOutwardNames.has(tool.name))
+      : unattendedBoundTools;
   const inheritableTools = filterInheritableAgentTools(boundTools);
   const searchSourcesTool = boundTools.find(
     (candidate) => candidate.name === AGENT_TOOL_NAMES.searchSources,
@@ -1406,6 +1508,10 @@ export async function buildThreadAgentAssembly(
           availableTools: inheritableTools,
           backend,
           middleware: childMiddleware("explore"),
+          // The read-only delegates default to no HITL, but on a browser turn
+          // they get the outward-tool gates so they cannot exfiltrate
+          // page-derived data without the same approval the root has.
+          interruptOn: restricted ? {} : browserOutwardGates,
           workingDirectory: filesystemBackend.localFiles
             ? sandboxRuntime?.pathPolicy.workspaceRoot
             : undefined,
@@ -1414,6 +1520,7 @@ export async function buildThreadAgentAssembly(
           availableTools: inheritableTools,
           backend,
           middleware: childMiddleware("plan"),
+          interruptOn: restricted ? {} : browserOutwardGates,
           workingDirectory: filesystemBackend.localFiles
             ? sandboxRuntime?.pathPolicy.workspaceRoot
             : undefined,
@@ -1450,6 +1557,9 @@ export async function buildThreadAgentAssembly(
     // (non-empty only on an eligible turn); an ineligible turn scrubs memory
     // from its model and summarizer input.
     memoryEligible: memoryTools.length > 0,
+    // Browser page text stays in the model's own view only while a browser is
+    // bound this turn; an ineligible/unbound turn scrubs it (Issue #810, C1).
+    browserBound: browserTurn.boundDeviceId !== null,
     // A replace-tools turn's provider prompt is its whole instruction set:
     // no to-do list and no chat base prompt (evidence, citations, files).
     ...(replaceTools ? { todoList: false, chatBasePrompt: false } : {}),
@@ -1637,6 +1747,19 @@ export async function buildThreadAgentAssembly(
     baseConfig,
     runConfig,
     runAgentStream,
+    // Gated only on an attended browser turn; a restricted turn removes the
+    // outward tools instead of gating, so there is nothing for the trust gate to
+    // skip. Connector writes, memory writes and the persistent file/VFS writers
+    // keep their own prompt (memory gains one via the outward gates) but still
+    // join this set so a standing trust rule cannot silently auto-approve them.
+    browserOutwardGatedToolNames: restricted
+      ? new Set<string>()
+      : new Set<string>([
+          ...browserOutwardNames,
+          ...browserConnectorWriteNames,
+          ...browserMemoryMutationNames,
+          ...browserPersistentWriteNames,
+        ]),
   };
 }
 

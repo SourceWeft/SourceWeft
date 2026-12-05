@@ -113,3 +113,25 @@ test("a sub-agent thread shows its parent as a breadcrumb on the title's line", 
   );
   assert.ok(html.indexOf("Conversation title") < html.indexOf("Work context"));
 });
+
+test("the browser picker trigger shows only when threadBrowser is set and not embedded", () => {
+  const browser = {
+    devices: [{ id: "d1", name: "Work laptop", online: true }],
+    selectedDeviceId: "d1",
+    onSelect: () => undefined,
+  };
+  assert.ok(
+    !renderHeader().includes("Browser for this chat"),
+    "no picker without a binding prop",
+  );
+  assert.ok(
+    renderHeader({ threadBrowser: browser }).includes("Browser for this chat"),
+    "picker shows with a binding prop",
+  );
+  assert.ok(
+    !renderHeader({ threadBrowser: browser, embedMode: true }).includes(
+      "Browser for this chat",
+    ),
+    "no picker in embed mode",
+  );
+});

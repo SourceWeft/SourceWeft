@@ -9,7 +9,13 @@ import {
 import { REMOVE_ALL_MESSAGES } from "@langchain/langgraph";
 import { createMiddleware } from "langchain";
 import {
+  BROWSER_RESULT_MARKER,
+  BROWSER_TOOL_NAMES,
+  CHAT_HISTORY_RESULT_MARKER,
+  CHAT_HISTORY_TOOL_NAMES,
   isPrivateToolName,
+  MEMORY_RESULT_MARKER,
+  MEMORY_TOOL_NAMES,
   privateResultTypeFromText,
   privateToolResultType,
   PRIVATE_TOOL_RESULT_MARKERS,
@@ -92,19 +98,31 @@ export function sanitizeMessagesForHistory(messages: unknown) {
 // ---------------------------------------------------------------------------
 // Private-tool history scrubbing
 //
-// Two chat tool families carry text that belongs to the creator alone: the
-// memory tools (`memory_save` / `memory_forget`) echo the creator's long-term
-// memory, and the chat-history tools (`chat_search` / `chat_read`) return text
-// from the creator's OTHER private chats. Both apply only to the creator's own
-// private, attended, top-level chat. When a turn is not memory-eligible — a
-// shared or workspace thread, another member, memory switched off, an
-// unattended run, a sub-agent — the model must not read that text from history
-// written while the thread was private. Before the messages reach the model
-// (and before the summarizer reads them, so a new summary cannot copy the text
-// into a shared thread), each private tool call's arguments and its result
-// message are replaced by a neutral placeholder that keeps the tool's own
-// result type. The tool-call identity and pairing are kept so the provider
-// still sees a valid call/result pair.
+// Three tool families carry text that belongs to the creator alone: the memory
+// tools (`memory_save` / `memory_forget`) echo the creator's long-term memory,
+// the chat-history tools (`chat_search` / `chat_read`) return text from the
+// creator's OTHER private chats, and the browser tools (`browser_*`) return
+// page text and screenshots from the creator's own browser (Issue #810).
+//
+// These scrub along TWO independent axes, because the two reasons differ:
+//
+//   - Memory and chat-history are scrubbed whenever the turn is not
+//     memory-eligible (a shared or workspace thread, another member, memory
+//     switched off, an unattended run, a sub-agent): the model must not read
+//     that text from history written while the thread was private.
+//   - The browser tools are scrubbed whenever a browser is NOT bound on this
+//     turn (no device bound — a shared/foreign/unattended follow-up, a
+//     sub-agent, or the browser deselected). When a browser IS bound the model
+//     legitimately drives it and must keep the page it just read, even on a
+//     memory-off turn — otherwise it would act blind on content it fetched
+//     seconds ago (Issue #810, finding C1).
+//
+// Because the axes are independent, a memory-off turn that is driving a browser
+// keeps the page content while still hiding memory and other chats. For a
+// scrubbed family, each tool call's arguments and its result message are
+// replaced by a neutral placeholder that keeps the tool's own result type; the
+// tool-call identity and pairing are kept so the provider still sees a valid
+// call/result pair.
 //
 // This happens only in the model request; the checkpoint is never rewritten, so
 // a later eligible turn by the creator still has the real text.
@@ -310,19 +328,54 @@ export function scrubPrivateToolHistory(
 }
 
 /**
- * The model-request choke point for private-tool privacy. On a non-eligible
- * turn it scrubs the history before the model — and the summarizer, which reads
- * the same `request.messages` — sees it. On an eligible turn it does nothing. It
- * never writes the checkpoint, so a later eligible turn still has the real text.
+ * Which private tools this turn must scrub from the model request, as a scope,
+ * or null when there is nothing to scrub. Memory and chat-history are scrubbed
+ * unless the turn is memory-eligible; the browser tools are scrubbed unless a
+ * browser is bound this turn. The two conditions are independent (see the block
+ * comment above), so the resulting scope is their union — when both apply it
+ * covers every private tool, exactly as the old default scope did.
+ */
+export function privateToolScrubScopeForTurn(input: {
+  memoryEligible: boolean;
+  browserBound: boolean;
+}): PrivateToolScrubScope | null {
+  const toolNames = new Set<string>();
+  const resultMarkers = new Set<string>();
+  if (!input.memoryEligible) {
+    for (const name of MEMORY_TOOL_NAMES) toolNames.add(name);
+    for (const name of CHAT_HISTORY_TOOL_NAMES) toolNames.add(name);
+    resultMarkers.add(MEMORY_RESULT_MARKER);
+    resultMarkers.add(CHAT_HISTORY_RESULT_MARKER);
+  }
+  if (!input.browserBound) {
+    for (const name of BROWSER_TOOL_NAMES) toolNames.add(name);
+    resultMarkers.add(BROWSER_RESULT_MARKER);
+  }
+  return toolNames.size > 0 ? { toolNames, resultMarkers } : null;
+}
+
+/**
+ * The model-request choke point for private-tool privacy. It scrubs the history
+ * before the model — and the summarizer, which reads the same `request.messages`
+ * — sees it, along the two independent axes resolved by
+ * {@link privateToolScrubScopeForTurn}. When neither axis applies it does
+ * nothing. It never writes the checkpoint, so a later eligible turn still has
+ * the real text. `browserBound` defaults to false so a caller that never binds a
+ * browser (every sub-agent) still scrubs browser page text from its model.
  */
 export function createSourceWeftPrivateToolHistoryScrubMiddleware(input: {
   memoryEligible: boolean;
+  browserBound?: boolean;
 }) {
   return createMiddleware({
     name: "SourceWeftPrivateToolHistoryScrub",
     wrapModelCall: async (request, handler) => {
-      if (input.memoryEligible) return handler(request);
-      const scrubbed = scrubPrivateToolHistory(request.messages);
+      const scope = privateToolScrubScopeForTurn({
+        memoryEligible: input.memoryEligible,
+        browserBound: input.browserBound === true,
+      });
+      if (!scope) return handler(request);
+      const scrubbed = scrubPrivateToolHistory(request.messages, scope);
       return scrubbed.changed
         ? handler({ ...request, messages: scrubbed.messages })
         : handler(request);

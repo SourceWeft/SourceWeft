@@ -88,6 +88,12 @@ export type SourceWeftAgentMiddlewareStackInput = {
    * summarizer input so a non-creator or a shared thread never sees them.
    */
   memoryEligible?: boolean;
+  /**
+   * Whether a browser is bound on this turn (Issue #810). When false the
+   * browser tools' page text is scrubbed from the model request too; when true
+   * the model keeps the page it is driving, independent of memory eligibility.
+   */
+  browserBound?: boolean;
   /** False leaves `write_todos` and its prompt out (a Router). Default true. */
   todoList?: boolean;
   contextCompressionReportKey?: string;
@@ -300,6 +306,7 @@ export async function createSourceWeftAgentMiddlewareStack(
     // too; it only rewrites the model request, never the checkpoint.
     createSourceWeftPrivateToolHistoryScrubMiddleware({
       memoryEligible: input.memoryEligible === true,
+      browserBound: input.browserBound === true,
     }),
     // Deep Agents merges same-named middleware by replacement. This takes the
     // place of its generic SummarizationMiddleware while retaining native
@@ -357,6 +364,7 @@ export { createKnowledgeFilesystemToolDescriptionMiddleware } from "./filesystem
 export {
   createSourceWeftImageHistorySanitizerMiddleware,
   createSourceWeftPrivateToolHistoryScrubMiddleware,
+  privateToolScrubScopeForTurn,
   sanitizeMessagesForHistory,
   scrubPrivateToolHistory,
 } from "./history-sanitizer";

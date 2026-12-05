@@ -192,6 +192,189 @@ test("a large chat_read result is recognized by content alone, past the old cap"
   });
 });
 
+const BROWSER_SENTINEL = "SENTINEL-browser-page-history";
+
+/** A large browser_read result (~12k chars) wrapping page text in a block. */
+function largeBrowserReadResult(): string {
+  return JSON.stringify({
+    type: "browser_tool_result",
+    ok: true,
+    action: "read",
+    text: `<browser_page url="https://bank.example/account" title="Balance">${BROWSER_SENTINEL} ${"y".repeat(11_000)}</browser_page>`,
+  });
+}
+
+test("a browser tool call and result are scrubbed across every representation", () => {
+  const messages: BaseMessage[] = [
+    new AIMessage({
+      content: [
+        { type: "text", text: "Reading the page." },
+        {
+          type: "tool_use",
+          id: "call-browser",
+          name: "browser_read",
+          input: { tabId: 2, page: 1 },
+        },
+      ],
+      tool_calls: [
+        {
+          id: "call-browser",
+          name: "browser_read",
+          args: { tabId: 2, page: 1 },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: largeBrowserReadResult(),
+      tool_call_id: "call-browser",
+      name: "browser_read",
+    }),
+  ];
+  const { messages: scrubbed, changed } = scrubPrivateToolHistory(messages);
+  assert.equal(changed, true);
+  const serialized = JSON.stringify(scrubbed);
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+  assert.equal(serialized.includes("bank.example"), false);
+  const ai = scrubbed[0] as AIMessage;
+  assert.deepEqual(ai.tool_calls?.[0]?.args, {});
+  const toolUse = (ai.content as Array<Record<string, unknown>>).find(
+    (block) => block.type === "tool_use",
+  );
+  assert.deepEqual(toolUse?.input, {});
+  assert.deepEqual(JSON.parse((scrubbed[1] as ToolMessage).content as string), {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+});
+
+test("a browser result with no recognizable tool name is caught by its content prefix", () => {
+  // The result message carries neither a `name` nor a matching tool-call id;
+  // only the anchored prefix on the ~12k JSON identifies it.
+  const orphan = new ToolMessage({
+    content: largeBrowserReadResult(),
+    tool_call_id: "unpaired-browser-id",
+  });
+  const { messages, changed } = scrubPrivateToolHistory([orphan]);
+  assert.equal(changed, true);
+  assert.equal(JSON.stringify(messages).includes(BROWSER_SENTINEL), false);
+  assert.deepEqual(JSON.parse((messages[0] as ToolMessage).content as string), {
+    type: "browser_tool_result",
+    redacted: true,
+  });
+});
+
+/** A turn that called memory_save AND browser_read, with sentinel content in both. */
+function memoryAndBrowserHistory(): BaseMessage[] {
+  return [
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-mem",
+          name: "memory_save",
+          args: { content: SENTINEL, scope: "user" },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: JSON.stringify({
+        type: "memory_tool_result",
+        ok: true,
+        action: "added",
+        memory: { id: "m_1", scope: "user", content: SENTINEL },
+      }),
+      tool_call_id: "call-mem",
+      name: "memory_save",
+    }),
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-browser",
+          name: "browser_read",
+          args: { tabId: 2, page: 1 },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: largeBrowserReadResult(),
+      tool_call_id: "call-browser",
+      name: "browser_read",
+    }),
+  ];
+}
+
+// C1: the two scrub axes are independent. A memory-off turn that is driving a
+// browser must keep the page it just read (and its args) in the model's own
+// view, while still hiding memory.
+test("a bound browser turn with memory off keeps the browser result and args, hides memory", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: false,
+    browserBound: true,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  // Browser page text AND the browser call's args survive.
+  assert.ok(serialized.includes(BROWSER_SENTINEL));
+  assert.ok(serialized.includes("bank.example"));
+  const browserAi = seen[2] as AIMessage;
+  assert.deepEqual(browserAi.tool_calls?.[0]?.args, { tabId: 2, page: 1 });
+  // Memory is still scrubbed.
+  assert.equal(serialized.includes(SENTINEL), false);
+  assert.deepEqual(JSON.parse((seen[1] as ToolMessage).content as string), {
+    type: "memory_tool_result",
+    redacted: true,
+  });
+});
+
+test("an unbound browser turn (memory off) still scrubs the browser result", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: false,
+    browserBound: false,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+  assert.equal(serialized.includes("bank.example"), false);
+  assert.equal(serialized.includes(SENTINEL), false);
+});
+
+test("a memory-eligible turn with no browser bound keeps memory but scrubs the browser", async () => {
+  let seen: BaseMessage[] = [];
+  const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({
+    memoryEligible: true,
+    browserBound: false,
+  });
+  await wrapModelCallHook(middleware)(
+    { messages: memoryAndBrowserHistory() },
+    (request) => {
+      seen = request.messages;
+      return {};
+    },
+  );
+  const serialized = JSON.stringify(seen);
+  // Memory survives; browser page text is scrubbed.
+  assert.ok(serialized.includes(SENTINEL));
+  assert.equal(serialized.includes(BROWSER_SENTINEL), false);
+});
+
 test("an eligible turn's model and summarizer input keep the private text", async () => {
   let seen: BaseMessage[] = [];
   const middleware = createSourceWeftPrivateToolHistoryScrubMiddleware({

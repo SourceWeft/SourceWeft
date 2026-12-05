@@ -11,8 +11,10 @@
  *   executes, or publishes (see {@link READ_ONLY_FILESYSTEM_PERMISSIONS}).
  * - **No `model` override** — inherits the parent's billed gateway model, so
  *   every child model call settles against the same billing scope.
- * - **Explicit empty `interruptOn`** — Deep Agents otherwise falls back to the
- *   parent's HITL config even for a custom child.
+ * - **`interruptOn` defaults to empty** — Deep Agents otherwise falls back to
+ *   the parent's HITL config even for a custom child. On a browser turn the
+ *   parent passes the outward-tool gates in, so a delegate cannot search, fetch
+ *   or reach a connector/MCP with page-derived data without the same approval.
  */
 import type { AnyBackendProtocol, SubAgent } from "deepagents";
 import type { AgentMiddleware } from "langchain";
@@ -81,6 +83,7 @@ export function createExploreSubagent(input: {
   backend: AnyBackendProtocol;
   workingDirectory?: string;
   middleware: readonly AgentMiddleware[];
+  interruptOn?: Record<string, unknown>;
 }): SubAgent {
   return {
     name: EXPLORE_SUBAGENT_NAME,
@@ -94,6 +97,6 @@ export function createExploreSubagent(input: {
       workingDirectory: input.workingDirectory,
       middleware: input.middleware,
     }),
-    interruptOn: {},
+    interruptOn: (input.interruptOn ?? {}) as SubAgent["interruptOn"],
   };
 }

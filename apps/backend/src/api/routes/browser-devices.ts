@@ -1,8 +1,10 @@
 import {
   browserClaimRequestSchema,
   browserPairingRequestSchema,
+  setThreadBrowserRequestSchema,
 } from "@sourceweft/contracts/browser";
 import type { Context, Hono } from "hono";
+import { getThreadBrowser, setThreadBrowser } from "../../modules/browser/binding";
 import {
   claimPairing,
   createPairing,
@@ -80,5 +82,25 @@ export function registerBrowserDeviceRoutes(app: Hono) {
     const userId = await requireUserId(c);
     await revokeBrowserDevice(userId, c.req.param("deviceId"));
     return ApiResponse.success(c, { revoked: true });
+  });
+
+  // The browser a chat uses. Only the chat's creator reads or sets it; the
+  // service refuses a non-creator, a shared or public-link chat, a sub-agent
+  // or host-owned conversation, and a device that is not the caller's own.
+  app.get("/v1/browser-devices/threads/:threadId", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const userId = await requireUserId(c);
+    const browser = await getThreadBrowser(userId, c.req.param("threadId"));
+    return ApiResponse.success(c, { browser });
+  });
+
+  app.put("/v1/browser-devices/threads/:threadId", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const userId = await requireUserId(c);
+    const threadId = c.req.param("threadId");
+    const input = setThreadBrowserRequestSchema.parse(await readJson(c));
+    await setThreadBrowser(userId, threadId, input.deviceId);
+    const browser = await getThreadBrowser(userId, threadId);
+    return ApiResponse.success(c, { browser });
   });
 }

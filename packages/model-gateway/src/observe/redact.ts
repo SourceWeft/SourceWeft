@@ -34,13 +34,16 @@ export function redactPrivatePromptBlocks(text: string): string {
 /**
  * A private chat tool echoes private text in its result so the owner's chat card
  * can show it, and that result is replayed to the model as a tool message on the
- * next turn: `memory_save` / `memory_forget` echo the saved memory, and
- * `chat_search` / `chat_read` return text from the owner's other private chats.
- * Observation records are admin-readable, so a tool result marked as private is
- * replaced whole before any preview is taken, keeping its own type marker. The
- * marker literals mirror `MEMORY_TOOL_RESULT_TYPE` in
- * `packages/contracts/src/memory.ts` and `CHAT_HISTORY_TOOL_RESULT_TYPE` in
- * `packages/contracts/src/chat-history.ts`; this package cannot import contracts.
+ * next turn: `memory_save` / `memory_forget` echo the saved memory,
+ * `chat_search` / `chat_read` return text from the owner's other private chats,
+ * and the `browser_*` tools return page text, URL and title from pages opened in
+ * the owner's own browser (Issue #810). Observation records are admin-readable,
+ * so a tool result marked as private is replaced whole before any preview is
+ * taken, keeping its own type marker. The marker literals mirror
+ * `MEMORY_TOOL_RESULT_TYPE` in `packages/contracts/src/memory.ts`,
+ * `CHAT_HISTORY_TOOL_RESULT_TYPE` in `packages/contracts/src/chat-history.ts`,
+ * and `BROWSER_TOOL_RESULT_TYPE` in `packages/contracts/src/browser.ts`; this
+ * package cannot import contracts.
  *
  * Detection first uses an anchored, SIZE-INDEPENDENT prefix check: our tools
  * always serialize a result with `JSON.stringify`, whose output begins exactly
@@ -57,6 +60,7 @@ export function redactPrivatePromptBlocks(text: string): string {
 const PRIVATE_TOOL_RESULT_MARKERS = [
   "memory_tool_result",
   "chat_history_result",
+  "browser_tool_result",
 ] as const;
 // Beyond this length the anchored prefix is the only check; our results are far
 // smaller, so a non-canonical copy worth re-parsing always fits.

@@ -60,3 +60,16 @@ test("plan carries no inline responseFormat but exports a plan schema (steps, ri
   });
   assert.equal(parsed.steps[0]?.title, "s1");
 });
+
+test("plan defaults to no HITL but takes the browser outward gates when given", () => {
+  assert.deepEqual(build().interruptOn, {});
+  const gated = createPlanSubagent({
+    availableTools: [],
+    backend: new StateBackend({ state: { files: {} } } as never),
+    middleware: [],
+    interruptOn: {
+      web_search: { allowedDecisions: ["approve", "reject"], description: "x" },
+    },
+  });
+  assert.deepEqual(Object.keys(gated.interruptOn ?? {}), ["web_search"]);
+});

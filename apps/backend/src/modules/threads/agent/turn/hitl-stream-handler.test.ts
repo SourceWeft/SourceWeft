@@ -10,6 +10,113 @@ import {
   collectMessageStreamEvents,
 } from "../../../../test/turn-stream-collectors";
 import { createTurnRuntime } from "./turn-runtime";
+import { trustGateConsultable } from "./hitl-stream-handler";
+import { browserConnectorWriteToolNames } from "../../../browser/turn";
+
+test("the trust gate is skipped for a gated outward tool on a browser turn, on any execution target", () => {
+  // A networked sandbox `execute` can send page-derived data off the server, so
+  // on a browser turn it is gated and a standing trust rule is never consulted —
+  // even on a non-local (cloud) target, where the local-sandbox skip does not
+  // apply. The pre-fix gate only skipped sandbox actions on a LOCAL target.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["execute"],
+      browserOutwardGatedToolNames: new Set(["execute"]),
+    }),
+    false,
+  );
+  // prepare_sandbox_workspace (pushes workfiles into the external sandbox) too.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["prepare_sandbox_workspace"],
+      browserOutwardGatedToolNames: new Set(["prepare_sandbox_workspace"]),
+    }),
+    false,
+  );
+  // All-or-nothing: one gated outward sibling forces the whole interrupt to ask.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["read_file", "web_fetch"],
+      browserOutwardGatedToolNames: new Set(["web_fetch"]),
+    }),
+    false,
+  );
+});
+
+test("the trust gate is unchanged off a browser turn and keeps the local-sandbox skip", () => {
+  // No browser gate: a standing trust rule may still auto-approve cloud execute.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["execute"],
+      browserOutwardGatedToolNames: new Set(),
+    }),
+    true,
+  );
+  // A local sandbox action is still skipped without any browser gate.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "local",
+      interruptToolNames: ["execute"],
+      browserOutwardGatedToolNames: new Set(),
+    }),
+    false,
+  );
+  // A read-only action on a cloud target with no browser gate stays consultable.
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["read_file"],
+      browserOutwardGatedToolNames: new Set(),
+    }),
+    true,
+  );
+});
+
+test("a standing trust rule cannot auto-approve a connector write on a browser turn, but still can off one", () => {
+  // A connector write (e.g. a mail send) keeps its own approval card, but the
+  // standing trust rule could otherwise bypass that card. On a browser turn the
+  // write joins the trust-suppression set, so the gate is skipped and the person
+  // is asked; off a browser turn the set is empty and the rule applies as before.
+  const connectorActionToolNames = ["send_email", "search_gmail"];
+  const connectorInterruptToolNames = ["send_email"]; // only the write gates
+  const boundToolNames = ["send_email", "search_gmail", "web_fetch"];
+
+  const onBrowserTurn = browserConnectorWriteToolNames({
+    isBrowserTurn: true,
+    connectorActionToolNames,
+    connectorInterruptToolNames,
+    boundToolNames,
+  });
+  assert.deepEqual([...onBrowserTurn], ["send_email"]);
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["send_email"],
+      browserOutwardGatedToolNames: onBrowserTurn,
+    }),
+    false,
+  );
+
+  const offBrowserTurn = browserConnectorWriteToolNames({
+    isBrowserTurn: false,
+    connectorActionToolNames,
+    connectorInterruptToolNames,
+    boundToolNames,
+  });
+  assert.equal(offBrowserTurn.size, 0);
+  assert.equal(
+    trustGateConsultable({
+      executionTargetKind: "cloud",
+      interruptToolNames: ["send_email"],
+      browserOutwardGatedToolNames: offBrowserTurn,
+    }),
+    true,
+  );
+});
 
 async function* emptyAgentStream() {}
 

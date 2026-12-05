@@ -6,6 +6,7 @@ import {
 } from "../../connectors/repository";
 import { findMcpActionRun, updateMcpActionRun } from "../../mcp/repository";
 import { agentSandboxService } from "../agent/sandbox-service/service";
+import { endBrowserRunForThread } from "../../browser/turn";
 import { logger } from "../../../shared/logger";
 import {
   findChatThreadRunById,
@@ -40,6 +41,29 @@ import {
   TOOL_APPROVAL_EXPIRED_CODE,
   TOOL_APPROVAL_EXPIRED_MESSAGE,
 } from "./run-constants";
+
+/**
+ * Tell a bound browser the run is over when it becomes terminal OUTSIDE the
+ * durable worker's own finally (approval expiry, stale-run recovery, a user
+ * stop/cancel while parked on approval) — those paths never reach the runner's
+ * `endBrowserRunForThread`, so without this the extension would keep the chat's
+ * tabs marked forever (Issue #810, I5). Only called on a real terminal state
+ * (cancelled / failed), never on a pause. Best-effort: a non-browser thread is
+ * a no-op, and a failure never changes the already-committed run outcome.
+ */
+async function endBrowserRunForTerminalRun(
+  run: ChatThreadRunRecord,
+  reason: string,
+) {
+  await endBrowserRunForThread(run.threadId).catch((error: unknown) => {
+    logger.warn("Failed to end browser run at terminal recovery state", {
+      runId: run.id,
+      threadId: run.threadId,
+      reason,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+}
 
 export async function releaseSandboxLeaseForTerminalRun(
   run: ChatThreadRunRecord,
@@ -210,6 +234,7 @@ export async function forceCancelStoppedRun(
       finished,
       "chat_run_force_cancelled",
     );
+    await endBrowserRunForTerminalRun(finished, "chat_run_force_cancelled");
   }
   const latestAfterCancel =
     (await findRunById({
@@ -310,6 +335,7 @@ export async function failStaleActiveRunWithDependencies(
       failedRun,
       "chat_run_stale_failed",
     );
+    await endBrowserRunForTerminalRun(failedRun, "chat_run_stale_failed");
   }
   return failedRun;
 }
@@ -418,6 +444,7 @@ export async function expireApprovalWaitingRun(run: ChatThreadRunRecord) {
       await chatRunStreamManager.appendEvent(finished.streamKey, event);
   } finally {
     await releaseSandboxLeaseForTerminalRun(finished, "tool_approval_expired");
+    await endBrowserRunForTerminalRun(finished, "tool_approval_expired");
   }
   await updateAssistantMessageThreadRunMetadata({
     run: finished,

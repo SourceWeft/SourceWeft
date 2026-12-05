@@ -1101,6 +1101,7 @@
       "memoryOnToast": "本对话现在会使用记忆。",
       "memoryOffToast": "本对话不再使用记忆。",
       "memoryError": "无法更改此对话的记忆设置。",
+      "browserError": "无法更改此对话的浏览器设置。",
       "anyoneWithLink": "任何拥有链接的人",
       "visibleToWorkspace": "对工作区可见",
       "sourceCount": "{count} 个来源",
@@ -2219,7 +2220,14 @@
       "subagents": "子智能体",
       "moreActions": "更多操作",
       "memoryOn": "在本对话使用记忆",
-      "memoryOff": "本对话不使用记忆"
+      "memoryOff": "本对话不使用记忆",
+      "browser": {
+        "label": "本对话使用的浏览器",
+        "heading": "在本对话使用浏览器",
+        "none": "不使用浏览器",
+        "online": "在线",
+        "offline": "离线"
+      }
     },
     "modelSelector": {
       "type": {
@@ -2466,6 +2474,36 @@
       "notFound": "找不到该历史对话",
       "invalidCursor": "该历史对话的这一页已失效"
     },
+    "browser": {
+      "failed": "浏览器操作失败",
+      "redacted": "浏览器活动已隐藏",
+      "awaiting": "等待你在浏览器中允许访问该网站",
+      "action": {
+        "tabs": "列出了浏览器标签页",
+        "navigate": "开启了一个页面",
+        "read": "读取了一个页面",
+        "scroll": "滚动了页面",
+        "wait": "等待页面加载",
+        "screenshot": "截取了屏幕截图",
+        "handoff": "把标签页交还给你"
+      },
+      "error": {
+        "offline": "你的浏览器处于离线状态。请打开已连接 SourceWeft 扩展的 Chrome。",
+        "notAllowed": "该浏览器操作未被允许。",
+        "permissionTimeout": "网站权限请求未在规定时间内得到响应。",
+        "siteBlocked": "该网站在浏览器的屏蔽列表中。",
+        "staleRef": "页面已发生变化，需要重新读取。",
+        "restrictedPage": "该页面无法在浏览器中读取。",
+        "stopped": "你已停止该对话的浏览器。",
+        "handoffRequired": "该页面需要你来接管。",
+        "timeout": "浏览器未在规定时间内响应。",
+        "cancelled": "浏览器操作已取消。",
+        "resultUnavailable": "浏览器结果已无法使用。",
+        "outcomeUnknown": "浏览器连接发生变化，结果未知。",
+        "visionUnavailable": "该对话模型无法查看图片。",
+        "generic": "该浏览器操作未能完成。"
+      }
+    },
     "toolCard": {
       "status": {
         "running": "运行中",
@@ -2508,6 +2546,7 @@
       "searchFiles": "搜索了文件",
       "skill": "加载了技能说明",
       "web": "搜索了网页",
+      "browser": "使用了你的浏览器",
       "sources": "检索了资料源",
       "used": "使用了 {name}",
       "more": "其他 {count} 项",
@@ -2615,7 +2654,9 @@
       "possibleEvidence": "可能的证据",
       "untitledSource": "未命名来源",
       "moreCount": "还有 {count} 个",
-      "noInlineCitations": "回答中未包含内联引用标记；这些来源是在生成过程中读取或检索的。"
+      "noInlineCitations": "回答中未包含内联引用标记；这些来源是在生成过程中读取或检索的。",
+      "remoteImageBlocked": "未加载来自 {host} 的图片",
+      "loadImage": "加载图片"
     },
     "sources": {
       "mentionedSource": "提及的来源"
