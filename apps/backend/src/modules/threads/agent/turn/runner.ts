@@ -74,6 +74,7 @@ export {
   normalizeGeneratedPresentationProgressEvent,
 } from "./progress-events";
 import { openTurnBillingScope } from "./turn-billing-scope";
+import { buildMcpUnavailableStep } from "./mcp-unavailable-step";
 import {
   buildToolCollection,
   buildRuntimePromptContext,
@@ -81,6 +82,7 @@ import {
   buildSandboxRuntimeForPreparedTurn,
   buildThreadAgentAssembly,
   prefetchSandboxForPreparedTurn,
+  unavailableMcpInstallsForTurn,
   type ToolCollection,
   type ThreadAgentAssembly,
 } from "./turn-assembly";
@@ -191,6 +193,18 @@ export async function* invokeDeepAgentTurn(input: {
           toolName: display.toolName,
         });
       }
+    }
+    const unavailableMcpInstalls = unavailableMcpInstallsForTurn(
+      input.prepared,
+      toolCollection,
+    );
+    if (unavailableMcpInstalls.length > 0) {
+      yield {
+        type: "thinking-step",
+        step: runtime.setThinkingStep(
+          buildMcpUnavailableStep(unavailableMcpInstalls),
+        ),
+      };
     }
     const runtimePromptContext = await buildRuntimePromptContext({
       prepared: input.prepared,

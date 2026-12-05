@@ -485,15 +485,9 @@ test("buildLangChainToolsForTurn rejects an unavailable selected install", async
   assert.equal(mocks.createLangChainMcpClient.mock.calls.length, 0);
 });
 
-test("buildLangChainToolsForTurn fails the turn and closes clients when discovery fails", async () => {
-  resetMcpServiceMocks();
-  const healthy = mcpInstall({ id: "healthy" });
-  const broken = mcpInstall({ id: "broken", marketIdentifier: "broken" });
-  mocks.listWorkspaceMcpInstalls.mockResolvedValue([healthy, broken]);
-  toolsByInstallId.set(healthy.id, [
-    originalTool({ name: "mcp__github__read_repo" }),
-  ]);
-  // Override the client factory so the broken install throws on getTools.
+function mockBrokenInstallClient(
+  error: () => Error = () => new Error("connection refused"),
+) {
   mocks.createLangChainMcpClient.mockImplementation(
     ({ install }: { install: WorkspaceMcpInstallRecord }) => {
       const close = vi.fn(async () => undefined);
@@ -502,12 +496,97 @@ test("buildLangChainToolsForTurn fails the turn and closes clients when discover
         close,
         getTools: vi.fn(async () => {
           if (install.id === "broken") {
-            throw new Error("connection refused");
+            throw error();
           }
           return toolsByInstallId.get(install.id) ?? [];
         }),
       };
     },
+  );
+}
+
+function brokenAndHealthyInstalls() {
+  const healthy = mcpInstall({ id: "healthy" });
+  const broken = mcpInstall({
+    id: "broken",
+    name: "Broken",
+    marketIdentifier: "broken",
+  });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([healthy, broken]);
+  toolsByInstallId.set(healthy.id, [
+    originalTool({ name: "mcp__github__read_repo" }),
+  ]);
+  return { healthy, broken };
+}
+
+function approvedCallOn(install: WorkspaceMcpInstallRecord) {
+  return {
+    actionRunId: "action_1",
+    toolName: langChainMcpToolName({ install, serverToolName: "read_repo" }),
+    requestJson: {},
+  };
+}
+
+test("buildLangChainToolsForTurn skips an unreachable server and runs the turn", async () => {
+  resetMcpServiceMocks();
+  const { healthy, broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient();
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [broken.id, healthy.id] }),
+  );
+
+  assert.deepEqual(
+    result.tools.map((tool) => tool.name),
+    ["mcp__github__read_repo"],
+  );
+  assert.deepEqual(result.unavailableInstalls, [
+    { installId: "broken", name: "Broken", reason: "connection" },
+  ]);
+  // The failed client is closed at once; the healthy one stays open.
+  assert.equal(clientCloseMocks[0]?.mock.calls.length, 1);
+  assert.equal(clientCloseMocks[1]?.mock.calls.length, 0);
+  assert.deepEqual(mocks.logWarn.mock.calls[0], [
+    "mcp.turn.install_unavailable",
+    {
+      teamId: "team_1",
+      workspaceId: "workspac",
+      installId: "broken",
+      stage: "tool_discovery",
+      reason: "connection",
+      error: "connection refused",
+    },
+  ]);
+  // Recorded on the install for the settings page; its status is untouched, so
+  // it stays selectable.
+  assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 1);
+  const update = mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0];
+  assert.equal(update.installId, "broken");
+  assert.equal(update.lastError, "connection refused");
+  assert.equal(update.status, undefined);
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn reports a discovery timeout as such", async () => {
+  resetMcpServiceMocks();
+  const { broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient(
+    () => new McpError(504, "MCP_TIMEOUT", "tool discovery timed out"),
+  );
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [broken.id] }),
+  );
+
+  assert.deepEqual(result.tools, []);
+  assert.equal(result.unavailableInstalls[0]?.reason, "timeout");
+});
+
+test("buildLangChainToolsForTurn keeps failing on a blocked endpoint reported during discovery", async () => {
+  resetMcpServiceMocks();
+  const { healthy, broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient(
+    () => new McpError(400, "MCP_ENDPOINT_BLOCKED", "redirect blocked"),
   );
 
   await assert.rejects(
@@ -516,12 +595,64 @@ test("buildLangChainToolsForTurn fails the turn and closes clients when discover
         serviceInput({ installIds: [healthy.id, broken.id] }),
       ),
     (error) =>
-      error instanceof McpError && error.code === "MCP_CONNECTION_FAILED",
+      error instanceof McpError && error.code === "MCP_ENDPOINT_BLOCKED",
   );
-
-  // Both the already-open healthy client and the failing client are closed.
   assert.equal(clientCloseMocks[0]?.mock.calls.length, 1);
   assert.equal(clientCloseMocks[1]?.mock.calls.length, 1);
+});
+
+test("buildLangChainToolsForTurn fails an approval resume when its server is unreachable", async () => {
+  resetMcpServiceMocks();
+  const { healthy, broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient();
+
+  await assert.rejects(
+    () =>
+      new McpService().buildLangChainToolsForTurn({
+        ...serviceInput({ installIds: [healthy.id, broken.id] }),
+        mcpActions: [approvedCallOn(broken)],
+      }),
+    (error) =>
+      error instanceof McpError && error.code === "MCP_CONNECTION_FAILED",
+  );
+  assert.equal(clientCloseMocks[0]?.mock.calls.length, 1);
+  assert.equal(clientCloseMocks[1]?.mock.calls.length, 1);
+});
+
+test("buildLangChainToolsForTurn resumes an approved call while an unrelated server is down", async () => {
+  resetMcpServiceMocks();
+  const { healthy, broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient();
+
+  const result = await new McpService().buildLangChainToolsForTurn({
+    ...serviceInput({ installIds: [healthy.id, broken.id] }),
+    mcpActions: [approvedCallOn(healthy)],
+  });
+
+  assert.equal(result.unavailableInstalls[0]?.installId, "broken");
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn clears a recorded error once the server answers again", async () => {
+  resetMcpServiceMocks();
+  const install = mcpInstall({
+    id: "healthy",
+    lastError: "connection refused",
+  });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([install]);
+  toolsByInstallId.set(install.id, [
+    originalTool({ name: "mcp__github__read_repo" }),
+  ]);
+
+  await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [install.id] }),
+  );
+
+  assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 1);
+  assert.equal(
+    mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0].lastError,
+    null,
+  );
 });
 
 test("buildLangChainToolsForTurn leaves a tool the workspace has not registered unbound and runs the turn", async () => {
@@ -2100,7 +2231,9 @@ function memberAccounts(
           return (listed ?? []).map((name) =>
             originalTool({
               name: `mcp__arcmira__${name}`,
-              metadata: { annotations: { readOnlyHint: name.startsWith("get") } },
+              metadata: {
+                annotations: { readOnlyHint: name.startsWith("get") },
+              },
             }),
           );
         }),
@@ -2116,20 +2249,39 @@ test("discoverToolsForMember returns each member their own tools and writes noth
     user_b: ["get_b"],
   });
   const service = new McpService();
-  const input = { workspaceId: "workspace_1", installId: "mcp_install_arcmira" };
+  const input = {
+    workspaceId: "workspace_1",
+    installId: "mcp_install_arcmira",
+  };
 
-  const first = await service.discoverToolsForMember({ ...input, userId: "user_a" });
-  const second = await service.discoverToolsForMember({ ...input, userId: "user_b" });
+  const first = await service.discoverToolsForMember({
+    ...input,
+    userId: "user_a",
+  });
+  const second = await service.discoverToolsForMember({
+    ...input,
+    userId: "user_b",
+  });
 
-  assert.deepEqual(first.tools.map((tool) => tool.name), ["get_a", "put_a"]);
-  assert.deepEqual(first.tools.map((tool) => tool.readOnly), [true, false]);
-  assert.deepEqual(second.tools.map((tool) => tool.name), ["get_b"]);
+  assert.deepEqual(
+    first.tools.map((tool) => tool.name),
+    ["get_a", "put_a"],
+  );
+  assert.deepEqual(
+    first.tools.map((tool) => tool.readOnly),
+    [true, false],
+  );
+  assert.deepEqual(
+    second.tools.map((tool) => tool.name),
+    ["get_b"],
+  );
   // The shared tool rows and the install's shared health are untouched.
   assert.equal(mocks.upsertWorkspaceMcpTools.mock.calls.length, 0);
   assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 0);
   // Every client was closed.
   assert.ok(clientCloseMocks.length === 2);
-  for (const close of clientCloseMocks) assert.equal(close.mock.calls.length, 1);
+  for (const close of clientCloseMocks)
+    assert.equal(close.mock.calls.length, 1);
 });
 
 test("a member's failing credential fails only their own discovery and never marks the install", async () => {
@@ -2139,7 +2291,10 @@ test("a member's failing credential fails only their own discovery and never mar
     user_b: new Error("401 Unauthorized: bad key sk-secretsecretsecret123456"),
   });
   const service = new McpService();
-  const input = { workspaceId: "workspace_1", installId: "mcp_install_arcmira" };
+  const input = {
+    workspaceId: "workspace_1",
+    installId: "mcp_install_arcmira",
+  };
 
   await assert.rejects(
     () => service.discoverToolsForMember({ ...input, userId: "user_b" }),
@@ -2148,8 +2303,14 @@ test("a member's failing credential fails only their own discovery and never mar
       error.code === "MCP_MEMBER_DISCOVERY_FAILED" &&
       !error.message.includes("sk-secretsecretsecret123456"),
   );
-  const ok = await service.discoverToolsForMember({ ...input, userId: "user_a" });
-  assert.deepEqual(ok.tools.map((tool) => tool.name), ["get_a"]);
+  const ok = await service.discoverToolsForMember({
+    ...input,
+    userId: "user_a",
+  });
+  assert.deepEqual(
+    ok.tools.map((tool) => tool.name),
+    ["get_a"],
+  );
   // testInstall would have set status "error" and a lastError here.
   assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 0);
   assert.equal(mocks.upsertWorkspaceMcpTools.mock.calls.length, 0);
@@ -2157,17 +2318,28 @@ test("a member's failing credential fails only their own discovery and never mar
 
 test("a member's discovery is offered to the catalog without anything about them", async () => {
   resetAuthMethodMocks();
-  mocks.recordMemberObservedTools.mockResolvedValue({ recorded: true, outcome: "created" });
-  memberAccounts(oauthOrKeyInstall({ endpointUrl: "https://mcp.arcmira.com/mcp" }), {
-    user_a: ["get_a", "put_a"],
+  mocks.recordMemberObservedTools.mockResolvedValue({
+    recorded: true,
+    outcome: "created",
   });
+  memberAccounts(
+    oauthOrKeyInstall({ endpointUrl: "https://mcp.arcmira.com/mcp" }),
+    {
+      user_a: ["get_a", "put_a"],
+    },
+  );
   await new McpService().discoverToolsForMember({
     workspaceId: "workspace_1",
     userId: "user_a",
     installId: "mcp_install_arcmira",
   });
-  await vi.waitFor(() => assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1));
-  const offered = mocks.recordMemberObservedTools.mock.calls[0]![0] as Record<string, unknown>;
+  await vi.waitFor(() =>
+    assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1),
+  );
+  const offered = mocks.recordMemberObservedTools.mock.calls[0]![0] as Record<
+    string,
+    unknown
+  >;
   assert.equal(offered.marketIdentifier, "arcmira");
   assert.equal(offered.endpointUrl, "https://mcp.arcmira.com/mcp");
   assert.equal(offered.complete, true);
@@ -2176,13 +2348,25 @@ test("a member's discovery is offered to the catalog without anything about them
     ["get_a", "put_a"],
   );
   // Nothing that says who connected, or where, is passed on.
-  assert.deepEqual(Object.keys(offered).sort(), ["complete", "endpointUrl", "marketIdentifier", "tools"]);
-  assert.ok(!JSON.stringify(offered).match(/user_a|workspace_1|team_1|mcp_install_arcmira/));
+  assert.deepEqual(Object.keys(offered).sort(), [
+    "complete",
+    "endpointUrl",
+    "marketIdentifier",
+    "tools",
+  ]);
+  assert.ok(
+    !JSON.stringify(offered).match(
+      /user_a|workspace_1|team_1|mcp_install_arcmira/,
+    ),
+  );
 });
 
 test("a key under a header the listing does not declare is never offered to the catalog", async () => {
   resetAuthMethodMocks();
-  mocks.recordMemberObservedTools.mockResolvedValue({ recorded: true, outcome: "created" });
+  mocks.recordMemberObservedTools.mockResolvedValue({
+    recorded: true,
+    outcome: "created",
+  });
   const install = oauthOrKeyInstall({ authType: "api_key_header" });
   install.manifestJson = {
     auth: {
@@ -2195,7 +2379,9 @@ test("a key under a header the listing does not declare is never offered to the 
   mocks.findWorkspaceMcpInstall.mockResolvedValue(install);
   mocks.createLangChainMcpClient.mockImplementation(() => ({
     close: vi.fn(async () => undefined),
-    getTools: vi.fn(async () => [originalTool({ name: "mcp__arcmira__get_a" })]),
+    getTools: vi.fn(async () => [
+      originalTool({ name: "mcp__arcmira__get_a" }),
+    ]),
   }));
   const discover = () =>
     new McpService().discoverToolsForMember({
@@ -2211,7 +2397,10 @@ test("a key under a header the listing does not declare is never offered to the 
     encryptedSecret: "enc:narrow",
   });
   const result = await discover();
-  assert.deepEqual(result.tools.map((tool) => tool.name), ["get_a"]);
+  assert.deepEqual(
+    result.tools.map((tool) => tool.name),
+    ["get_a"],
+  );
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 0);
 
@@ -2222,25 +2411,37 @@ test("a key under a header the listing does not declare is never offered to the 
     encryptedSecret: "enc:key",
   });
   await discover();
-  await vi.waitFor(() => assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1));
+  await vi.waitFor(() =>
+    assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1),
+  );
 });
 
 test("a failing observation never fails the member's discovery", async () => {
   resetAuthMethodMocks();
-  mocks.recordMemberObservedTools.mockRejectedValue(new Error("database is down"));
+  mocks.recordMemberObservedTools.mockRejectedValue(
+    new Error("database is down"),
+  );
   memberAccounts(oauthOrKeyInstall(), { user_a: ["get_a"] });
   const result = await new McpService().discoverToolsForMember({
     workspaceId: "workspace_1",
     userId: "user_a",
     installId: "mcp_install_arcmira",
   });
-  assert.deepEqual(result.tools.map((tool) => tool.name), ["get_a"]);
-  await vi.waitFor(() => assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1));
+  assert.deepEqual(
+    result.tools.map((tool) => tool.name),
+    ["get_a"],
+  );
+  await vi.waitFor(() =>
+    assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1),
+  );
 });
 
 test("a cut-off discovery is offered as incomplete, a failed one not at all", async () => {
   resetAuthMethodMocks();
-  mocks.recordMemberObservedTools.mockResolvedValue({ recorded: false, reason: "incomplete" });
+  mocks.recordMemberObservedTools.mockResolvedValue({
+    recorded: false,
+    reason: "incomplete",
+  });
   const install = oauthOrKeyInstall();
   mocks.findWorkspaceMcpInstall.mockResolvedValue(install);
   mocks.findWorkspaceMcpCredential.mockResolvedValue({
@@ -2258,9 +2459,12 @@ test("a cut-off discovery is offered as incomplete, a failed one not at all", as
     userId: "user_1",
     installId: install.id,
   });
-  await vi.waitFor(() => assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1));
+  await vi.waitFor(() =>
+    assert.equal(mocks.recordMemberObservedTools.mock.calls.length, 1),
+  );
   assert.equal(
-    (mocks.recordMemberObservedTools.mock.calls[0]![0] as { complete: boolean }).complete,
+    (mocks.recordMemberObservedTools.mock.calls[0]![0] as { complete: boolean })
+      .complete,
     false,
   );
 
@@ -2299,7 +2503,8 @@ test("a member without permission to manage MCP cannot discover, and no client i
         userId: "viewer",
         installId: "mcp_install_arcmira",
       }),
-    (error: unknown) => error instanceof McpError && error.code === "MCP_FORBIDDEN",
+    (error: unknown) =>
+      error instanceof McpError && error.code === "MCP_FORBIDDEN",
   );
   assert.equal(mocks.createLangChainMcpClient.mock.calls.length, 0);
 });

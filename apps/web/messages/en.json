@@ -2820,6 +2820,9 @@
       "budget": "Per agent: {normalLimit} working steps + {closingLimit} closing steps.",
       "usage": "Used: {normalSteps} working steps, {closingSteps} closing steps."
     },
+    "mcpUnavailable": {
+      "notice": "These MCP servers could not be reached, so their tools were unavailable: {servers}."
+    },
     "stepLimit": {
       "title": "Run step limit reached",
       "body": "This run used {steps} of {limit} steps. Review the summary and continue any unfinished work.",
@@ -3105,11 +3108,13 @@
       "installed": "Installed"
     },
     "installStatus": {
+      "failing": "Last use failed",
       "active": "Active",
       "disabled": "Disabled",
       "error": "Error"
     },
     "card": {
+      "lastUseFailed": "Last use failed",
       "viewDetailsAria": "View {name} details",
       "openSourceAria": "Open {name} source",
       "openGithub": "Open GitHub repository",

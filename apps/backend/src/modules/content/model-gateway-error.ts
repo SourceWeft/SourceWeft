@@ -1,5 +1,6 @@
 import { ModelRefusalError } from "@langchain/core/errors";
 import { ModelGatewayError } from "../../shared/model-gateway/errors";
+import { isMcpError } from "../mcp/errors";
 import { ContentError } from "./errors";
 
 /**
@@ -331,6 +332,15 @@ export function toContentError(error: unknown): ContentError {
   // The refusal text is the model's own words; the client gets a fixed message.
   if (hasModelRefusal(error)) {
     return new ContentError(422, MODEL_REFUSED_CODE, MODEL_REFUSED_MESSAGE);
+  }
+
+  if (isMcpError(error)) {
+    return new ContentError(
+      error.statusCode,
+      error.code,
+      sanitizeClientErrorMessage(error.message),
+      { sourceRef: error.sourceRef, recoverable: error.recoverable },
+    );
   }
 
   const gatewayError = findGatewayError(error);

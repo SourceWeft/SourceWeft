@@ -1,4 +1,7 @@
-import { USER_QUESTION_FINISH_REASON } from "@sourceweft/contracts";
+import {
+  readMcpUnavailableServers,
+  USER_QUESTION_FINISH_REASON,
+} from "@sourceweft/contracts";
 import { buildAssistantActivityItems } from "./assistant-activity-items";
 import { settleEndedRunVersion } from "./settle-ended-run";
 import {
@@ -48,6 +51,7 @@ export type MessageRenderState = {
   taskPlan: TaskPlan | null;
   text: string;
   timestamp?: string;
+  unavailableMcpServers: string[];
 };
 
 function sortedSignature(values: string[] | undefined) {
@@ -191,6 +195,10 @@ export function buildMessageRenderState(input: {
       : [];
   const taskPlan =
     role === "assistant" ? resolveTaskPlan(version.thinkingSteps) : null;
+  const unavailableMcpServers =
+    role === "assistant"
+      ? readMcpUnavailableServers(version.thinkingSteps)
+      : [];
   const citations = version.citations ?? [];
   const availableCitations = version.availableCitations ?? [];
   const sourceIds =
@@ -234,6 +242,7 @@ export function buildMessageRenderState(input: {
     toolSignature(version.toolCalls),
     activitySignature(activityItems),
     taskPlanSignature(taskPlan),
+    unavailableMcpServers.join("\u001e"),
     citationSignature(citations),
     citationSignature(availableCitations),
     version.threadRun?.id ?? "",
@@ -272,6 +281,7 @@ export function buildMessageRenderState(input: {
     taskPlan,
     text,
     timestamp,
+    unavailableMcpServers,
   };
 }
 

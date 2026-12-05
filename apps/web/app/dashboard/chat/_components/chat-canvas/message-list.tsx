@@ -2,6 +2,7 @@ import {
   AgentRunStopNotice,
   AgentRunProgressNotice,
 } from "./agent-run-stop-notice";
+import { McpUnavailableNotice } from "./mcp-unavailable-notice";
 import {
   readMessageAgentRunStop,
   readMessageAgentRunProgress,
@@ -1468,6 +1469,11 @@ const MessageGroupItem = memo(function MessageGroupItem({
                       </div>
                     ) : (
                       <div className="space-y-3">
+                        {renderState.unavailableMcpServers.length > 0 ? (
+                          <McpUnavailableNotice
+                            servers={renderState.unavailableMcpServers}
+                          />
+                        ) : null}
                         <AssistantTimeline
                           artifactStatuses={artifactStatuses}
                           onArtifactPreview={onArtifactPreview}

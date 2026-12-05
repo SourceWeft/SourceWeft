@@ -231,6 +231,8 @@ const MCP_MAX_BOUND_TOOLS = Number(process.env.MCP_MAX_BOUND_TOOLS) || 128;
 // Per-connection deadlines. A selected install that accepts the socket but
 // stalls on discovery/execution must not hang turn assembly (installs are
 // awaited in sequence). Mirrors the install-time auth probe's 5s abort.
+/** Length kept of a turn's connection error on the install. */
+const MCP_TURN_ERROR_CHARS = 500;
 const MCP_GET_TOOLS_TIMEOUT_MS =
   Number(process.env.MCP_GET_TOOLS_TIMEOUT_MS) || 15_000;
 const MCP_INVOKE_TIMEOUT_MS =
@@ -452,6 +454,13 @@ function mcpConfirmationPayload(input: {
         : "This MCP tool call is waiting for confirmation in SourceWeft. The remote MCP server has not been called yet.",
   };
 }
+
+/** A selected server this turn runs without, because it could not be reached. */
+export type McpUnavailableInstall = {
+  installId: string;
+  name: string;
+  reason: "timeout" | "connection";
+};
 
 export type McpActionExecutionRef = {
   actionRunId: string;
@@ -687,7 +696,10 @@ async function resolveMemberMcpAuth(input: {
     if (credential && isStaticMcpAuthType(credential.authType)) {
       return {
         headers: await headersFromCredential(credential),
-        publishable: staticCredentialUsesOnlyDeclaredHeader(install, credential),
+        publishable: staticCredentialUsesOnlyDeclaredHeader(
+          install,
+          credential,
+        ),
       };
     }
   }
@@ -1474,6 +1486,38 @@ export class McpService {
     const boundToolNames = new Set<string>();
     const interruptOn: Record<string, InterruptOnConfig> = {};
     const availableToolIds = new Set<string>();
+    const unavailableInstalls: McpUnavailableInstall[] = [];
+    // A turn asking for named tools, or resuming an approved call on a server,
+    // was promised those tools: it cannot run without that server.
+    const requiresInstall = (install: WorkspaceMcpInstallRecord) =>
+      Boolean(input.toolIds?.length) ||
+      Boolean(
+        input.mcpActions?.some((action) =>
+          action.toolName.startsWith(
+            `mcp__${langChainMcpServerKey(install)}__`,
+          ),
+        ),
+      );
+    // Shown on the settings page. The status is left alone, so the install
+    // stays selectable and the next turn tries it again.
+    const recordTurnError = async (
+      install: WorkspaceMcpInstallRecord,
+      lastError: string | null,
+    ) => {
+      try {
+        await updateWorkspaceMcpInstall({
+          teamId: workspace.organizationId,
+          workspaceId: workspace.id,
+          installId: install.id,
+          lastError,
+        });
+      } catch (error) {
+        logger.warn("mcp.turn.install_error_not_recorded", {
+          installId: shortId(install.id),
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
     try {
       for (const install of selected) {
         // Re-validate the stored endpoint at execution time. The install-time
@@ -1510,6 +1554,13 @@ export class McpService {
           install,
         });
         if ("missing" in auth) {
+          logger.warn("mcp.turn.install_unauthorized", {
+            teamId: shortId(workspace.organizationId),
+            workspaceId: shortId(workspace.id),
+            installId: shortId(install.id),
+            stage: "authorization",
+            missing: auth.missing,
+          });
           throw auth.missing === "oauth"
             ? new McpError(
                 409,
@@ -1525,8 +1576,8 @@ export class McpService {
               );
         }
         const { headers, authProvider } = auth;
-        // Discovery is strict (`onConnectionError: "throw"`). Any selected
-        // server failure closes all clients opened for this turn.
+        // A server that cannot be reached is left out of the turn. Policy
+        // refusals, which arrive as McpError, still fail it.
         const client = createLangChainMcpClient({
           install,
           headers,
@@ -1540,24 +1591,54 @@ export class McpService {
             `MCP ${install.name} tool discovery`,
           );
         } catch (error) {
+          const lastRequest = client.describeLastRequest?.();
           await client.close().catch(() => undefined);
-          throw new McpError(
-            502,
-            "MCP_CONNECTION_FAILED",
-            `Failed to discover tools for selected MCP install '${install.name}': ${redactErrorMessage(
-              error instanceof Error ? error.message : String(error),
-            )}`,
-            {
-              details: { installId: install.id },
-              sourceRef: {
-                kind: "mcp_tool",
-                serverInstallId: install.id,
-              },
-              recoverable: true,
-            },
+          if (error instanceof McpError && error.code !== "MCP_TIMEOUT") {
+            throw error;
+          }
+          const message = redactErrorMessage(
+            error instanceof Error ? error.message : String(error),
           );
+          const reason = error instanceof McpError ? "timeout" : "connection";
+          logger.warn("mcp.turn.install_unavailable", {
+            teamId: shortId(workspace.organizationId),
+            workspaceId: shortId(workspace.id),
+            installId: shortId(install.id),
+            stage: "tool_discovery",
+            reason,
+            ...(lastRequest ? { lastRequest } : {}),
+            error: message,
+          });
+          await recordTurnError(
+            install,
+            message.slice(0, MCP_TURN_ERROR_CHARS),
+          );
+          if (requiresInstall(install)) {
+            throw new McpError(
+              502,
+              "MCP_CONNECTION_FAILED",
+              `Failed to discover tools for selected MCP install '${install.name}': ${message}`,
+              {
+                details: { installId: install.id },
+                sourceRef: {
+                  kind: "mcp_tool",
+                  serverInstallId: install.id,
+                },
+                recoverable: true,
+              },
+            );
+          }
+          unavailableInstalls.push({
+            installId: install.id,
+            name: install.name,
+            reason,
+          });
+          continue;
         }
         clients.push(client);
+        if (install.lastError) {
+          await recordTurnError(install, null);
+        }
         const discoveredToolIds = new Set<string>();
         const unregisteredToolNames: string[] = [];
         for (const tool of installTools) {
@@ -1696,6 +1777,7 @@ export class McpService {
     return {
       tools,
       interruptOn,
+      unavailableInstalls,
       close: async () => {
         await Promise.allSettled(clients.map((client) => client.close()));
       },

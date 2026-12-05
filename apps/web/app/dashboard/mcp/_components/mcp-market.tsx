@@ -25,7 +25,6 @@ import { useLocale, useTranslations } from "next-intl";
 import type {
   ListWorkspaceMarketMcpResponse,
   WorkspaceMcpInstall,
-  WorkspaceMcpInstallStatus,
 } from "@sourceweft/sdk";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
@@ -61,6 +60,7 @@ import { useDashboardChatState } from "../../_components/dashboard-chat-state";
 import { GitHubIcon } from "../../../_components/brand-icons";
 import { McpIcon } from "../../../_components/site-icons";
 import { invalidateWorkspaceMcpCache } from "../../chat/_components/sources-hub/mcp/use-mcp";
+import { installStatusMeta } from "./mcp-install-status";
 import { CredentialsDialog } from "./mcp-credentials-dialog";
 import { selectInstallForChat } from "./mcp-use-in-chat";
 import { useMcpOAuthReturn } from "./use-mcp-oauth-return";
@@ -268,28 +268,18 @@ function isGithubSourceUrl(value: string) {
   }
 }
 
-function installStatusMeta(status: WorkspaceMcpInstallStatus): {
-  dotClass: string;
-  statusKey: "error" | "disabled" | "active";
-} {
-  if (status === "error") {
-    return { dotClass: "bg-red-500", statusKey: "error" };
-  }
-  if (status === "disabled") {
-    return { dotClass: "bg-muted-foreground/50", statusKey: "disabled" };
-  }
-  return { dotClass: "bg-emerald-500", statusKey: "active" };
-}
-
 function McpStatusIndicator({ install }: { install: WorkspaceMcpInstall }) {
   const locale = useLocale();
   const t = useTranslations("dashboardMcpPanel");
-  const meta = installStatusMeta(install.status);
-  const testedLabel = install.lastTestedAt
-    ? t("card.tested", {
-        time: formatShortRelativeTime(install.lastTestedAt, locale),
-      })
-    : t("card.notTestedYet");
+  const meta = installStatusMeta(install);
+  const testedLabel =
+    meta.statusKey === "failing"
+      ? t("card.lastUseFailed")
+      : install.lastTestedAt
+        ? t("card.tested", {
+            time: formatShortRelativeTime(install.lastTestedAt, locale),
+          })
+        : t("card.notTestedYet");
   return (
     <span
       className="flex w-full min-w-0 items-center gap-1.5"

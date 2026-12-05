@@ -206,6 +206,7 @@ export function createLangChainMcpClient(input: {
   }
 
   return {
+    describeLastRequest: () => requests.describeLastRequest(),
     getTools() {
       if (closed) return Promise.reject(new Error("MCP client is closed"));
       return (pending ??= initialize().catch(async (error) => {

@@ -3,6 +3,7 @@ import { ModelRefusalError } from "@langchain/core/errors";
 import { ModelGatewayError } from "../../shared/model-gateway/errors";
 import { test } from "vitest";
 import { ContentError } from "./errors";
+import { McpError } from "../mcp/errors";
 import { toApiError } from "../../api/response/api-response";
 import {
   createModelOutputTruncatedContentError,
@@ -405,4 +406,19 @@ test("a model refusal maps to MODEL_REFUSED with a fixed message and is never re
     assert.equal(isRetryableModelContentError(mapped), false);
     assert.equal(isRetryableModelContentError(error), false);
   }
+});
+
+test("toContentError keeps an MCP failure an MCP error, not a model error", () => {
+  const error = toContentError(
+    new McpError(
+      409,
+      "MCP_OAUTH_NOT_CONNECTED",
+      "Selected MCP install 'Search' is not connected for this user",
+    ),
+  );
+
+  assert.equal(error.code, "MCP_OAUTH_NOT_CONNECTED");
+  assert.equal(error.statusCode, 409);
+  assert.match(error.message, /not connected/);
+  assert.equal(isModelUpstreamContentErrorCode(error.code), false);
 });
