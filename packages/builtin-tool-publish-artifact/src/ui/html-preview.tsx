@@ -13,7 +13,12 @@ import {
   Minimize2,
 } from "lucide-react";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
-import { HTML_IFRAME_SANDBOX } from "@sourceweft/contracts/artifact-execution";
+import {
+  htmlIframeAllow,
+  htmlIframeSandbox,
+  NO_RUNTIME_GRANT,
+  type ArtifactRuntimeGrant,
+} from "@sourceweft/contracts/artifact-execution";
 import {
   PRESENTATION_PROTOCOL,
   presentationEventSchema,
@@ -51,6 +56,7 @@ export function HtmlPreview({
   presentation,
   files = [],
   storage,
+  runtime = NO_RUNTIME_GRANT,
   records = null,
   text,
 }: {
@@ -61,6 +67,12 @@ export function HtmlPreview({
   files?: readonly HtmlPreviewFile[];
   /** What this exact version declares; the backend enforces it regardless. */
   storage?: { storage: boolean; shared: boolean };
+  /**
+   * The runtime relaxations this exact version declared. The same stored
+   * metadata drives the response CSP, so the frame attributes can never grant
+   * more than the policy the server sends.
+   */
+  runtime?: ArtifactRuntimeGrant;
   /** Bound to this version by the host; null where storage cannot work. */
   records?: ArtifactRecordsTransport | null;
   /** The storage prompts in the viewer's language; English when omitted. */
@@ -418,8 +430,8 @@ export function HtmlPreview({
             ref={frame}
             title={title}
             src={artifactRuntimeUrl(fileUrl)}
-            sandbox={HTML_IFRAME_SANDBOX}
-            allow="fullscreen"
+            sandbox={htmlIframeSandbox(runtime)}
+            allow={htmlIframeAllow(runtime)}
             referrerPolicy="no-referrer"
             onLoad={frameLoaded}
             className={`h-full min-h-80 w-full border-0 ${mode === "source" || navigatedAway ? "hidden" : ""}`}

@@ -116,6 +116,61 @@ test("storage capabilities are declared through artifact metadata", () => {
   );
 });
 
+test("runtime capabilities are accepted, kept in the stored metadata and bounded", () => {
+  const meta = (capabilities: unknown) =>
+    document(
+      "",
+      `<meta name="sourceweft:artifact" content='${JSON.stringify({
+        schemaVersion: 1,
+        capabilities,
+      })}'>`,
+    );
+  const declared = ["storage", "runtime.compute", "runtime.pointer-lock"];
+  assert.deepEqual(
+    validateHtmlBytes(meta(declared)).metadata.capabilities,
+    declared,
+  );
+  // Nothing that could reach the network, the camera or another origin exists.
+  for (const bad of [
+    ["runtime.network"],
+    ["runtime.camera"],
+    ["runtime.same-origin"],
+    ["runtime.compute", "runtime.compute"],
+  ])
+    assert.throws(() => validateHtmlBytes(meta(bad)), /metadata/i);
+});
+
+// The relaxed policy is a runtime property of the stored version. The page
+// bytes themselves still may not reference a script, frame or network address.
+test("declaring runtime capabilities does not relax what the document may contain", () => {
+  const withCaps = (body: string) =>
+    document(
+      body,
+      `<meta name="sourceweft:artifact" content='${JSON.stringify({
+        schemaVersion: 1,
+        capabilities: [
+          "runtime.compute",
+          "runtime.device",
+          "runtime.pointer-lock",
+        ],
+      })}'>`,
+    );
+  for (const body of [
+    '<script src="https://cdn.example/lib.js"></script>',
+    '<iframe src="data:text/html,x"></iframe>',
+    '<img src="https://example.com/a.png">',
+    '<form action="https://example.com"></form>',
+  ])
+    assert.throws(() => validateHtmlBytes(withCaps(body)), body);
+  assert.doesNotThrow(() =>
+    validateHtmlBytes(
+      withCaps(
+        "<canvas></canvas><script>new Worker(URL.createObjectURL(new Blob(['1'])))</script>",
+      ),
+    ),
+  );
+});
+
 test("incomplete, invalid UTF-8, and malformed capability metadata fail", () => {
   assert.throws(() => validateHtmlBytes(Buffer.from("<html><body>partial")));
   assert.throws(() => validateHtmlBytes(Buffer.from([0xff])));

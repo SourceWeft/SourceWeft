@@ -21,7 +21,10 @@ import {
   sniffAudioMimeType,
 } from "@sourceweft/contracts/artifact-files";
 import { ARTIFACT_STORAGE_MAX_DOWNLOAD_BYTES } from "@sourceweft/contracts/artifact-storage";
-import { htmlArtifactRecordCapabilities } from "@sourceweft/contracts/html-artifact";
+import {
+  htmlArtifactRecordCapabilities,
+  htmlArtifactRuntimeGrant,
+} from "@sourceweft/contracts/html-artifact";
 import {
   buildArtifactPreviewUrl as buildArtifactPreviewPageUrl,
   buildArtifactRestUrl,
@@ -1014,6 +1017,7 @@ export class ContentArtifactsService {
       executionPolicy:
         file.role === "primary" ? handler?.executionPolicy : undefined,
       recordCapabilities: htmlArtifactRecordCapabilities(version.contentJson),
+      runtimeGrant: htmlArtifactRuntimeGrant(version.contentJson),
     };
   }
 
@@ -1160,6 +1164,7 @@ export class ContentArtifactsService {
       executionPolicy:
         file.role === "primary" ? handler?.executionPolicy : undefined,
       recordCapabilities: htmlArtifactRecordCapabilities(version.contentJson),
+      runtimeGrant: htmlArtifactRuntimeGrant(version.contentJson),
     };
   }
 

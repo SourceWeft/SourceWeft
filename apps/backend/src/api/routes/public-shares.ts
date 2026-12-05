@@ -1,6 +1,8 @@
 import {
   artifactExecutionCsp,
   inertArtifactCsp,
+  serializeRuntimeGrant,
+  ARTIFACT_RUNTIME_HEADER,
 } from "@sourceweft/contracts/artifact-execution";
 import type { Context, Hono } from "hono";
 import { artifactRecordOperationSchema } from "@sourceweft/contracts/artifact-records";
@@ -389,12 +391,19 @@ export function registerPublicShareRoutes(app: Hono) {
       "Content-Disposition",
       `${c.req.query("download") === "1" ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     );
+    // Only version-file reads carry a grant; every other path is strict.
+    const runtimeGrant = "runtimeGrant" in file ? file.runtimeGrant : undefined;
+    if (file.executionPolicy && runtimeGrant) {
+      const runtime = serializeRuntimeGrant(runtimeGrant);
+      if (runtime) c.header(ARTIFACT_RUNTIME_HEADER, runtime);
+    }
     c.header(
       "Content-Security-Policy",
       file.executionPolicy
         ? artifactExecutionCsp(
             file.executionPolicy,
             config.auth.artifactFrameOrigins,
+            runtimeGrant,
           )
         : SANDBOX_CSP,
     );

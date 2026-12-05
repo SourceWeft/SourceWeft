@@ -3,9 +3,38 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const browsers = require("./dependencies.cjs")("playwright");
-const CSP =
-  "sandbox allow-scripts allow-forms allow-modals; default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; frame-ancestors 'self'";
+const dependency = require("./dependencies.cjs");
+const browsers = dependency("playwright");
+const { csp, grantFromCapabilities } = require("./policy.cjs");
+const { parse } = dependency("parse5");
+const CSP = csp();
+const METADATA_NAME = "sourceweft:artifact";
+
+/**
+ * The runtime relaxations the page declares, read the way the server reads the
+ * stored version: well-formed metadata only, anything else declares nothing.
+ */
+function declaredGrant(bytes) {
+  let capabilities = [];
+  const visit = (node) => {
+    if (node.tagName === "meta") {
+      const attr = (name) => node.attrs.find((a) => a.name === name)?.value;
+      if (attr("name") === METADATA_NAME) {
+        try {
+          const metadata = JSON.parse(attr("content") ?? "");
+          if (
+            metadata?.schemaVersion === 1 &&
+            Array.isArray(metadata.capabilities)
+          )
+            capabilities = metadata.capabilities;
+        } catch {}
+      }
+    }
+    for (const child of node.childNodes || []) visit(child);
+  };
+  visit(parse(new TextDecoder("utf-8").decode(bytes)));
+  return grantFromCapabilities(capabilities);
+}
 async function openDocument(
   file,
   viewport,
@@ -41,7 +70,7 @@ async function openDocument(
           status: 200,
           headers: {
             "content-type": "text/html; charset=utf-8",
-            "content-security-policy": CSP,
+            "content-security-policy": csp(declaredGrant(bytes)),
           },
           body: bytes,
         });
@@ -258,4 +287,4 @@ async function inspect(
     ],
   };
 }
-module.exports = { CSP, openDocument, inspect };
+module.exports = { CSP, declaredGrant, openDocument, inspect };

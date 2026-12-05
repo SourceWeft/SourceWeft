@@ -289,6 +289,76 @@ test("registered HTML execution survives the proxy with exact bytes and version"
   assert.equal(await response.text(), html);
 });
 
+test("the proxy applies the runtime relaxations the backend declared, and only those", async () => {
+  const respond = (runtime?: string) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<!doctype html><html><body>g</body></html>", {
+            headers: {
+              "content-type": "text/html",
+              "x-sourceweft-artifact-execution": "sandboxed-html",
+              ...(runtime === undefined
+                ? {}
+                : { "x-sourceweft-artifact-runtime": runtime }),
+            },
+          }),
+      ),
+    );
+  const get = async () => {
+    const { GET } = await import("./route");
+    return GET(
+      new NextRequest(
+        "http://localhost/api/artifact-file?workspaceId=w&artifactId=a&artifactVersionId=v1",
+      ),
+    );
+  };
+
+  respond();
+  let csp = (await get()).headers.get("content-security-policy") ?? "";
+  assert.match(csp, /connect-src 'none'/);
+  assert.match(csp, /worker-src 'none'/);
+  assert.doesNotMatch(csp, /wasm-unsafe-eval|allow-pointer-lock/);
+
+  respond("compute,pointer-lock");
+  csp = (await get()).headers.get("content-security-policy") ?? "";
+  assert.match(csp, /allow-pointer-lock/);
+  assert.match(csp, /'wasm-unsafe-eval'/);
+  assert.match(csp, /connect-src data: blob:/);
+  assert.match(csp, /worker-src blob:/);
+  assert.doesNotMatch(csp, /allow-same-origin|'unsafe-eval'/);
+});
+
+test("an unknown or malformed runtime header is refused with a 502", async () => {
+  for (const runtime of [
+    "network",
+    "compute,compute",
+    "pointer-lock,compute",
+  ]) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response("<!doctype html><html></html>", {
+            headers: {
+              "content-type": "text/html",
+              "x-sourceweft-artifact-execution": "sandboxed-html",
+              "x-sourceweft-artifact-runtime": runtime,
+            },
+          }),
+      ),
+    );
+    const { GET } = await import("./route");
+    const response = await GET(
+      new NextRequest(
+        "http://localhost/api/artifact-file?workspaceId=w&artifactId=a&artifactVersionId=v1",
+      ),
+    );
+    assert.equal(response.status, 502, runtime);
+  }
+});
+
 test("an empty or ambiguous version never falls through to the current file", async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
