@@ -202,6 +202,47 @@ test("artifact version media route preserves 304 without a response body", async
   assert.equal(await response.text(), "");
 });
 
+test("a version that declared runtime capabilities gets exactly those relaxations", async () => {
+  mocks.getArtifactFile.mockResolvedValue({
+    body: Buffer.from("<html>game</html>"),
+    contentType: "text/html",
+    fileName: "index.html",
+    executionPolicy: "sandboxed-html",
+    renderer: "html-document",
+    runtimeGrant: { compute: true, device: true, pointerLock: false },
+  });
+  const response = await createTestApp().request(
+    "/v1/workspaces/workspace-1/artifacts/artifact-1/file?artifactVersionId=version-1",
+  );
+  const csp = response.headers.get("content-security-policy") ?? "";
+  assert.equal(
+    response.headers.get("x-sourceweft-artifact-runtime"),
+    "compute,device",
+  );
+  assert.match(csp, /'wasm-unsafe-eval'/);
+  assert.match(csp, /connect-src data: blob:/);
+  assert.doesNotMatch(csp, /allow-pointer-lock|allow-same-origin/);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+});
+
+test("an undeclared version keeps the strict policy and sends no runtime header", async () => {
+  mocks.getArtifactFile.mockResolvedValue({
+    body: Buffer.from("<html>report</html>"),
+    contentType: "text/html",
+    fileName: "index.html",
+    executionPolicy: "sandboxed-html",
+    renderer: "html-document",
+  });
+  const response = await createTestApp().request(
+    "/v1/workspaces/workspace-1/artifacts/artifact-1/file?artifactVersionId=version-1",
+  );
+  assert.equal(response.headers.get("x-sourceweft-artifact-runtime"), null);
+  assert.match(
+    response.headers.get("content-security-policy") ?? "",
+    /connect-src 'none'.*worker-src 'none'/,
+  );
+});
+
 test("HTML file responses bind the requested version and carry the registered sandbox policy", async () => {
   mocks.getArtifactFile.mockResolvedValue({
     body: Buffer.from("<html>verified</html>"),
