@@ -60,6 +60,10 @@ export type ActionDeps = {
     open(threadId: string, url: string): Promise<number>;
     /** Marks a tab handed off (kept past run end) and brings it forward. */
     handOff(tabId: number, threadId: string): Promise<void>;
+    /** Resolves once the tab has settled on the page it was sent to, or after
+     * a short limit, or when `signal` aborts. A tab just opened or moved
+     * reports no address until then. */
+    loaded(tabId: number, signal: AbortSignal): Promise<void>;
     info(tabId: number): Promise<TabInfo>;
   };
   session: {
@@ -282,6 +286,8 @@ async function afterNavigate(
   signal: AbortSignal,
   deps: ActionDeps,
 ): Promise<Reply> {
+  await deps.tabs.loaded(tabId, signal);
+  if (signal.aborted) return aborted(signal);
   const info = await deps.tabs.info(tabId);
   const after = await deps.site.check(
     { threadId, action: "navigate", url: info.url },

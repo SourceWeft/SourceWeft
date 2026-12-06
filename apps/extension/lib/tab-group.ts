@@ -15,6 +15,8 @@ import {
 const GROUP_TITLE = "SourceWeft";
 const GROUP_KEY = "browserAgentGroup";
 /** The in-page marker's host element id, so it can be removed by any frame. */
+/** The longest a freshly opened tab is waited on before its address is read. */
+const LOAD_LIMIT_MS = 15_000;
 const BADGE_HOST_ID = "__sourceweft_stop_badge__";
 
 export type TabInfo = { tabId: number; url: string; title: string };
@@ -65,7 +67,38 @@ export function createTabGroup(session: StorageArea) {
 
   async function info(tabId: number): Promise<TabInfo> {
     const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-    return { tabId, url: tab?.url ?? "", title: tab?.title ?? "" };
+    return {
+      tabId,
+      url: tab?.url || tab?.pendingUrl || "",
+      title: tab?.title ?? "",
+    };
+  }
+
+  /** A tab just opened or moved has no address until it commits, so wait for
+   * it to finish loading. Gives up after `LOAD_LIMIT_MS` or when `signal`
+   * aborts, and the caller then judges whatever address the tab has. */
+  function loaded(tabId: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        signal.removeEventListener("abort", done);
+        resolve();
+      };
+      const check = async () => {
+        const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+        if (!tab || (tab.status === "complete" && tab.url)) done();
+      };
+      const onUpdated = (id: number) => {
+        if (id === tabId) void check();
+      };
+      timer = setTimeout(done, LOAD_LIMIT_MS);
+      signal.addEventListener("abort", done);
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      if (signal.aborted) done();
+      else void check();
+    });
   }
 
   async function showMarker(tabId: number): Promise<void> {
@@ -163,6 +196,7 @@ export function createTabGroup(session: StorageArea) {
     },
 
     info,
+    loaded,
     showMarker,
     removeMarker,
 
