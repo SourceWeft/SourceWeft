@@ -196,6 +196,7 @@ type FinishRunInput = {
  * always a "continue" that would otherwise pay the full cold start again
  * (S7 of the sandbox cold-start recovery contract, issue #323). The sandbox
  * then lives out its normal TTL (<= 1 h) instead of the 5 min release window.
+ * An MCP failure keeps it for the same reason.
  * `cancelled` runs and every other failure release as before.
  */
 function shouldReleaseSandboxLeaseForFinishedRun(input: {
@@ -204,6 +205,7 @@ function shouldReleaseSandboxLeaseForFinishedRun(input: {
 }) {
   if (input.status === "cancelled") return true;
   if (input.status !== "failed") return false;
+  if (input.errorCode?.startsWith("MCP_")) return false;
   return !isModelUpstreamContentErrorCode(input.errorCode);
 }
 

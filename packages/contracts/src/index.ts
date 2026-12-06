@@ -57,3 +57,4 @@ export * from "./billing-runtime";
 export * from "./deployment-capabilities";
 
 export * from "./agent-run-stop";
+export * from "./mcp-unavailable";

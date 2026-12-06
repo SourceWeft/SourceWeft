@@ -54,3 +54,18 @@ test("work that finishes in time returns its result and its signal stays live", 
   assert.equal(signal?.aborted, false);
   await requests.close();
 });
+
+test("the last request is described by method and origin only", async () => {
+  const requests = createMcpRequestScope();
+  assert.equal(requests.describeLastRequest(), undefined);
+  await assert.rejects(() =>
+    requests.fetch("http://169.254.169.254/secret-path?token=abc", {
+      method: "POST",
+    }),
+  );
+  assert.equal(
+    requests.describeLastRequest(),
+    "POST http://169.254.169.254 failed",
+  );
+  await requests.close();
+});

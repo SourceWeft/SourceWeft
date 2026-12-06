@@ -154,6 +154,19 @@ function originTurnProviderFor(
 }
 
 /** Whether this turn's tools are the origin provider's only (a Router). */
+/**
+ * The selected MCP servers this turn runs without. A replace-tools turn binds
+ * no MCP tools at all, so it has none to report.
+ */
+export function unavailableMcpInstallsForTurn(
+  prepared: PreparedThreadTurn,
+  toolCollection: Pick<ToolCollection, "mcpToolRuntime">,
+) {
+  return turnToolsReplacedByOrigin(prepared)
+    ? []
+    : (toolCollection.mcpToolRuntime?.unavailableInstalls ?? []);
+}
+
 function turnToolsReplacedByOrigin(prepared: PreparedThreadTurn) {
   return originTurnProviderFor(prepared)?.replaceTools === true;
 }
@@ -690,6 +703,10 @@ export async function buildRuntimePromptContext(
     availableArtifactTools: artifactTools.map((tool) => tool.name),
     artifactToolRuntimePromptProviders: promptProviders,
     availableMcpTools: mcpTools.map((tool) => tool.name),
+    unavailableMcpServers: unavailableMcpInstallsForTurn(
+      prepared,
+      toolCollection,
+    ).map((install) => install.name),
     turnState: prepared.turnState,
     runtimeTools: prepared.runtimeTools,
     commandSuccessCriteria: prepared.commandSuccessCriteria,
@@ -1391,7 +1408,9 @@ export async function buildThreadAgentAssembly(
   // left ungated.
   const boundTools =
     browserTurn.isBrowserTurn && restricted
-      ? unattendedBoundTools.filter((tool) => !browserOutwardNames.has(tool.name))
+      ? unattendedBoundTools.filter(
+          (tool) => !browserOutwardNames.has(tool.name),
+        )
       : unattendedBoundTools;
   const inheritableTools = filterInheritableAgentTools(boundTools);
   const searchSourcesTool = boundTools.find(

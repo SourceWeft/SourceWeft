@@ -2811,6 +2811,9 @@
       "budget": "每个 Agent：常规 {normalLimit} 步 + 收尾 {closingLimit} 步。",
       "usage": "已用：常规 {normalSteps} 步，收尾 {closingSteps} 步。"
     },
+    "mcpUnavailable": {
+      "notice": "以下 MCP 服务器连不上，其工具本次不可用：{servers}。"
+    },
     "stepLimit": {
       "title": "本次运行已达到步数上限",
       "body": "本次运行已使用 {steps}/{limit} 步。请查看总结，再继续尚未完成的工作。",
@@ -3096,11 +3099,13 @@
       "installed": "已安装"
     },
     "installStatus": {
+      "failing": "上次使用时连不上",
       "active": "使用中",
       "disabled": "已停用",
       "error": "错误"
     },
     "card": {
+      "lastUseFailed": "上次使用时连不上",
       "viewDetailsAria": "查看 {name} 详情",
       "openSourceAria": "打开 {name} 来源",
       "openGithub": "打开 GitHub 仓库",

@@ -1256,6 +1256,16 @@ test("other failed runs and cancelled runs release the thread sandbox lease", as
   }
 });
 
+test("a run failed by an MCP server keeps its sandbox lease", () => {
+  assert.equal(
+    testExports.shouldReleaseSandboxLeaseForFinishedRun({
+      status: "failed",
+      errorCode: "MCP_CONNECTION_FAILED",
+    }),
+    false,
+  );
+});
+
 test("completed runs never release the thread sandbox lease", async () => {
   const run = createRun();
   let releaseCalls = 0;

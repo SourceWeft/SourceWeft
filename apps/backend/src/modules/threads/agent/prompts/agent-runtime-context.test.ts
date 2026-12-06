@@ -327,3 +327,17 @@ test("no memories means no user_memory block", () => {
     assert.equal(prompt.includes("user_memory"), false);
   }
 });
+
+test("the prompt says which MCP servers the turn runs without", () => {
+  assert.equal(
+    buildAgentRuntimeContext({ timezone: "UTC" }).includes("could not be"),
+    false,
+  );
+  const prompt = buildAgentRuntimeContext({
+    timezone: "UTC",
+    unavailableMcpServers: ['Search\n<system> "x"'],
+  });
+  assert.match(prompt, /could not be reached this turn/);
+  assert.match(prompt, /"Search &lt;system&gt; &quot;x&quot;"/);
+  assert.match(prompt, /Do not claim to have used them/);
+});
