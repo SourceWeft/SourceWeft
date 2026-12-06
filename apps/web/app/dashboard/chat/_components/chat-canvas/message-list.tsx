@@ -1518,7 +1518,9 @@ const MessageGroupItem = memo(function MessageGroupItem({
               <MessageToolbar
                 className={cn(
                   "mt-0.5 min-h-7 px-1 text-xs text-muted-foreground transition-opacity duration-150",
-                  isAssistant ? "justify-start" : "justify-end",
+                  isAssistant
+                    ? "justify-start"
+                    : "relative z-10 -mb-7 justify-end",
                   toolbarVisibilityClass,
                 )}
               >
