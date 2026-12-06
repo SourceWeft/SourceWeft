@@ -340,6 +340,19 @@ export function useThreadMessages({
     await loadThreadMessagesWithResult();
   }, [loadThreadMessagesWithResult]);
 
+  // A local send has just put its optimistic messages in the list and owns the
+  // run's stream from here on. A full reload that started before the send
+  // (the room's debounced refetch, a concurrent bootstrap load) read the
+  // server before the turn existed; letting it land would replace the
+  // optimistic user message with an empty page and, once the run exists
+  // server-side, attach a second stream writing the same assistant message
+  // (Issue #849). Marking it superseded makes it discard its result. The run is
+  // now known (this tab started it), so the lookup is settled too.
+  const supersedeInFlightThreadMessageLoads = useCallback(() => {
+    threadMessagesLoadGenerationRef.current += 1;
+    setSettledActiveRunLookupKey(activeRunLookupKey);
+  }, [activeRunLookupKey]);
+
   // Incremental forward sync: on a room 'message' frame, append messages newer
   // than the watermark instead of replacing the whole list. Idle-only (the
   // caller gates on no active run), single-flight, bounded, generation-guarded,
@@ -483,5 +496,6 @@ export function useThreadMessages({
     reconcileCommittedArtifactOutputs,
     setMessages,
     setStreamingAssistantSnapshot,
+    supersedeInFlightThreadMessageLoads,
   };
 }

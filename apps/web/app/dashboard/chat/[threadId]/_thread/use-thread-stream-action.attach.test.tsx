@@ -60,6 +60,7 @@ const handlers = {
   loadThreadMessages: vi.fn(async () => {}),
   markRunStarted: vi.fn(),
   markRunTerminal: vi.fn(),
+  supersedeInFlightThreadMessageLoads: vi.fn(),
 };
 let latest: ReturnType<typeof useThreadStreamAction>;
 
@@ -186,6 +187,7 @@ beforeEach(() => {
     handlers.loadThreadMessages,
     handlers.markRunStarted,
     handlers.markRunTerminal,
+    handlers.supersedeInFlightThreadMessageLoads,
   ]) {
     fn.mockClear();
   }
@@ -368,4 +370,20 @@ test("a failed send shows its web page and gives it back", async () => {
   assert.deepEqual(getPendingWebPages(key), [page]);
   assert.deepEqual(mocks.runChatStream.mock.calls.at(-1)?.[0].webPages, [page]);
   setPendingWebPages(key, []);
+});
+
+test("a send supersedes in-flight thread reloads once its optimistic rows exist; a reload attach does not (#849)", async () => {
+  mocks.runChatStream.mockResolvedValue({});
+  await run({ mode: "send", content: "hello" });
+  assert.equal(
+    handlers.supersedeInFlightThreadMessageLoads.mock.calls.length,
+    1,
+  );
+
+  handlers.supersedeInFlightThreadMessageLoads.mockClear();
+  await run(reloadAttachInput());
+  assert.equal(
+    handlers.supersedeInFlightThreadMessageLoads.mock.calls.length,
+    0,
+  );
 });

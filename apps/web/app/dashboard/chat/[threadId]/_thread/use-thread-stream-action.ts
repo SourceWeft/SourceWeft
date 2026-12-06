@@ -175,6 +175,11 @@ type UseThreadStreamActionInput = {
   ) => void;
   setWorkfilesRefreshKey: (updater: (value: number) => number) => void;
   streamWithSelectedLlm: boolean;
+  /**
+   * Called when a local send/edit/refresh puts optimistic messages in the list,
+   * so a full reload that started earlier cannot overwrite them (Issue #849).
+   */
+  supersedeInFlightThreadMessageLoads?: () => void;
   thinkingSettings: PromptThinkingSettings;
   threadId: string;
   updateChatSourceCount: (threadId: string, sourceCount: number) => void;
@@ -223,6 +228,7 @@ export function useThreadStreamAction({
   setStreamingAssistantSnapshot,
   setWorkfilesRefreshKey,
   streamWithSelectedLlm,
+  supersedeInFlightThreadMessageLoads,
   thinkingSettings,
   threadId,
   updateActiveRunIfCurrent,
@@ -397,6 +403,7 @@ export function useThreadStreamAction({
       }
 
       if (temporaryMessages.length > 0) {
+        supersedeInFlightThreadMessageLoads?.();
         setMessages((previous) => [...previous, ...temporaryMessages]);
       }
 
@@ -1162,6 +1169,7 @@ export function useThreadStreamAction({
       setStreamingAssistantSnapshot,
       setWorkfilesRefreshKey,
       streamWithSelectedLlm,
+      supersedeInFlightThreadMessageLoads,
       threadId,
       thinkingSettings,
       updateChatSourceCount,

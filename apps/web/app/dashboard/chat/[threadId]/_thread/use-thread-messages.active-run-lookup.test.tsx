@@ -266,3 +266,49 @@ test("a run started before the lookup settles (first message just sent) shows St
   assert.equal(latest.control, "stop");
   assert.equal(rendered.includes("send"), false);
 });
+
+test("a reload that started before a local send cannot wipe the optimistic messages or attach a second stream (#849)", async () => {
+  const lookup = deferred<{
+    threadRun: typeof runningRun;
+    latestFailure: null;
+  }>();
+  mocks.active.mockReturnValueOnce(lookup.promise);
+  await mountWithIntl(createElement(Harness));
+
+  let staleLoad!: Promise<string>;
+  await act(async () => {
+    staleLoad = latest.messages.loadThreadMessagesWithResult();
+  });
+  // The local send adds its optimistic user + assistant rows and supersedes.
+  await act(async () => {
+    latest.messages.setMessages(() => [
+      optimistic("temp-user-1", "user"),
+      optimistic("temp-assistant-2", "assistant"),
+    ]);
+    latest.messages.supersedeInFlightThreadMessageLoads();
+  });
+  // The stale read lands after the run exists server-side.
+  await act(async () => {
+    lookup.resolve({ threadRun: runningRun, latestFailure: null });
+    assert.equal(await staleLoad, "superseded");
+  });
+
+  assert.deepEqual(
+    latest.messages.messages.map((message) => message.id),
+    ["temp-user-1", "temp-assistant-2"],
+  );
+  assert.equal(streamThreadAction.mock.calls.length, 0);
+  assert.equal(latest.messages.isActiveRunLookupPending, false);
+});
+
+function optimistic(id: string, role: "user" | "assistant") {
+  return {
+    id,
+    role,
+    content: "",
+    contentJson: {},
+    parentMessageId: null,
+    metadata: {},
+    createdAt: new Date(0).toISOString(),
+  };
+}
