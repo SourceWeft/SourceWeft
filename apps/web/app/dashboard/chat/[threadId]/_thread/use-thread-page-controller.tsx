@@ -478,6 +478,7 @@ export function useThreadPageController({
     threadUsedBrowser,
     reconcileCommittedArtifactOutputs,
     setMessages,
+    supersedeInFlightThreadMessageLoads,
     setStreamingAssistantSnapshot,
   } = useThreadMessages({
     activeThreadRunRef,
@@ -873,6 +874,7 @@ export function useThreadPageController({
     setStreamingAssistantSnapshot,
     setWorkfilesRefreshKey,
     streamWithSelectedLlm,
+    supersedeInFlightThreadMessageLoads,
     thinkingSettings,
     threadId,
     updateActiveRunIfCurrent,
