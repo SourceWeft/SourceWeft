@@ -147,6 +147,7 @@ export function setUpBrowserControl() {
       list: (threadId) => tabGroup.list(threadId),
       open: (threadId, openUrl) => tabGroup.open(threadId, openUrl),
       handOff: (tabId, threadId) => tabGroup.handOff(tabId, threadId),
+      loaded: (tabId, signal) => tabGroup.loaded(tabId, signal),
       info: (tabId) => tabGroup.info(tabId),
     },
     session: {

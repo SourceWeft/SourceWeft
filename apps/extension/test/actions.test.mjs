@@ -48,6 +48,7 @@ function fakeDeps(patch = {}) {
         return 777;
       },
       handOff: async (tabId) => log("handOff")(tabId),
+      loaded: async (tabId) => log("loaded")(tabId),
       info: async (tabId) => ({
         tabId,
         url: "https://site.example/",
@@ -353,6 +354,35 @@ test("navigate opens a background tab for a url and checks the landing page", as
     calls.some(
       ([name, url]) => name === "open" && url === "https://site.example/",
     ),
+  );
+});
+
+test("navigate waits for the new tab to load before judging its address", async () => {
+  // A freshly opened tab reports no address until it starts loading; reading
+  // it too early must not be mistaken for a restricted page.
+  let loaded = false;
+  const { deps } = fakeDeps({
+    tabs: {
+      loaded: async () => {
+        loaded = true;
+      },
+      info: async (tabId) => ({
+        tabId,
+        url: loaded ? "https://site.example/home" : "",
+        title: loaded ? "Home" : "",
+      }),
+    },
+    site: {
+      check: async ({ url }) =>
+        url === "" ? { ok: false, errorCode: "RESTRICTED_PAGE" } : { ok: true },
+    },
+  });
+  assert.deepEqual(
+    await run("navigate", { url: "https://site.example/" }, deps),
+    {
+      ok: true,
+      result: { tabId: 777, url: "https://site.example/home", title: "Home" },
+    },
   );
 });
 
