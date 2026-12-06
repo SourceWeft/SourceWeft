@@ -7,6 +7,7 @@ import { createRouteTestApp } from "../../test/hono";
 const mocks = vi.hoisted(() => ({
   calls: [] as string[],
   admin: true,
+  signedIn: true,
   standing: null as Record<string, unknown> | null,
   listSkillPublicly: vi.fn(),
   delistSkill: vi.fn(),
@@ -20,20 +21,25 @@ const mocks = vi.hoisted(() => ({
   getVersionForAudit: vi.fn(),
   recordVersionModeration: vi.fn(),
   listReviewQueue: vi.fn(),
-  countReviewQueue: vi.fn(),
+  listListingQueue: vi.fn(),
   findUserIdentities: vi.fn(),
 }));
 
 vi.mock("../middleware/auth-session", async () =>
-  (await import("../../test/hono")).signedInAs("admin_1"),
+  (await import("../../test/hono")).signedInWhen("admin_1", mocks),
 );
 vi.mock("../../modules/market/admin", () => ({
   isMarketAdmin: () => mocks.admin,
 }));
 vi.mock("../../modules/skills/registry/review", () => ({
   listRegistryReviewQueue: mocks.listReviewQueue,
-  countRegistryReviewQueue: mocks.countReviewQueue,
   setRegistrySkillVersionStatus: mocks.setVersionStatus,
+}));
+vi.mock("../../modules/skills/market/auto-list", () => ({
+  listSkillListingQueue: mocks.listListingQueue,
+}));
+vi.mock("../../modules/workspace/store", () => ({
+  findUserIdentitiesByIds: mocks.findUserIdentities,
 }));
 vi.mock("../../modules/skills/market/events", () => ({
   getVersionForAudit: mocks.getVersionForAudit,
@@ -91,6 +97,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.calls.length = 0;
   mocks.admin = true;
+  mocks.signedIn = true;
   mocks.standing = standing;
   for (const name of [
     "listSkillPublicly",
@@ -415,42 +422,74 @@ test("review-queue decisions are audited as what they were: publish, reject, rev
   assert.equal(mocks.recordVersionModeration.mock.calls.length, 0);
 });
 
-test("the review queue is read a page at a time and says how many are waiting in all", async () => {
+const queues = [
+  ["/v1/skills/registry/admin/submissions", mocks.listReviewQueue],
+  ["/v1/skills/registry/admin/listing-queue", mocks.listListingQueue],
+] as const;
+
+test("both queues answer one page, with who submitted each entry by name", async () => {
   const app = createTestApp();
-  const path = "/v1/skills/registry/admin/submissions";
-  const item = { skillVersionId: "v_1", submittedBy: null };
-  mocks.listReviewQueue.mockResolvedValue({
-    items: [item],
-    nextCursor: "next",
-  });
-  mocks.countReviewQueue.mockResolvedValue(38126);
-
-  const first = await app.request(path);
-  assert.equal(first.status, 200);
-  assert.deepEqual(await first.json(), {
-    items: [{ ...item, submittedByName: null }],
-    nextCursor: "next",
-    total: 38126,
-  });
-  assert.deepEqual(mocks.listReviewQueue.mock.calls.at(-1), [
-    { limit: undefined, cursor: null },
+  mocks.findUserIdentities.mockResolvedValue([
+    { userId: "user_7", name: "Ada" },
   ]);
+  for (const [path, list] of queues) {
+    const items = [
+      { skillVersionId: "v_1", submittedBy: "user_7" },
+      { skillVersionId: "v_2", submittedBy: null },
+    ];
+    list.mockResolvedValue({ items, total: 38126, page: 1, pageSize: 20 });
 
-  const createdAt = new Date("2026-11-15T08:00:00.123Z");
-  const cursor = Buffer.from(
-    JSON.stringify([createdAt.toISOString(), "v_9"]),
-  ).toString("base64url");
-  assert.equal(
-    (await app.request(`${path}?limit=20&cursor=${cursor}`)).status,
-    200,
-  );
-  assert.deepEqual(mocks.listReviewQueue.mock.calls.at(-1), [
-    { limit: 20, cursor: { createdAt, id: "v_9" } },
-  ]);
+    const first = await app.request(path);
+    assert.equal(first.status, 200, path);
+    assert.deepEqual(await first.json(), {
+      items: [
+        { ...items[0], submittedByName: "Ada" },
+        { ...items[1], submittedByName: null },
+      ],
+      total: 38126,
+      page: 1,
+      pageSize: 20,
+    });
+    assert.deepEqual(list.mock.calls.at(-1), [{ page: 1, pageSize: 20 }]);
 
-  const calls = mocks.listReviewQueue.mock.calls.length;
-  for (const query of ["limit=0", "limit=abc", "limit=1.5", "cursor=nope"]) {
-    assert.equal((await app.request(`${path}?${query}`)).status, 400, query);
+    assert.equal(
+      (await app.request(`${path}?page=3&pageSize=100`)).status,
+      200,
+      path,
+    );
+    assert.deepEqual(list.mock.calls.at(-1), [{ page: 3, pageSize: 100 }]);
   }
-  assert.equal(mocks.listReviewQueue.mock.calls.length, calls);
+});
+
+test("a page or page size a queue does not offer is a 400", async () => {
+  const app = createTestApp();
+  for (const [path, list] of queues) {
+    for (const query of [
+      "page=0",
+      "page=1.5",
+      "page=abc",
+      "page=100001",
+      "pageSize=30",
+      "pageSize=0",
+    ]) {
+      const response = await app.request(`${path}?${query}`);
+      assert.equal(response.status, 400, `${path}?${query}`);
+    }
+    assert.equal(list.mock.calls.length, 0);
+  }
+});
+
+test("only a market admin reads a queue: 401 signed out, 403 otherwise", async () => {
+  const app = createTestApp();
+  for (const [signedIn, admin, status] of [
+    [false, false, 401],
+    [true, false, 403],
+  ] as const) {
+    mocks.signedIn = signedIn;
+    mocks.admin = admin;
+    for (const [path, list] of queues) {
+      assert.equal((await app.request(path)).status, status, path);
+      assert.equal(list.mock.calls.length, 0);
+    }
+  }
 });
