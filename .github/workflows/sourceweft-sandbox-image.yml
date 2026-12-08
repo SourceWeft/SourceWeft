@@ -55,6 +55,23 @@ jobs:
             type=sha,prefix=
             type=schedule,pattern={{date 'YYYY-MM-DD'}}
 
+      # The game runtime is checked inside the built image rather than during
+      # its build: an Apple-Silicon bridge deploy builds under emulation,
+      # where starting a browser is not reliable.
+      - name: Build for verification
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/sourceweft-sandbox
+          load: true
+          platforms: linux/amd64
+          tags: sourceweft-sandbox:verify
+          cache-from: type=gha
+
+      - name: Build a 3D game offline inside the image
+        run: >-
+          docker run --rm --network none --entrypoint node sourceweft-sandbox:verify
+          /opt/sourceweft-html/verify-game.cjs /tmp/game
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -98,6 +115,13 @@ jobs:
         with:
           context: ${{ env.BRIDGE_CONTEXT }}
           push: false
+          load: true
+          tags: sourceweft-sandbox-cloudflare:verify
           platforms: linux/amd64
           cache-from: type=gha,scope=cloudflare-bridge
           cache-to: type=gha,mode=max,scope=cloudflare-bridge
+
+      - name: Build a 3D game offline inside the image
+        run: >-
+          docker run --rm --network none --entrypoint node sourceweft-sandbox-cloudflare:verify
+          /opt/sourceweft-html/verify-game.cjs /tmp/game

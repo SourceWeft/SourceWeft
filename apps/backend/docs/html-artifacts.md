@@ -64,11 +64,22 @@ Rebuild the existing Daytona/Cloudflare sandbox images with `docker/sourceweft-s
 - `SOURCEWEFT_HTML_FONTS=/opt/sourceweft-html-fonts`
 - `NODE_PATH=/usr/local/lib/node_modules`
 
-The shared installer pins parse5 7.3.0, PostCSS 8.5.26, postcss-value-parser 4.2.0, Playwright 1.59.1, fontTools 4.60.2 and Brotli 1.2.0. Fonts are pinned to the official Google Fonts commit and individual hashes in `fonts.json`, including licenses. Render jobs never install or download missing dependencies. Missing or mismatched runtime assets fail explicitly.
+The shared installer pins parse5 7.3.0, PostCSS 8.5.26, postcss-value-parser 4.2.0, Playwright 1.59.1, fontTools 4.60.2 and Brotli 1.2.0, and for games three 0.187.0, Rapier 0.21.0 (`@dimforge/rapier3d-compat` and `rapier2d-compat`) and esbuild 0.28.2. Fonts are pinned to the official Google Fonts commit and individual hashes in `fonts.json`, including licenses. Render jobs never install or download missing dependencies. Missing or mismatched runtime assets fail explicitly.
 
 The generating skills contain bounded text/runtime bundles under the existing 200-file / 2 MiB skill limits; font binaries stay outside those bundles. Reveal and the visual library are pinned in the skill catalog. Chart.js 4.4.3 and highlight.js 11.10.0 preserve the upstream chart/code layouts offline. All notices accompany the generated file.
 
 `prepare_sandbox_workspace` can stage the authorized primary file by artifact ID, optionally at an explicit version. Its `sourceArtifact` result records the exact version number and digest when a version snapshot exists. That number is the edit precondition. Staging uses the same actor-aware read boundary as normal private reads.
+
+### Games
+
+`node $SOURCEWEFT_HTML_RUNTIME/game-bundle.cjs main.js game.js` turns a game's own files and the pinned libraries into one classic script, offline. The draft page loads it with `<script src="game.js">` at the end of `<body>`, and the ordinary HTML bundler inlines it into the single published file.
+
+- A game may import files under the directory of its entry file, `three` (including `three/addons/…`) and the two Rapier packages. Anything else fails the build.
+- Images and audio are imported as data URLs, `.glb`, `.bin` and `.wasm` as bytes, shaders as text. Importing CSS is an error; styles belong in the page.
+- The Rapier `compat` builds carry their WebAssembly inside the script, so a page using physics must declare `runtime.compute`. Three plus one physics engine costs a few megabytes of the 25 MiB limit.
+- Compressed models: use Meshopt (`three/addons/libs/meshopt_decoder.module.js`, also WebAssembly). Draco and KTX2 decoders are separate files that three loads from a URL, and nothing wires them up yet.
+
+`verify-game.cjs` builds a sample 3D game this way and runs it under the published page's policy. The HTML CI job runs it, and the sandbox image workflow runs it inside both built images with networking disabled. Headless Chromium renders WebGL in software there, so it proves that a game runs, not how fast it runs on a player's device.
 
 ## Verification
 

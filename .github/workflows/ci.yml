@@ -398,6 +398,7 @@ jobs:
           node packages/builtin-skill-html-slides/scripts/verify-library.cjs output/html-library
           node packages/builtin-skill-html/scripts/verify-pages.cjs output/html-pages
           node packages/builtin-skill-html-slides/scripts/verify-behavior.cjs output/html-behavior
+          node docker/sourceweft-sandbox/html-runtime/verify-game.cjs output/html-game
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -406,6 +407,7 @@ jobs:
             output/html-library
             output/html-pages
             output/html-behavior
+            output/html-game
           retention-days: 7
 
   docker-image-platform:

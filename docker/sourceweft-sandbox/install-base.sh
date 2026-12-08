@@ -201,7 +201,11 @@ npm install -g \
     playwright@1.59.1 \
     parse5@7.3.0 \
     postcss@8.5.26 \
-    postcss-value-parser@4.2.0
+    postcss-value-parser@4.2.0 \
+    three@0.187.0 \
+    esbuild@0.28.2 \
+    @dimforge/rapier3d-compat@0.21.0 \
+    @dimforge/rapier2d-compat@0.21.0
 playwright install --with-deps chromium
 chmod -R a+rX "${PLAYWRIGHT_BROWSERS_PATH}"
 npm cache clean --force
