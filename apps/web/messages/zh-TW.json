@@ -2503,7 +2503,7 @@
         "siteBlocked": "該網站在瀏覽器的封鎖清單中。",
         "staleRef": "頁面已發生變化，需要重新讀取。",
         "restrictedPage": "該頁面無法在瀏覽器中讀取。",
-        "stopped": "你已停止該對話的瀏覽器。",
+        "stopped": "你停止了瀏覽器操作。",
         "handoffRequired": "該頁面需要你來接管。",
         "timeout": "瀏覽器未在規定時間內回應。",
         "cancelled": "瀏覽器操作已取消。",

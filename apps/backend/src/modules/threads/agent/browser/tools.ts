@@ -49,7 +49,7 @@ import {
 
 /**
  * Everything a browser tool call needs that the model must never choose: the
- * bound device, who owns it, which chat and run it belongs to, whether the
+ * bound device, who owns it, which chat and turn it belongs to, whether the
  * chat model can view images, and the turn's image channel. Closed over when
  * the tools are built, so the tool schema carries nothing but the action args.
  */
@@ -57,12 +57,34 @@ export type BrowserAgentToolContext = {
   deviceId: string;
   userId: string;
   threadId: string;
+  /** The browser turn (`browserTurnId`), not necessarily the chat run id. */
   runId: string;
   supportsImageInput: boolean;
   images: FileImageContext;
   /** Records `threads.browser_used_at` on the first successful call; idempotent. */
   markUsed: () => Promise<void>;
 };
+
+/**
+ * The id one browser turn shares across all its runs. Answering a tool
+ * confirmation starts a new run that continues the same assistant message, so
+ * the message comes first: a user's stop and "allow once" must outlast the
+ * pause. A call id is `<turn>:<toolCallId>` and the extension reads the turn up
+ * to the first ':', so the turn id carries none.
+ */
+export function browserTurnId(prepared: {
+  assistantMessageId?: string | null;
+  assistantMessageIdOverride?: string | null;
+  threadRunId?: string;
+  runTraceId: string;
+}): string {
+  const id =
+    prepared.assistantMessageId ||
+    prepared.assistantMessageIdOverride ||
+    prepared.threadRunId ||
+    prepared.runTraceId;
+  return id.replaceAll(":", "-");
+}
 
 const ERROR_CODE_SET = new Set<string>(BROWSER_ERROR_CODES);
 

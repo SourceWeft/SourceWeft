@@ -16,7 +16,7 @@ vi.mock("../../../browser/calls", async () => {
 });
 
 // Imported after the mock so the factory picks up the mocked browserCall.
-const { createBrowserAgentTools } = await import("./tools");
+const { browserTurnId, createBrowserAgentTools } = await import("./tools");
 const { BrowserCallError } = await import("../../../browser/calls");
 const { FileImageContext } = await import("../file-images");
 const { filterInheritableAgentTools } = await import("../turn/tool-utils");
@@ -254,4 +254,37 @@ it("a screenshot past the per-turn image cap says the limit is reached, not 'try
   expect(String(result.message)).toMatch(/limit/i);
   // Must not reuse the retry-inviting RESULT_UNAVAILABLE wording.
   expect(String(result.message)).not.toMatch(/try the action again/i);
+});
+
+it("keeps the browser turn across an approval resume", () => {
+  const first = browserTurnId({
+    assistantMessageIdOverride: "run-assistant-a",
+    threadRunId: "a",
+    runTraceId: "x",
+  });
+  const resumed = browserTurnId({
+    assistantMessageId: "run-assistant-a",
+    assistantMessageIdOverride: "run-assistant-b",
+    threadRunId: "b",
+    runTraceId: "y",
+  });
+  expect(first).toBe("run-assistant-a");
+  expect(resumed).toBe(first);
+});
+
+it("falls back to the run id, then the trace id", () => {
+  const without = {
+    assistantMessageId: null,
+    assistantMessageIdOverride: null,
+  };
+  expect(
+    browserTurnId({ ...without, threadRunId: "run-a", runTraceId: "x" }),
+  ).toBe("run-a");
+  expect(browserTurnId({ ...without, runTraceId: "x" })).toBe("x");
+});
+
+it("never puts a colon in the turn id (the extension splits call ids on it)", () => {
+  expect(browserTurnId({ runTraceId: "thread-run:abc" })).toBe(
+    "thread-run-abc",
+  );
 });
