@@ -1,6 +1,8 @@
 import {
   artifactExecutionCsp,
+  parseRuntimeGrant,
   ARTIFACT_EXECUTION_POLICY_HEADER,
+  ARTIFACT_RUNTIME_HEADER,
 } from "@sourceweft/contracts/artifact-execution";
 import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 import {
@@ -159,6 +161,15 @@ export async function proxyArtifactFile(request: NextRequest) {
       return new NextResponse("Unsupported artifact execution policy", {
         status: 502,
       });
+    // A header that is not exactly what the backend writes is refused rather
+    // than partly honoured, so a corrupted value can never widen the policy.
+    const grant = parseRuntimeGrant(
+      response.headers.get(ARTIFACT_RUNTIME_HEADER),
+    );
+    if (grant === "invalid")
+      return new NextResponse("Unsupported artifact runtime policy", {
+        status: 502,
+      });
     const extensionOrigin = chromeExtensionOrigin(
       process.env.AUTH_EXTENSION_ID,
     );
@@ -166,7 +177,7 @@ export async function proxyArtifactFile(request: NextRequest) {
     headers.set(
       "Content-Security-Policy",
       policy === "sandboxed-html"
-        ? artifactExecutionCsp(policy, frameOrigins)
+        ? artifactExecutionCsp(policy, frameOrigins, grant)
         : genericHtmlArtifactCsp(frameOrigins),
     );
     headers.set("Referrer-Policy", "no-referrer");

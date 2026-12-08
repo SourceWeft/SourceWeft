@@ -282,3 +282,46 @@ test("the raw route injects the runtime only for the render request", async () =
   assert.equal(await read(""), html.toString());
   assert.equal(await read("?runtime=1&download=1"), html.toString());
 });
+
+test("the raw route serves the relaxed policy only for versions that declared it", async () => {
+  const file = (runtimeGrant?: {
+    compute: boolean;
+    device: boolean;
+    pointerLock: boolean;
+  }) => ({
+    body: Buffer.from("<!doctype html><html><body>x</body></html>"),
+    contentType: "text/html; charset=utf-8",
+    fileName: "index.html",
+    executionPolicy: "sandboxed-html",
+    recordCapabilities: { storage: false, shared: false },
+    ...(runtimeGrant ? { runtimeGrant } : {}),
+  });
+  const raw = async () =>
+    createTestApp().request("http://localhost/v1/public/shares/tok/raw");
+
+  mocks.getSharedArtifactFile.mockResolvedValue(file());
+  let response = await raw();
+  assert.equal(response.headers.get("x-sourceweft-artifact-runtime"), null);
+  assert.match(
+    response.headers.get("content-security-policy") ?? "",
+    /connect-src 'none'.*worker-src 'none'/,
+  );
+
+  mocks.getSharedArtifactFile.mockResolvedValue(
+    file({ compute: true, device: false, pointerLock: true }),
+  );
+  response = await raw();
+  assert.equal(
+    response.headers.get("x-sourceweft-artifact-runtime"),
+    "compute,pointer-lock",
+  );
+  const csp = response.headers.get("content-security-policy") ?? "";
+  assert.match(
+    csp,
+    /sandbox allow-scripts allow-forms allow-modals allow-pointer-lock/,
+  );
+  assert.match(csp, /'wasm-unsafe-eval'/);
+  assert.match(csp, /connect-src data: blob:/);
+  assert.match(csp, /worker-src blob:/);
+  assert.doesNotMatch(csp, /allow-same-origin|'unsafe-eval'/);
+});

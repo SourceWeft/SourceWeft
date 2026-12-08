@@ -1,8 +1,12 @@
 import {
   artifactExecutionCsp,
   inertArtifactCsp,
+  serializeRuntimeGrant,
   ARTIFACT_EXECUTION_POLICY_HEADER,
+  ARTIFACT_RUNTIME_HEADER,
+  NO_RUNTIME_GRANT,
   type ArtifactExecutionPolicy,
+  type ArtifactRuntimeGrant,
 } from "@sourceweft/contracts/artifact-execution";
 import type { Context } from "hono";
 import { config } from "../../../shared/config";
@@ -58,17 +62,26 @@ function requestedVersion(c: Context) {
 
 function applyFilePolicy(
   c: Context,
-  file: { contentType: string; executionPolicy?: ArtifactExecutionPolicy },
+  file: {
+    contentType: string;
+    executionPolicy?: ArtifactExecutionPolicy;
+    runtimeGrant?: ArtifactRuntimeGrant;
+  },
 ) {
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
   if (file.executionPolicy) {
     c.header(ARTIFACT_EXECUTION_POLICY_HEADER, file.executionPolicy);
+    const runtime = serializeRuntimeGrant(
+      file.runtimeGrant ?? NO_RUNTIME_GRANT,
+    );
+    if (runtime) c.header(ARTIFACT_RUNTIME_HEADER, runtime);
     c.header(
       "Content-Security-Policy",
       artifactExecutionCsp(
         file.executionPolicy,
         config.auth.artifactFrameOrigins,
+        file.runtimeGrant,
       ),
     );
     c.header("Cache-Control", "private, no-store");

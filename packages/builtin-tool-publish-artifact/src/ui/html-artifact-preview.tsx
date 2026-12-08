@@ -10,6 +10,7 @@ import {
   HTML_ARTIFACT_TYPE,
   htmlArtifactPayloadSchema,
   htmlArtifactRecordCapabilities,
+  htmlArtifactRuntimeGrant,
 } from "@sourceweft/contracts/html-artifact";
 import { DEFAULT_ARTIFACT_STORAGE_TEXT } from "@sourceweft/contracts/artifact-storage-text";
 import { HtmlPreview, type HtmlPreviewFile } from "./html-preview";
@@ -116,6 +117,7 @@ function HtmlArtifactPreviewContent({
       presentation={payload.metadata.presentation}
       files={files}
       storage={storage}
+      runtime={htmlArtifactRuntimeGrant(payload)}
       records={isShare ? (context.records ?? null) : appRecords}
       text={text}
     />
