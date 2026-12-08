@@ -17,16 +17,8 @@ async function load(path) {
 
 const { connectGateway, keepGateway } = await load("../lib/gateway-client.ts");
 const { pair, browserName } = await load("../lib/pairing.ts");
-const {
-  clearCredential,
-  createStartedCalls,
-  loadControlState,
-  readCredential,
-  saveControlledTabs,
-  saveCredential,
-  saveStoppedThreads,
-  setEnabled,
-} = await load("../lib/control-state.ts");
+const { clearCredential, createStartedCalls, readCredential, saveCredential } =
+  await load("../lib/control-state.ts");
 const { manifestAccess } = await load("../lib/manifest.ts");
 
 /** Lets pending promise chains run; the fake clock never moves on its own. */
@@ -548,29 +540,6 @@ test("the browser is named by its brand and system", () => {
     "Google Chrome (macOS)",
   );
   assert.equal(browserName(undefined), "Chrome");
-});
-
-test("what is on and stopped survives the worker; tabs last the session", async () => {
-  const areas = { local: memoryArea(), session: memoryArea() };
-  assert.deepEqual(await loadControlState(areas), {
-    enabled: false,
-    stoppedThreads: new Set(),
-    controlledTabs: [],
-  });
-  await setEnabled(areas.local, true);
-  await saveStoppedThreads(areas.local, new Set(["thread-1"]));
-  const tabs = [{ tabId: 7, threadId: null, kind: "handed_over" }];
-  await saveControlledTabs(areas.session, tabs);
-  assert.deepEqual(await loadControlState(areas), {
-    enabled: true,
-    stoppedThreads: new Set(["thread-1"]),
-    controlledTabs: tabs,
-  });
-  assert.deepEqual(
-    (await loadControlState({ ...areas, session: memoryArea() }))
-      .controlledTabs,
-    [],
-  );
 });
 
 test("clearing a dead credential leaves a newer one alone", async () => {

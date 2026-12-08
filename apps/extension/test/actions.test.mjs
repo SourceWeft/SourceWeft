@@ -14,7 +14,7 @@ async function load(path) {
   return import(`data:text/javascript,${encodeURIComponent(outputText)}`);
 }
 
-const { runAction, runEndCleanup, stopThreads, resumeThread } =
+const { runAction, runEndCleanup, stopThreads } =
   await load("../lib/actions.ts");
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -79,7 +79,6 @@ function fakeDeps(patch = {}) {
     wait: async (ms) => log("wait")(ms),
     stop: {
       record: async (t) => log("record")(t),
-      unrecord: async (t) => log("unrecord")(t),
       abort: (t) => log("abort")(t),
       detachThreadTabs: async (t) => log("detachThreadTabs")(t),
     },
@@ -586,12 +585,6 @@ test("stopThreads records, aborts and detaches each thread", async () => {
       calls.some(([name, id]) => name === "detachThreadTabs" && id === t),
     );
   }
-});
-
-test("resumeThread clears only the stop", async () => {
-  const { deps, calls } = fakeDeps();
-  await resumeThread("t1", deps);
-  assert.deepEqual(calls, [["unrecord", "t1"]]);
 });
 
 test("run_end closes intermediate tabs, keeps the last and handed-off, detaches all", async () => {

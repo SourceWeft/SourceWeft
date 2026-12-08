@@ -12,26 +12,33 @@
       <h1 id="title"></h1>
       <div id="explain"></div>
       <section>
-        <p id="switch-status" role="status"></p>
-        <button id="switch" type="button"></button>
-      </section>
-      <section>
         <h2 id="connection-title"></h2>
         <p id="connection-status" role="status"></p>
         <button id="connect" type="button" hidden></button>
+        <button id="restore" type="button" hidden></button>
         <button id="disconnect" type="button" hidden></button>
         <p id="disconnect-note"></p>
         <a id="open-app" target="_blank" rel="noreferrer"></a>
       </section>
       <section>
-        <h2 id="activity-title"></h2>
-        <p id="activity-empty"></p>
-        <ul id="activity"></ul>
-      </section>
-      <section>
-        <h2 id="stopped-title"></h2>
-        <p id="stopped-empty"></p>
-        <ul id="stopped"></ul>
+        <h2 id="mode-title"></h2>
+        <p class="choice">
+          <label>
+            <input type="radio" name="mode" id="mode-ask" />
+            <span id="mode-ask-label"></span>
+          </label>
+        </p>
+        <p class="choice">
+          <label>
+            <input type="radio" name="mode" id="mode-skip" />
+            <span id="mode-skip-label"></span>
+          </label>
+        </p>
+        <div id="mode-confirm" hidden>
+          <p id="mode-skip-warning" role="alert"></p>
+          <button id="mode-skip-confirm" type="button"></button>
+          <button id="mode-skip-cancel" type="button"></button>
+        </div>
       </section>
       <section>
         <h2 id="allowed-title"></h2>

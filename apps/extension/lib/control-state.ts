@@ -1,8 +1,9 @@
 /**
  * What the extension remembers about browser control. What must survive the
- * worker or a restart (on, the credential, stopped threads) is in
- * `storage.local`; what ends with the browser session is in `storage.session`.
- * Page content is stored in neither.
+ * worker or a restart (the credential, the paired account, the user's site
+ * lists, the permission mode) is in `storage.local`; what ends with the browser
+ * session (the controlled tabs, each thread's active run and the user's stops)
+ * is in `storage.session`. Page content is stored in neither.
  */
 export type StorageArea = {
   get(key: string): Promise<Record<string, unknown>>;
@@ -22,16 +23,12 @@ export type ControlledTab = {
   usedAt?: number;
 };
 
-export type ControlState = {
-  enabled: boolean;
-  stoppedThreads: Set<string>;
-  controlledTabs: ControlledTab[];
-};
-
-export const ENABLED_KEY = "browserEnabled";
 export const CREDENTIAL_KEY = "browserCredential";
 export const STATUS_KEY = "browserConnection";
-const STOPPED_KEY = "browserStoppedThreads";
+/** Each thread's stopped run, by thread (`storage.session`). */
+const STOPPED_RUNS_KEY = "browserStoppedRuns";
+/** How browser control asks about new sites: "ask" (default) or "skip". */
+const MODE_KEY = "browserPermissionMode";
 const TABS_KEY = "browserControlledTabs";
 const STARTED_KEY = "browserStartedCalls";
 const ALLOWED_KEY = "browserAllowedSites";
@@ -49,51 +46,10 @@ async function read<T>(area: StorageArea, key: string): Promise<T | undefined> {
   return (await area.get(key))[key] as T | undefined;
 }
 
-export async function isEnabled(local: StorageArea) {
-  return (await read(local, ENABLED_KEY)) === true;
-}
-
-export const setEnabled = (local: StorageArea, enabled: boolean) =>
-  local.set({ [ENABLED_KEY]: enabled });
-
-export async function loadControlState(areas: {
-  local: StorageArea;
-  session: StorageArea;
-}): Promise<ControlState> {
-  return {
-    enabled: await isEnabled(areas.local),
-    stoppedThreads: new Set(await read<string[]>(areas.local, STOPPED_KEY)),
-    controlledTabs:
-      (await read<ControlledTab[]>(areas.session, TABS_KEY)) ?? [],
-  };
-}
-
-export const saveStoppedThreads = (local: StorageArea, threads: Set<string>) =>
-  local.set({ [STOPPED_KEY]: [...threads] });
-
 export const saveControlledTabs = (
   session: StorageArea,
   tabs: ControlledTab[],
 ) => session.set({ [TABS_KEY]: tabs });
-
-export async function readStoppedThreads(
-  local: StorageArea,
-): Promise<string[]> {
-  return (await read<string[]>(local, STOPPED_KEY)) ?? [];
-}
-
-export async function isThreadStopped(
-  local: StorageArea,
-  threadId: string,
-): Promise<boolean> {
-  return (await readStoppedThreads(local)).includes(threadId);
-}
-
-export const addStoppedThread = (local: StorageArea, threadId: string) =>
-  change<string[]>(local, STOPPED_KEY, (list) => added(list, threadId));
-
-export const removeStoppedThread = (local: StorageArea, threadId: string) =>
-  change<string[]>(local, STOPPED_KEY, (list) => dropped(list, threadId));
 
 export async function readControlledTabs(
   session: StorageArea,
@@ -240,6 +196,42 @@ export const clearThreadRuns = (session: StorageArea) =>
   change<ThreadRuns>(session, THREAD_RUNS_KEY, () => ({}));
 
 /**
+ * Record that the user stopped this thread's current run. A stop lasts only for
+ * that run: a later call under the same runId is still refused, but the first
+ * call of the next run (a new runId) is allowed. With no active run there is
+ * nothing to stop, so nothing is recorded.
+ */
+export async function addStoppedThread(
+  session: StorageArea,
+  threadId: string,
+): Promise<void> {
+  const runs = (await read<ThreadRuns>(session, THREAD_RUNS_KEY)) ?? {};
+  const run = runs[threadId];
+  if (run === undefined) return;
+  await change<ThreadRuns>(session, STOPPED_RUNS_KEY, (all) => ({
+    ...(all ?? {}),
+    [threadId]: run,
+  }));
+}
+
+/**
+ * Whether the user's stop still covers this thread's active run. True only
+ * while the stopped runId equals the thread's current active run, so a tool
+ * confirmation that pauses and resumes the same run stays stopped, while the
+ * next run clears it. A cleared or absent run is not stopped.
+ */
+export async function isThreadStopped(
+  session: StorageArea,
+  threadId: string,
+): Promise<boolean> {
+  const stopped = (await read<ThreadRuns>(session, STOPPED_RUNS_KEY)) ?? {};
+  const run = stopped[threadId];
+  if (run === undefined) return false;
+  const runs = (await read<ThreadRuns>(session, THREAD_RUNS_KEY)) ?? {};
+  return runs[threadId] === run;
+}
+
+/**
  * Record the account this browser is now paired to. Switching to a different
  * account clears the always-allow list so one account's grants never carry to
  * another; the block list and stopped threads stay. Kept across a disconnect,
@@ -250,9 +242,45 @@ export async function reconcilePairedUser(
   userId: string,
 ): Promise<void> {
   const previous = await read<string>(local, LAST_USER_KEY);
-  if (previous !== undefined && previous !== userId)
+  if (previous !== undefined && previous !== userId) {
     await change<string[]>(local, ALLOWED_KEY, () => []);
+    // A different account starts from the safe default, never the last
+    // account's "skip approvals".
+    await setPermissionMode(local, "ask");
+  }
   await local.set({ [LAST_USER_KEY]: userId });
+}
+
+export type PermissionMode = "ask" | "skip";
+
+/**
+ * How browser control asks about new sites: "ask" (the default) opens the
+ * per-site question; "skip" allows any site that is not blocked without asking.
+ * Written only from the extension's own pages; reset to "ask" on disconnect or
+ * an account switch.
+ */
+export async function readPermissionMode(
+  local: StorageArea,
+): Promise<PermissionMode> {
+  return (await read<PermissionMode>(local, MODE_KEY)) === "skip"
+    ? "skip"
+    : "ask";
+}
+
+export const setPermissionMode = (local: StorageArea, mode: PermissionMode) =>
+  local.set({ [MODE_KEY]: mode });
+
+/**
+ * One-time cleanup of pre-#810 control state, run at worker start. A browser
+ * the user had switched off (`browserEnabled === false`) loses its credential,
+ * so switching the feature off once is not silently undone by the upgrade that
+ * removes the switch; then both retired keys go.
+ */
+export async function migrateControlState(local: StorageArea): Promise<void> {
+  if ((await read(local, "browserEnabled")) === false)
+    await local.remove(CREDENTIAL_KEY);
+  await local.remove("browserEnabled");
+  await local.remove("browserStoppedThreads");
 }
 
 /**
