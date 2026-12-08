@@ -272,6 +272,26 @@ it("keeps the browser turn across an approval resume", () => {
   expect(resumed).toBe(first);
 });
 
+it("keeps the browser turn when a regenerated reply resumes", () => {
+  // A regenerated reply has no message id override; its message is the
+  // placeholder the host created, which the resume then continues.
+  const regenerated = browserTurnId({
+    assistantMessageId: null,
+    assistantMessageIdOverride: null,
+    assistantPlaceholderId: "message-p",
+    threadRunId: "a",
+    runTraceId: "thread-run:x",
+  });
+  const resumed = browserTurnId({
+    assistantMessageId: "message-p",
+    assistantPlaceholderId: "message-p",
+    threadRunId: "b",
+    runTraceId: "thread-run:y",
+  });
+  expect(regenerated).toBe("message-p");
+  expect(resumed).toBe(regenerated);
+});
+
 it("falls back to the run id, then the trace id", () => {
   const without = {
     assistantMessageId: null,
