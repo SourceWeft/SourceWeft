@@ -621,8 +621,11 @@ test("only the Chrome build may control the browser", () => {
     "scripting",
     "storage",
   ]);
-  for (const access of [chrome, edge])
-    assert.deepEqual(access.optional_host_permissions, ["<all_urls>"]);
+  // Chrome grants all sites at install; elsewhere it is asked for when needed.
+  assert.deepEqual(chrome.host_permissions, ["<all_urls>"]);
+  assert.equal("optional_host_permissions" in chrome, false);
+  assert.deepEqual(edge.optional_host_permissions, ["<all_urls>"]);
+  assert.equal("host_permissions" in edge, false);
 });
 
 test("every locale has the same strings", () => {
