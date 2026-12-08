@@ -52,7 +52,6 @@ const ALARM = "browserGateway";
 /** The stop button in the in-page marker sends this; it is kept in step with
  * the literal in `entrypoints/stop-badge.ts`, which cannot import from here. */
 const BADGE_STOP_MESSAGE = "sourceweft:browser-stop";
-export const CONTROL_STOP_MESSAGE = "sourceweft:control-stop";
 
 /** Usable means this browser is paired and still holds the all-sites
  * permission. There is no on/off switch: a credential plus access is enough. */
@@ -281,29 +280,21 @@ export function setUpBrowserControl() {
   });
   const check = () => void sync();
 
-  // The in-page marker and an extension page are the only trusted stop sources.
-  const controlUrl = chrome.runtime.getURL("/browser-control.html");
+  // The in-page marker's Stop button is the only message that stops a
+  // conversation; Chrome's debugging banner and closing a controlled tab are
+  // the other stop sources, each handled by its own listener below.
   chrome.runtime.onMessage.addListener((message, sender) => {
     const payload = (message ?? {}) as Record<string, unknown>;
-    const fromExtension = sender.id === chrome.runtime.id;
-    if (!fromExtension) return;
-    if (payload.type === BADGE_STOP_MESSAGE) {
-      // Only a controlled tab's own top-frame content script may stop it.
-      const tabId = sender.tab?.id;
-      if (tabId === undefined || sender.frameId) return;
-      void (async () => {
-        if (!(await tabGroup.hasRecord(tabId))) return;
-        const threadId = await tabGroup.threadOfTab(tabId);
-        if (threadId) stop([threadId]);
-      })();
-      return;
-    }
-    const page = sender.url?.split("?")[0];
-    if (page !== controlUrl) return;
-    const threadId =
-      typeof payload.threadId === "string" ? payload.threadId : "";
-    if (!threadId) return;
-    if (payload.type === CONTROL_STOP_MESSAGE) stop([threadId]);
+    if (sender.id !== chrome.runtime.id) return;
+    if (payload.type !== BADGE_STOP_MESSAGE) return;
+    // Only a controlled tab's own top-frame content script may stop it.
+    const tabId = sender.tab?.id;
+    if (tabId === undefined || sender.frameId) return;
+    void (async () => {
+      if (!(await tabGroup.hasRecord(tabId))) return;
+      const threadId = await tabGroup.threadOfTab(tabId);
+      if (threadId) stop([threadId]);
+    })();
   });
 
   // A user closing a controlled tab stops its thread, but only while that
@@ -378,6 +369,7 @@ export function setUpBrowserControl() {
      * browser control is on and this browser is paired. */
     handToAgent: (tabId: number) =>
       void (async () => {
+        await migrated;
         if (!(await isBrowserControlOn())) return;
         if (!(await readCredential(local))) return;
         await tabGroup.adopt(tabId);
