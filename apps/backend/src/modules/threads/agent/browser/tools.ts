@@ -70,8 +70,9 @@ export type BrowserAgentToolContext = {
  * confirmation starts a new run that continues the same assistant message, so
  * the message comes first: a user's stop and "allow once" must outlast the
  * pause. A regenerated reply has no id of its own until the host creates its
- * placeholder, which is why that is read too. A call id is `<turn>:<toolCallId>` and the extension reads the turn up
- * to the first ':', so the turn id carries none.
+ * placeholder, which is why that is read too. A call id is
+ * `<turn>:<toolCallId>` and the extension reads the turn up to the first ':',
+ * so the turn id carries none.
  */
 export function browserTurnId(prepared: {
   assistantMessageId?: string | null;
