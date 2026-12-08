@@ -10,7 +10,7 @@ export const MANIFEST_ACCESS = {
   commands: { _execute_action: {} },
 };
 
-/** The page that turns browser control on and shows what it may use. */
+/** The page that connects this browser and shows what control may use. */
 export const CONTROL_PAGE = "browser-control.html";
 
 /**

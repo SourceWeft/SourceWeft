@@ -8,6 +8,7 @@ import { readWebMessage } from "../../lib/delivery";
 import { targets } from "../../lib/targets";
 import { setUpBrowserBar } from "./browser-bar";
 import { setUpCapture } from "./capture";
+import { syncPanelBar } from "./overlays";
 
 const READY_TIMEOUT_MS = 30_000;
 const env = (
@@ -32,6 +33,7 @@ let timer: number | undefined;
 function dispatch(event: FrameEvent) {
   state = nextFrameState(state, event);
   status.hidden = state === "ready";
+  syncPanelBar();
   if (state !== "ready") {
     statusText.textContent = chrome.i18n.getMessage(MESSAGE_KEYS[state]);
   }

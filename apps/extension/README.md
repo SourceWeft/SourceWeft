@@ -111,8 +111,8 @@ left out of a read and stops a screenshot.
 Agent tabs live in their own tab group, open in the background, and carry a
 marker with a Stop button (a closed shadow root that reads nothing); the marker
 reappears after a navigation while the agent still holds the tab. The user can
-also right-click a tab to hand it to SourceWeft (only while control is on and
-paired). A handed-over tab belongs to the user again: its marker is removed and
+also right-click a tab to hand it to SourceWeft (only while this browser is
+paired and has site access). A handed-over tab belongs to the user again: its marker is removed and
 never returns on navigation. A run's end closes the intermediate tabs, keeps
 the last one and any handed over, and detaches the debugger.
 
@@ -125,7 +125,9 @@ the end of the current run; the conversation's next run (a new message from the
 user) is free to act again, and nothing the agent sends shortens or extends the
 stop. Closing a controlled tab stops the conversation too, but only while it has
 an active run (a call it has not yet ended); a page kept after the run ended is
-simply tidied away.
+simply tidied away. On a right-clicked tab that no conversation has used yet,
+Stop only lets go of it: the marker goes, the tab stays open, and no
+conversation can claim it.
 
 Disconnecting, or a revoked credential, or site access taken back in Chrome
 detaches every tab, clears all "once" grants, and forgets the controlled-tab

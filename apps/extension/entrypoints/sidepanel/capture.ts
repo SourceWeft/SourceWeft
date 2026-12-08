@@ -23,6 +23,7 @@ import {
   isDeliberate,
 } from "../../lib/guards";
 import type { CaptureMessage } from "@sourceweft/contracts";
+import { syncPanelBar } from "./overlays";
 
 const CONSENT_KEY = "captureConsent";
 const SITES_KEY = "captureSites";
@@ -74,6 +75,7 @@ function ask(
   agree.textContent = text(agreeKey);
   decline.textContent = text("decline");
   view.hidden = false;
+  syncPanelBar();
   // The app can raise this question, so Agree is not live at once, and the
   // focus starts on the way out.
   const shownAt = performance.now();
@@ -93,10 +95,12 @@ function ask(
       if (!meant) return;
       const result = onAgree();
       view.hidden = true;
+      syncPanelBar();
       void result.then(resolve, () => resolve(false));
     };
     decline.onclick = () => {
       view.hidden = true;
+      syncPanelBar();
       resolve(false);
     };
   });

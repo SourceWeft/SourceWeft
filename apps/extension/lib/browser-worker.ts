@@ -211,9 +211,9 @@ export function setUpBrowserControl() {
 
   const stop = (threadIds: string[]) => void stopThreads(threadIds, actionDeps);
 
-  // Turning control off, disconnecting, or a revoked credential detaches every
-  // tab and forgets all control state, so nothing survives into another
-  // account: the markers, the debugger, the controlled-tab records, the agent
+  // Disconnecting, a revoked credential, or all-sites access taken back
+  // detaches every tab and forgets all control state, so nothing survives into
+  // another account: the markers, the debugger, the controlled-tab records, the agent
   // group, and the active-run records.
   async function detachEverything() {
     for (const record of await tabGroup.allRecords())
@@ -291,8 +291,7 @@ export function setUpBrowserControl() {
     const tabId = sender.tab?.id;
     if (tabId === undefined || sender.frameId) return;
     void (async () => {
-      if (!(await tabGroup.hasRecord(tabId))) return;
-      const threadId = await tabGroup.threadOfTab(tabId);
+      const threadId = await tabGroup.stopFromMarker(tabId);
       if (threadId) stop([threadId]);
     })();
   });
@@ -366,7 +365,7 @@ export function setUpBrowserControl() {
 
   return {
     /** The right-click menu hands the active tab to the agent — but only while
-     * browser control is on and this browser is paired. */
+     * this browser is paired and holds the all-sites permission. */
     handToAgent: (tabId: number) =>
       void (async () => {
         await migrated;

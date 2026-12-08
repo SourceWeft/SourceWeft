@@ -9,8 +9,9 @@ import {
  * The approval-mode control (Issue #810): a choice of "ask" or "skip", with an
  * in-page confirmation before "skip" takes effect. The same control appears in
  * the settings page (two radios) and the side panel (a dropdown), so a page
- * passes in its own elements and this binds them. The mode is only ever written here, from an extension
- * page; nothing from the framed web app or a content script reaches it.
+ * passes in its own elements and this binds them. The mode is only ever written
+ * here, from an extension page; nothing from the framed web app or a content
+ * script reaches it.
  *
  * Picking "ask" writes it at once. Picking "skip" reveals the warning and does
  * nothing until the user confirms; cancelling reverts to the stored mode. The

@@ -116,3 +116,25 @@ test("a dropdown writes skip only once the warning is confirmed", async () => {
   await choose("ask");
   assert.equal(stored.browserPermissionMode, "ask");
 });
+
+test("a refresh still reading storage leaves a newly opened warning", async () => {
+  let answer;
+  const local = {
+    get: () => new Promise((resolve) => (answer = () => resolve({}))),
+    set: async () => {},
+    remove: async () => {},
+  };
+  const select = element({ value: "ask" });
+  const confirm = element({ hidden: true });
+  const control = bindModeControl(
+    { select, confirm, confirmButton: element(), cancelButton: element() },
+    { local },
+  );
+  const refreshing = control.refresh();
+  select.value = "skip";
+  select.fire("change");
+  answer();
+  await refreshing;
+  assert.equal(confirm.hidden, false);
+  assert.equal(select.value, "skip");
+});
