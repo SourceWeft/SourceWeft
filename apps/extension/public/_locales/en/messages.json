@@ -209,6 +209,15 @@
   "siteExpired": {
     "message": "This request is no longer open, so nothing can be allowed from this window. You can close it."
   },
+  "panelConnect": {
+    "message": "Connect this browser"
+  },
+  "panelConnectDismiss": {
+    "message": "Hide"
+  },
+  "panelConnectFailed": {
+    "message": "This browser could not be connected. Try again."
+  },
   "controlAllowedTitle": {
     "message": "Sites you always allow"
   },

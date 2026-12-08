@@ -209,6 +209,15 @@
   "siteExpired": {
     "message": "这个请求已经结束，无法再从此窗口授予权限。可以关闭此窗口。"
   },
+  "panelConnect": {
+    "message": "连接此浏览器"
+  },
+  "panelConnectDismiss": {
+    "message": "收起"
+  },
+  "panelConnectFailed": {
+    "message": "无法连接此浏览器，请重试。"
+  },
   "controlAllowedTitle": {
     "message": "始终允许的网站"
   },

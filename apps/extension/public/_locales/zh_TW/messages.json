@@ -209,6 +209,15 @@
   "siteExpired": {
     "message": "這個要求已經結束，無法再透過這個視窗授予權限。可以關閉這個視窗。"
   },
+  "panelConnect": {
+    "message": "連接這個瀏覽器"
+  },
+  "panelConnectDismiss": {
+    "message": "收合"
+  },
+  "panelConnectFailed": {
+    "message": "無法連接這個瀏覽器，請再試一次。"
+  },
   "controlAllowedTitle": {
     "message": "一律允許的網站"
   },
