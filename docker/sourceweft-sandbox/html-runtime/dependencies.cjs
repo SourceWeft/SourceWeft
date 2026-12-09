@@ -6,8 +6,15 @@ const versions = {
   postcss: "8.5.26",
   "postcss-value-parser": "4.2.0",
   playwright: "1.59.1",
+  // Browser game libraries and the bundler that inlines them (game-bundle.cjs).
+  three: "0.187.0",
+  esbuild: "0.28.2",
+  "@dimforge/rapier3d-compat": "0.21.0",
+  "@dimforge/rapier2d-compat": "0.21.0",
 };
-module.exports = function load(name) {
+
+/** The directory of one provisioned dependency, after checking its version. */
+function locate(name) {
   const root = process.env.NODE_PATH?.split(path.delimiter)[0];
   if (!root)
     throw new Error(
@@ -23,5 +30,11 @@ module.exports = function load(name) {
     throw new Error(
       `HTML runtime requires ${name}@${versions[name]}; found ${metadata.version}`,
     );
-  return require(directory);
+  return directory;
+}
+
+module.exports = function load(name) {
+  return require(locate(name));
 };
+module.exports.locate = locate;
+module.exports.versions = versions;
