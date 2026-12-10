@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- three.js needs no extra capability; "storage" keeps the best run. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["storage"]}'
+    />
+    <title>Crystal Keep</title>
+    <style>
+      /* Two embedded families: a heavy display face and a readable UI face. */
+      :root {
+        --game-font: "Space Grotesk";
+        --display-font: "Archivo Black";
+        --ink: #fff7ec;
+        --muted: #c9bfe6;
+        --panel: rgba(24, 19, 48, 0.86);
+        --line: rgba(255, 255, 255, 0.14);
+        --gold: #ffd166;
+        --pink: #ff4f9a;
+        --bolt: #5ee7ff;
+        --mortar: #ff9a3c;
+        --frost: #a9c8ff;
+        --hud-h: 58px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        color: var(--ink);
+        font-family: var(--game-font), sans-serif;
+        /* The sky: dusk behind a transparent WebGL canvas. */
+        background:
+          radial-gradient(90% 60% at 30% 10%, #5a3f8f 0%, transparent 70%),
+          radial-gradient(80% 50% at 80% 100%, #8a3f6b 0%, transparent 70%),
+          linear-gradient(#231c45, #15122e);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:disabled {
+        cursor: default;
+      }
+
+      /* ── HUD ──────────────────────────────────────────────────────────── */
+      #hud {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: calc(var(--hud-h) + env(safe-area-inset-top));
+        padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right))
+          0 max(10px, env(safe-area-inset-left));
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .stat {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 999px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        font-weight: 700;
+        font-size: 20px;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat svg {
+        width: 20px;
+        height: 20px;
+      }
+      .stat.flash {
+        animation: flash 0.45s;
+      }
+      @keyframes flash {
+        30% {
+          background: #b8325f;
+          transform: scale(1.08);
+        }
+      }
+      .coin {
+        display: inline-block;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 35% 35%,
+          #fff1b8,
+          var(--gold) 45%,
+          #c98a12
+        );
+        box-shadow: inset 0 0 0 2px rgba(150, 95, 0, 0.5);
+        flex: none;
+      }
+      #wave-stat {
+        margin-left: auto;
+        font-size: 16px;
+        color: var(--muted);
+      }
+      #wave-stat b {
+        color: var(--ink);
+        font-size: 20px;
+      }
+      #pause {
+        pointer-events: auto;
+        width: 44px;
+        height: 40px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        justify-content: center;
+      }
+      #pause i {
+        width: 5px;
+        height: 16px;
+        border-radius: 2px;
+        background: var(--ink);
+      }
+
+      /* ── Dock: build panel and wave controls ───────────────────────────── */
+      #dock {
+        position: fixed;
+        display: flex;
+        gap: 8px;
+        padding: 8px max(10px, env(safe-area-inset-right))
+          max(10px, env(safe-area-inset-bottom))
+          max(10px, env(safe-area-inset-left));
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 8px;
+      }
+      #info,
+      #panel {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #info[hidden],
+      #panel[hidden],
+      #build-options[hidden],
+      #tower-options[hidden] {
+        display: none;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--muted);
+        padding: 0 4px;
+        min-height: 24px;
+      }
+      .head b {
+        color: var(--ink);
+      }
+      #close {
+        width: 32px;
+        height: 28px;
+        border: 0;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.1);
+        display: grid;
+        place-items: center;
+      }
+      #close svg {
+        width: 14px;
+        height: 14px;
+      }
+      #build-options,
+      #tower-options {
+        flex: 1;
+        display: grid;
+        gap: 6px;
+      }
+      .tower-btn,
+      .action {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.06);
+        display: grid;
+        align-items: center;
+        min-height: 48px;
+        padding: 4px 8px;
+        text-align: left;
+        transition:
+          transform 0.08s,
+          background 0.15s;
+      }
+      .tower-btn:active:not(:disabled),
+      .action:active:not(:disabled) {
+        transform: scale(0.96);
+      }
+      .tower-btn:hover:not(:disabled),
+      .action:hover:not(:disabled) {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      .tower-btn:disabled,
+      .action:disabled {
+        opacity: 0.45;
+      }
+      .tower-btn {
+        grid-template-columns: 30px 1fr auto;
+        grid-template-rows: auto auto;
+        column-gap: 8px;
+      }
+      .tower-btn svg {
+        grid-row: span 2;
+        width: 30px;
+        height: 30px;
+      }
+      .tower-btn b {
+        font-size: 17px;
+      }
+      .tower-btn small {
+        grid-column: 2;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .tower-btn .price {
+        grid-row: span 2;
+        grid-column: 3;
+      }
+      .price {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 700;
+        font-size: 16px;
+        color: var(--gold);
+      }
+      .price .coin {
+        width: 14px;
+        height: 14px;
+      }
+      #tower-options {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto minmax(52px, auto);
+        align-content: start;
+      }
+      #tower-stats {
+        grid-column: span 2;
+        font-size: 14px;
+        color: var(--muted);
+        padding: 0 4px;
+      }
+      .action {
+        grid-auto-flow: column;
+        justify-content: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 17px;
+      }
+      #upgrade {
+        background: rgba(255, 209, 102, 0.16);
+      }
+      #next {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 4px;
+      }
+      .chip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px 4px 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .chip i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+      }
+      #tip {
+        margin: auto 4px 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      #controls {
+        display: flex;
+        gap: 8px;
+      }
+      #wave-btn {
+        flex: 1;
+        min-height: 52px;
+        border: 0;
+        border-radius: 14px;
+        font-weight: 700;
+        font-size: 18px;
+        color: #2a1406;
+        background: linear-gradient(#ffe08a, #ffb23f);
+        box-shadow:
+          0 4px 0 #b86a12,
+          0 8px 20px rgba(0, 0, 0, 0.35);
+      }
+      #wave-btn:active:not(:disabled) {
+        transform: translateY(3px);
+        box-shadow: 0 1px 0 #b86a12;
+      }
+      #wave-btn:disabled {
+        filter: grayscale(0.8);
+        opacity: 0.6;
+      }
+      #speed-btn {
+        width: 76px;
+        min-height: 52px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-weight: 700;
+        font-size: 18px;
+      }
+      #speed-btn svg {
+        width: 22px;
+        height: 16px;
+      }
+      #speed-btn.fast {
+        background: #3b2a7a;
+        border-color: var(--bolt);
+      }
+
+      /* Portrait: the dock is a strip along the bottom. */
+      @media (orientation: portrait) {
+        #dock {
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: calc(196px + env(safe-area-inset-bottom));
+          flex-direction: column;
+        }
+        #build-options {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .tower-btn {
+          grid-template-columns: 1fr;
+          justify-items: center;
+          text-align: center;
+          padding: 4px;
+          line-height: 1.15;
+        }
+        .tower-btn svg {
+          width: 22px;
+          height: 22px;
+        }
+        .tower-btn svg,
+        .tower-btn .price {
+          grid-row: auto;
+          grid-column: auto;
+        }
+        .tower-btn small {
+          display: none;
+        }
+      }
+      /* Landscape: the dock is a column on the right. */
+      @media (orientation: landscape) {
+        #dock {
+          top: calc(var(--hud-h) + env(safe-area-inset-top));
+          right: 0;
+          bottom: 0;
+          width: clamp(220px, 24vw, 300px);
+          flex-direction: column;
+          padding-top: 0;
+        }
+        #info,
+        #panel {
+          flex: 0 1 auto;
+        }
+        #controls {
+          margin-top: auto;
+        }
+        #wave-btn {
+          font-size: 16px;
+        }
+        #tower-options {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: auto;
+          grid-auto-rows: 48px;
+        }
+        #tower-stats {
+          grid-column: auto;
+        }
+        #speed-btn {
+          width: 64px;
+        }
+      }
+      /* Key hints only where there is a keyboard and room. */
+      @media (hover: none), (max-width: 520px) {
+        #keys {
+          display: none;
+        }
+      }
+
+      /* ── Floating numbers and banner ───────────────────────────────────── */
+      #floaters {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .floater {
+        position: absolute;
+        left: 0;
+        top: 0;
+        font-weight: 700;
+        font-size: 15px;
+        white-space: nowrap;
+        text-shadow:
+          0 2px 0 rgba(0, 0, 0, 0.55),
+          0 0 6px rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        gap: 3px;
+        will-change: transform, opacity;
+      }
+      .floater.gold {
+        color: var(--gold);
+        font-size: 17px;
+      }
+      .floater.gold::before {
+        content: "";
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--gold);
+        box-shadow: inset 0 0 0 2px #c98a12;
+      }
+      .floater.big {
+        color: var(--pink);
+        font-size: 20px;
+      }
+      #banner {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 30%;
+        text-align: center;
+        pointer-events: none;
+        font-family: var(--display-font), sans-serif;
+        font-size: clamp(30px, 8vw, 54px);
+        letter-spacing: 1px;
+        text-shadow:
+          0 4px 0 #5b1f4a,
+          0 10px 30px rgba(0, 0, 0, 0.5);
+        opacity: 0;
+      }
+      #banner small {
+        display: block;
+        font-family: var(--game-font), sans-serif;
+        font-weight: 700;
+        font-size: 18px;
+        color: var(--gold);
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+        letter-spacing: 0;
+      }
+      #banner.show {
+        animation: banner 1.9s ease-out;
+      }
+      @keyframes banner {
+        0% {
+          opacity: 0;
+          transform: scale(1.6);
+        }
+        12% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        80% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-20px);
+        }
+      }
+
+      /* ── Start, pause and end screens ──────────────────────────────────── */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: radial-gradient(
+          circle at 50% 40%,
+          rgba(20, 14, 44, 0.55),
+          rgba(10, 8, 26, 0.88)
+        );
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      #sheet {
+        width: min(440px, 100%);
+        max-height: 100%;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 10px;
+        animation: rise 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(24px) scale(0.96);
+        }
+      }
+      #title {
+        margin: 0;
+        font-family: var(--display-font), sans-serif;
+        font-weight: 400;
+        font-size: clamp(36px, 10vw, 58px);
+        line-height: 1;
+        letter-spacing: 1px;
+        color: #fff;
+        text-shadow:
+          0 4px 0 #b8325f,
+          0 12px 36px rgba(255, 79, 154, 0.45);
+      }
+      #subtitle {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--gold);
+      }
+      #lines {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        color: var(--ink);
+        font-size: 16px;
+        line-height: 1.35;
+      }
+      #legend {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+      }
+      #legend span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.08);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      #legend svg {
+        width: 20px;
+        height: 20px;
+      }
+      #keys {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      #best {
+        margin: 0;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      #play {
+        margin-top: 4px;
+        padding: 14px 48px;
+        border: 0;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 21px;
+        color: #2a0b1c;
+        background: linear-gradient(#ff8cc0, var(--pink));
+        box-shadow:
+          0 5px 0 #a0245a,
+          0 12px 30px rgba(255, 79, 154, 0.4);
+      }
+      #play:active {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 #a0245a;
+      }
+      @media (max-height: 460px) {
+        #sheet {
+          gap: 6px;
+        }
+        #title {
+          font-size: 34px;
+        }
+        #lines {
+          font-size: 14px;
+        }
+        #keys {
+          display: none;
+        }
+        #play {
+          padding: 10px 40px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Crystal Keep game board"></canvas>
+
+    <!-- Reusable shape icons: the font has no symbols, so draw them. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-heart" viewBox="0 0 20 20">
+        <path
+          d="M10 17.5 2.6 10.3A4.4 4.4 0 0 1 10 4.6a4.4 4.4 0 0 1 7.4 5.7Z"
+          fill="#ff4f9a"
+        />
+      </symbol>
+      <symbol id="i-bolt" viewBox="0 0 30 30">
+        <path d="M15 2 25 15 15 28 5 15Z" fill="#5ee7ff" />
+        <path d="M15 7 21 15 15 23 9 15Z" fill="#d6fbff" />
+      </symbol>
+      <symbol id="i-mortar" viewBox="0 0 30 30">
+        <circle cx="15" cy="16" r="11" fill="#ff9a3c" />
+        <circle cx="15" cy="16" r="5" fill="#5a2c0c" />
+      </symbol>
+      <symbol id="i-frost" viewBox="0 0 30 30">
+        <path d="M15 2 26 8.5V21.5L15 28 4 21.5V8.5Z" fill="#a9c8ff" />
+        <path d="M15 8 20.5 11.5V18.5L15 22 9.5 18.5V11.5Z" fill="#eef4ff" />
+      </symbol>
+    </svg>
+
+    <div id="hud">
+      <div class="stat" id="lives-stat" aria-label="Lives">
+        <svg><use href="#i-heart" /></svg><span id="lives">20</span>
+      </div>
+      <div class="stat" id="gold-stat" aria-label="Gold">
+        <i class="coin"></i><span id="gold">130</span>
+      </div>
+      <div class="stat" id="wave-stat">Wave&nbsp;<b id="wave">0/8</b></div>
+      <div class="stat" id="score-stat"><span id="score">0</span></div>
+      <button id="pause" type="button" aria-label="Pause">
+        <i></i><i></i>
+      </button>
+    </div>
+
+    <div id="dock">
+      <div id="info" class="card">
+        <div class="head"><span id="next-title">First wave</span></div>
+        <div id="next"></div>
+        <p id="tip">Tap a grass tile to build a tower</p>
+      </div>
+      <div id="panel" class="card" hidden>
+        <div class="head">
+          <span id="panel-title">Build</span>
+          <button id="close" type="button" aria-label="Close">
+            <svg viewBox="0 0 14 14">
+              <path
+                d="M2 2 12 12M12 2 2 12"
+                stroke="#fff"
+                stroke-width="2.4"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <div id="build-options"></div>
+        <div id="tower-options" hidden>
+          <div id="tower-stats"></div>
+          <button id="upgrade" class="action" type="button">Upgrade</button>
+          <button id="sell" class="action" type="button">Sell</button>
+        </div>
+      </div>
+      <div id="controls">
+        <button id="wave-btn" type="button">Start wave 1</button>
+        <button id="speed-btn" type="button" aria-label="Game speed">
+          <svg viewBox="0 0 22 16">
+            <path d="M1 1 10 8 1 15ZM11 1 20 8 11 15Z" fill="currentColor" />
+          </svg>
+          <span id="speed">1x</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="floaters"></div>
+    <div id="banner"></div>
+
+    <div id="overlay">
+      <div id="sheet">
+        <h1 id="title">Crystal Keep</h1>
+        <p id="subtitle">Defend the crystal for 8 waves</p>
+        <ul id="lines">
+          <li>Tap a grass tile, then pick a tower</li>
+          <li>Start a wave when you are ready</li>
+          <li>Tap a tower to upgrade or sell it</li>
+        </ul>
+        <div id="legend">
+          <span
+            ><svg><use href="#i-bolt" /></svg>Rapid</span
+          >
+          <span
+            ><svg><use href="#i-mortar" /></svg>Splash</span
+          >
+          <span
+            ><svg><use href="#i-frost" /></svg>Slow</span
+          >
+        </div>
+        <p id="keys">
+          Keys: 1 2 3 build, U upgrade, Space wave, F speed, P pause
+        </p>
+        <p id="best">Best: no runs yet</p>
+        <button id="play" type="button">Play</button>
+      </div>
+    </div>
+    <script src="game.js"></script>
+  </body>
+</html>

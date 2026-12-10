@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- Rapier (the car physics) runs as WebAssembly: runtime.compute.
+         The best lap is kept with window.sourceweft.storage: storage. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["runtime.compute","storage"]}'
+    />
+    <title>Sunset Circuit</title>
+    <style>
+      :root {
+        --game-font: "Space Grotesk", sans-serif;
+        --display-font: "Archivo Black", "Space Grotesk", sans-serif;
+        --pink: #ff4f8b;
+        --cyan: #42f2ff;
+        --gold: #ffc65c;
+        --ink: #120d24;
+        --panel: rgba(18, 12, 38, 0.62);
+        --line: rgba(255, 255, 255, 0.16);
+        --muted: #c9bfe6;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #1b1030;
+        font-family: var(--game-font);
+        color: #fff;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas#game {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* ── HUD ─────────────────────────────────────────────────────────── */
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        padding: max(12px, env(safe-area-inset-top))
+          max(12px, env(safe-area-inset-right)) 12px
+          max(12px, env(safe-area-inset-left));
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: start;
+        gap: 8px;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+      }
+      #hud[hidden] {
+        display: none;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 8px 12px;
+      }
+      .label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .value {
+        font-family: var(--display-font);
+        font-size: 26px;
+        line-height: 1.1;
+      }
+      #race {
+        justify-self: start;
+        min-width: 112px;
+      }
+      #race .row {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      #race .row b {
+        color: #fff;
+        font-variant-numeric: tabular-nums;
+      }
+      #clock {
+        text-align: center;
+        min-width: 96px;
+      }
+      #time {
+        font-family: var(--display-font);
+        font-size: 40px;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      #clock.low #time {
+        color: var(--pink);
+        animation: throb 0.5s ease-in-out infinite alternate;
+      }
+      #bonus {
+        display: block;
+        height: 20px;
+        font-weight: 700;
+        font-size: 18px;
+        color: var(--cyan);
+        opacity: 0;
+      }
+      #bonus.pop {
+        animation: rise 1.2s ease-out;
+      }
+      #map {
+        justify-self: end;
+        width: 120px;
+        height: 120px;
+        padding: 0;
+      }
+      #speedo {
+        position: fixed;
+        left: 50%;
+        bottom: max(16px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        text-align: center;
+        min-width: 120px;
+      }
+      #speed {
+        font-family: var(--display-font);
+        font-size: 44px;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      #gauge {
+        display: block;
+        margin: 6px auto 0;
+        width: 120px;
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.15);
+        overflow: hidden;
+      }
+      #gauge i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: linear-gradient(90deg, var(--cyan), var(--pink));
+      }
+      #banner {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 34%;
+        text-align: center;
+        font-family: var(--display-font);
+        font-size: clamp(64px, 16vw, 112px);
+        letter-spacing: 0.02em;
+        color: #fff;
+        text-shadow:
+          0 0 24px rgba(255, 79, 139, 0.8),
+          0 4px 0 rgba(0, 0, 0, 0.35);
+        opacity: 0;
+        pointer-events: none;
+      }
+      #banner.show {
+        animation: slam 0.9s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+      }
+      #banner.small {
+        font-size: clamp(30px, 8vw, 60px);
+      }
+      #banner.warn {
+        color: var(--gold);
+      }
+
+      /* ── touch controls (phones only) ─────────────────────────────────── */
+      #touch {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: none;
+        justify-content: space-between;
+        align-items: flex-end;
+        padding: 0 max(14px, env(safe-area-inset-right))
+          max(14px, env(safe-area-inset-bottom))
+          max(14px, env(safe-area-inset-left));
+        pointer-events: none;
+      }
+      body.touch #touch {
+        display: flex;
+      }
+      body.touch #touch[hidden] {
+        display: none;
+      }
+      body.touch #speedo {
+        display: none;
+      }
+      .cluster {
+        display: flex;
+        gap: 10px;
+        align-items: flex-end;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .pad {
+        pointer-events: auto;
+        width: 76px;
+        height: 76px;
+        border-radius: 22px;
+        border: 2px solid rgba(255, 255, 255, 0.28);
+        background: rgba(18, 12, 38, 0.5);
+        color: #fff;
+        font: 700 13px var(--game-font);
+        letter-spacing: 0.1em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 0;
+        touch-action: none;
+      }
+      .pad svg {
+        width: 34px;
+        height: 34px;
+        fill: currentColor;
+      }
+      .pad.on {
+        background: rgba(255, 79, 139, 0.5);
+        border-color: var(--pink);
+      }
+      #gas {
+        width: 88px;
+        height: 118px;
+        border-color: rgba(66, 242, 255, 0.6);
+      }
+      #gas.on {
+        background: rgba(66, 242, 255, 0.45);
+        border-color: var(--cyan);
+      }
+      #drift {
+        height: 44px;
+        border-radius: 14px;
+      }
+      #touchSpeed {
+        pointer-events: none;
+        align-self: flex-end;
+        text-align: center;
+        padding-bottom: 6px;
+      }
+      #touchSpeed b {
+        display: block;
+        font-family: var(--display-font);
+        font-size: 26px;
+        font-weight: 400;
+      }
+
+      /* ── overlay screens ──────────────────────────────────────────────── */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        text-align: center;
+        gap: 10px;
+        padding: max(16px, env(safe-area-inset-top)) 20px
+          max(6vh, env(safe-area-inset-bottom));
+        /* Clear at the top where the car is, dark behind the menu text. */
+        background: linear-gradient(
+          180deg,
+          rgba(12, 6, 28, 0.05) 0%,
+          rgba(12, 6, 28, 0.3) 30%,
+          rgba(12, 6, 28, 0.9) 100%
+        );
+        box-sizing: border-box;
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      #overlay .kicker {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      #overlay h1 {
+        margin: 0;
+        font-family: var(--display-font);
+        font-weight: 400;
+        font-size: clamp(36px, 9vw, 76px);
+        line-height: 1;
+        background: linear-gradient(180deg, #fff 30%, #ffb3cf);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 4px 18px rgba(255, 79, 139, 0.55));
+      }
+      #overlay .lead {
+        margin: 0;
+        max-width: 30em;
+        color: var(--muted);
+        font-size: clamp(15px, 3.8vw, 19px);
+      }
+      .keys {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 8px 14px;
+        align-items: center;
+        margin: 6px 0;
+        font-size: 15px;
+        color: #fff;
+        text-align: left;
+      }
+      .keys > span:nth-child(odd) {
+        display: flex;
+        gap: 5px;
+        justify-content: flex-end;
+      }
+      kbd {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 30px;
+        height: 30px;
+        padding: 0 8px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-bottom-width: 3px;
+        background: rgba(255, 255, 255, 0.08);
+        font: 700 13px var(--game-font);
+      }
+      kbd svg {
+        width: 12px;
+        height: 12px;
+        fill: #fff;
+      }
+      .touch-only,
+      body.touch .key-only {
+        display: none;
+      }
+      body.touch .touch-only {
+        display: grid;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        gap: 6px 22px;
+        margin: 4px 0;
+      }
+      .stats div {
+        display: flex;
+        flex-direction: column;
+      }
+      .stats b {
+        font-family: var(--display-font);
+        font-weight: 400;
+        font-size: 24px;
+        font-variant-numeric: tabular-nums;
+      }
+      #badge {
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: var(--gold);
+        color: var(--ink);
+        font-weight: 700;
+        font-size: 14px;
+      }
+      #badge[hidden],
+      .stats[hidden],
+      #overlay .keys[hidden] {
+        display: none;
+      }
+      #play {
+        margin-top: 10px;
+        padding: 14px 44px;
+        font: 700 20px var(--game-font);
+        letter-spacing: 0.04em;
+        color: var(--ink);
+        background: linear-gradient(180deg, #ffe08a, var(--gold));
+        border: 0;
+        border-radius: 999px;
+        box-shadow:
+          0 6px 24px rgba(255, 198, 92, 0.45),
+          inset 0 -3px 0 rgba(0, 0, 0, 0.15);
+        cursor: pointer;
+      }
+      #play:disabled {
+        opacity: 0.5;
+      }
+      #play:focus-visible {
+        outline: 3px solid var(--cyan);
+        outline-offset: 3px;
+      }
+
+      /* Short landscape phones: tighter overlay and smaller HUD. */
+      @media (max-height: 460px) {
+        #overlay {
+          gap: 6px;
+          justify-content: center;
+          padding-bottom: 12px;
+          background: rgba(12, 6, 28, 0.62);
+        }
+        #overlay .lead {
+          font-size: 14px;
+        }
+        .keys {
+          margin: 0;
+          gap: 4px 12px;
+          font-size: 14px;
+        }
+        #play {
+          margin-top: 4px;
+          padding: 10px 36px;
+        }
+        #map {
+          width: 92px;
+          height: 92px;
+        }
+      }
+      @media (max-width: 520px) {
+        #hud .value {
+          font-size: 22px;
+        }
+        #time {
+          font-size: 34px;
+        }
+        #race {
+          min-width: 0;
+        }
+        #race .row {
+          font-size: 12px;
+        }
+        #map {
+          width: 92px;
+          height: 92px;
+        }
+        .stats {
+          gap: 6px 14px;
+        }
+        .stats b {
+          font-size: 20px;
+        }
+      }
+
+      @keyframes slam {
+        0% {
+          opacity: 0;
+          transform: scale(1.8);
+        }
+        20% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        75% {
+          opacity: 1;
+          transform: scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: scale(0.96) translateY(-10px);
+        }
+      }
+      @keyframes rise {
+        0% {
+          opacity: 0;
+          transform: translateY(8px) scale(0.8);
+        }
+        15% {
+          opacity: 1;
+          transform: translateY(0) scale(1.15);
+        }
+        70% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-8px);
+        }
+      }
+      @keyframes throb {
+        to {
+          transform: scale(1.08);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Sunset Circuit racing game"></canvas>
+
+    <div id="hud" aria-live="off" hidden>
+      <div id="race" class="panel">
+        <span class="label">Lap</span>
+        <span class="value" id="lap">1/3</span>
+        <div class="row">Lap <b id="lapTime">0:00.00</b></div>
+        <div class="row">Best <b id="bestLap">--</b></div>
+      </div>
+      <div id="clock" class="panel">
+        <span class="label">Time</span>
+        <div id="time">20.0</div>
+        <span id="bonus"></span>
+      </div>
+      <canvas id="map" class="panel" aria-hidden="true"></canvas>
+    </div>
+
+    <div id="speedo" class="panel" hidden>
+      <div id="speed">0</div>
+      <span class="label">km/h</span>
+      <span id="gauge"><i></i></span>
+    </div>
+    <div id="banner"></div>
+
+    <div id="touch" hidden>
+      <div class="cluster">
+        <button class="pad" id="left" data-act="left" aria-label="Steer left">
+          <svg viewBox="0 0 24 24"><path d="M15.5 3 6 12l9.5 9z" /></svg>
+        </button>
+        <button
+          class="pad"
+          id="right"
+          data-act="right"
+          aria-label="Steer right"
+        >
+          <svg viewBox="0 0 24 24"><path d="M8.5 3 18 12l-9.5 9z" /></svg>
+        </button>
+      </div>
+      <div id="touchSpeed">
+        <b id="speed2">0</b><span class="label">km/h</span>
+      </div>
+      <div class="cluster">
+        <div class="stack">
+          <button class="pad" id="drift" data-act="hand" aria-label="Drift">
+            DRIFT
+          </button>
+          <button class="pad" id="brake" data-act="brake" aria-label="Brake">
+            <svg viewBox="0 0 24 24">
+              <rect x="5" y="5" width="14" height="14" rx="3" />
+            </svg>
+            BRAKE
+          </button>
+        </div>
+        <button class="pad" id="gas" data-act="gas" aria-label="Gas">
+          <svg viewBox="0 0 24 24"><path d="M12 3 21 13h-5v8H8v-8H3z" /></svg>
+          GAS
+        </button>
+      </div>
+    </div>
+
+    <div id="overlay">
+      <p class="kicker" id="kicker">Night falls on the circuit</p>
+      <h1 id="title">Sunset Circuit</h1>
+      <p class="lead" id="hint">
+        Drive 3 laps before the clock runs out. Every checkpoint gate adds time.
+      </p>
+      <div class="keys key-only" id="keys">
+        <span>
+          <kbd aria-label="Up"
+            ><svg viewBox="0 0 12 12"><path d="M6 1l5 9H1z" /></svg
+          ></kbd>
+          <kbd>W</kbd>
+        </span>
+        <span>Gas</span>
+        <span>
+          <kbd aria-label="Left"
+            ><svg viewBox="0 0 12 12"><path d="M1 6l9-5v10z" /></svg
+          ></kbd>
+          <kbd aria-label="Right"
+            ><svg viewBox="0 0 12 12"><path d="M11 6 2 1v10z" /></svg
+          ></kbd>
+          <kbd>A</kbd><kbd>D</kbd>
+        </span>
+        <span>Steer</span>
+        <span>
+          <kbd aria-label="Down"
+            ><svg viewBox="0 0 12 12"><path d="M6 11 1 2h10z" /></svg
+          ></kbd>
+          <kbd>S</kbd>
+        </span>
+        <span>Brake and reverse</span>
+        <span><kbd>Space</kbd></span>
+        <span>Handbrake drift</span>
+      </div>
+      <div class="keys touch-only" id="touchKeys">
+        <span><kbd>L</kbd><kbd>R</kbd></span>
+        <span>Steer with the left pads</span>
+        <span><kbd>GAS</kbd></span>
+        <span>Hold to accelerate</span>
+        <span><kbd>DRIFT</kbd></span>
+        <span>Slide through corners</span>
+      </div>
+      <div class="stats" id="stats" hidden>
+        <div><span class="label">Score</span><b id="finalScore">0</b></div>
+        <div>
+          <span class="label">Race time</span><b id="finalTime">0:00.00</b>
+        </div>
+        <div><span class="label">Best lap</span><b id="finalBest">--</b></div>
+      </div>
+      <span id="badge" hidden>New best lap</span>
+      <button id="play" type="button" disabled>Loading</button>
+    </div>
+    <script src="game.js"></script>
+  </body>
+</html>

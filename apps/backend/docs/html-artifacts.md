@@ -83,12 +83,13 @@ The generating skills contain bounded text/runtime bundles under the existing 20
 
 ### Game skill
 
-The `game` skill (`packages/builtin-skill-game`) generates games through the same `publish_artifact` HTML path. It ships three starter templates (`arcade-2d`, `runner-3d`, `physics-3d`), each with a playtest.
+The `game` skill (`packages/builtin-skill-game`) generates games through the same `publish_artifact` HTML path. It ships three starter templates (`arcade-2d`, `runner-3d`, `physics-3d`) and four larger reference games under `examples/` (`racing-3d`, `platformer-3d`, `shooter-2d`, `tower-defense`), each with a playtest.
 
 - `scripts/build.cjs project index.html` runs `game-bundle.cjs` and the HTML bundler together; every character in the game's own source is embedded in the fonts.
 - `scripts/qa.cjs index.html qa checks.cjs` plays the game offline on a 1280×720 desktop and a 390×844 and an 844×390 touch phone. It reports exceptions, network requests, CSP violations, missing glyphs, a page that scrolls and a screen that never changes, and writes a start and a play screenshot per viewport for `review_html_visuals`. The game's own `interaction-checks.cjs` is required and reads `window.sourceweftGame` (`status`, `score`).
 - The playtest proves a game runs and can be played through. It does not measure fun, balance, frame rate on a player's device, gamepads, pointer lock or sound.
-- `scripts/verify-games.cjs` builds and plays every template; the HTML CI job runs it, and the sandbox security job builds the 2D template as the image user.
+- `qa.json` also records page size and, per viewport, time to ready and frame rate while playing. These are informational: WebGL in the sandbox is software rendered.
+- `scripts/verify-games.cjs` builds and plays every template and example and writes `summary.json` and `summary.md` with those numbers; the HTML CI job runs it, and the sandbox security job builds the 2D template as the image user.
 
 ## Verification
 

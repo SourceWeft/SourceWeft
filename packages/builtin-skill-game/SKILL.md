@@ -12,6 +12,7 @@ Produce one complete, offline `index.html` through the existing artifact workflo
    - `arcade-2d`: Canvas 2D arcade, no libraries.
    - `runner-3d`: three.js, lanes, obstacles and coins.
    - `physics-3d`: three.js with Rapier physics (declares `runtime.compute`).
+   - Larger reference games in `/skills/game/examples/` show finished quality for other genres: `racing-3d` (Rapier vehicle), `platformer-3d` (character controller, follow camera), `shooter-2d` (pixel-art Canvas, waves, boss), `tower-defense` (three.js grid, build panel). Read the closest one for techniques, or copy it as the starting point when it fits the request.
      The project holds `index.html` (the draft page), `main.js` (the entry) and `interaction-checks.cjs` (the playtest). Add files and import them from `main.js`; images and audio can be imported (`import sprite from "./sprite.png"`) and are embedded. Read `references/runtime.md` for what you may import and what the page must declare.
 3. Confirm `SOURCEWEFT_HTML_RUNTIME` and `SOURCEWEFT_HTML_FONTS` exist. A missing runtime, library or font is a deployment problem: report it. Never download a library, link a CDN, load a remote asset or fall back to another engine.
 4. Build with `node /skills/game/scripts/build.cjs /workspace/game /workspace/index.html`. It bundles `main.js` with the provisioned libraries, then embeds fonts and assets. Imports outside the project and the provisioned libraries fail the build. Draw text with the embedded font families only, and draw symbols as shapes: a glyph the font lacks is a QA failure.
