@@ -119,7 +119,18 @@ async function bundleGame({ entry, output }) {
   if (bytes.length > MAX_BYTES) throw new Error("Game script exceeds 25 MiB");
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, bytes);
-  return { file: path.resolve(output), bytes: bytes.length };
+  // The game's own text, so the page bundler embeds every glyph the game can
+  // draw onto a canvas; the libraries' text is left out.
+  const text = Object.keys(result.metafile.inputs)
+    .map((input) => fs.realpathSync(path.resolve(project, input)))
+    .filter(
+      (file) =>
+        within(file, project) &&
+        /\.(?:[cm]?[jt]s|json|txt|glsl|vert|frag)$/.test(file),
+    )
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
+  return { file: path.resolve(output), bytes: bytes.length, text };
 }
 
 module.exports = { bundleGame, LIBRARIES };
@@ -131,7 +142,7 @@ if (require.main === module) {
     process.exit(1);
   }
   bundleGame({ entry, output }).then(
-    (result) => console.log(JSON.stringify(result, null, 2)),
+    ({ text, ...result }) => console.log(JSON.stringify(result, null, 2)),
     (error) => {
       console.error(error.message);
       process.exit(1);

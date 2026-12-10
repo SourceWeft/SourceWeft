@@ -44,14 +44,17 @@ cat > "$security_work_dir/slides.html" <<'HTML'
 HTML
 node /skills/html-slides/scripts/build.cjs "$security_work_dir/slides.html" "$security_work_dir/deck.html" --theme=minimal-white --ratio=16:9
 node /skills/html-slides/scripts/qa.cjs "$security_work_dir/deck.html" "$security_work_dir/slides-qa"
+cp -R /skills/game/templates/arcade-2d "$security_work_dir/game"
+node /skills/game/scripts/build.cjs "$security_work_dir/game" "$security_work_dir/game-index.html"
+node /skills/game/scripts/qa.cjs "$security_work_dir/game-index.html" "$security_work_dir/game-qa" "$security_work_dir/game/interaction-checks.cjs"
 node - "$security_work_dir" <<'JS'
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), assert = require('node:assert/strict');
-for (const [file, directory] of [['index.html', 'page-qa'], ['deck.html', 'slides-qa']]) {
+for (const [file, directory] of [['index.html', 'page-qa'], ['deck.html', 'slides-qa'], ['game-index.html', 'game-qa']]) {
   const root = process.argv[2];
   const qa = JSON.parse(fs.readFileSync(path.join(root, directory, 'qa.json'), 'utf8'));
   assert.equal(qa.passed, true);
   const digest = 'sha256:' + crypto.createHash('sha256').update(fs.readFileSync(path.join(root, file))).digest('hex');
   assert.equal(qa.contentDigest, digest);
 }
-console.log('Non-root offline page and presentation builds, glyph QA, and final-file digests passed');
+console.log('Non-root offline page, presentation and game builds, glyph QA, and final-file digests passed');
 JS

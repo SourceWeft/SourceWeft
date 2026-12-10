@@ -4,6 +4,7 @@ import {
   BookOpen,
   Code2,
   FileText,
+  Gamepad2,
   ImageIcon,
   Presentation,
   Video,
@@ -16,6 +17,7 @@ import { useLogoImage } from "@/lib/use-logo-image";
 
 const builtinIcons = {
   feynman: BookOpen,
+  game: Gamepad2,
   html: Code2,
   "html-slides": Presentation,
   "image-generate": ImageIcon,

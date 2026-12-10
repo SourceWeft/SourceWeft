@@ -38,7 +38,12 @@ function declaredGrant(bytes) {
 async function openDocument(
   file,
   viewport,
-  { standalone = false, bytes: providedBytes, engine = "chromium" } = {},
+  {
+    standalone = false,
+    bytes: providedBytes,
+    engine = "chromium",
+    touch = false,
+  } = {},
 ) {
   const bytes = providedBytes || fs.readFileSync(file);
   if (bytes.length > 25 * 1024 * 1024) throw new Error("HTML exceeds 25 MiB");
@@ -50,6 +55,9 @@ async function openDocument(
     offline: engine === "chromium" || (standalone && engine === "firefox"),
     locale: "en-US",
     deviceScaleFactor: 1,
+    // A phone-like context: touch events, and a mobile viewport on Chromium.
+    hasTouch: touch,
+    isMobile: touch && engine !== "firefox",
   });
   const page = await context.newPage();
   const failures = [],

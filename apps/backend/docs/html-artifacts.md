@@ -81,6 +81,15 @@ The generating skills contain bounded text/runtime bundles under the existing 20
 
 `verify-game.cjs` builds a sample 3D game this way and runs it under the published page's policy. The HTML CI job runs it, and the sandbox image workflow runs it inside both built images with networking disabled. Headless Chromium renders WebGL in software there, so it proves that a game runs, not how fast it runs on a player's device.
 
+### Game skill
+
+The `game` skill (`packages/builtin-skill-game`) generates games through the same `publish_artifact` HTML path. It ships three starter templates (`arcade-2d`, `runner-3d`, `physics-3d`), each with a playtest.
+
+- `scripts/build.cjs project index.html` runs `game-bundle.cjs` and the HTML bundler together; every character in the game's own source is embedded in the fonts.
+- `scripts/qa.cjs index.html qa checks.cjs` plays the game offline on a 1280×720 desktop and a 390×844 and an 844×390 touch phone. It reports exceptions, network requests, CSP violations, missing glyphs, a page that scrolls and a screen that never changes, and writes a start and a play screenshot per viewport for `review_html_visuals`. The game's own `interaction-checks.cjs` is required and reads `window.sourceweftGame` (`status`, `score`).
+- The playtest proves a game runs and can be played through. It does not measure fun, balance, frame rate on a player's device, gamepads, pointer lock or sound.
+- `scripts/verify-games.cjs` builds and plays every template; the HTML CI job runs it, and the sandbox security job builds the 2D template as the image user.
+
 ## Verification
 
 The normal package tests cover schema, publication, policy, permissions, source projection, CAS and compatibility. PostgreSQL tests create temporary isolated databases and run full migrations. The HTML CI job additionally generates and checks all 36 themes, 31 layouts, 27 animations and 20 FX; three responsive page examples; two aspect ratios; browser compatibility; and third-page revision.

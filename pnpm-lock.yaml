@@ -248,6 +248,9 @@ importers:
       '@sourceweft/builtin-skill-feynman':
         specifier: workspace:*
         version: link:../../packages/builtin-skill-feynman
+      '@sourceweft/builtin-skill-game':
+        specifier: workspace:*
+        version: link:../../packages/builtin-skill-game
       '@sourceweft/builtin-skill-html':
         specifier: workspace:*
         version: link:../../packages/builtin-skill-html
@@ -1055,6 +1058,9 @@ importers:
       '@sourceweft/builtin-retrieval':
         specifier: workspace:*
         version: link:../builtin-retrieval
+      '@sourceweft/builtin-skill-game':
+        specifier: workspace:*
+        version: link:../builtin-skill-game
       '@sourceweft/builtin-skill-html':
         specifier: workspace:*
         version: link:../builtin-skill-html
@@ -1575,6 +1581,15 @@ importers:
       tsx:
         specifier: ^4.23.12
         version: 4.23.12
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+
+  packages/builtin-skill-game:
+    devDependencies:
+      '@sourceweft/typescript-config':
+        specifier: workspace:*
+        version: link:../typescript-config
       typescript:
         specifier: 5.9.2
         version: 5.9.2
