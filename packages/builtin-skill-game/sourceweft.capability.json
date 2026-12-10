@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "sourceweft/game",
+  "kind": "skill",
+  "name": "Game",
+  "description": "Create and revise playable browser games (2D canvas and three.js 3D with physics) as a single offline HTML file, with touch and keyboard controls and an automated playtest before publishing.",
+  "version": "1.0.0",
+  "entry": "./src/index.ts",
+  "skills": [
+    {
+      "id": "game",
+      "visibility": "restricted",
+      "defaultEnabled": true,
+      "listing": "listed",
+      "categories": ["create"],
+      "runtime": {
+        "tools": [
+          "prepare_sandbox_workspace",
+          "execute",
+          "generate_image",
+          "review_html_visuals",
+          "publish_artifact"
+        ],
+        "output": {
+          "kind": "artifact",
+          "artifactType": "html",
+          "publisherTool": "publish_artifact"
+        }
+      }
+    }
+  ]
+}

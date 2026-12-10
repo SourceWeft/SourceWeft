@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- Add "runtime.compute" (WebAssembly, workers) or "runtime.device"
+         (gamepad, motion) to capabilities only when the game uses them. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["storage"]}'
+    />
+    <title>Starfall</title>
+    <style>
+      /* One place names the font; the game reads it so canvas text matches. */
+      :root {
+        --game-font: "Space Grotesk";
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0b1026;
+        font-family: var(--game-font), sans-serif;
+        /* No browser gestures on the playfield. */
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Starfall game"></canvas>
+    <script src="game.js"></script>
+  </body>
+</html>

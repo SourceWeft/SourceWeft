@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- Rapier runs as WebAssembly, so the page must declare runtime.compute.
+         Add "runtime.device" for gamepad or motion input. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["runtime.compute","storage"]}'
+    />
+    <title>Block Topple</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e1630;
+        font-family: "Space Grotesk", sans-serif;
+        color: #fff;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        padding: max(14px, env(safe-area-inset-top)) 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        font-weight: 700;
+        font-size: 22px;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      }
+      #hud small {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        color: #b7c4ff;
+      }
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 10px;
+        padding: 24px;
+        background: rgba(8, 12, 32, 0.66);
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      #overlay h1 {
+        margin: 0;
+        font-size: clamp(34px, 9vw, 64px);
+      }
+      #overlay p {
+        margin: 0;
+        color: #b7c4ff;
+        font-size: clamp(15px, 4vw, 20px);
+      }
+      #play {
+        margin-top: 14px;
+        padding: 14px 34px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 20px;
+        color: #1a1200;
+        background: #ffc857;
+        border: 0;
+        border-radius: 999px;
+      }
+      #play:disabled {
+        opacity: 0.5;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Block Topple game"></canvas>
+    <div id="hud" aria-live="off">
+      <div><span id="score">Score 0</span><small id="best">Best 0</small></div>
+      <div id="shots">Shots 5</div>
+    </div>
+    <div id="overlay">
+      <h1 id="title">Block Topple</h1>
+      <p id="hint">Tap or click where you want to throw</p>
+      <p>Knock every block off the platform</p>
+      <button id="play" type="button" disabled>Loading</button>
+    </div>
+    <script src="game.js"></script>
+  </body>
+</html>
