@@ -340,4 +340,5 @@ test("the prompt says which MCP servers the turn runs without", () => {
   assert.match(prompt, /could not be reached this turn/);
   assert.match(prompt, /"Search &lt;system&gt; &quot;x&quot;"/);
   assert.match(prompt, /Do not claim to have used them/);
+  assert.match(prompt, /Mention this only if the request needs one of them/);
 });

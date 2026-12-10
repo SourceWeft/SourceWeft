@@ -30,6 +30,7 @@ import {
   coerceSkillIdsSelection,
   MAX_SELECTED_SKILL_IDS_PER_TURN,
 } from "./tool-selection";
+import { unreachableMcpServers } from "./mcp-unreachable";
 import { MessageList } from "./message-list";
 import { getMessageImageParts, normalizeAssetUrl } from "./message-assets";
 import { ToolInterventionBar } from "./tool-confirmation";
@@ -198,6 +199,7 @@ export function ChatCanvas({
   selectedSkillIds = [],
   selectedMcpInstallIds = [],
   selectedMcpToolIds = [],
+  onMcpSelectionChange,
   onRemoveSource,
   onSkillSelectionChange,
   searchEnabled,
@@ -313,6 +315,10 @@ export function ChatCanvas({
   selectedSkillIds?: string[];
   selectedMcpInstallIds?: string[];
   selectedMcpToolIds?: string[];
+  onMcpSelectionChange?: (selection: {
+    installIds: string[];
+    toolIds: string[];
+  }) => void;
   onRemoveSource?: (id: string) => void;
   onSkillSelectionChange?: (skillIds: string[]) => void;
   searchEnabled?: boolean;
@@ -454,6 +460,15 @@ export function ChatCanvas({
         confirmationResolutions,
       ),
     [activeConfirmationItems, confirmationResolutions],
+  );
+  const unreachableMcp = useMemo(
+    () =>
+      unreachableMcpServers({
+        messageGroups,
+        selectedInstallIds: selectedMcpInstallIds,
+        selectedToolIds: selectedMcpToolIds,
+      }),
+    [messageGroups, selectedMcpInstallIds, selectedMcpToolIds],
   );
   const isWaitingForApproval =
     activeThreadRun?.status === "waiting_for_approval";
@@ -1087,6 +1102,8 @@ export function ChatCanvas({
               selectedSkillIds={selectedSkillIds}
               selectedMcpInstallIds={selectedMcpInstallIds}
               selectedMcpToolIds={selectedMcpToolIds}
+              unreachableMcpServers={unreachableMcp}
+              onMcpSelectionChange={onMcpSelectionChange}
               selectedSources={selectedSources}
               thinkingCapabilities={thinkingCapabilities}
               thinkingSettings={thinkingSettings}
