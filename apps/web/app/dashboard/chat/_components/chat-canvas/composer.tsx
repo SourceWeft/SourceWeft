@@ -1,3 +1,4 @@
+import type { McpUnavailableServer } from "@sourceweft/contracts";
 import type { AgentContinuationInputBuilder } from "./agent-run-continuation";
 import {
   readChatDraft,
@@ -25,6 +26,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   X,
+  Unplug,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -448,6 +450,8 @@ function ComposerBody({
   selectedSkillIds = [],
   selectedMcpInstallIds = [],
   selectedMcpToolIds = [],
+  unreachableMcpServers = [],
+  onMcpSelectionChange,
   capabilityCatalog,
   onRemoveSource,
   onSkillSelectionChange,
@@ -502,6 +506,12 @@ function ComposerBody({
   selectedSkillIds?: string[];
   selectedMcpInstallIds?: string[];
   selectedMcpToolIds?: string[];
+  /** Selected MCP servers the latest reply was written without. */
+  unreachableMcpServers?: McpUnavailableServer[];
+  onMcpSelectionChange?: (selection: {
+    installIds: string[];
+    toolIds: string[];
+  }) => void;
   capabilityCatalog?: CapabilityCatalog | null;
   onRemoveSource?: (id: string) => void;
   onSkillSelectionChange?: (skillIds: string[]) => void;
@@ -1795,12 +1805,23 @@ function ComposerBody({
                       variant={optionCount > 0 ? "secondary" : "ghost"}
                     >
                       <SlidersHorizontal className="size-3.5" />
-                      {optionCount > 0 ? (
+                      {unreachableMcpServers.length > 0 ? (
+                        <span
+                          className="-top-0.5 -right-0.5 absolute flex size-3 items-center justify-center rounded-full bg-amber-500 font-semibold text-[8px] text-white"
+                          data-testid="composer-mcp-unreachable-badge"
+                        >
+                          !
+                        </span>
+                      ) : optionCount > 0 ? (
                         <span className="-top-0.5 -right-0.5 absolute flex size-3 items-center justify-center rounded-full bg-primary text-[8px] text-primary-foreground">
                           {optionCount}
                         </span>
                       ) : null}
-                      <span className="sr-only">{t("composer.options")}</span>
+                      <span className="sr-only">
+                        {unreachableMcpServers.length > 0
+                          ? t("composer.mcpUnreachable.buttonLabel")
+                          : t("composer.options")}
+                      </span>
                     </PromptInputButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-64 p-1">
@@ -1808,6 +1829,60 @@ function ComposerBody({
                       {t("composer.options")}
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    {unreachableMcpServers.length > 0 ? (
+                      <>
+                        <div
+                          className="space-y-1.5 px-2 py-1.5"
+                          data-testid="composer-mcp-unreachable"
+                          role="status"
+                        >
+                          {unreachableMcpServers.map((server) => {
+                            const installId = server.installId;
+                            const canTurnOff =
+                              Boolean(onMcpSelectionChange) &&
+                              installId !== undefined &&
+                              selectedMcpInstallIds.includes(installId);
+                            return (
+                              <div
+                                className="flex min-w-0 items-center gap-2 text-xs"
+                                key={installId ?? server.name}
+                              >
+                                <Unplug className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-foreground">
+                                    {server.name}
+                                  </span>
+                                  <span className="block text-[11px] text-muted-foreground">
+                                    {t("composer.mcpUnreachable.status")}
+                                  </span>
+                                </span>
+                                {canTurnOff ? (
+                                  <button
+                                    className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    onClick={() =>
+                                      onMcpSelectionChange?.({
+                                        installIds:
+                                          selectedMcpInstallIds.filter(
+                                            (id) => id !== installId,
+                                          ),
+                                        toolIds: selectedMcpToolIds,
+                                      })
+                                    }
+                                    type="button"
+                                  >
+                                    {t("composer.mcpUnreachable.turnOff")}
+                                  </button>
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                          <p className="text-[11px] text-muted-foreground">
+                            {t("composer.mcpUnreachable.retryHint")}
+                          </p>
+                        </div>
+                        <DropdownMenuSeparator />
+                      </>
+                    ) : null}
                     {connectorTypes.map((connectorType) => {
                       const toolNames =
                         getConnectorAgentToolNames(connectorType);
@@ -2867,10 +2942,14 @@ function DraftMirror({
   const t = useTranslations("dashboardChatCanvas");
   const { textInput, attachments } = usePromptInputController();
   const [status, setStatus] = useState("saved");
-  useLayoutEffect(() => registerChatDraftFlusher(async () => {
-    if (paused) throw new Error("A draft submission is still in progress.");
-    await writeChatDraft(draftKey, textInput.value, attachments.files);
-  }), [draftKey, paused, textInput.value, attachments.files]);
+  useLayoutEffect(
+    () =>
+      registerChatDraftFlusher(async () => {
+        if (paused) throw new Error("A draft submission is still in progress.");
+        await writeChatDraft(draftKey, textInput.value, attachments.files);
+      }),
+    [draftKey, paused, textInput.value, attachments.files],
+  );
   useEffect(() => {
     if (paused) return;
     let live = true;

@@ -2342,6 +2342,12 @@
       }
     },
     "composer": {
+      "mcpUnreachable": {
+        "buttonLabel": "選項。有 MCP 伺服器連不上。",
+        "status": "連不上",
+        "turnOff": "關閉",
+        "retryHint": "上一次回覆沒有用到它。傳送下一則訊息時會再試一次。"
+      },
       "readPage": "讀取網頁",
       "screenshot": "截圖",
       "webPageSave": "儲存為來源",
@@ -2819,9 +2825,6 @@
       "finalizing": "正在整理最終進度總結。",
       "budget": "每個 Agent：一般 {normalLimit} 步 + 收尾 {closingLimit} 步。",
       "usage": "已用：一般 {normalSteps} 步，收尾 {closingSteps} 步。"
-    },
-    "mcpUnavailable": {
-      "notice": "以下 MCP 伺服器連不上，其工具本次不可用：{servers}。"
     },
     "stepLimit": {
       "title": "本次執行已達到步數上限",

@@ -2342,6 +2342,12 @@
       }
     },
     "composer": {
+      "mcpUnreachable": {
+        "buttonLabel": "Options. An MCP server could not be reached.",
+        "status": "Couldn't connect",
+        "turnOff": "Turn off",
+        "retryHint": "Not used in the last reply. It is tried again with your next message."
+      },
       "readPage": "Read page",
       "screenshot": "Screenshot",
       "webPageSave": "Save as source",
@@ -2819,9 +2825,6 @@
       "finalizing": "Preparing a final progress summary.",
       "budget": "Per agent: {normalLimit} working steps + {closingLimit} closing steps.",
       "usage": "Used: {normalSteps} working steps, {closingSteps} closing steps."
-    },
-    "mcpUnavailable": {
-      "notice": "These MCP servers could not be reached, so their tools were unavailable: {servers}."
     },
     "stepLimit": {
       "title": "Run step limit reached",

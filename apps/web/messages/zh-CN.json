@@ -2333,6 +2333,12 @@
       }
     },
     "composer": {
+      "mcpUnreachable": {
+        "buttonLabel": "选项。有 MCP 服务器连不上。",
+        "status": "连不上",
+        "turnOff": "关闭",
+        "retryHint": "上一次回复没有用到它。发送下一条消息时会再试一次。"
+      },
       "readPage": "读取网页",
       "screenshot": "截图",
       "webPageSave": "保存为来源",
@@ -2810,9 +2816,6 @@
       "finalizing": "正在整理最终进度总结。",
       "budget": "每个 Agent：常规 {normalLimit} 步 + 收尾 {closingLimit} 步。",
       "usage": "已用：常规 {normalSteps} 步，收尾 {closingSteps} 步。"
-    },
-    "mcpUnavailable": {
-      "notice": "以下 MCP 服务器连不上，其工具本次不可用：{servers}。"
     },
     "stepLimit": {
       "title": "本次运行已达到步数上限",
