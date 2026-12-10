@@ -182,7 +182,7 @@ export const BROWSER_ERROR_MESSAGES: Record<BrowserErrorCode, string> = {
   RESTRICTED_PAGE:
     "This page cannot be read in the browser (a browser-internal page, a blocked frame, or a non-http page). Tell the person; do not try another method.",
   STOPPED_BY_USER:
-    "The person stopped the browser for this chat. Only they can resume it from the extension — do not call browser tools again until they do.",
+    "The person stopped the browser. Do not call browser tools again in this turn; they can ask again in a new message.",
   HANDOFF_REQUIRED:
     "This page needs the person themselves (a sign-in, a verification code, a payment, or a sensitive field). Use browser_handoff to pass the tab to them and then wait.",
   TIMEOUT:

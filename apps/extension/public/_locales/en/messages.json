@@ -93,16 +93,16 @@
     "message": "No chat is open to attach it to."
   },
   "browserControlEntry": {
-    "message": "Browser control"
+    "message": "Browser settings"
   },
   "controlTitle": {
-    "message": "Browser control"
+    "message": "Browser settings"
   },
   "controlWhat": {
-    "message": "When this is on, SourceWeft can use this browser in the chats where you choose it: open web pages, read them, scroll and take screenshots, including on sites you are signed in to."
+    "message": "After you connect this browser, SourceWeft can use it in the chats where you choose it: open web pages, read them, scroll and take screenshots, including on sites you are signed in to."
   },
   "controlAsk": {
-    "message": "It asks you before using each new site. For this, Chrome asks you once to let the extension access all sites."
+    "message": "It asks you before using each new site, unless you choose to skip approvals."
   },
   "controlWhere": {
     "message": "The page text and screenshots it takes become part of the chat. They are sent to SourceWeft and to the model provider that answers your chat."
@@ -110,20 +110,29 @@
   "controlDebugger": {
     "message": "While it works on a page, Chrome may show a notice that SourceWeft is debugging this browser."
   },
-  "controlOff": {
-    "message": "Browser control is off."
+  "modeLabel": {
+    "message": "Before a new site"
   },
-  "controlOn": {
-    "message": "Browser control is on."
+  "modeAsk": {
+    "message": "Ask me before each new site"
   },
-  "controlTurnOn": {
-    "message": "Turn on"
+  "modeSkip": {
+    "message": "Skip approvals"
   },
-  "controlTurnOff": {
-    "message": "Turn off"
+  "skipWarning": {
+    "message": "SourceWeft will read any site in this browser without asking, including sites you are signed in to. Blocked sites stay blocked."
   },
-  "controlDeclined": {
-    "message": "Chrome did not allow access to all sites, so browser control stays off."
+  "skipConfirm": {
+    "message": "Skip approvals"
+  },
+  "skipCancel": {
+    "message": "Cancel"
+  },
+  "accessMissing": {
+    "message": "SourceWeft no longer has access to all sites in this browser. Restore it to keep using browser control."
+  },
+  "accessRestore": {
+    "message": "Restore access"
   },
   "controlConnectionTitle": {
     "message": "Your account"
@@ -139,9 +148,6 @@
   },
   "controlConnecting": {
     "message": "Connecting…"
-  },
-  "controlPaused": {
-    "message": "Not connected while browser control is off."
   },
   "controlConnect": {
     "message": "Connect"
@@ -203,6 +209,15 @@
   "siteExpired": {
     "message": "This request is no longer open, so nothing can be allowed from this window. You can close it."
   },
+  "panelConnect": {
+    "message": "Connect this browser"
+  },
+  "panelConnectDismiss": {
+    "message": "Hide"
+  },
+  "panelConnectFailed": {
+    "message": "This browser could not be connected. Try again."
+  },
   "controlAllowedTitle": {
     "message": "Sites you always allow"
   },
@@ -229,27 +244,6 @@
   },
   "controlRemove": {
     "message": "Remove"
-  },
-  "controlActivityTitle": {
-    "message": "Tabs in use"
-  },
-  "controlActivityEmpty": {
-    "message": "No tab is in use right now."
-  },
-  "controlStop": {
-    "message": "Stop"
-  },
-  "controlStoppedTitle": {
-    "message": "Stopped conversations"
-  },
-  "controlStoppedEmpty": {
-    "message": "None."
-  },
-  "controlResume": {
-    "message": "Resume"
-  },
-  "controlConversation": {
-    "message": "A conversation"
   },
   "menuHandToAgent": {
     "message": "Hand this tab to SourceWeft"

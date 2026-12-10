@@ -93,16 +93,16 @@
     "message": "没有可以附加的对话。"
   },
   "browserControlEntry": {
-    "message": "浏览器操作"
+    "message": "浏览器设置"
   },
   "controlTitle": {
-    "message": "浏览器操作"
+    "message": "浏览器设置"
   },
   "controlWhat": {
-    "message": "开启后，在你选用了本浏览器的对话中，SourceWeft 可以使用它：打开网页、读取内容、滚动和截图，也包括你已登录的网站。"
+    "message": "连接本浏览器后，在你选用了它的对话中，SourceWeft 可以使用它：打开网页、读取内容、滚动和截图，也包括你已登录的网站。"
   },
   "controlAsk": {
-    "message": "使用每个新网站前会先征得你的同意。为此，Chrome 会请你一次性允许本扩展访问所有网站。"
+    "message": "使用每个新网站前会先征得你的同意，除非你选择跳过授权。"
   },
   "controlWhere": {
     "message": "读取的网页文字和截图会进入对话，并发送给 SourceWeft 以及为你的对话生成回答的模型服务商。"
@@ -110,20 +110,29 @@
   "controlDebugger": {
     "message": "操作网页时，Chrome 可能会显示提示，说明 SourceWeft 正在调试此浏览器。"
   },
-  "controlOff": {
-    "message": "浏览器操作已关闭。"
+  "modeLabel": {
+    "message": "使用新网站前"
   },
-  "controlOn": {
-    "message": "浏览器操作已开启。"
+  "modeAsk": {
+    "message": "每个新网站都先询问我"
   },
-  "controlTurnOn": {
-    "message": "开启"
+  "modeSkip": {
+    "message": "跳过授权"
   },
-  "controlTurnOff": {
-    "message": "关闭"
+  "skipWarning": {
+    "message": "SourceWeft 将无需询问即可读取本浏览器中的任何网站，包括你已登录的网站。已屏蔽的网站仍然屏蔽。"
   },
-  "controlDeclined": {
-    "message": "Chrome 未授予访问所有网站的权限，浏览器操作保持关闭。"
+  "skipConfirm": {
+    "message": "跳过授权"
+  },
+  "skipCancel": {
+    "message": "取消"
+  },
+  "accessMissing": {
+    "message": "SourceWeft 已无法访问本浏览器中的所有网站。请恢复访问以继续使用浏览器操作。"
+  },
+  "accessRestore": {
+    "message": "恢复访问"
   },
   "controlConnectionTitle": {
     "message": "你的账号"
@@ -139,9 +148,6 @@
   },
   "controlConnecting": {
     "message": "正在连接……"
-  },
-  "controlPaused": {
-    "message": "浏览器操作关闭时不会连接。"
   },
   "controlConnect": {
     "message": "连接"
@@ -203,6 +209,15 @@
   "siteExpired": {
     "message": "这个请求已经结束，无法再从此窗口授予权限。可以关闭此窗口。"
   },
+  "panelConnect": {
+    "message": "连接此浏览器"
+  },
+  "panelConnectDismiss": {
+    "message": "收起"
+  },
+  "panelConnectFailed": {
+    "message": "无法连接此浏览器，请重试。"
+  },
   "controlAllowedTitle": {
     "message": "始终允许的网站"
   },
@@ -229,27 +244,6 @@
   },
   "controlRemove": {
     "message": "移除"
-  },
-  "controlActivityTitle": {
-    "message": "正在使用的页面"
-  },
-  "controlActivityEmpty": {
-    "message": "当前没有正在使用的页面。"
-  },
-  "controlStop": {
-    "message": "停止"
-  },
-  "controlStoppedTitle": {
-    "message": "已停止的对话"
-  },
-  "controlStoppedEmpty": {
-    "message": "无。"
-  },
-  "controlResume": {
-    "message": "恢复"
-  },
-  "controlConversation": {
-    "message": "某个对话"
   },
   "menuHandToAgent": {
     "message": "把此页面交给 SourceWeft"

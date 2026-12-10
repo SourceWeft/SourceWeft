@@ -263,6 +263,9 @@ class ContentThreadStreamService {
     }
     const prepared = prepareResult.prepared;
     const preparedOptions = await options.onPrepared?.(prepared);
+    if (preparedOptions?.assistantMessageId) {
+      prepared.assistantPlaceholderId = preparedOptions.assistantMessageId;
+    }
     const assistantMessageId =
       prepared.assistantMessageId ??
       preparedOptions?.assistantMessageId ??

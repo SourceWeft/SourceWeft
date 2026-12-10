@@ -9,7 +9,7 @@ import {
  * The agent's own tab group and the records of which tabs it controls (Issue
  * #810, Chrome only). A tab is controlled only if it has a record and still
  * sits in the group: dragging it out ends control, and dragging an unrecorded
- * tab in grants nothing. Not unit tested; confirmed by the manual checklist.
+ * tab in grants nothing. Mostly confirmed by the manual checklist rather than unit tests.
  */
 
 const GROUP_TITLE = "SourceWeft";
@@ -255,6 +255,24 @@ export function createTabGroup(session: StorageArea) {
     },
 
     forget,
+
+    /** The marker's Stop on a tab: returns the chat to stop. A handed-over tab
+     * no chat has claimed is let go here instead (record and marker, not the
+     * tab), in one change so that no chat can claim it in between. */
+    async stopFromMarker(tabId: number): Promise<string | null> {
+      let threadId: string | null = null;
+      let released = false;
+      await updateControlledTabs(session, (tabs) =>
+        tabs.filter((record) => {
+          if (record.tabId !== tabId) return true;
+          threadId = record.threadId;
+          released = record.threadId === null;
+          return !released;
+        }),
+      );
+      if (released) await removeMarker(tabId);
+      return threadId;
+    },
 
     async closeTab(tabId: number): Promise<void> {
       suppressed.add(tabId);

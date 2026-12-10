@@ -8,6 +8,31 @@
   </head>
   <body>
     <header id="panel-bar">
+      <!-- The extension's own browser controls; filled in the Chrome build only.
+           First, so that a capture notice never moves its buttons. -->
+      <div id="browser-bar" hidden>
+        <div id="browser-connect" class="browser-row" hidden>
+          <button id="browser-connect-button" type="button"></button>
+          <button id="browser-connect-dismiss" type="button"></button>
+          <span id="browser-connect-error" role="alert"></span>
+        </div>
+        <div id="browser-access" class="browser-row" hidden>
+          <span id="browser-access-text" role="status"></span>
+          <button id="browser-access-restore" type="button"></button>
+        </div>
+        <div id="browser-mode" class="browser-row" hidden>
+          <label id="browser-mode-label" for="browser-mode-select"></label>
+          <select id="browser-mode-select">
+            <option id="browser-mode-ask" value="ask"></option>
+            <option id="browser-mode-skip" value="skip"></option>
+          </select>
+          <div id="browser-mode-confirm" class="browser-row" hidden>
+            <span id="browser-mode-warning" role="alert"></span>
+            <button id="browser-mode-confirm-skip" type="button"></button>
+            <button id="browser-mode-cancel-skip" type="button"></button>
+          </div>
+        </div>
+      </div>
       <div id="capture-bar" hidden>
         <span id="capture-status" role="status"></span>
         <button id="save-link" type="button" hidden></button>

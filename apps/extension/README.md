@@ -10,9 +10,8 @@ control (Chrome only); it holds no session token.
   records right-click requests
 - `entrypoints/extract.ts`: the script injected into a page the user asked about
 - `entrypoints/sidepanel/`: the frame, with loading, offline and retry states
-- `entrypoints/browser-control/`: the page that turns browser control on,
-  connects this browser to an account, lists the user's sites, and stops or
-  resumes the conversations driving this browser
+- `entrypoints/browser-control/`: the browser settings page — connect or
+  disconnect this browser, choose the approval mode, and list the user's sites
 - `entrypoints/permission/`: the window that asks before a new site
 - `entrypoints/stop-badge.ts`: the in-page marker with a Stop button, injected
   into a controlled tab
@@ -58,21 +57,32 @@ Buttons in the app's chat box, the right-click menu and the shortcut attach a
 page's text, a selection or a screenshot to the chat, or save a link as a
 source. The first capture asks for consent. The icon, menu and shortcut grant
 `activeTab`. The chat box buttons send the extension a request naming only
-"read" or "screenshot": it asks once for the optional all-sites permission and
-once for each site, in its own interface, and reads only the active tab.
+"read" or "screenshot": it asks once for each site, in its own interface, and
+reads only the active tab. The all-sites permission this needs is granted at
+install on Chrome; other builds ask for it the first time a chat box button is
+used.
 
 ## Browser control
 
-Chrome 125 or later only; the Edge build has none of it. Its page is the extension's
-options page: "Browser control" in the icon's right-click menu opens it, as does
-Chrome's own Options item. Turning it on asks for the optional all-sites
-permission, and connecting pairs the browser with the signed-in account (PKCE, through
-`chrome.identity`). The credential is kept in `storage.local` and is good only
-for the browser gateway, a WebSocket the service worker holds open while browser
-control is on; while it is off there is no socket. Disconnecting deletes the
-local credential; the account lists the browser until it is also disconnected in
-the web settings. Pairing and the gateway need the deployment's
-`AUTH_EXTENSION_ID`.
+Chrome 125 or later only; the Edge build has none of it. Its settings page is the
+extension's options page: "Browser settings" in the icon's right-click menu opens
+it, as does Chrome's own Options item. All sites are granted at install, so there
+is no on/off switch: browser control is usable once this browser is paired and
+still holds that access. Connecting pairs the browser with the signed-in account
+(PKCE, through `chrome.identity`) from an extension page; the framed web app
+cannot start it. The credential is kept in `storage.local` and is good only for
+the browser gateway, a WebSocket the service worker holds open while control is
+usable; otherwise there is no socket. Disconnecting deletes the local credential
+and returns the approval mode to the default; the account lists the browser until
+it is also disconnected in the web settings. If the user takes site access back
+in Chrome, control is unusable until it is restored from the settings page.
+Pairing and the gateway need the deployment's `AUTH_EXTENSION_ID`.
+
+The approval mode decides what happens before a new site: "ask" (the default)
+opens the per-site question; "skip approvals" lets the agent use any site that is
+not blocked without asking, and is chosen only after an in-page confirmation. The
+block lists, the bar on SourceWeft's own hosts and the Web Store, and the
+backend's own tool confirmations all still hold in either mode.
 
 ### Sites
 
@@ -101,22 +111,26 @@ left out of a read and stops a screenshot.
 Agent tabs live in their own tab group, open in the background, and carry a
 marker with a Stop button (a closed shadow root that reads nothing); the marker
 reappears after a navigation while the agent still holds the tab. The user can
-also right-click a tab to hand it to SourceWeft (only while control is on and
-paired). A handed-over tab belongs to the user again: its marker is removed and
+also right-click a tab to hand it to SourceWeft (only while this browser is
+paired and has site access). A handed-over tab belongs to the user again: its marker is removed and
 never returns on navigation. A run's end closes the intermediate tabs, keeps
 the last one and any handed over, and detaches the debugger.
 
 ### Stopping
 
-The Stop button, the control page, and clicking Cancel on Chrome's debugging
-banner stop that conversation: its running calls abort at once, the debugger
-detaches, and every later call returns `STOPPED_BY_USER` until the user resumes
-it on the control page. Closing a controlled tab stops the conversation too,
-but only while it has an active run (a call it has not yet ended); a page kept
-after the run ended is simply tidied away. Nothing the agent sends resumes a
-stop.
+The in-page Stop button and clicking Cancel on Chrome's debugging banner stop
+that conversation: its running calls abort at once, the debugger detaches, and
+every later call in the same run returns `STOPPED_BY_USER`. A stop lasts only to
+the end of the current run; the conversation's next run (a new message from the
+user) is free to act again, and nothing the agent sends shortens or extends the
+stop. Closing a controlled tab stops the conversation too, but only while it has
+an active run (a call it has not yet ended); a page kept after the run ended is
+simply tidied away. On a right-clicked tab that no conversation has used yet,
+Stop only lets go of it: the marker goes, the tab stays open, and no
+conversation can claim it.
 
-Turning control off, disconnecting, or a revoked credential detaches every tab,
-clears all "once" grants, and forgets the controlled-tab records and the agent
-group, so nothing carries into a later session. Pairing a different account
-also clears the always-allow list (the block list and any stops stay).
+Disconnecting, or a revoked credential, or site access taken back in Chrome
+detaches every tab, clears all "once" grants, and forgets the controlled-tab
+records and the agent group, so nothing carries into a later session. Pairing a
+different account clears the always-allow list and resets the approval mode (the
+block list stays).

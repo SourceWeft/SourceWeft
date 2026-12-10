@@ -17,3 +17,10 @@ test("the browser extension's data use is held to the store's Limited Use", () =
   expect(text).toContain("Chrome Web Store User Data Policy");
   expect(text).toContain("including the Limited Use requirements");
 });
+
+// The text must match how the extension grants and asks for access.
+test("the extension section describes connecting and approvals", () => {
+  const text = renderToStaticMarkup(<PrivacyPolicyPage />);
+  expect(text).not.toContain("off until you turn it on");
+  expect(text).toContain("skip approvals");
+});

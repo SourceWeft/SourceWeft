@@ -15,19 +15,24 @@ async function load(path) {
 }
 
 const {
+  addStoppedThread,
   allowSite,
   allowSiteOnce,
   blockSite,
   clearThreadRun,
   clearThreadRuns,
   hasActiveRun,
+  isThreadStopped,
+  migrateControlState,
   noteCall,
+  readCredential,
   readOnceSites,
+  readPermissionMode,
   readSiteLists,
-  readStoppedThreads,
   reconcilePairedUser,
   runIdOf,
-  saveStoppedThreads,
+  saveCredential,
+  setPermissionMode,
 } = await load("../lib/control-state.ts");
 
 function memoryArea() {
@@ -98,7 +103,6 @@ test("pairing a different account clears the allow list only", async () => {
   const local = memoryArea();
   await allowSite(local, "https://keep.example");
   await blockSite(local, "ads.example");
-  await saveStoppedThreads(local, new Set(["t1"]));
 
   // First pairing records the account and clears nothing.
   await reconcilePairedUser(local, "user-1");
@@ -112,11 +116,82 @@ test("pairing a different account clears the allow list only", async () => {
     "https://keep.example",
   ]);
 
-  // Pairing a different account clears the always-allow list; block list and
-  // stopped threads stay.
+  // Pairing a different account clears the always-allow list; the block list stays.
   await reconcilePairedUser(local, "user-2");
   const lists = await readSiteLists(local);
   assert.deepEqual(lists.allowed, []);
   assert.deepEqual(lists.blocked, ["ads.example"]);
-  assert.deepEqual(await readStoppedThreads(local), ["t1"]);
+});
+
+test("a stop holds for its run only", async () => {
+  const session = memoryArea();
+  await noteCall(session, "t1", "turnA");
+  await addStoppedThread(session, "t1");
+  assert.equal(await isThreadStopped(session, "t1"), true);
+  await clearThreadRun(session, "t1");
+  await noteCall(session, "t1", "turnA"); // the same turn resumes after a pause
+  assert.equal(await isThreadStopped(session, "t1"), true);
+  await noteCall(session, "t1", "turnB");
+  assert.equal(await isThreadStopped(session, "t1"), false);
+});
+
+test("stopping with no active run records nothing", async () => {
+  const session = memoryArea();
+  await addStoppedThread(session, "t1");
+  assert.equal(await isThreadStopped(session, "t1"), false);
+  // A run started afterwards is not retroactively stopped.
+  await noteCall(session, "t1", "turnX");
+  assert.equal(await isThreadStopped(session, "t1"), false);
+});
+
+test("the permission mode defaults to ask and persists skip", async () => {
+  const local = memoryArea();
+  assert.equal(await readPermissionMode(local), "ask");
+  await setPermissionMode(local, "skip");
+  assert.equal(await readPermissionMode(local), "skip");
+  await setPermissionMode(local, "ask");
+  assert.equal(await readPermissionMode(local), "ask");
+});
+
+test("pairing a different account also resets the mode to ask", async () => {
+  const local = memoryArea();
+  await setPermissionMode(local, "skip");
+  // First pairing records the account and keeps the chosen mode.
+  await reconcilePairedUser(local, "user-1");
+  assert.equal(await readPermissionMode(local), "skip");
+  // Switching accounts resets to ask.
+  await reconcilePairedUser(local, "user-2");
+  assert.equal(await readPermissionMode(local), "ask");
+});
+
+test("upgrade drops the credential of a browser that was switched off", async () => {
+  const credential = { id: "d", userId: "u", token: "t" };
+
+  // Switched off before the upgrade: the credential is dropped.
+  const off = memoryArea();
+  await off.set({ browserEnabled: false });
+  await saveCredential(off, credential);
+  await off.set({ browserStoppedThreads: ["t1"] });
+  await migrateControlState(off);
+  assert.equal(await readCredential(off), null);
+  assert.equal((await off.get("browserEnabled")).browserEnabled, undefined);
+  assert.equal(
+    (await off.get("browserStoppedThreads")).browserStoppedThreads,
+    undefined,
+  );
+
+  // On, or never set: the credential stays; both retired keys still go.
+  for (const enabled of [true, undefined]) {
+    const area = memoryArea();
+    if (enabled !== undefined) await area.set({ browserEnabled: enabled });
+    await saveCredential(area, credential);
+    await area.set({ browserStoppedThreads: ["t1"] });
+    await migrateControlState(area);
+    assert.deepEqual(await readCredential(area), credential);
+    assert.equal((await area.get("browserEnabled")).browserEnabled, undefined);
+    assert.equal(
+      (await area.get("browserStoppedThreads")).browserStoppedThreads,
+      undefined,
+    );
+  }
 });

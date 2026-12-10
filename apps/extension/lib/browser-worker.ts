@@ -2,13 +2,11 @@ import {
   type ActionDeps,
   runAction,
   runEndCleanup,
-  resumeThread,
   stopThreads,
 } from "./actions";
 import { BLOCKED_SITES } from "./blocked-sites";
 import {
   CREDENTIAL_KEY,
-  ENABLED_KEY,
   STATUS_KEY,
   addStoppedThread,
   allowSite,
@@ -20,15 +18,15 @@ import {
   dropAllOnceSites,
   dropOnceSites,
   hasActiveRun,
-  isEnabled,
   isThreadStopped,
+  migrateControlState,
   noteCall,
   readCredential,
   readOnceSites,
+  readPermissionMode,
   readSiteLists,
-  removeStoppedThread,
   runIdOf,
-  setEnabled,
+  setPermissionMode,
 } from "./control-state";
 import { createDebuggerSession } from "./debugger-session";
 import {
@@ -54,12 +52,11 @@ const ALARM = "browserGateway";
 /** The stop button in the in-page marker sends this; it is kept in step with
  * the literal in `entrypoints/stop-badge.ts`, which cannot import from here. */
 const BADGE_STOP_MESSAGE = "sourceweft:browser-stop";
-export const CONTROL_STOP_MESSAGE = "sourceweft:control-stop";
-export const CONTROL_RESUME_MESSAGE = "sourceweft:control-resume";
 
-/** On means switched on and still holding the all-sites permission. */
+/** Usable means this browser is paired and still holds the all-sites
+ * permission. There is no on/off switch: a credential plus access is enough. */
 export const isBrowserControlOn = async () =>
-  (await isEnabled(chrome.storage.local)) &&
+  (await readCredential(chrome.storage.local)) !== null &&
   (await chrome.permissions.contains(ALL_SITES));
 
 /** Wires the site question to its window. What it returns is what
@@ -97,6 +94,7 @@ function setUpSiteAccess(ownOrigins: string[]): SiteAccessDeps {
     prompts,
     ownOrigins,
     builtInBlocked: Object.values(BLOCKED_SITES).flat(),
+    readMode: () => readPermissionMode(local),
     readSites: () => readSiteLists(local),
     readOnceSites: (threadId) => readOnceSites(session, threadId),
     allowSiteOnce: (threadId, origin) =>
@@ -117,6 +115,10 @@ export function setUpBrowserControl() {
   const local = chrome.storage.local;
   const session = chrome.storage.session;
   const markStarted = createStartedCalls(session);
+  // One-time cleanup of pre-#810 state (drops the credential of a browser the
+  // user had switched off). Every path that reads whether control is usable
+  // awaits this first, so the old switch cannot leak through.
+  const migrated = migrateControlState(local);
 
   const siteAccess = setUpSiteAccess([webOrigin, apiOrigin]);
   const debuggerSession = createDebuggerSession();
@@ -131,7 +133,7 @@ export function setUpBrowserControl() {
     null;
 
   const actionDeps: ActionDeps = {
-    isStopped: (threadId) => isThreadStopped(local, threadId),
+    isStopped: (threadId) => isThreadStopped(session, threadId),
     site: {
       check: (target, signal) => checkSiteAccess(target, signal, siteAccess),
       store: (threadId) => loadSiteStore(threadId, siteAccess),
@@ -185,8 +187,7 @@ export function setUpBrowserControl() {
         signal.addEventListener("abort", onAbort, { once: true });
       }),
     stop: {
-      record: (threadId) => addStoppedThread(local, threadId),
-      unrecord: (threadId) => removeStoppedThread(local, threadId),
+      record: (threadId) => addStoppedThread(session, threadId),
       abort: (threadId) => gateway?.abortThread(threadId),
       detachThreadTabs: async (threadId) => {
         // Control of these tabs has ended, so the marker goes away too.
@@ -210,9 +211,9 @@ export function setUpBrowserControl() {
 
   const stop = (threadIds: string[]) => void stopThreads(threadIds, actionDeps);
 
-  // Turning control off, disconnecting, or a revoked credential detaches every
-  // tab and forgets all control state, so nothing survives into another
-  // account: the markers, the debugger, the controlled-tab records, the agent
+  // Disconnecting, a revoked credential, or all-sites access taken back
+  // detaches every tab and forgets all control state, so nothing survives into
+  // another account: the markers, the debugger, the controlled-tab records, the agent
   // group, and the active-run records.
   async function detachEverything() {
     for (const record of await tabGroup.allRecords())
@@ -223,10 +224,12 @@ export function setUpBrowserControl() {
   }
 
   const sync = keepGateway({
-    wanted: async () =>
-      (await isBrowserControlOn())
+    wanted: async () => {
+      await migrated;
+      return (await isBrowserControlOn())
         ? ((await readCredential(local))?.token ?? null)
-        : null,
+        : null;
+    },
     open: () => {
       gateway = connectGateway(
         {
@@ -277,31 +280,20 @@ export function setUpBrowserControl() {
   });
   const check = () => void sync();
 
-  // The in-page marker and the control page are the only trusted stop sources.
-  const controlUrl = chrome.runtime.getURL("/browser-control.html");
+  // The in-page marker's Stop button is the only message that stops a
+  // conversation; Chrome's debugging banner and closing a controlled tab are
+  // the other stop sources, each handled by its own listener below.
   chrome.runtime.onMessage.addListener((message, sender) => {
     const payload = (message ?? {}) as Record<string, unknown>;
-    const fromExtension = sender.id === chrome.runtime.id;
-    if (!fromExtension) return;
-    if (payload.type === BADGE_STOP_MESSAGE) {
-      // Only a controlled tab's own top-frame content script may stop it.
-      const tabId = sender.tab?.id;
-      if (tabId === undefined || sender.frameId) return;
-      void (async () => {
-        if (!(await tabGroup.hasRecord(tabId))) return;
-        const threadId = await tabGroup.threadOfTab(tabId);
-        if (threadId) stop([threadId]);
-      })();
-      return;
-    }
-    const page = sender.url?.split("?")[0];
-    if (page !== controlUrl) return;
-    const threadId =
-      typeof payload.threadId === "string" ? payload.threadId : "";
-    if (!threadId) return;
-    if (payload.type === CONTROL_STOP_MESSAGE) stop([threadId]);
-    else if (payload.type === CONTROL_RESUME_MESSAGE)
-      void resumeThread(threadId, actionDeps);
+    if (sender.id !== chrome.runtime.id) return;
+    if (payload.type !== BADGE_STOP_MESSAGE) return;
+    // Only a controlled tab's own top-frame content script may stop it.
+    const tabId = sender.tab?.id;
+    if (tabId === undefined || sender.frameId) return;
+    void (async () => {
+      const threadId = await tabGroup.stopFromMarker(tabId);
+      if (threadId) stop([threadId]);
+    })();
   });
 
   // A user closing a controlled tab stops its thread, but only while that
@@ -326,41 +318,46 @@ export function setUpBrowserControl() {
     })();
   });
 
-  // The marker reappears after a navigation finishes, unless the thread is
-  // stopped. A handed-over tab belongs to the user now, so it never gets the
-  // "SourceWeft is using this tab" marker back on navigation.
+  // The marker reappears after a navigation finishes, but only while the thread
+  // still has a live run that is not stopped: once the run ends the tab is kept
+  // for the user, so it is no longer marked "SourceWeft is using this tab". A
+  // handed-over tab belongs to the user now and never gets the marker back.
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status !== "complete") return;
     void (async () => {
       const record = await tabGroup.recordOf(tabId);
-      if (!record || record.kind === "handoff") return;
-      if (record.threadId && (await isThreadStopped(local, record.threadId)))
-        return;
+      if (!record || record.kind === "handoff" || !record.threadId) return;
+      if (!(await hasActiveRun(session, record.threadId))) return;
+      if (await isThreadStopped(session, record.threadId)) return;
       void tabGroup.showMarker(tabId);
     })();
   });
 
   local.onChanged.addListener((changes) => {
-    // Turning control off or disconnecting fails closed and detaches everything.
-    const disabled =
-      changes[ENABLED_KEY] && changes[ENABLED_KEY].newValue !== true;
+    // Disconnecting removes the credential; it fails closed, detaches
+    // everything, and returns the permission mode to its safe default.
     const disconnected =
       changes[CREDENTIAL_KEY] && changes[CREDENTIAL_KEY].newValue === undefined;
-    if (disabled || disconnected) {
+    if (disconnected) {
       void dropAllOnceSites(session);
       void detachEverything();
+      void setPermissionMode(local, "ask");
     }
-    if (changes[ENABLED_KEY] || changes[CREDENTIAL_KEY]) check();
+    if (changes[CREDENTIAL_KEY]) check();
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === ALARM) check();
   });
   chrome.runtime.onStartup.addListener(check);
   chrome.permissions.onAdded.addListener(check);
-  // Access taken back in Chrome's settings turns browser control off.
+  // Access taken back in Chrome's settings makes browser control unusable, so
+  // it fails closed and detaches everything, just like a disconnect.
   chrome.permissions.onRemoved.addListener(() => {
     void chrome.permissions.contains(ALL_SITES).then(async (granted) => {
-      if (!granted) await setEnabled(local, false);
+      if (!granted) {
+        void dropAllOnceSites(session);
+        await detachEverything();
+      }
       check();
     });
   });
@@ -368,9 +365,10 @@ export function setUpBrowserControl() {
 
   return {
     /** The right-click menu hands the active tab to the agent — but only while
-     * browser control is on and this browser is paired. */
+     * this browser is paired and holds the all-sites permission. */
     handToAgent: (tabId: number) =>
       void (async () => {
+        await migrated;
         if (!(await isBrowserControlOn())) return;
         if (!(await readCredential(local))) return;
         await tabGroup.adopt(tabId);

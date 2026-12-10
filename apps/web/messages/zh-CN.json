@@ -2494,7 +2494,7 @@
         "siteBlocked": "该网站在浏览器的屏蔽列表中。",
         "staleRef": "页面已发生变化，需要重新读取。",
         "restrictedPage": "该页面无法在浏览器中读取。",
-        "stopped": "你已停止该对话的浏览器。",
+        "stopped": "你停止了浏览器操作。",
         "handoffRequired": "该页面需要你来接管。",
         "timeout": "浏览器未在规定时间内响应。",
         "cancelled": "浏览器操作已取消。",
