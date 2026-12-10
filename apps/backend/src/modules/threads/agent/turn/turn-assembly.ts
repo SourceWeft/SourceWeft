@@ -31,7 +31,7 @@ import {
   loadRuntimeMemories,
 } from "../../../memory";
 import { createChatHistoryAgentTools } from "../chat-history-tools";
-import { createBrowserAgentTools } from "../browser/tools";
+import { browserTurnId, createBrowserAgentTools } from "../browser/tools";
 import {
   browserConnectorWriteToolNames,
   browserMemoryMutationToolNames,
@@ -1294,7 +1294,7 @@ export async function buildThreadAgentAssembly(
         deviceId: browserTurn.boundDeviceId,
         userId: prepared.userId,
         threadId: prepared.thread.id,
-        runId: prepared.threadRunId ?? prepared.runTraceId,
+        runId: browserTurnId(prepared),
         supportsImageInput: browserSupportsImageInput,
         images: fileImages,
         markUsed: () => markBrowserUsed(prepared.thread.id),

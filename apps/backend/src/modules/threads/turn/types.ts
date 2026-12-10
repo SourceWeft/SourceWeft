@@ -302,6 +302,9 @@ export type PreparedThreadTurn = {
   assistantMessageParentId: string | null;
   assistantMessageId: string | null;
   assistantMessageIdOverride: string | null;
+  /** The assistant message the host created for this turn. Set by the stream
+   * service from `onPrepared`, before the agent is assembled. */
+  assistantPlaceholderId?: string;
   profileAlias: string;
   modelAlias: string;
   providerModel: string;

@@ -36,7 +36,8 @@ export type TabRecord = {
 };
 
 export type ActionDeps = {
-  /** True once the user stopped this thread; nothing the agent sends resumes it. */
+  /** True while the user's stop still covers this thread's current run; it
+   * lasts only to the end of that run and nothing the agent sends resumes it. */
   isStopped(threadId: string): Promise<boolean>;
   site: {
     check(
@@ -106,7 +107,6 @@ export type ActionDeps = {
   wait(ms: number, signal: AbortSignal): Promise<void>;
   stop: {
     record(threadId: string): Promise<void>;
-    unrecord(threadId: string): Promise<void>;
     abort(threadId: string): void;
     detachThreadTabs(threadId: string): Promise<void>;
   };
@@ -499,8 +499,9 @@ async function handoffAction(
   return ok({ tabId });
 }
 
-/** Record the stop, abort the thread's running calls, and detach its tabs. May
- * cover several threads when one debugger detach took down several tabs. */
+/** Record the stop, abort the thread's running calls, and detach its tabs. The
+ * stop lasts only to the end of the current run; the next run is free to act.
+ * May cover several threads when one debugger detach took down several tabs. */
 export async function stopThreads(
   threadIds: string[],
   deps: ActionDeps,
@@ -510,14 +511,6 @@ export async function stopThreads(
     deps.stop.abort(threadId);
     await deps.stop.detachThreadTabs(threadId);
   }
-}
-
-/** Only the user, on the control page, clears a stop. */
-export async function resumeThread(
-  threadId: string,
-  deps: ActionDeps,
-): Promise<void> {
-  await deps.stop.unrecord(threadId);
 }
 
 /**

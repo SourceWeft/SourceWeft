@@ -80,6 +80,24 @@ input {
   font-size: 13px;
 }
 
+.choice {
+  margin: 4px 0;
+}
+
+.choice label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#mode-skip-warning {
+  font-size: 13px;
+}
+
+#mode-confirm[hidden] {
+  display: none;
+}
+
 a {
   color: LinkText;
 }

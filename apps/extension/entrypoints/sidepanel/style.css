@@ -30,6 +30,7 @@ iframe {
 
 #panel-bar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: flex-end;
@@ -40,6 +41,35 @@ iframe {
 
 /* Nothing to say: the app gets the whole panel. */
 #panel-bar:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+#browser-bar {
+  flex-basis: 100%;
+}
+
+.browser-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+#browser-bar select {
+  font: inherit;
+}
+
+#browser-mode-confirm,
+#browser-connect-error {
+  flex-basis: 100%;
+}
+
+#browser-connect-error {
+  text-align: end;
+}
+
+#browser-connect-error:empty {
   display: none;
 }
 
@@ -85,6 +115,8 @@ iframe {
 #retry[hidden],
 #ask[hidden],
 #capture-bar[hidden],
+#browser-bar[hidden],
+.browser-row[hidden],
 #save-link[hidden] {
   display: none;
 }

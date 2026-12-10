@@ -1,60 +1,50 @@
-import {
-  ALL_SITES,
-  CONTROL_RESUME_MESSAGE,
-  CONTROL_STOP_MESSAGE,
-  isBrowserControlOn,
-} from "../../lib/browser-worker";
+import { ALL_SITES } from "../../lib/browser-worker";
+import { connectThisBrowser } from "../../lib/connect";
 import {
   STATUS_KEY,
   blockSite,
   clearCredential,
-  readControlledTabs,
   readCredential,
   readSiteLists,
-  readStoppedThreads,
-  reconcilePairedUser,
   removeAllowedSite,
-  saveCredential,
-  setEnabled,
   unblockSite,
 } from "../../lib/control-state";
-import { browserName, pair } from "../../lib/pairing";
+import { bindModeControl } from "../../lib/mode-control";
 import { blockedHostFrom } from "../../lib/site-policy";
 import { targets } from "../../lib/targets";
 
-const { appUrl, webOrigin, apiOrigin } = targets(
+const { appUrl } = targets(
   (import.meta as unknown as { env: Record<string, string | undefined> }).env,
 );
 const local = chrome.storage.local;
-const session = chrome.storage.session;
 const text = (key: string) => chrome.i18n.getMessage(key);
 const byId = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
-const originOf = (address: string) => {
-  try {
-    return new URL(address).origin;
-  } catch {
-    return address;
-  }
-};
-
-const toggle = byId<HTMLButtonElement>("switch");
 const connect = byId<HTMLButtonElement>("connect");
+const restore = byId<HTMLButtonElement>("restore");
 const disconnect = byId<HTMLButtonElement>("disconnect");
-let on = false;
 let pairing = false;
+
+const mode = bindModeControl(
+  {
+    askRadio: byId<HTMLInputElement>("mode-ask"),
+    skipRadio: byId<HTMLInputElement>("mode-skip"),
+    confirm: byId<HTMLElement>("mode-confirm"),
+    confirmButton: byId<HTMLButtonElement>("mode-skip-confirm"),
+    cancelButton: byId<HTMLButtonElement>("mode-skip-cancel"),
+  },
+  { local },
+);
 
 const say = (key: string | null) => {
   byId("error").textContent = key ? text(key) : "";
 };
 
 async function render() {
-  on = await isBrowserControlOn();
   const paired = (await readCredential(local)) !== null;
+  const hasAccess = await chrome.permissions.contains(ALL_SITES);
   const status = (await chrome.storage.session.get(STATUS_KEY))[STATUS_KEY];
-  byId("switch-status").textContent = text(on ? "controlOn" : "controlOff");
-  toggle.textContent = text(on ? "controlTurnOff" : "controlTurnOn");
   byId("connection-status").textContent = text(
     pairing
       ? "controlConnecting"
@@ -62,77 +52,22 @@ async function render() {
         ? status === "revoked"
           ? "controlRevoked"
           : "controlNotPaired"
-        : !on
-          ? "controlPaused"
+        : !hasAccess
+          ? "accessMissing"
           : status === "connected"
             ? "controlConnected"
             : "controlConnecting",
   );
-  connect.hidden = !on || paired;
+  // Connect while unpaired; otherwise either restore access (if the user took
+  // it back in Chrome) or disconnect.
+  connect.hidden = paired;
   connect.disabled = pairing;
+  restore.hidden = !paired || hasAccess;
   disconnect.hidden = !paired;
   const sites = await readSiteLists(local);
   list("allowed", sites.allowed, (origin) => removeAllowedSite(local, origin));
   list("blocked", sites.blocked, (host) => unblockSite(local, host));
-  await renderActivity();
-}
-
-/** Tells the worker to stop or resume a conversation; only this page and the
- * in-page marker are trusted to ask. */
-const signal = (type: string, threadId: string) =>
-  void chrome.runtime.sendMessage({ type, threadId });
-
-function activityItem(
-  origins: string[],
-  buttonLabel: string,
-  onClick: () => void,
-) {
-  const item = document.createElement("li");
-  const names = document.createElement("span");
-  names.dir = "ltr";
-  names.textContent = origins.length
-    ? origins.join(", ")
-    : text("controlConversation");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.textContent = buttonLabel;
-  button.addEventListener("click", onClick);
-  item.append(names, button);
-  return item;
-}
-
-/** The conversations driving this browser, and the ones the user has stopped. */
-async function renderActivity() {
-  const records = await readControlledTabs(session);
-  const stopped = await readStoppedThreads(local);
-  const byThread = new Map<string, string[]>();
-  for (const record of records) {
-    if (record.threadId === null) continue;
-    const tab = await chrome.tabs.get(record.tabId).catch(() => undefined);
-    if (!tab) continue;
-    const origins = byThread.get(record.threadId) ?? [];
-    origins.push(originOf(tab.url ?? ""));
-    byThread.set(record.threadId, origins);
-  }
-  const active = [...byThread].filter(
-    ([threadId]) => !stopped.includes(threadId),
-  );
-  byId("activity-empty").hidden = active.length > 0;
-  byId("activity").replaceChildren(
-    ...active.map(([threadId, origins]) =>
-      activityItem(origins, text("controlStop"), () =>
-        signal(CONTROL_STOP_MESSAGE, threadId),
-      ),
-    ),
-  );
-  byId("stopped-empty").hidden = stopped.length > 0;
-  byId("stopped").replaceChildren(
-    ...stopped.map((threadId) =>
-      activityItem(byThread.get(threadId) ?? [], text("controlResume"), () =>
-        signal(CONTROL_RESUME_MESSAGE, threadId),
-      ),
-    ),
-  );
+  await mode.refresh();
 }
 
 /** One of the user's site lists, each entry with its remove button. */
@@ -159,46 +94,23 @@ function list(
   );
 }
 
-toggle.addEventListener("click", () => {
-  say(null);
-  if (on) {
-    void setEnabled(local, false);
-    return;
-  }
-  // Asked first thing in the click, where Chrome still accepts the request.
-  void chrome.permissions.request(ALL_SITES).then(async (granted) => {
-    if (!granted) say("controlDeclined");
-    await setEnabled(local, granted);
-    await render();
-  });
-});
-
 connect.addEventListener("click", () => {
   say(null);
   pairing = true;
   void render();
-  void pair({
-    webOrigin,
-    apiOrigin,
-    redirectUrl: chrome.identity.getRedirectURL("browser-pair"),
-    browserName: browserName(
-      (navigator as Navigator & { userAgentData?: object }).userAgentData,
-    ),
-    launchWebAuthFlow: (url) =>
-      chrome.identity.launchWebAuthFlow({ url, interactive: true }),
-    fetch: (url, init) => fetch(url, init),
-    saveCredential: async (credential) => {
-      // Switching accounts drops the previous account's always-allow list.
-      await reconcilePairedUser(local, credential.userId);
-      await saveCredential(local, credential);
-    },
-  })
+  void connectThisBrowser()
     // The reason stays unlogged: it could quote the flow's address.
     .catch(() => say("controlPairFailed"))
     .finally(() => {
       pairing = false;
       void render();
     });
+});
+
+restore.addEventListener("click", () => {
+  say(null);
+  // Asked first thing in the click, where Chrome still accepts the request.
+  void chrome.permissions.request(ALL_SITES).then(() => render());
 });
 
 disconnect.addEventListener("click", () => {
@@ -230,11 +142,14 @@ byId("explain").replaceChildren(
 byId("connection-title").textContent = text("controlConnectionTitle");
 byId("disconnect-note").textContent = text("controlDisconnectNote");
 connect.textContent = text("controlConnect");
+restore.textContent = text("accessRestore");
 disconnect.textContent = text("controlDisconnect");
-byId("activity-title").textContent = text("controlActivityTitle");
-byId("activity-empty").textContent = text("controlActivityEmpty");
-byId("stopped-title").textContent = text("controlStoppedTitle");
-byId("stopped-empty").textContent = text("controlStoppedEmpty");
+byId("mode-title").textContent = text("modeLabel");
+byId("mode-ask-label").textContent = text("modeAsk");
+byId("mode-skip-label").textContent = text("modeSkip");
+byId("mode-skip-warning").textContent = text("skipWarning");
+byId("mode-skip-confirm").textContent = text("skipConfirm");
+byId("mode-skip-cancel").textContent = text("skipCancel");
 byId("allowed-title").textContent = text("controlAllowedTitle");
 byId("allowed-empty").textContent = text("controlAllowedEmpty");
 byId("blocked-title").textContent = text("controlBlockedTitle");

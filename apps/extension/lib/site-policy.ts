@@ -24,6 +24,8 @@ export type SiteStore = {
   blockedHosts: readonly string[];
   /** Origins always allowed, and those allowed once in this thread. */
   allowedOrigins: readonly string[];
+  /** The user chose not to be asked. Blocked and restricted still hold. */
+  skipAsking?: boolean;
 };
 
 const bare = (host: string) => host.toLowerCase().replace(/\.+$/, "");
@@ -75,7 +77,9 @@ export function siteDecision(address: string, store: SiteStore): SiteDecision {
     return host === name || host.endsWith(`.${name}`);
   });
   if (blocked) return "blocked";
-  return store.allowedOrigins.includes(origin) ? "allow" : "ask";
+  return store.skipAsking || store.allowedOrigins.includes(origin)
+    ? "allow"
+    : "ask";
 }
 
 /** The host to block for what the user typed, or null if it names none. */
@@ -286,6 +290,7 @@ export type SiteAccessDeps = {
   prompts: SitePrompts;
   ownOrigins: readonly string[];
   builtInBlocked: readonly string[];
+  readMode(): Promise<"ask" | "skip">;
   readSites(): Promise<{ allowed: string[]; blocked: string[] }>;
   readOnceSites(threadId: string): Promise<string[]>;
   allowSiteOnce(threadId: string, origin: string): Promise<void>;
@@ -301,6 +306,7 @@ export async function loadSiteStore(
     ownOrigins: deps.ownOrigins,
     blockedHosts: [...deps.builtInBlocked, ...sites.blocked],
     allowedOrigins: [...sites.allowed, ...(await deps.readOnceSites(threadId))],
+    skipAsking: (await deps.readMode()) === "skip",
   };
 }
 

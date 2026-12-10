@@ -6,7 +6,9 @@ import {
 } from "../../lib/frame-state";
 import { readWebMessage } from "../../lib/delivery";
 import { targets } from "../../lib/targets";
+import { setUpBrowserBar } from "./browser-bar";
 import { setUpCapture } from "./capture";
+import { syncPanelBar } from "./overlays";
 
 const READY_TIMEOUT_MS = 30_000;
 const env = (
@@ -31,6 +33,7 @@ let timer: number | undefined;
 function dispatch(event: FrameEvent) {
   state = nextFrameState(state, event);
   status.hidden = state === "ready";
+  syncPanelBar();
   if (state !== "ready") {
     statusText.textContent = chrome.i18n.getMessage(MESSAGE_KEYS[state]);
   }
@@ -69,6 +72,14 @@ window.addEventListener("offline", () => dispatch("offline"));
 window.addEventListener("online", () => {
   if (state === "offline") load();
 });
+
+// Replaced at build time, so other builds carry none of it.
+if (
+  (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
+  "chrome"
+) {
+  setUpBrowserBar();
+}
 
 retry.textContent = chrome.i18n.getMessage("retry");
 retry.addEventListener("click", load);

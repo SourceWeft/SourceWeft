@@ -19,6 +19,7 @@ after(() => rmSync(out, { recursive: true, force: true }));
 writeFileSync(join(out, "package.json"), '{"type":"module"}');
 for (const name of [
   "entrypoints/sidepanel/capture",
+  "entrypoints/sidepanel/overlays",
   "lib/capture-flow",
   "lib/capture-message",
   "lib/capture-request",
@@ -91,6 +92,7 @@ const notice = () =>
 
 test("a site declined a moment ago is reported instead of silently ignored", async () => {
   byId("ask").hidden = true;
+  byId("status").hidden = true;
   const capture = setUpCapture({ post() {} });
   await settle();
   const press = async () => {
@@ -100,11 +102,31 @@ test("a site declined a moment ago is reported instead of silently ignored", asy
 
   await press();
   assert.equal(byId("ask").hidden, false);
+  // Covered by the question, so out of the keyboard's reach too.
+  assert.equal(byId("panel-bar").inert, true);
   byId("ask-decline").onclick();
   await settle();
+  assert.equal(byId("panel-bar").inert, false);
   assert.equal(notice(), "");
 
   await press();
   assert.equal(byId("ask").hidden, true);
   assert.equal(notice(), "refusedRecently");
+});
+
+test("the bar stays inert until both overlays are gone", async () => {
+  const { syncPanelBar } = await import(
+    pathToFileURL(join(out, "entrypoints/sidepanel/overlays.js")).href
+  );
+  for (const [ask, status] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ]) {
+    byId("ask").hidden = ask;
+    byId("status").hidden = status;
+    syncPanelBar();
+    assert.equal(byId("panel-bar").inert, !(ask && status));
+  }
 });

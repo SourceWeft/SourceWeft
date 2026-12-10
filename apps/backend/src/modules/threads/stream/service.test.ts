@@ -733,6 +733,42 @@ test("streamThreadEvents emits prepared thread run metadata on start", async () 
   });
 });
 
+test("streamThreadEvents hands the placeholder message id to the agent turn", async () => {
+  let seen: string | undefined;
+  const turn = createPrepared({});
+  const service = new ContentThreadStreamService(
+    createTurnService({ prepared: turn }) as unknown as ConstructorParameters<
+      typeof ContentThreadStreamService
+    >[0],
+    async function* (input): AsyncGenerator<DeepAgentTurnEvent> {
+      seen = input.prepared.assistantPlaceholderId;
+      yield { type: "text-delta", delta: "Answer" };
+      yield { type: "done", outcome };
+    },
+    async () => null,
+    undefined,
+    createBillingPort(),
+  );
+
+  for await (const _event of service.streamThreadEvents(
+    {
+      workspaceId: "workspace-1",
+      threadId: "thread-1",
+      userId: "user-1",
+      content: "What is in this invoice?",
+    },
+    {
+      onPrepared: async () => ({
+        assistantMessageId: "assistant-placeholder-1",
+      }),
+    },
+  )) {
+    // Drain the stream.
+  }
+
+  assert.equal(seen, "assistant-placeholder-1");
+});
+
 test("streamThreadEvents generates title when retrying after first failed assistant", async () => {
   const retryPrepared = createPrepared({
     assistantMessageParentId: "assistant-error-1",

@@ -2503,7 +2503,7 @@
         "siteBlocked": "This site is on the browser's block list.",
         "staleRef": "The page changed and needs to be read again.",
         "restrictedPage": "This page cannot be read in the browser.",
-        "stopped": "You stopped the browser for this chat.",
+        "stopped": "You stopped the browser.",
         "handoffRequired": "This page needs you to take over.",
         "timeout": "The browser did not respond in time.",
         "cancelled": "The browser action was cancelled.",

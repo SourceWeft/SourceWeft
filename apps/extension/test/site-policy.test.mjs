@@ -72,7 +72,11 @@ function memoryArea() {
   };
 }
 
-function setup({ builtInBlocked = ["bank.example"], openWindow } = {}) {
+function setup({
+  builtInBlocked = ["bank.example"],
+  openWindow,
+  mode = "ask",
+} = {}) {
   let now = 0;
   let nextTimer = 0;
   let nextWindow = 100;
@@ -101,6 +105,7 @@ function setup({ builtInBlocked = ["bank.example"], openWindow } = {}) {
     prompts,
     ownOrigins,
     builtInBlocked,
+    readMode: async () => mode,
     readSites: () => readSiteLists(local),
     readOnceSites: (threadId) => readOnceSites(session, threadId),
     allowSiteOnce: (threadId, origin) =>
@@ -382,6 +387,38 @@ test("the built-in list is plain host names in its four groups", () => {
     "https://netbank.ctbcbank.com/",
   ])
     assert.equal(siteDecision(url, builtIn), "blocked", url);
+});
+
+test("skipping approvals allows unlisted sites, not blocked or restricted ones", () => {
+  const skipping = store({
+    skipAsking: true,
+    blockedHosts: ["bank.example"],
+  });
+  assert.equal(siteDecision("https://site.example/", skipping), "allow");
+  assert.equal(
+    siteDecision("https://login.bank.example/", skipping),
+    "blocked",
+  );
+  for (const url of [
+    "https://app.example.net/x",
+    "https://chromewebstore.google.com/detail/x",
+    "chrome://settings/",
+  ])
+    assert.equal(siteDecision(url, skipping), "restricted", url);
+});
+
+test("in skip mode nothing is asked and no grant is kept", async () => {
+  const t = setup({ mode: "skip" });
+  const first = watch(t.check("https://site.example/"));
+  await t.idle();
+  assert.equal(t.windows.length, 0);
+  assert.deepEqual(first.value, allowed);
+  assert.deepEqual(
+    await t.check("https://bank.example/"),
+    refused("SITE_BLOCKED"),
+  );
+  assert.deepEqual(await t.check(webOrigin), refused("RESTRICTED_PAGE"));
+  assert.equal(t.local.items.size + t.session.items.size, 0);
 });
 
 test("allowing once is remembered for that thread only, until its run ends", async () => {
