@@ -5,6 +5,7 @@ import {
   getPendingWebPages,
   setPendingWebPages,
 } from "@/lib/pending-web-pages";
+import { getBrowserHost } from "@/lib/browser-host";
 import { flush, mountWithIntl, unmountAll } from "@/test/react";
 import { Composer } from "../../chat/_components/chat-canvas/composer";
 import { CaptureListener } from "./capture-listener";
@@ -193,4 +194,37 @@ test("a composer that never appears is reported", async () => {
     accepted: false,
     reason: "no_composer",
   });
+});
+
+const browserState = {
+  type: "sourceweft:browser-state",
+  version: 1,
+  paired: false,
+  deviceId: null,
+  access: true,
+  connecting: false,
+  failed: false,
+};
+
+test("the panel's browser state reaches the chat, and connecting is only asked", async () => {
+  const { listener } = await mountBoth(false);
+  expect(getBrowserHost()).toBeNull();
+  await deliver(browserState);
+  const host = getBrowserHost();
+  expect(host?.state).toEqual(browserState);
+  host?.connect();
+  expect(post).toHaveBeenCalledWith(
+    { type: "sourceweft:browser-connect", version: 1 },
+    EXTENSION,
+  );
+  await listener.unmount();
+  expect(getBrowserHost()).toBeNull();
+});
+
+test("a malformed or foreign browser state is not taken", async () => {
+  await mountBoth(false);
+  await deliver({ ...browserState, token: "secret" });
+  await deliver(browserState, { origin: "https://evil.example" });
+  await deliver(browserState, { source: null });
+  expect(getBrowserHost()).toBeNull();
 });

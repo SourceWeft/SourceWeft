@@ -71,3 +71,45 @@ export type CaptureRequestMessage = {
   version: 1;
   action: "read" | "screenshot";
 };
+
+/**
+ * Browser control in the side panel (Issue #793). The extension tells the app
+ * whether this browser is paired; the app may only ask it to start connecting.
+ * Pairing itself runs in the extension, with Chrome's and the account's own
+ * confirmations, and no credential ever reaches the app.
+ */
+export const BROWSER_STATE = "sourceweft:browser-state";
+export const BROWSER_CONNECT = "sourceweft:browser-connect";
+
+
+const browserStateHead = {
+  type: z.literal(BROWSER_STATE),
+  version: z.literal(1),
+  /** Whether the extension still holds all-sites access; without it a paired
+   * browser cannot act until access is restored from the panel bar. */
+  access: z.boolean(),
+  connecting: z.boolean(),
+  /** The last request to connect did not finish. */
+  failed: z.boolean(),
+};
+
+export const browserStateMessageSchema = z.union([
+  z.strictObject({
+    ...browserStateHead,
+    paired: z.literal(true),
+    /** The paired device, as the account's browser list names it. */
+    deviceId: z.string().min(1).max(100),
+  }),
+  z.strictObject({
+    ...browserStateHead,
+    paired: z.literal(false),
+    deviceId: z.null(),
+  }),
+]);
+
+export type BrowserStateMessage = z.infer<typeof browserStateMessageSchema>;
+
+export type BrowserConnectMessage = {
+  type: typeof BROWSER_CONNECT;
+  version: 1;
+};
