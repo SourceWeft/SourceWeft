@@ -14,6 +14,18 @@ export const adminPageQueryShape = {
     .default(20),
 };
 
+/** The query of a list that takes nothing but its page. */
+export const adminPageQuerySchema = z.object(adminPageQueryShape);
+export type AdminPageQuery = z.output<typeof adminPageQuerySchema>;
+
+/** One page of a list, as `adminPageResponseSchema` describes it. */
+export type AdminPage<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
 export function adminPageResponseSchema<T extends z.ZodTypeAny>(item: T) {
   return z.object({
     items: z.array(item),

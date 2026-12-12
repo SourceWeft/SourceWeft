@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   overviewStatus: vi.fn(),
   regenerate: vi.fn(),
   setHidden: vi.fn(),
+  listReviewQueue: vi.fn(),
 }));
 
 vi.mock("../../modules/market/read-repository", () => ({
@@ -32,7 +33,7 @@ vi.mock("../../modules/market/overview/admin", () => ({
   setMcpOverviewHidden: mocks.setHidden,
 }));
 vi.mock("../../modules/market/review", () => ({
-  listReviewQueue: vi.fn(),
+  listReviewQueue: mocks.listReviewQueue,
   setSubmissionStatus: vi.fn(),
 }));
 vi.mock("../../modules/market/submission", () => ({
@@ -682,11 +683,79 @@ test("the tool revision history is paged, bounded and 404 for an unknown server"
     { limit: 20, before: undefined },
   ]);
 
-  for (const bad of ["?limit=0", "?limit=51", "?before=0", "?before=3000000000", "?limit=x"]) {
-    assert.equal((await createTestApp().request(`${url}${bad}`)).status, 400, bad);
+  for (const bad of [
+    "?limit=0",
+    "?limit=51",
+    "?before=0",
+    "?before=3000000000",
+    "?limit=x",
+  ]) {
+    assert.equal(
+      (await createTestApp().request(`${url}${bad}`)).status,
+      400,
+      bad,
+    );
   }
   assert.equal(mocks.listMcpToolRevisions.mock.calls.length, 2);
 
   mocks.listMcpToolRevisions.mockResolvedValue(null);
   assert.equal((await createTestApp().request(url)).status, 404);
+});
+
+const reviewQueue = "/v1/market/admin/submissions";
+
+test("the review queue answers one page, the first of 20 unless asked", async () => {
+  mocks.requireSession.mockResolvedValue({ user: { id: "admin" } });
+  mocks.isMarketAdmin.mockReturnValue(true);
+  const page = {
+    items: [{ identifier: "io.github.acme/weather" }],
+    total: 38126,
+    page: 1,
+    pageSize: 20,
+  };
+  mocks.listReviewQueue.mockResolvedValue(page);
+  const app = createTestApp();
+
+  const first = await app.request(reviewQueue);
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), page);
+  assert.deepEqual(mocks.listReviewQueue.mock.calls.at(-1), [
+    { page: 1, pageSize: 20 },
+  ]);
+
+  assert.equal(
+    (await app.request(`${reviewQueue}?page=3&pageSize=100`)).status,
+    200,
+  );
+  assert.deepEqual(mocks.listReviewQueue.mock.calls.at(-1), [
+    { page: 3, pageSize: 100 },
+  ]);
+});
+
+test("a page or page size the review queue does not offer is a 400", async () => {
+  mocks.requireSession.mockResolvedValue({ user: { id: "admin" } });
+  mocks.isMarketAdmin.mockReturnValue(true);
+  const app = createTestApp();
+  for (const query of [
+    "page=0",
+    "page=1.5",
+    "page=abc",
+    "page=100001",
+    "pageSize=30",
+    "pageSize=0",
+  ]) {
+    const response = await app.request(`${reviewQueue}?${query}`);
+    assert.equal(response.status, 400, query);
+  }
+  assert.equal(mocks.listReviewQueue.mock.calls.length, 0);
+});
+
+test("only a market admin reads the review queue: 401 signed out, 403 otherwise", async () => {
+  const app = createTestApp();
+  mocks.requireSession.mockResolvedValue(null);
+  assert.equal((await app.request(reviewQueue)).status, 401);
+  mocks.requireSession.mockResolvedValue({ user: { id: "user" } });
+  mocks.isMarketAdmin.mockReturnValue(false);
+  assert.equal((await app.request(reviewQueue)).status, 403);
+  assert.equal(mocks.listReviewQueue.mock.calls.length, 0);
 });
