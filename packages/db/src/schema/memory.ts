@@ -9,6 +9,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -123,6 +124,47 @@ export const memoryExtractionCursors = pgTable("memory_extraction_cursors", {
     .notNull()
     .defaultNow(),
 });
+
+/**
+ * Per (user, workspace) bookkeeping for the background memory tidy job. A tidy
+ * unit is one person's `workspace`-scope memories in one workspace together
+ * with that person's `user`-scope memories. `last_tidied_at` is the run time of
+ * the last tidy of the unit (a success, or a batch given up after its retries);
+ * the trigger needs a change strictly newer than it, so the job's own edits —
+ * written at that same instant — never re-trigger it. Failures back off through
+ * `attempts` and `next_attempt_at`. Member, team and account deletion remove
+ * these rows (`modules/memory/cleanup.ts`); nothing cascades here.
+ */
+export const memoryTidyRuns = pgTable(
+  "memory_tidy_runs",
+  {
+    userId: text("user_id").notNull(),
+    teamId: text("team_id").notNull(),
+    workspaceId: text("workspace_id").notNull(),
+    lastTidiedAt: timestamp("last_tidied_at", {
+      withTimezone: true,
+      mode: "date",
+    }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    lastErrorCode: text("last_error_code"),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.userId, table.teamId, table.workspaceId],
+    }),
+    // Team deletion removes a whole team's units by team id.
+    index("memory_tidy_runs_team_idx").on(table.teamId),
+    // The sweep skips units still backing off.
+    index("memory_tidy_runs_next_attempt_idx").on(table.nextAttemptAt),
+  ],
+);
 
 /** One model call made for automatic extraction, counted for the daily cap. */
 export const memoryExtractionCalls = pgTable(

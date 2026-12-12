@@ -333,6 +333,98 @@ test("deleting a member's memories moves the extraction floor for their chats", 
   expect(row!.at.getTime()).toBeGreaterThan(old.getTime());
 });
 
+async function seedTidyRun(actor: MemoryActor) {
+  await schema.db.insert(schema.memoryTidyRuns).values({
+    userId: actor.userId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+    lastTidiedAt: new Date(),
+  });
+}
+
+async function tidyRunUsers(users: string[]) {
+  const rows = await schema.db
+    .select({ userId: schema.memoryTidyRuns.userId })
+    .from(schema.memoryTidyRuns)
+    .where(inArray(schema.memoryTidyRuns.userId, users));
+  return rows.map((row) => row.userId).sort();
+}
+
+test("deleting a user's memories removes all of their tidy-run rows", async () => {
+  const actor = freshActor();
+  const elsewhere = { ...freshActor(), userId: actor.userId };
+  const colleague = { ...actor, userId: randomUUID() };
+  await seedTidyRun(actor);
+  await seedTidyRun(elsewhere);
+  await seedTidyRun(colleague);
+
+  await cleanup.deleteUserMemories(actor.userId);
+
+  expect(await tidyRunUsers([actor.userId, colleague.userId])).toEqual([
+    colleague.userId,
+  ]);
+});
+
+test("deleting a team's memories removes that team's tidy-run rows only", async () => {
+  const actor = freshActor();
+  const colleague = { ...actor, userId: randomUUID() };
+  const otherTeam = { ...freshActor(), userId: actor.userId };
+  await seedTidyRun(actor);
+  await seedTidyRun(colleague);
+  await seedTidyRun(otherTeam);
+
+  await cleanup.deleteTeamMemories(actor.teamId);
+
+  const remaining = await schema.db
+    .select({ teamId: schema.memoryTidyRuns.teamId })
+    .from(schema.memoryTidyRuns)
+    .where(
+      inArray(schema.memoryTidyRuns.teamId, [actor.teamId, otherTeam.teamId]),
+    );
+  expect(remaining.map((row) => row.teamId)).toEqual([otherTeam.teamId]);
+});
+
+test("deleting a member's memories removes their tidy-run rows, by workspace when named", async () => {
+  const actor = freshActor();
+  const sibling = { ...actor, workspaceId: randomUUID() };
+  const colleague = { ...actor, userId: randomUUID() };
+  await seedTidyRun(actor);
+  await seedTidyRun(sibling);
+  await seedTidyRun(colleague);
+
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+    workspaceId: actor.workspaceId,
+  });
+  // Only the named workspace's unit went; the sibling workspace and colleague stay.
+  let rows = await schema.db
+    .select({
+      userId: schema.memoryTidyRuns.userId,
+      workspaceId: schema.memoryTidyRuns.workspaceId,
+    })
+    .from(schema.memoryTidyRuns)
+    .where(inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]));
+  expect(
+    rows.some((row) => row.workspaceId === actor.workspaceId),
+  ).toBe(false);
+  expect(rows.some((row) => row.workspaceId === sibling.workspaceId)).toBe(true);
+
+  // Without a workspace, the member's remaining units in the team go too.
+  await cleanup.deleteMemberMemories({
+    userId: actor.userId,
+    teamId: actor.teamId,
+  });
+  rows = await schema.db
+    .select({
+      userId: schema.memoryTidyRuns.userId,
+      workspaceId: schema.memoryTidyRuns.workspaceId,
+    })
+    .from(schema.memoryTidyRuns)
+    .where(inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]));
+  expect(rows.map((row) => row.userId)).toEqual([colleague.userId]);
+});
+
 test("deleting a chat removes its cursor and keeps the call record without the link", async () => {
   const actor = freshActor();
   const chat = await chatFor(actor);
