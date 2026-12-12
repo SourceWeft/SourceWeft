@@ -2235,7 +2235,13 @@
         "heading": "在本對話使用瀏覽器",
         "none": "不使用瀏覽器",
         "online": "線上",
-        "offline": "離線"
+        "offline": "離線",
+        "connect": "連接此瀏覽器",
+        "connecting": "正在連接…",
+        "connectHint": "讓 AI 在這個瀏覽器裡讀網頁、截圖。Chrome 會請你確認。",
+        "connectFailed": "連接失敗，請重試。",
+        "accessMissing": "這個瀏覽器的網站存取權限已關閉。請點面板頂部的「恢復存取」。",
+        "thisBrowser": "此瀏覽器"
       }
     },
     "modelSelector": {

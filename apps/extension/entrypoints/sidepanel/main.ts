@@ -51,16 +51,27 @@ function load() {
   timer = window.setTimeout(() => dispatch("timeout"), READY_TIMEOUT_MS);
 }
 
-const capture = setUpCapture({
-  post: (message) => frame.contentWindow?.postMessage(message, webOrigin),
-});
+const post = (message: object) =>
+  frame.contentWindow?.postMessage(message, webOrigin);
+const capture = setUpCapture({ post });
+
+// Replaced at build time, so other builds carry none of it.
+const browser =
+  (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
+  "chrome"
+    ? setUpBrowserBar({ post })
+    : null;
 
 window.addEventListener("message", (event) => {
   const fromApp = readWebMessage(event, {
     origin: webOrigin,
     frame: frame.contentWindow,
   });
-  if (fromApp) capture.onWebEvent(fromApp);
+  if (fromApp?.type === "connect-browser") void browser?.requestConnect();
+  else if (fromApp) capture.onWebEvent(fromApp);
+  // The app tells whenever it starts listening, so it hears this browser too.
+  if (fromApp?.type === "listening" && fromApp.listening)
+    void browser?.report().catch(() => undefined);
   if (
     isReadyMessage(event, { origin: webOrigin, frame: frame.contentWindow })
   ) {
@@ -72,14 +83,6 @@ window.addEventListener("offline", () => dispatch("offline"));
 window.addEventListener("online", () => {
   if (state === "offline") load();
 });
-
-// Replaced at build time, so other builds carry none of it.
-if (
-  (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
-  "chrome"
-) {
-  setUpBrowserBar();
-}
 
 retry.textContent = chrome.i18n.getMessage("retry");
 retry.addEventListener("click", load);

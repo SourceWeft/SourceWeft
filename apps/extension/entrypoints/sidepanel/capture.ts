@@ -365,7 +365,7 @@ export function setUpCapture(app: { post: (message: object) => void }) {
   });
 
   return {
-    onWebEvent(event: WebEvent) {
+    onWebEvent(event: Exclude<WebEvent, { type: "connect-browser" }>) {
       if (event.type === "request") {
         void fromApp(event.action);
       } else if (event.type === "listening") {
