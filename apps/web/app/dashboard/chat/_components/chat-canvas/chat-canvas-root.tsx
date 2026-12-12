@@ -19,6 +19,7 @@ import {
   trackSourceAttached,
 } from "../../../../../lib/analytics-events";
 import type { SourceItem } from "../source-types";
+import { contentClient } from "../../../../../lib/sdk";
 import { Composer } from "./composer";
 import {
   useComposerWebPagesKey,
@@ -30,7 +31,11 @@ import {
   coerceSkillIdsSelection,
   MAX_SELECTED_SKILL_IDS_PER_TURN,
 } from "./tool-selection";
-import { unreachableMcpServers } from "./mcp-unreachable";
+import {
+  latestReplyKey,
+  unreachableMcpServers,
+  type McpReachedAgain,
+} from "./mcp-unreachable";
 import { MessageList } from "./message-list";
 import { getMessageImageParts, normalizeAssetUrl } from "./message-assets";
 import { ToolInterventionBar } from "./tool-confirmation";
@@ -461,14 +466,37 @@ export function ChatCanvas({
       ),
     [activeConfirmationItems, confirmationResolutions],
   );
+  const [mcpReachedAgain, setMcpReachedAgain] =
+    useState<McpReachedAgain | null>(null);
   const unreachableMcp = useMemo(
     () =>
       unreachableMcpServers({
         messageGroups,
         selectedInstallIds: selectedMcpInstallIds,
         selectedToolIds: selectedMcpToolIds,
+        reachedAgain: mcpReachedAgain,
       }),
-    [messageGroups, selectedMcpInstallIds, selectedMcpToolIds],
+    [messageGroups, selectedMcpInstallIds, selectedMcpToolIds, mcpReachedAgain],
+  );
+  const retryMcpServer = useCallback(
+    async (installId: string) => {
+      if (!workspaceId) return false;
+      const result = await contentClient.retryWorkspaceMcpInstall(
+        workspaceId,
+        installId,
+      );
+      if (!result.reachable) return false;
+      const replyKey = latestReplyKey(messageGroups);
+      setMcpReachedAgain((current) => ({
+        replyKey,
+        installIds: [
+          ...(current?.replyKey === replyKey ? current.installIds : []),
+          installId,
+        ],
+      }));
+      return true;
+    },
+    [messageGroups, workspaceId],
   );
   const isWaitingForApproval =
     activeThreadRun?.status === "waiting_for_approval";
@@ -1102,6 +1130,7 @@ export function ChatCanvas({
               selectedSkillIds={selectedSkillIds}
               selectedMcpInstallIds={selectedMcpInstallIds}
               selectedMcpToolIds={selectedMcpToolIds}
+              onRetryMcpServer={workspaceId ? retryMcpServer : undefined}
               unreachableMcpServers={unreachableMcp}
               onMcpSelectionChange={onMcpSelectionChange}
               selectedSources={selectedSources}

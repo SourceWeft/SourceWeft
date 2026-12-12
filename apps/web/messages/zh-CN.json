@@ -2337,7 +2337,10 @@
         "buttonLabel": "选项。有 MCP 服务器连不上。",
         "status": "连不上",
         "turnOff": "关闭",
-        "retryHint": "上一次回复没有用到它。发送下一条消息时会再试一次。"
+        "retry": "重试",
+        "retrying": "正在重试…",
+        "stillDown": "仍然连不上",
+        "retryHint": "上一次回复没有用到它。连续失败后会暂停连接 15 分钟，点“重试”可立即再连一次。"
       },
       "readPage": "读取网页",
       "screenshot": "截图",
@@ -3574,6 +3577,7 @@
       "disabled": "已停用",
       "tested": "{time} 测试",
       "notTested": "未测试",
+      "failing": "上次使用时连不上",
       "moreTools": "选择该服务器后还有 {count} 个工具可用。"
     },
     "citations": {

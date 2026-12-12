@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   db,
   mcpActionRuns,
@@ -91,6 +91,8 @@ function mapInstall(
     signingKeyId: row.signingKeyId,
     lastTestedAt: iso(row.lastTestedAt),
     lastError: row.lastError,
+    turnFailureCount: row.turnFailureCount,
+    turnFailedAt: iso(row.turnFailedAt),
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -515,6 +517,11 @@ export async function updateWorkspaceMcpInstall(input: {
   credentialStatus?: "not_required" | "required" | "configured" | "invalid";
   lastTestedAt?: Date | null;
   lastError?: string | null;
+  /**
+   * `failed` counts one more chat turn that could not reach the server;
+   * `reached` clears the count.
+   */
+  turnOutcome?: "failed" | "reached";
 }) {
   const [row] = await db
     .update(workspaceMcpInstalls)
@@ -528,6 +535,15 @@ export async function updateWorkspaceMcpInstall(input: {
         ? { lastTestedAt: input.lastTestedAt }
         : {}),
       ...(input.lastError !== undefined ? { lastError: input.lastError } : {}),
+      ...(input.turnOutcome === "failed"
+        ? {
+            turnFailureCount: sql`${workspaceMcpInstalls.turnFailureCount} + 1`,
+            turnFailedAt: new Date(),
+          }
+        : {}),
+      ...(input.turnOutcome === "reached"
+        ? { turnFailureCount: 0, turnFailedAt: null }
+        : {}),
       updatedAt: new Date(),
     })
     .where(

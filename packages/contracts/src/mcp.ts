@@ -382,6 +382,13 @@ export type UpsertWorkspaceMcpCredentialsResponse = z.infer<
 export type TestWorkspaceMcpInstallResponse = z.infer<
   typeof testWorkspaceMcpInstallResponseSchema
 >;
+/**
+ * One connection attempt made on request from the chat. `error` is the
+ * server's own failure text, already redacted.
+ */
+export type RetryWorkspaceMcpInstallResponse =
+  | { reachable: true }
+  | { reachable: false; error: string };
 export type StartWorkspaceMcpOAuthRequest = z.infer<
   typeof startWorkspaceMcpOAuthRequestSchema
 >;

@@ -2346,7 +2346,10 @@
         "buttonLabel": "Options. An MCP server could not be reached.",
         "status": "Couldn't connect",
         "turnOff": "Turn off",
-        "retryHint": "Not used in the last reply. It is tried again with your next message."
+        "retry": "Retry",
+        "retrying": "Retrying…",
+        "stillDown": "Still can't connect",
+        "retryHint": "Not used in the last reply. After repeated failures it is left out for 15 minutes; Retry checks it now."
       },
       "readPage": "Read page",
       "screenshot": "Screenshot",
@@ -3583,6 +3586,7 @@
       "disabled": "Disabled",
       "tested": "Tested {time}",
       "notTested": "Not tested",
+      "failing": "Last use failed",
       "moreTools": "{count} more tools are available when the server is selected."
     },
     "citations": {

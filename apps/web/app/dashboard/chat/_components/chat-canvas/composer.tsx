@@ -451,6 +451,7 @@ function ComposerBody({
   selectedMcpInstallIds = [],
   selectedMcpToolIds = [],
   unreachableMcpServers = [],
+  onRetryMcpServer,
   onMcpSelectionChange,
   capabilityCatalog,
   onRemoveSource,
@@ -508,6 +509,8 @@ function ComposerBody({
   selectedMcpToolIds?: string[];
   /** Selected MCP servers the latest reply was written without. */
   unreachableMcpServers?: McpUnavailableServer[];
+  /** Tries one server again now; resolves true when it answered. */
+  onRetryMcpServer?: (installId: string) => Promise<boolean>;
   onMcpSelectionChange?: (selection: {
     installIds: string[];
     toolIds: string[];
@@ -563,6 +566,23 @@ function ComposerBody({
     active: false,
     stop: () => Promise.resolve(),
   });
+  const [mcpRetry, setMcpRetry] = useState<
+    Record<string, "pending" | "failed">
+  >({});
+  const retryMcp = (installId: string) => {
+    if (!onRetryMcpServer) return;
+    setMcpRetry((current) => ({ ...current, [installId]: "pending" }));
+    onRetryMcpServer(installId)
+      .catch(() => false)
+      .then((reached) =>
+        setMcpRetry((current) => {
+          const next = { ...current };
+          if (reached) delete next[installId];
+          else next[installId] = "failed";
+          return next;
+        }),
+      );
+  };
   const [draftText, setDraftText] = useState(initialInput);
   const [draftSegments, setDraftSegments] = useState<PromptInputSegment[]>([]);
   const normalizedComposerOptions = useMemo(
@@ -1838,6 +1858,7 @@ function ComposerBody({
                         >
                           {unreachableMcpServers.map((server) => {
                             const installId = server.installId;
+                            const retryKey = installId ?? "";
                             const canTurnOff =
                               Boolean(onMcpSelectionChange) &&
                               installId !== undefined &&
@@ -1853,9 +1874,24 @@ function ComposerBody({
                                     {server.name}
                                   </span>
                                   <span className="block text-[11px] text-muted-foreground">
-                                    {t("composer.mcpUnreachable.status")}
+                                    {mcpRetry[retryKey] === "failed"
+                                      ? t("composer.mcpUnreachable.stillDown")
+                                      : t("composer.mcpUnreachable.status")}
                                   </span>
                                 </span>
+                                {onRetryMcpServer && installId !== undefined ? (
+                                  <button
+                                    className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+                                    data-testid="composer-mcp-retry"
+                                    disabled={mcpRetry[retryKey] === "pending"}
+                                    onClick={() => retryMcp(installId)}
+                                    type="button"
+                                  >
+                                    {mcpRetry[retryKey] === "pending"
+                                      ? t("composer.mcpUnreachable.retrying")
+                                      : t("composer.mcpUnreachable.retry")}
+                                  </button>
+                                ) : null}
                                 {canTurnOff ? (
                                   <button
                                     className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

@@ -755,6 +755,13 @@ export const workspaceMcpInstalls = pgTable(
       mode: "date",
     }),
     lastError: text("last_error"),
+    // Chat turns in a row that could not reach this server, and when the last
+    // one failed. Together they decide whether the next turn connects at all.
+    turnFailureCount: integer("turn_failure_count").notNull().default(0),
+    turnFailedAt: timestamp("turn_failed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
