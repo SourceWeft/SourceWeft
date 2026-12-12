@@ -191,6 +191,7 @@ import type {
   UpdateSourceResponse,
   UpsertWorkspaceMcpCredentialsRequest,
   UpsertWorkspaceMcpCredentialsResponse,
+  RetryWorkspaceMcpInstallResponse,
   TestWorkspaceMcpInstallResponse,
   DiscoverWorkspaceMcpToolsResponse,
   WorkspaceMcpOAuthCompletion,
@@ -1748,6 +1749,13 @@ export class ContentClient {
   testWorkspaceMcpInstall(workspaceId: string, installId: string) {
     return this.http.post<TestWorkspaceMcpInstallResponse>(
       `/v1/workspaces/${encode(workspaceId)}/mcp-installs/${encode(installId)}/test`,
+      {},
+    );
+  }
+
+  retryWorkspaceMcpInstall(workspaceId: string, installId: string) {
+    return this.http.post<RetryWorkspaceMcpInstallResponse>(
+      `/v1/workspaces/${encode(workspaceId)}/mcp-installs/${encode(installId)}/retry`,
       {},
     );
   }

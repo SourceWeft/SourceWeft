@@ -1,0 +1,2 @@
+ALTER TABLE "workspace_mcp_installs" ADD COLUMN "turn_failure_count" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "workspace_mcp_installs" ADD COLUMN "turn_failed_at" timestamp with time zone;

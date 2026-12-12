@@ -127,3 +127,44 @@ test("deleting a member's credential leaves other members and installs alone", a
     ["install:other", "otherInstall:member"],
   );
 });
+
+test("failed turns add up on an install until one reaches the server", async () => {
+  const [installId, otherInstallId] = installIds;
+  const target = { teamId, workspaceId, installId };
+
+  await repository.updateWorkspaceMcpInstall({
+    ...target,
+    lastError: "connection refused",
+    turnOutcome: "failed",
+  });
+  const twice = await repository.updateWorkspaceMcpInstall({
+    ...target,
+    lastError: "connection refused",
+    turnOutcome: "failed",
+  });
+  assert.equal(twice?.turnFailureCount, 2);
+  assert.ok(twice?.turnFailedAt);
+  assert.equal(twice?.status, "active");
+
+  // An update that says nothing about the turn leaves the count alone.
+  const renamed = await repository.updateWorkspaceMcpInstall({
+    ...target,
+    lastError: "still refused",
+  });
+  assert.equal(renamed?.turnFailureCount, 2);
+
+  const reached = await repository.updateWorkspaceMcpInstall({
+    ...target,
+    lastError: null,
+    turnOutcome: "reached",
+  });
+  assert.equal(reached?.turnFailureCount, 0);
+  assert.equal(reached?.turnFailedAt, null);
+
+  const other = await repository.findWorkspaceMcpInstall({
+    teamId,
+    workspaceId,
+    installId: otherInstallId,
+  });
+  assert.equal(other?.turnFailureCount, 0);
+});

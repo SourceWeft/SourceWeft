@@ -10,7 +10,7 @@ import {
 } from "@sourceweft/contracts";
 import { click, mountWithIntl, unmountAll } from "@/test/react";
 import { Composer } from "./composer";
-import { unreachableMcpServers } from "./mcp-unreachable";
+import { latestReplyKey, unreachableMcpServers } from "./mcp-unreachable";
 import type { VersionedMessageGroup } from "./types";
 
 afterEach(unmountAll);
@@ -109,6 +109,122 @@ test("a reply recorded without ids is reported by name while anything is selecte
       selectedToolIds: [],
     }),
     [{ name: "Search" }],
+  );
+});
+
+test("a server a retry reached is no longer reported for that reply", () => {
+  const input = {
+    messageGroups: [
+      user,
+      reply("a1", { names: ["Search", "Docs"], ids: ["i1", "i2"] }),
+    ],
+    selectedInstallIds: ["i1", "i2"],
+    selectedToolIds: [],
+  };
+  assert.deepEqual(
+    unreachableMcpServers({
+      ...input,
+      reachedAgain: {
+        replyKey: latestReplyKey(input.messageGroups),
+        installIds: ["i1"],
+      },
+    }),
+    [{ installId: "i2", name: "Docs" }],
+  );
+});
+
+test("a later reply that ran without the server reports it again", () => {
+  const first = [user, reply("a1", { names: ["Search"], ids: ["i1"] })];
+  const reachedAgain = { replyKey: latestReplyKey(first), installIds: ["i1"] };
+  assert.deepEqual(
+    unreachableMcpServers({
+      messageGroups: [
+        ...first,
+        user,
+        reply("a2", { names: ["Search"], ids: ["i1"] }),
+      ],
+      selectedInstallIds: ["i1"],
+      selectedToolIds: [],
+      reachedAgain,
+    }),
+    [{ installId: "i1", name: "Search" }],
+  );
+});
+
+async function openUnreachableMenu(container: HTMLElement) {
+  const trigger = container
+    .querySelector('[data-testid="composer-mcp-unreachable-badge"]')
+    ?.closest("button");
+  assert.ok(trigger);
+  await act(async () => {
+    trigger.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+    );
+  });
+  const retry = document.querySelector('[data-testid="composer-mcp-retry"]');
+  assert.ok(retry instanceof HTMLButtonElement, "the menu offers Retry");
+  return retry;
+}
+
+test("Retry asks for that server and says so when it is still down", async () => {
+  const onRetryMcpServer = vi.fn(async () => false);
+  const view = await mountWithIntl(
+    createElement(Composer, {
+      onRetryMcpServer,
+      selectedMcpInstallIds: ["i1"],
+      unreachableMcpServers: [{ installId: "i1", name: "Search" }],
+    }),
+  );
+  const retry = await openUnreachableMenu(view.container);
+  await click(retry);
+
+  assert.deepEqual(onRetryMcpServer.mock.calls, [["i1"]]);
+  const section = document.querySelector(
+    '[data-testid="composer-mcp-unreachable"]',
+  );
+  assert.match(section?.textContent ?? "", /Still can't connect/);
+});
+
+test("Retry that fails to reach the API is shown as still down, not thrown", async () => {
+  const onRetryMcpServer = vi.fn(async () => {
+    throw new Error("network");
+  });
+  const view = await mountWithIntl(
+    createElement(Composer, {
+      onRetryMcpServer,
+      selectedMcpInstallIds: ["i1"],
+      unreachableMcpServers: [{ installId: "i1", name: "Search" }],
+    }),
+  );
+  await click(await openUnreachableMenu(view.container));
+
+  assert.match(
+    document.querySelector('[data-testid="composer-mcp-unreachable"]')
+      ?.textContent ?? "",
+    /Still can't connect/,
+  );
+});
+
+test("a server recorded without an id has no Retry", async () => {
+  const view = await mountWithIntl(
+    createElement(Composer, {
+      onRetryMcpServer: vi.fn(async () => true),
+      selectedMcpInstallIds: ["i1"],
+      unreachableMcpServers: [{ name: "Search" }],
+    }),
+  );
+  const trigger = view.container
+    .querySelector('[data-testid="composer-mcp-unreachable-badge"]')
+    ?.closest("button");
+  assert.ok(trigger);
+  await act(async () => {
+    trigger.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+    );
+  });
+  assert.equal(
+    document.querySelector('[data-testid="composer-mcp-retry"]'),
+    null,
   );
 });
 

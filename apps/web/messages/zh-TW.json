@@ -2346,7 +2346,10 @@
         "buttonLabel": "選項。有 MCP 伺服器連不上。",
         "status": "連不上",
         "turnOff": "關閉",
-        "retryHint": "上一次回覆沒有用到它。傳送下一則訊息時會再試一次。"
+        "retry": "重試",
+        "retrying": "正在重試…",
+        "stillDown": "仍然連不上",
+        "retryHint": "上一次回覆沒有用到它。連續失敗後會暫停連接 15 分鐘，點「重試」可立即再連一次。"
       },
       "readPage": "讀取網頁",
       "screenshot": "截圖",
@@ -3583,6 +3586,7 @@
       "disabled": "已停用",
       "tested": "{time} 測試",
       "notTested": "未測試",
+      "failing": "上次使用時連不上",
       "moreTools": "選擇該伺服器後還有 {count} 個工具可用。"
     },
     "citations": {
