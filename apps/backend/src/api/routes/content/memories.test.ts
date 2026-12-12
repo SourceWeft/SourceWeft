@@ -7,7 +7,6 @@ const memory = vi.hoisted(() => ({
   clearMemories: vi.fn(),
   forgetMemory: vi.fn(),
   listMemories: vi.fn(),
-  resolveMemoryProfile: vi.fn(),
   restoreMemory: vi.fn(),
   revertMemory: vi.fn(),
   saveMemory: vi.fn(),
@@ -130,8 +129,6 @@ beforeEach(() => {
   workspaces.findWorkspaceMemoryEnabled.mockResolvedValue(true);
   workspaces.updateWorkspaceMemoryEnabledRecord.mockResolvedValue(true);
   memory.listMemories.mockResolvedValue({ user: [item], workspace: [] });
-  // No `memory-default` profile by default, so auto-extraction is unavailable.
-  memory.resolveMemoryProfile.mockResolvedValue(null);
   memory.saveMemory.mockResolvedValue({
     ok: true,
     action: "added",
@@ -265,28 +262,7 @@ test("the list carries both scopes and the switches", async () => {
     user: [item],
     workspace: [],
     workspaceEnabled: false,
-    autoExtractAvailable: false,
   });
-});
-
-test("autoExtractAvailable is true once a ready memory profile resolves", async () => {
-  memory.resolveMemoryProfile.mockResolvedValue({
-    profileAlias: "memory-default",
-    modelAlias: "memory-default",
-  });
-  const response = await send("GET", "/memories");
-  assert.equal((await readJson(response)).autoExtractAvailable, true);
-});
-
-test("a profile readiness failure reports unavailable instead of failing the list", async () => {
-  memory.resolveMemoryProfile.mockRejectedValue(
-    new Error("gateway config read failed"),
-  );
-  const response = await send("GET", "/memories");
-  assert.equal(response.status, 200);
-  const body = await readJson(response);
-  assert.equal(body.autoExtractAvailable, false);
-  assert.deepEqual(body.user, [item]);
 });
 
 test("a personal memory is listed from another workspace too", async () => {

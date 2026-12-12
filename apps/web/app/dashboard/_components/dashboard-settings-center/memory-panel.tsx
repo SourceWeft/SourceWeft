@@ -580,30 +580,28 @@ export function MemoryPanelContent({
         />
       </label>
 
-      {data?.autoExtractAvailable ? (
-        <label className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-3">
-          <span className="min-w-0">
-            <span className="block text-sm font-medium text-foreground">
-              {t("memory.autoLabel")}
-            </span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              {t("memory.autoHint")}
-            </span>
+      <label className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-3">
+        <span className="min-w-0">
+          <span className="block text-sm font-medium text-foreground">
+            {t("memory.autoLabel")}
           </span>
-          <Switch
-            checked={
-              settingsLoaded && (settings?.settings.memory.autoExtract ?? false)
-            }
-            data-testid="memory-auto-switch"
-            disabled={!settingsLoaded || !enabled}
-            onCheckedChange={(checked) =>
-              void updateSettings({ memory: { autoExtract: checked } }).catch(
-                () => toast.error(t("memory.saveError")),
-              )
-            }
-          />
-        </label>
-      ) : null}
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            {t("memory.autoHint")}
+          </span>
+        </span>
+        <Switch
+          checked={
+            settingsLoaded && (settings?.settings.memory.autoExtract ?? false)
+          }
+          data-testid="memory-auto-switch"
+          disabled={!settingsLoaded || !enabled}
+          onCheckedChange={(checked) =>
+            void updateSettings({ memory: { autoExtract: checked } }).catch(() =>
+              toast.error(t("memory.saveError")),
+            )
+          }
+        />
+      </label>
 
       {workspaceStatus === "resolving" ? (
         <p className="text-xs text-muted-foreground">{t("memory.loading")}</p>

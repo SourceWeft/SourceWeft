@@ -47,7 +47,6 @@ export const memoryListResponseSchema = z.object({
   user: z.array(memorySchema),
   workspace: z.array(memorySchema),
   workspaceEnabled: z.boolean(),
-  autoExtractAvailable: z.boolean(),
 });
 
 export const createMemoryRequestSchema = z
