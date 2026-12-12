@@ -9,6 +9,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   memoryExtractionCalls,
   memoryExtractionCursors,
+  memoryTidyRuns,
   threads,
 } from "@sourceweft/db";
 import {
@@ -103,6 +104,41 @@ async function deleteExtractionRecords(
   }
 }
 
+/**
+ * The background-tidy bookkeeping for the units being removed. Keyed on the same
+ * (user, team, workspace) as the memories: a user filter alone covers the whole
+ * account, a team filter a whole team, both (with an optional workspace) one
+ * member's units. Nothing cascades into `memory_tidy_runs`, so the memory
+ * deletes call this.
+ */
+async function deleteTidyRecords(
+  executor: MemoryExecutor,
+  filter: { userId?: string; teamId?: string; workspaceId?: string },
+): Promise<void> {
+  // Without a user or a team filter the delete would have no WHERE and wipe the
+  // whole table; a workspace on its own is not enough.
+  if (filter.userId === undefined && filter.teamId === undefined) {
+    throw new Error(
+      "deleteTidyRecords needs a userId or teamId filter; refusing to delete all tidy records",
+    );
+  }
+  await executor
+    .delete(memoryTidyRuns)
+    .where(
+      and(
+        filter.userId !== undefined
+          ? eq(memoryTidyRuns.userId, filter.userId)
+          : undefined,
+        filter.teamId !== undefined
+          ? eq(memoryTidyRuns.teamId, filter.teamId)
+          : undefined,
+        filter.workspaceId !== undefined
+          ? eq(memoryTidyRuns.workspaceId, filter.workspaceId)
+          : undefined,
+      ),
+    );
+}
+
 /** Every memory a person owns, in both scopes, for account deletion. */
 export async function deleteUserMemories(userId: string): Promise<number> {
   return db.transaction(async (tx) => {
@@ -114,6 +150,7 @@ export async function deleteUserMemories(userId: string): Promise<number> {
       .returning({ id: userMemories.id });
     // The account itself is gone, so the daily-cap call records go too.
     await deleteExtractionRecords(tx, { userId }, { accountDeletion: true });
+    await deleteTidyRecords(tx, { userId });
     return rows.length;
   });
 }
@@ -129,6 +166,7 @@ export async function deleteTeamMemories(teamId: string): Promise<number> {
       .where(eq(userMemories.teamId, teamId))
       .returning({ id: userMemories.id });
     await deleteExtractionRecords(tx, { teamId });
+    await deleteTidyRecords(tx, { teamId });
     return rows.length;
   });
 }
@@ -159,6 +197,11 @@ export async function deleteMemberMemories(input: {
       )
       .returning({ id: userMemories.id });
     await deleteExtractionRecords(tx, {
+      userId: input.userId,
+      teamId: input.teamId,
+      workspaceId: input.workspaceId,
+    });
+    await deleteTidyRecords(tx, {
       userId: input.userId,
       teamId: input.teamId,
       workspaceId: input.workspaceId,

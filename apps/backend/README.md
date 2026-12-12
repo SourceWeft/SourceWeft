@@ -240,14 +240,39 @@ Model gateway catalog sync:
   }
   ```
 
-- `memory-default` is a reserved profile alias. After-the-fact memory
-  extraction was removed; memories are now saved only during a chat by the model
-  you are chatting with (its `memory_save` tool). The alias stays reserved and
-  hidden — never listed in a model selector, never selectable as a thread,
-  persona or scheduled-task model, and never routed by a GLOBAL turn. A
-  `memory-default` chat profile left over in the gateway config is simply
-  ignored; no environment variable or profile turns anything on. The shipped
-  config declares none.
+- `memory-default` is a reserved profile alias. Memories are saved only during a
+  chat by the model you are chatting with (its `memory_save` tool); nothing reads
+  chat messages after the fact. The `memory-default` profile powers one thing
+  only: the background **memory tidy** job, which merges duplicate and superseded
+  saved memories (it never adds anything and never sees any chat). The profile is
+  internal and platform-paid (`platform_paid_memory`): it is never listed in a
+  model selector, never selectable as a thread, persona or scheduled-task model,
+  and a GLOBAL user turn or deliverable job may never run on it. The tidy is
+  routed only through this profile, never the default `chat` profile, so it stays
+  off until the profile is added — there is no environment variable and no
+  fallback. The shipped config declares none. When declared, `modelAlias` must
+  equal `memory-default`, it must not be the default chat profile, and it must not
+  route to a BYOK gateway (a BYOK gateway records $0 for a call the platform
+  pays); any other shape fails config loading. Route it to a cheap model with
+  structured-output support — a DeepSeek Flash style model through the same
+  provider as `chat-default` is the suggested choice:
+
+  ```json
+  {
+    "profileId": "global:chat:memory-default",
+    "profileAlias": "memory-default",
+    "modelAlias": "memory-default",
+    "kind": "chat",
+    "gatewaySlug": "<your-chat-gateway>",
+    "providerName": "<your-provider>",
+    "targetModel": "deepseek/deepseek-chat",
+    "pricing": { "litellmKey": "deepseek/deepseek-chat" },
+    "isActive": true
+  }
+  ```
+
+  BYOK-derived (`from_byok`) and locked memories are never sent to this model or
+  modified by the tidy. See `modules/memory/tidy/` and the scheduler README.
 
 - Hand-written profiles in the JSON remain available when catalog sync is
   disabled. Global dynamic catalog import skips models that cannot be matched

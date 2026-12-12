@@ -132,6 +132,25 @@ priority (`OVERVIEW_JOB_PRIORITY` in `modules/catalog-overview/jobs.ts`), so
 the worker takes jobs with no priority — chat turns, titles, syncs, parses —
 first however large the batch.
 
+## Background memory tidy
+
+Every 30 minutes (`MEMORY_TIDY_SCHEDULE_INTERVAL_MS`) the scheduler queues up to
+100 `memory-tidy` jobs (`modules/memory/tidy/sweep.ts`), and does nothing while
+the `memory-default` profile is missing or not ready. A tidy unit is one
+person's memories in one workspace plus their `user`-scope memories. A unit is
+queued when the person holds at least one live, tidyable (non-BYOK, unlocked)
+`workspace`-scope memory in a workspace with memory on, its tidy backoff
+(`next_attempt_at`) is due, and it was last tidied over 24 hours ago. The job id
+is `memory-tidy_<userId>_<workspaceId>`, with one attempt: retry is the
+`memory_tidy_runs` backoff, so the next sweep is the retry. The worker
+(`worker/processors/memory-tidy.ts`) re-checks everything — the switches,
+suspension, at least two tidyable memories across both scopes, a change since
+the last tidy — before calling the model, which only merges duplicate and
+superseded memories (never adds, never reads chat). The same tick deletes
+memories soft-deleted over 30 days ago (their versions cascade), which is the
+window in which a tidy removal can still be restored from the database. Each
+step logs and isolates its own failure. There is no env variable.
+
 Current phase note:
 
 - Scheduler also runs billing reconcile checks for team subscription plan consistency.
