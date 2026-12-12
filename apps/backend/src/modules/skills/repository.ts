@@ -232,6 +232,16 @@ function visibleSkillCondition(input: { teamId: string; workspaceId: string }) {
   );
 }
 
+/**
+ * Only custom skills, registry skills and `managed` builtins are installed.
+ * A builtin that stops being `managed` is served from disk to every workspace,
+ * so the install rows made while it was opt-in no longer count — otherwise the
+ * skill would be listed, and loaded, twice. Needs the version row joined.
+ */
+function installableSourceCondition() {
+  return sql`(${skillDefinitions.sourceType} <> 'builtin' or ${skillVersions.manifestJson}->>'managed' = 'true')`;
+}
+
 export async function listWorkspaceInstalledSkills(input: {
   teamId: string;
   workspaceId: string;
@@ -271,8 +281,7 @@ export async function listWorkspaceInstalledSkills(input: {
       and(
         eq(workspaceSkills.teamId, input.teamId),
         eq(workspaceSkills.workspaceId, input.workspaceId),
-        // A workspace_skills row can only exist for an installable skill (custom,
-        // or a `managed` builtin like feynman), so no explicit builtin guard here.
+        installableSourceCondition(),
         eq(skillDefinitions.status, "active"),
         visibleSkillCondition(input),
       ),
@@ -312,13 +321,16 @@ export async function listEnabledWorkspaceSkillRecords(input: {
       skillDefinitions,
       eq(skillDefinitions.id, workspaceSkills.skillId),
     )
+    .innerJoin(
+      skillVersions,
+      eq(skillVersions.id, workspaceSkills.skillVersionId),
+    )
     .where(
       and(
         eq(workspaceSkills.teamId, input.teamId),
         eq(workspaceSkills.workspaceId, input.workspaceId),
         eq(workspaceSkills.enabled, true),
-        // An install row implies the skill is installable (custom or `managed`
-        // builtin); always-on builtins never get a workspace_skills row.
+        installableSourceCondition(),
         eq(skillDefinitions.status, "active"),
         visibleSkillCondition(input),
       ),
@@ -400,7 +412,7 @@ function installableSkillCondition(input: {
   return and(
     // Builtins are installable only when explicitly `managed` (e.g. feynman);
     // always-on builtins (generators) stay non-installable.
-    sql`(${skillDefinitions.sourceType} <> 'builtin' or ${skillVersions.manifestJson}->>'managed' = 'true')`,
+    installableSourceCondition(),
     eq(skillDefinitions.status, "active"),
     eq(skillVersions.status, "published"),
     or(

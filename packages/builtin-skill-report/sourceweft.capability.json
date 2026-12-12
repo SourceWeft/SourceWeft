@@ -145,7 +145,6 @@
         "category": "Artifacts",
         "iconName": "file-text"
       },
-      "managed": true,
       "slash": true
     }
   ]
