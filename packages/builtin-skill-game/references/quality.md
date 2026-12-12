@@ -16,6 +16,10 @@ Runtime exceptions and console errors, any network request, CSP violations, miss
 
 Use `page.keyboard`, `page.mouse` and `page.touchscreen.tap(x, y)` for input; choose by `touch`. Software rendering is slow, so wait for states, not for a number of frames, and never assert a frame rate.
 
+## Metrics in qa.json
+
+`metrics` records the page size (`bytes`, `gzipBytes`) and every check records `metrics.readyMs` (navigation until the game leaves `loading`) and the frame rate while your checks ran (`fps`, `p95FrameMs`, `worstFrameMs`). They are for comparison, never a pass or fail: the sandbox renders WebGL in software, far slower than a player's device. Do not report sandbox frame rate as the game's performance.
+
 ## What your checks must cover
 
 1. The game reaches a ready state and starts from the documented input.

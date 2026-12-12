@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- Only "storage" (the best score). Canvas 2D and WebAudio need nothing. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["storage"]}'
+    />
+    <title>Dusk Raider</title>
+    <style>
+      /* Fonts are named once here; the game reads them for canvas text. */
+      :root {
+        --game-font: "JetBrains Mono";
+        --title-font: "Archivo Black";
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0d0818;
+        font-family: var(--game-font), monospace;
+        /* No browser gestures on the playfield. */
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        /* The game scales its pixel buffer by whole numbers; keep it crisp. */
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="game"
+      aria-label="Dusk Raider, a pixel-art platform shooter"
+    ></canvas>
+    <script src="game.js"></script>
+  </body>
+</html>
