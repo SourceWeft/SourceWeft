@@ -46,12 +46,12 @@ const listsTools = (json: unknown) => sql`coalesce((
     and (${json} ->> 'toolsCount')::numeric >= 1)
 ), false)`;
 
+// One array parameter, not a thousand: the list is long.
 const keepCondition =
   MCP_THIN_PAGE_KEEP_IDENTIFIERS.length > 0
-    ? sql`and ${servers.identifier} not in (${sql.join(
-        MCP_THIN_PAGE_KEEP_IDENTIFIERS.map((identifier) => sql`${identifier}`),
-        sql`, `,
-      )})`
+    ? sql`and ${servers.identifier} <> all(${sql.param([
+        ...MCP_THIN_PAGE_KEEP_IDENTIFIERS,
+      ])}::text[])`
     : sql``;
 
 /**
