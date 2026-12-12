@@ -77,7 +77,7 @@ const sections = [
     title: "Memory and Past Chats",
     body: [
       "SourceWeft can remember lasting preferences and facts and use them in your later chats. Memories are saved by the assistant as you chat — by the same model you are chatting with, including a model on your own provider key — when it notices a lasting preference or fact you state about yourself, when you ask it to remember something, or when you add them in Settings. SourceWeft does not send your chats to any separate provider to extract memories. Saving memories on its own is on by default.",
-      "You can view, edit, and delete your memories, turn off the assistant saving memories on its own, and turn memory off for a chat, a workspace, or entirely, in Settings.",
+      "You can view, edit, and delete your memories, and turn off the assistant saving memories on its own or memory as a whole, in Settings. Memory can also be turned off for an individual chat or a workspace.",
       "When the assistant searches your earlier chats, the passages it finds are sent to the model provider of your current chat.",
     ],
   },
