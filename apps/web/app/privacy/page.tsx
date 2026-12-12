@@ -76,9 +76,8 @@ const sections = [
   {
     title: "Memory and Past Chats",
     body: [
-      "SourceWeft can remember lasting preferences and facts and use them in your later chats. Memories are saved when you ask the assistant to remember something, when you add them in Settings, and, while automatic memory is on, from your private chats. Automatic memory is on by default.",
-      "For automatic memory, SourceWeft sends text from your private chats, meaning your messages and parts of the replies, together with your saved and recently removed memories, to a model provider chosen by SourceWeft, currently DeepInfra running a DeepSeek model, to identify lasting preferences and facts. Shared chats, chats with memory turned off, and messages you send using a model on your own provider key are not sent.",
-      "You can view, edit, and delete your memories, and turn off automatic memory or memory as a whole, in Settings.",
+      "SourceWeft can remember lasting preferences and facts and use them in your later chats. Memories are saved by the assistant as you chat — by the same model you are chatting with, including a model on your own provider key — when it notices a lasting preference or fact you state about yourself, when you ask it to remember something, or when you add them in Settings. SourceWeft does not send your chats to any separate provider to extract memories. Saving memories on its own is on by default.",
+      "You can view, edit, and delete your memories, turn off the assistant saving memories on its own, and turn memory off for a chat, a workspace, or entirely, in Settings.",
       "When the assistant searches your earlier chats, the passages it finds are sent to the model provider of your current chat.",
     ],
   },
@@ -143,7 +142,7 @@ export default function PrivacyPolicyPage() {
     <LegalPage
       title="Privacy Policy"
       description="How SourceWeft collects, uses, protects, and handles information when you use the product."
-      lastUpdated="December 9, 2026"
+      lastUpdated="December 12, 2026"
       sections={sections}
     />
   );

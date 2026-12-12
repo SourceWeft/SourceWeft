@@ -175,76 +175,20 @@ test("mergeUserSettings merges memory without touching appearance", () => {
   );
 });
 
-function fakeSettingsService(stored: unknown, after: unknown) {
-  const bumps: Array<{ userId?: string }> = [];
-  const repository = {
-    findByUserId: async () => stored,
-    patchAppearance: async () => after,
-  };
-  return {
-    bumps,
-    service: new UserSettingsService(
-      repository as never,
-      (async (where: { userId?: string }) => {
-        bumps.push(where);
-      }) as never,
-    ),
-  };
-}
-
-test("turning memory on from off moves the extraction floor for the user", async () => {
-  const { service, bumps } = fakeSettingsService(
-    { memory: { enabled: false, autoExtract: true } },
-    { memory: { enabled: true, autoExtract: true } },
-  );
-  await service.updateUserSettings({
+test("updateUserSettings persists the patch and returns the normalized result", async () => {
+  const service = new UserSettingsService({
+    findByUserId: async () => ({ memory: { enabled: true, autoExtract: true } }),
+    patchAppearance: async () => ({
+      appearance: { theme: "dark", language: "en" },
+      memory: { enabled: true, autoExtract: false },
+    }),
+  } as never);
+  const { settings } = await service.updateUserSettings({
     userId: "u1",
-    patch: { memory: { enabled: true } },
+    patch: { memory: { autoExtract: false } },
   });
-  assert.deepEqual(bumps, [{ userId: "u1" }]);
-});
-
-test("turning automatic extraction on from off moves the extraction floor", async () => {
-  const { service, bumps } = fakeSettingsService(
-    { memory: { enabled: true, autoExtract: false } },
-    { memory: { enabled: true, autoExtract: true } },
-  );
-  await service.updateUserSettings({
-    userId: "u1",
-    patch: { memory: { autoExtract: true } },
+  assert.deepEqual(settings, {
+    appearance: { theme: "dark", language: "en" },
+    memory: { enabled: true, autoExtract: false },
   });
-  assert.deepEqual(bumps, [{ userId: "u1" }]);
-});
-
-test("a switch that was already on, or goes off, does not move it", async () => {
-  const already = fakeSettingsService(
-    { memory: { enabled: true, autoExtract: true } },
-    { memory: { enabled: true, autoExtract: true } },
-  );
-  await already.service.updateUserSettings({
-    userId: "u1",
-    patch: { memory: { enabled: true } },
-  });
-  const off = fakeSettingsService(
-    { memory: { enabled: true, autoExtract: true } },
-    { memory: { enabled: false, autoExtract: true } },
-  );
-  await off.service.updateUserSettings({
-    userId: "u1",
-    patch: { memory: { enabled: false } },
-  });
-  assert.deepEqual(already.bumps, []);
-  assert.deepEqual(off.bumps, []);
-});
-
-test("an appearance-only patch never moves the extraction floor", async () => {
-  const { service, bumps } = fakeSettingsService(
-    { memory: { enabled: false, autoExtract: false } },
-    { memory: { enabled: false, autoExtract: false } },
-  );
-  await service.updateUserSettings({
-    userId: "u1",
-    patch: { appearance: { theme: "dark" } },
-  });
-  assert.deepEqual(bumps, []);
 });

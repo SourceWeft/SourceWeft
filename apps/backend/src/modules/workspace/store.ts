@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { bumpMemoryExtractAfter } from "../memory/extract-after";
 import { db, workspaceMemberships, workspaces } from "@sourceweft/db";
 import {
   capGuestRole,
@@ -118,9 +117,10 @@ export async function updateWorkspaceMemoryEnabledRecord(input: {
   enabled: boolean;
 }) {
   return db.transaction(async (tx) => {
-    // The stored value decides whether this is an off to on change.
+    // Lock the row first so an unknown workspace returns false rather than
+    // silently updating nothing.
     const [previous] = await tx
-      .select({ memoryEnabled: workspaces.memoryEnabled })
+      .select({ id: workspaces.id })
       .from(workspaces)
       .where(eq(workspaces.id, input.workspaceId))
       .for("update");
@@ -129,9 +129,6 @@ export async function updateWorkspaceMemoryEnabledRecord(input: {
       .update(workspaces)
       .set({ memoryEnabled: input.enabled, updatedAt: new Date() })
       .where(eq(workspaces.id, input.workspaceId));
-    if (input.enabled && !previous.memoryEnabled) {
-      await bumpMemoryExtractAfter({ workspaceId: input.workspaceId }, tx);
-    }
     return true;
   });
 }
