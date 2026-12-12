@@ -3,21 +3,25 @@ import { connectThisBrowser } from "../../lib/connect";
 import { readCredential } from "../../lib/control-state";
 import { bindModeControl } from "../../lib/mode-control";
 import { panelBrowserState } from "../../lib/panel-state";
+import { isSignedIn } from "../../lib/session";
 
-/** The offer to connect was put away (`storage.local`). */
+/** The offer to connect was answered (`storage.local`). */
 const DISMISSED_KEY = "browserConnectDismissed";
+
+/** How often the offer looks for a sign-in or a sign-out. */
+const SESSION_CHECK_MS = 3_000;
 
 const text = (key: string) => chrome.i18n.getMessage(key);
 const byId = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 
 /**
- * The panel's browser-control bar (Issue #810): connect this browser, restore
- * all-sites access, or choose the approval mode. It sits outside the framed web
- * app and acts only on clicks on its own elements; no window message reaches it.
- * Chrome build only.
+ * The panel's own browser controls (Issue #810): offer to connect this browser,
+ * restore all-sites access, or choose the approval mode. They sit outside the
+ * framed web app and act only on clicks on their own elements; no window message
+ * reaches them. Chrome build only.
  */
-export function setUpBrowserBar() {
+export function setUpBrowserBar(webOrigin: string) {
   const local = chrome.storage.local;
   const connect = byId<HTMLButtonElement>("browser-connect-button");
   const dismiss = byId<HTMLButtonElement>("browser-connect-dismiss");
@@ -35,19 +39,30 @@ export function setUpBrowserBar() {
 
   // Only the latest render writes: an earlier one may finish after it.
   let latest = 0;
+  let sessionCheck: number | undefined;
   async function render() {
     const current = ++latest;
     const paired = (await readCredential(local)) !== null;
     const access = await chrome.permissions.contains(ALL_SITES);
     const dismissed = (await local.get(DISMISSED_KEY))[DISMISSED_KEY] === true;
+    // No event tells the panel of a sign-in, so it looks while it may offer.
+    const offering = !paired && !dismissed;
+    const signedIn =
+      offering &&
+      (await isSignedIn((url, init) => fetch(url, init), webOrigin));
     if (current !== latest) return;
+    window.clearTimeout(sessionCheck);
+    if (offering)
+      sessionCheck = window.setTimeout(() => void render(), SESSION_CHECK_MS);
+    // Connected from here or from the settings page: that answers the offer.
+    if (paired && !dismissed) void local.set({ [DISMISSED_KEY]: true });
     const state = panelBrowserState({
       chrome: true,
       paired,
       access,
       dismissed,
+      signedIn,
     });
-    byId("browser-bar").hidden = state === "hidden";
     byId("browser-connect").hidden = state !== "connect";
     byId("browser-access").hidden = state !== "access";
     byId("browser-mode").hidden = state !== "mode";
@@ -78,13 +93,15 @@ export function setUpBrowserBar() {
     void chrome.permissions.request(ALL_SITES).then(() => render());
   });
 
-  connect.textContent = text("panelConnect");
+  byId("browser-connect-title").textContent = text("panelConnect");
+  byId("browser-connect-body").textContent = text("panelConnectBody");
+  connect.textContent = text("panelConnectAction");
   dismiss.textContent = text("panelConnectDismiss");
   byId("browser-access-text").textContent = text("accessMissing");
   restore.textContent = text("accessRestore");
   byId("browser-mode-label").textContent = text("modeLabel");
-  byId("browser-mode-ask").textContent = text("modeAsk");
-  byId("browser-mode-skip").textContent = text("modeSkip");
+  byId("browser-mode-ask").textContent = text("panelModeAsk");
+  byId("browser-mode-skip").textContent = text("panelModeSkip");
   byId("browser-mode-warning").textContent = text("skipWarning");
   byId("browser-mode-confirm-skip").textContent = text("skipConfirm");
   byId("browser-mode-cancel-skip").textContent = text("skipCancel");

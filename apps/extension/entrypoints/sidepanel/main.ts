@@ -78,7 +78,7 @@ if (
   (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
   "chrome"
 ) {
-  setUpBrowserBar();
+  setUpBrowserBar(webOrigin);
 }
 
 retry.textContent = chrome.i18n.getMessage("retry");
