@@ -21,16 +21,39 @@ export function composerTextToPrompt(value: string) {
     .trim();
 }
 
-/** Opens the new-task form with what is typed in the composer as its prompt. */
+/**
+ * Opens the new-task form with what is typed in the composer as its prompt.
+ * Render `dialog` somewhere that stays mounted after `open` is called.
+ */
+export function useScheduleFromComposer(workspaceId: string | null) {
+  const { textInput } = usePromptInputController();
+  const [isOpen, setOpen] = React.useState(false);
+  const [seed, setSeed] = React.useState("");
+
+  return {
+    open: () => {
+      setSeed(composerTextToPrompt(textInput.value));
+      setOpen(true);
+    },
+    // Mounted on demand: the form reads the query cache, the composer need not.
+    dialog: isOpen ? (
+      <TaskFormDialog
+        open
+        onOpenChange={setOpen}
+        workspaceId={workspaceId}
+        seedPrompt={seed}
+      />
+    ) : null,
+  };
+}
+
 export function ComposerScheduleButton({
   workspaceId,
 }: {
   workspaceId: string | null;
 }) {
   const t = useTranslations("dashboardScheduled");
-  const { textInput } = usePromptInputController();
-  const [open, setOpen] = React.useState(false);
-  const [seed, setSeed] = React.useState("");
+  const schedule = useScheduleFromComposer(workspaceId);
 
   return (
     <>
@@ -41,23 +64,12 @@ export function ComposerScheduleButton({
         className="size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         disabled={!workspaceId}
         tooltip={t("composer.schedule")}
-        onClick={() => {
-          setSeed(composerTextToPrompt(textInput.value));
-          setOpen(true);
-        }}
+        onClick={schedule.open}
       >
         <CalendarClock className="size-3.5" />
         <span className="sr-only">{t("composer.schedule")}</span>
       </PromptInputButton>
-      {/* Mounted on demand: the form reads the query cache, the composer need not. */}
-      {open ? (
-        <TaskFormDialog
-          open
-          onOpenChange={setOpen}
-          workspaceId={workspaceId}
-          seedPrompt={seed}
-        />
-      ) : null}
+      {schedule.dialog}
     </>
   );
 }

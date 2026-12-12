@@ -108,6 +108,7 @@ import {
 import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
 import { ComposerCaptureSlot } from "./composer-capture";
+import { ComposerMoreMenu } from "./composer-more-menu";
 import { ComposerCaptureButtons } from "./composer-capture-buttons";
 import { ComposerInsertSlot } from "./composer-insert";
 import { ComposerWebPageCards } from "./composer-web-pages";
@@ -171,6 +172,10 @@ type ComposerSlashCommandMeta =
       kind: "skill";
       skill: ChatSkillItem;
     };
+
+/** A toggle that is on: tinted, so only Send looks like the main action. */
+const TOOL_ON_CLASS =
+  "bg-blue-500/15 text-blue-600 hover:bg-blue-500/20 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-400";
 
 function commandDisplayNameFallback(command: ChatSendInput["command"]) {
   if (!command?.name) {
@@ -1805,19 +1810,26 @@ function ComposerBody({
             />
           </PromptInputBody>
           <PromptInputFooter className="border-t-0">
-            <PromptInputTools className="w-full flex-nowrap gap-2">
+            <PromptInputTools className="@container w-full flex-nowrap gap-2">
               {workingFolderSlot}
               <div className="flex min-w-0 items-center gap-1.5">
+                <ComposerMoreMenu
+                  captures={Boolean(webPagesKey)}
+                  scheduleWorkspaceId={dictationWorkspaceId ?? null}
+                />
                 {dictationWorkspaceId ? (
-                  <ComposerScheduleButton workspaceId={dictationWorkspaceId} />
+                  <span className="contents @max-[26rem]:hidden">
+                    <ComposerScheduleButton
+                      workspaceId={dictationWorkspaceId}
+                    />
+                  </span>
                 ) : null}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <PromptInputButton
                       className={cn(
                         "relative size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
-                        optionCount > 0 &&
-                          "bg-foreground text-background shadow-sm hover:bg-foreground/90 hover:text-background",
+                        optionCount > 0 && TOOL_ON_CLASS,
                       )}
                       size="icon-sm"
                       tooltip={t("composer.options")}
@@ -2617,8 +2629,8 @@ function ComposerBody({
                   aria-pressed={searchEnabled}
                   className={
                     searchEnabled
-                      ? "rounded-xl bg-foreground text-background shadow-sm hover:bg-foreground/90 hover:text-background"
-                      : "rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? cn("rounded-full", TOOL_ON_CLASS)
+                      : "rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                   }
                   onClick={() => onSearchEnabledChange?.(!searchEnabled)}
                   size="icon-sm"
@@ -2641,7 +2653,10 @@ function ComposerBody({
                     className={cn(
                       "ml-1 inline-flex h-8 items-center justify-center overflow-hidden rounded-full text-xs font-medium select-none transition-all duration-200 ease-out",
                       thinkingEnabled
-                        ? "gap-1.5 bg-foreground px-2.5 text-background shadow-sm hover:bg-foreground/90"
+                        ? cn(
+                            "gap-1.5 px-2.5 @max-[26rem]:w-8 @max-[26rem]:gap-0 @max-[26rem]:px-0",
+                            TOOL_ON_CLASS,
+                          )
                         : "w-8 border border-transparent bg-transparent px-0 text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                     onClick={toggleThinking}
@@ -2662,7 +2677,7 @@ function ComposerBody({
                     />
                     <span
                       className={cn(
-                        "overflow-hidden whitespace-nowrap transition-all duration-200 ease-out",
+                        "overflow-hidden whitespace-nowrap transition-all duration-200 ease-out @max-[26rem]:hidden",
                         thinkingEnabled
                           ? "max-w-20 opacity-100"
                           : "max-w-0 opacity-0",
@@ -2691,8 +2706,10 @@ function ComposerBody({
                   </PromptInputButton>
                 ) : null}
 
-                <ComposerAddImageButton />
-                {webPagesKey ? <ComposerCaptureButtons /> : null}
+                <span className="contents @max-[26rem]:hidden">
+                  <ComposerAddImageButton />
+                  {webPagesKey ? <ComposerCaptureButtons /> : null}
+                </span>
 
                 {dictationWorkspaceId ? (
                   <ComposerDictationSlot
