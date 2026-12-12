@@ -257,6 +257,44 @@ test("with autoSave off memory_save is limited to an explicit request this turn"
   assert.ok(description.includes("不记密钥"));
 });
 
+/** The `memory_forget` tool's description for a given save mode. */
+function forgetDescription(options?: { autoSave?: boolean }) {
+  const [, forget] = createMemoryAgentTools(context, options);
+  return (forget as unknown as { description: string }).description;
+}
+
+test("with autoSave on both tools license tidying duplicates", () => {
+  const save = saveDescription();
+  // memory_save tells the model to merge and forget the extra one.
+  assert.ok(save.includes("tidy them"), "English merge guidance");
+  assert.ok(save.includes("forget the other with memory_forget"));
+  assert.ok(save.includes("never touch a locked memory this way"));
+  assert.ok(save.includes("顺手整理"), "Chinese merge guidance");
+
+  const forget = forgetDescription();
+  assert.ok(
+    forget.includes("merging duplicates on your own while chatting"),
+    "forget tidy clause",
+  );
+  assert.ok(forget.includes("never forget a locked memory this way"));
+  assert.ok(forget.includes("整理重复记忆时也可删除"), "Chinese forget tidy clause");
+});
+
+test("with autoSave off neither tool mentions tidying on its own", () => {
+  const save = saveDescription({ autoSave: false });
+  assert.ok(!save.includes("tidy them"), "no English merge guidance");
+  assert.ok(!save.includes("顺手整理"), "no Chinese merge guidance");
+
+  const forget = forgetDescription({ autoSave: false });
+  assert.ok(
+    !forget.includes("merging duplicates on your own"),
+    "no forget tidy clause",
+  );
+  assert.ok(!forget.includes("整理重复记忆时也可删除"), "no Chinese forget tidy clause");
+  // It stays an explicit-request tool.
+  assert.ok(forget.includes("only when the user asks to forget"));
+});
+
 test("a real memory tool result serializes `type` first", async () => {
   // The size-independent redaction detectors key on a `{"type":"<marker>"`
   // prefix, so the real tool result must serialize its `type` as the first key.

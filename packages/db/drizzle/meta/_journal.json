@@ -666,6 +666,13 @@
       "when": 1797081814931,
       "tag": "0094_mcp_turn_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797096225690,
+      "tag": "0095_wild_tusk",
+      "breakpoints": true
     }
   ]
 }

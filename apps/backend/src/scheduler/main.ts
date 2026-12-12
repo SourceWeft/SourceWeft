@@ -36,6 +36,10 @@ import {
   scheduleMcpReadmeFetches,
 } from "./schedules/mcp-readme";
 import {
+  MEMORY_TIDY_SCHEDULE_INTERVAL_MS,
+  runMemoryTidyTick,
+} from "./schedules/memory-tidy";
+import {
   MCP_STDIO_SCHEDULE_INTERVAL_MS,
   scheduleMcpStdioValidations,
 } from "./schedules/mcp-stdio-validation";
@@ -172,6 +176,13 @@ async function mcpReadmeTick() {
   }
 }
 
+// Background memory tidy: queue due (user, workspace) units for duplicate
+// merging, then purge long-soft-deleted memories. Steps isolate their own
+// failures; the worker does the model call.
+async function memoryTidyTick() {
+  await runMemoryTidyTick();
+}
+
 // MCP AI overviews: a batch per run on their own interval, only while the
 // system model is ready. A version becomes a candidate once its README
 // settles (the README tick above), so no other coupling is needed.
@@ -268,6 +279,11 @@ const mcpReadmeTimer = setInterval(() => {
   void mcpReadmeTick();
 }, MCP_README_SCHEDULE_INTERVAL_MS);
 
+void memoryTidyTick();
+const memoryTidyTimer = setInterval(() => {
+  void memoryTidyTick();
+}, MEMORY_TIDY_SCHEDULE_INTERVAL_MS);
+
 void mcpOverviewTick();
 const mcpOverviewTimer = setInterval(() => {
   void mcpOverviewTick();
@@ -336,6 +352,7 @@ async function shutdown() {
   clearInterval(modelPricingSyncTimer);
   clearInterval(marketFederationTimer);
   clearInterval(mcpReadmeTimer);
+  clearInterval(memoryTidyTimer);
   clearInterval(mcpOverviewTimer);
   clearInterval(mcpStdioValidationTimer);
   clearInterval(skillMarketTimer);
