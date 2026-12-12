@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { getBuiltinSkillBySlug, loadBuiltinSkillBundle } from "./builtin";
 
-test("report is an opt-in discoverable skill with its own staged authoring and verification files", async () => {
+test("report is a built-in, unchecked-by-default skill with its own staged authoring and verification files", async () => {
   const skill = await getBuiltinSkillBySlug("report");
   assert.ok(skill, "invalid capability metadata must not silently hide report");
   assert.equal(skill.manifestJson.visibility, "public");
   assert.equal(skill.manifestJson.defaultEnabled, false);
-  assert.equal(skill.manifestJson.managed, true);
+  assert.equal(skill.manifestJson.managed, false);
   assert.equal(skill.manifestJson.slash, true);
   for (const tool of [
     "prepare_sandbox_workspace",

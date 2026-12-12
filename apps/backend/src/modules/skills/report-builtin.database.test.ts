@@ -24,8 +24,8 @@ afterAll(async () => {
   else process.env.DATABASE_URL = originalUrl;
 });
 
-test("a fresh workspace can opt into the public report builtin without a pre-existing entitlement", async () => {
-  const skill = await getBuiltinSkillBySlug("report");
+async function sync(slug: string, overrides?: { managed: boolean }) {
+  const skill = await getBuiltinSkillBySlug(slug);
   assert.ok(skill);
   await repository.syncBuiltinSkillMetadata({
     slug: skill.slug,
@@ -35,23 +35,59 @@ test("a fresh workspace can opt into the public report builtin without a pre-exi
     version: skill.version,
     storagePointer: skill.storagePointer,
     contentHash: skill.contentHash,
-    manifestJson: skill.manifestJson,
+    manifestJson: { ...skill.manifestJson, ...overrides },
   });
-  const candidates = await repository.findInstallableSkillsByName({
-    teamId: randomUUID(),
-    workspaceId: randomUUID(),
-    userId: randomUUID(),
-    name: "report",
+}
+
+test("report is available without installing, and installs made while it was opt-in stop counting", async () => {
+  const scope = {
+    teamId: `skill-team-${randomUUID()}`,
+    workspaceId: `skill-ws-${randomUUID()}`,
+  };
+  await database.db.insert(database.workspaces).values({
+    id: scope.workspaceId,
+    organizationId: scope.teamId,
+    name: "Report tests",
+    slug: randomUUID(),
   });
-  assert.equal(candidates.length, 1);
-  const candidate = candidates[0]!;
-  assert.equal(candidate.definition.sourceType, "builtin");
-  assert.equal(candidate.definition.visibility, "public");
-  assert.equal(candidate.version.manifestJson.managed, true);
-  assert.equal(candidate.version.manifestJson.defaultEnabled, false);
-  assert.equal(
-    candidate.enabled,
-    null,
-    "discovery must not silently install the skill",
+  const find = (name: string) =>
+    repository.findInstallableSkillsByName({
+      ...scope,
+      userId: "report-user",
+      name,
+    });
+
+  // The earlier release: both are opt-in, and this workspace installs both.
+  await sync("report", { managed: true });
+  await sync("feynman");
+  for (const name of ["report", "feynman"]) {
+    const [candidate] = await find(name);
+    assert.ok(candidate, name);
+    await repository.upsertWorkspaceSkill({
+      ...scope,
+      skillId: candidate.definition.id,
+      skillVersionId: candidate.version.id,
+      enabledBy: "report-user",
+      installedVia: "user",
+    });
+  }
+
+  // This release boots: report is built in for everyone, feynman stays opt-in.
+  await sync("report");
+  await sync("feynman");
+
+  assert.deepEqual(
+    (await repository.listWorkspaceInstalledSkills(scope)).map(
+      (item) => item.slug,
+    ),
+    ["feynman"],
   );
+  assert.equal(
+    (await repository.listEnabledWorkspaceSkillRecords(scope)).length,
+    1,
+  );
+  assert.deepEqual(await find("report"), []);
+  const report = await getBuiltinSkillBySlug("report");
+  assert.equal(report?.manifestJson.managed, false);
+  assert.equal(report?.manifestJson.defaultEnabled, false);
 });
