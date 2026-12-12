@@ -14,7 +14,7 @@ let state: typeof import("./state");
 const originalUrl = process.env.DATABASE_URL;
 
 beforeAll(async () => {
-  isolated = await createIsolatedTestDatabase("memory_tidy_apply");
+  isolated = await createIsolatedTestDatabase("mem_tidy_apply");
   process.env.DATABASE_URL = isolated.url;
   schema = await import("@sourceweft/db");
   service = await import("../service");
@@ -67,7 +67,9 @@ test("a merge rewrites the survivor, soft-deletes the duplicate, and records a v
   const dup = await add(actor, "likes typescript");
   const snap = await snapshot([keep, dup]);
   const plan: TidyPlan = {
-    updates: [{ id: keep, scope: "workspace", content: "Prefers TypeScript and Go" }],
+    updates: [
+      { id: keep, scope: "workspace", content: "Prefers TypeScript and Go" },
+    ],
     removes: [{ id: dup, scope: "workspace", keptId: keep }],
     dropped: 0,
   };
@@ -167,7 +169,9 @@ test("a locked target is never modified", async () => {
   const snap = await snapshot([id]);
 
   const plan: TidyPlan = {
-    updates: [{ id, scope: "workspace", content: "Ships on Fridays, before noon" }],
+    updates: [
+      { id, scope: "workspace", content: "Ships on Fridays, before noon" },
+    ],
     removes: [],
     dropped: 0,
   };

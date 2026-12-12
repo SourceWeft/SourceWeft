@@ -404,11 +404,16 @@ test("deleting a member's memories removes their tidy-run rows, by workspace whe
       workspaceId: schema.memoryTidyRuns.workspaceId,
     })
     .from(schema.memoryTidyRuns)
-    .where(inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]));
-  expect(
-    rows.some((row) => row.workspaceId === actor.workspaceId),
-  ).toBe(false);
-  expect(rows.some((row) => row.workspaceId === sibling.workspaceId)).toBe(true);
+    .where(
+      inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]),
+    );
+  // The colleague shares the named workspace, so compare member by member.
+  expect(rows.map((row) => `${row.userId}:${row.workspaceId}`).sort()).toEqual(
+    [
+      `${actor.userId}:${sibling.workspaceId}`,
+      `${colleague.userId}:${colleague.workspaceId}`,
+    ].sort(),
+  );
 
   // Without a workspace, the member's remaining units in the team go too.
   await cleanup.deleteMemberMemories({
@@ -421,7 +426,9 @@ test("deleting a member's memories removes their tidy-run rows, by workspace whe
       workspaceId: schema.memoryTidyRuns.workspaceId,
     })
     .from(schema.memoryTidyRuns)
-    .where(inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]));
+    .where(
+      inArray(schema.memoryTidyRuns.userId, [actor.userId, colleague.userId]),
+    );
   expect(rows.map((row) => row.userId)).toEqual([colleague.userId]);
 });
 

@@ -14,7 +14,7 @@ let state: typeof import("./state");
 const originalUrl = process.env.DATABASE_URL;
 
 beforeAll(async () => {
-  isolated = await createIsolatedTestDatabase("memory_tidy_sweep");
+  isolated = await createIsolatedTestDatabase("mem_tidy_sweep");
   process.env.DATABASE_URL = isolated.url;
   schema = await import("@sourceweft/db");
   service = await import("../service");
