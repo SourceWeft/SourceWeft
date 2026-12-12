@@ -10,7 +10,7 @@ test("pure report capability uses existing HTML runtime and artifact tools with 
   assert.equal(manifest.id, "sourceweft/report");
   assert.equal(manifest.skills[0].visibility, "public");
   assert.equal(manifest.skills[0].defaultEnabled, false);
-  assert.equal(manifest.skills[0].managed, true);
+  assert.equal(manifest.skills[0].managed, undefined);
   assert.equal(manifest.skills[0].slash, true);
   assert.equal(manifest.skills[0].runtime.output.artifactType, "html");
   assert.equal(
