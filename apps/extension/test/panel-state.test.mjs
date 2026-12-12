@@ -10,7 +10,12 @@ import ts from "typescript";
 const out = mkdtempSync(join(tmpdir(), "panel-state-"));
 after(() => rmSync(out, { recursive: true, force: true }));
 writeFileSync(join(out, "package.json"), '{"type":"module"}');
-for (const name of ["panel-state", "mode-control", "control-state"]) {
+for (const name of [
+  "panel-state",
+  "mode-control",
+  "control-state",
+  "session",
+]) {
   const source = readFileSync(
     new URL(`../lib/${name}.ts`, import.meta.url),
     "utf8",
@@ -30,6 +35,7 @@ const load = (name) => import(pathToFileURL(join(out, `${name}.js`)).href);
 
 const { panelBrowserState } = await load("panel-state");
 const { bindModeControl } = await load("mode-control");
+const { isSignedIn } = await load("session");
 
 const state = (input) =>
   panelBrowserState({
@@ -37,6 +43,7 @@ const state = (input) =>
     paired: false,
     access: true,
     dismissed: false,
+    signedIn: true,
     ...input,
   });
 
@@ -51,6 +58,33 @@ test("an unconnected browser is offered a connection until dismissed", () => {
     assert.equal(state({ access }), "connect");
     assert.equal(state({ access, dismissed: true }), "hidden");
   }
+});
+
+test("the offer to connect waits for a sign-in", () => {
+  assert.equal(state({ signedIn: false }), "hidden");
+  // A connected browser does not depend on the panel's own session.
+  assert.equal(state({ paired: true, signedIn: false }), "mode");
+});
+
+test("signed in means the web app's session answers with a user", async () => {
+  const asked = [];
+  const answering = (ok, body) => async (url, init) => {
+    asked.push([url, init.credentials]);
+    return { ok, json: async () => body };
+  };
+  const check = (fetch) => isSignedIn(fetch, "https://web.example");
+  assert.equal(await check(answering(true, { user: { id: "u1" } })), true);
+  assert.deepEqual(asked, [
+    ["https://web.example/api/auth/get-session", "include"],
+  ]);
+  assert.equal(await check(answering(true, null)), false);
+  assert.equal(await check(answering(false, { user: { id: "u1" } })), false);
+  assert.equal(
+    await check(async () => {
+      throw new TypeError("offline");
+    }),
+    false,
+  );
 });
 
 test("a connected browser shows lost access, else the approval mode", () => {
