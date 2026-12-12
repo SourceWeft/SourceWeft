@@ -299,7 +299,8 @@ export async function generateMetadata({
         type: "article",
         url,
       },
-      // The README is one file many servers show (left out of the sitemap too).
+      // The README is one file many servers show, or the server has neither a
+      // README nor a tool list (both left out of the sitemap too).
       ...(detail.searchIndexable === false
         ? NO_INDEX_FOLLOW_METADATA
         : INDEXABLE_DETAIL_ROBOTS),

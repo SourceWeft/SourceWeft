@@ -28,6 +28,7 @@ import {
   mcpServerVersions,
 } from "@sourceweft/db";
 import { githubAvatarUrl, githubOwner } from "./icons/chain";
+import { mcpThinPageOf } from "./thin-page";
 import {
   readMcpOverviewLocales,
   readMcpOverviews,
@@ -74,7 +75,10 @@ type MarketMcpRecord = {
   readme: MarketMcpReadme | null;
   /** The latest version's AI overview; null when there is none to show. */
   aiOverview: MarketMcpAiOverview | null;
-  /** False when the page stays out of search: see `mcpReadmeSharedOf`. */
+  /**
+   * False when the page stays out of search: see `mcpReadmeSharedOf` and
+   * `mcpThinPageOf`.
+   */
   searchIndexable: boolean;
   /**
    * The servers integrating the same product, the product's own server first
@@ -655,8 +659,8 @@ export async function listMcp(input: {
   runtime?: McpRuntime;
   includeDesktopOnly?: boolean;
   desktopOnly?: boolean;
-  // Skip servers whose page is noindex (`mcpReadmeSharedOf`), so a list of
-  // crawlable links never points at one.
+  // Skip servers whose page is noindex (`mcpReadmeSharedOf`,
+  // `mcpThinPageOf`), so a list of crawlable links never points at one.
   indexableOnly?: boolean;
   limit?: number;
   cursor?: string;
@@ -696,6 +700,7 @@ export async function listMcp(input: {
     // index finds the sharers and counting stops at the threshold.
     conditions.push(
       sql`not ${mcpReadmeSharedOf(latestPublishedVersionOf(mcpServers.id))}`,
+      sql`not ${mcpThinPageOf(latestPublishedVersionOf(mcpServers.id))}`,
     );
   }
   if (categories.length > 0) {
@@ -974,7 +979,10 @@ export async function findMcp(
         referenceTools,
       );
     const locale = options.locale ?? "en";
-    const [[readme, overviews, overviewLocales, readmeShared], relatedProduct] =
+    const [
+      [readme, overviews, overviewLocales, [readmeShared, thinPage]],
+      relatedProduct,
+    ] =
       await Promise.all([
         latest
           ? Promise.all([
@@ -984,10 +992,20 @@ export async function findMcp(
               db
                 .execute<{
                   shared: boolean;
-                }>(sql`select ${mcpReadmeSharedOf(latest.id)} as shared`)
-                .then((result) => result.rows[0]?.shared === true),
+                  thin: boolean;
+                }>(
+                  sql`select ${mcpReadmeSharedOf(latest.id)} as shared,
+                    ${mcpThinPageOf(latest.id)} as thin`,
+                )
+                .then(
+                  (result) =>
+                    [
+                      result.rows[0]?.shared === true,
+                      result.rows[0]?.thin === true,
+                    ] as const,
+                ),
             ])
-          : ([null, null, null, false] as const),
+          : ([null, null, null, [false, false]] as const),
         options.relatedProduct ? relatedProductOf(row, locale) : null,
       ]);
     const aiOverview = latest ? (overviews?.get(latest.id) ?? null) : null;
@@ -1042,7 +1060,7 @@ export async function findMcp(
             generatedAt: aiOverview.generatedAt.toISOString(),
           }
         : null,
-      searchIndexable: !readmeShared,
+      searchIndexable: !readmeShared && !thinPage,
       relatedProduct,
       // Computed on read from the rows already loaded (Issue #367, W6): the
       // icon is the one the catalog shows, derived or stored; the manifest
