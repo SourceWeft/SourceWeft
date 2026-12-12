@@ -44,6 +44,7 @@
     "@sourceweft/sandbox-provider-cloudflare": "workspace:*",
     "@sourceweft/sandbox-provider-daytona": "workspace:*",
     "@sourceweft/builtin-skill-game": "workspace:*",
+    "@sourceweft/sandbox-provider-floo": "workspace:*",
     "@sourceweft/builtin-skill-html": "workspace:*",
     "@sourceweft/builtin-skill-html-slides": "workspace:*"
   },

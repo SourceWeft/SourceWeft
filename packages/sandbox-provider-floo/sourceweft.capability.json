@@ -1,0 +1,12 @@
+{
+  "description": "Supplies the 'floo' sandbox provider to the host's sandbox runtime.",
+  "entry": "./src/index.ts",
+  "hostServices": [
+    "sandbox_provider"
+  ],
+  "id": "sourceweft/sandbox-provider-floo",
+  "kind": "composite",
+  "name": "Floo Sandbox Provider",
+  "schemaVersion": 1,
+  "version": "0.1.0"
+}
