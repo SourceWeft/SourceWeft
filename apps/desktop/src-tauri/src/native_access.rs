@@ -76,6 +76,15 @@ pub fn is_allowed_auth_url(url: &Url, base: &Url) -> bool {
 /// Pages the app may hand to the system browser. Origin-scoped rather than
 /// path-scoped: the desktop window refuses to navigate outside /dashboard and
 /// /auth, so public pages such as the changelog can only be opened externally.
+/// The artifact preview frames load this proxy. WebKit asks a window's navigation handler
+/// about frame loads as well as page loads, so the handler has to let it through or the
+/// preview is treated as a forbidden page (and the main window is sent back to chat).
+/// Attachment links stay refused: a webview shows them in place of the app.
+/// The caller has already checked that the URL is on the web app's origin.
+pub fn is_artifact_frame_url(url: &Url) -> bool {
+    url.path() == "/api/artifact-file" && !url.query_pairs().any(|(key, _)| key == "download")
+}
+
 pub fn is_allowed_external_url(url: &Url, base: &Url) -> bool {
     same_trusted_origin(url, base)
 }
@@ -282,6 +291,25 @@ mod tests {
             "https://user:pass@sourceweft.com/changelog",
         ] {
             assert!(!is_allowed_external_url(&url(value), &base), "{value}");
+        }
+    }
+
+    #[test]
+    fn lets_preview_frames_through_and_nothing_else() {
+        let url = |path: &str| Url::parse(&format!("https://sourceweft.com{path}")).unwrap();
+        assert!(is_artifact_frame_url(&url(
+            "/api/artifact-file?artifactId=a&workspaceId=w&runtime=1"
+        )));
+        assert!(is_artifact_frame_url(&url(
+            "/api/artifact-file?artifactId=a&workspaceId=w"
+        )));
+        for path in [
+            "/api/artifact-file?artifactId=a&download=1",
+            "/api/artifact-file/extra",
+            "/api/auth/session",
+            "/artifact-preview",
+        ] {
+            assert!(!is_artifact_frame_url(&url(path)), "{path}");
         }
     }
 }

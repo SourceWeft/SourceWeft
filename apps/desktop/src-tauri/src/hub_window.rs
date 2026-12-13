@@ -102,7 +102,10 @@ pub fn hub_window_action(
                 .min_inner_size(420.0, 480.0)
                 .visible(false)
                 .initialization_script(crate::desktop_bridge_script())
-                .on_navigation(move |url| same_app_origin(url, &allowed_url) && url.path() == PATH)
+                .on_navigation(move |url| {
+                    same_app_origin(url, &allowed_url)
+                        && (url.path() == PATH || crate::native_access::is_artifact_frame_url(url))
+                })
                 .on_new_window(|url, _| {
                     if matches!(url.scheme(), "https" | "http") {
                         let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);

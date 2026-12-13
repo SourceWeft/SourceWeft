@@ -343,7 +343,7 @@ fn handle_navigation(app: &AppHandle, url: &Url) -> bool {
         if url.path() == "/auth" || url.path().starts_with("/auth/") {
             preview_window::clear(app, false);
         }
-        if is_allowed_desktop_path(url.path()) {
+        if is_allowed_desktop_path(url.path()) || native_access::is_artifact_frame_url(url) {
             return true;
         }
 
