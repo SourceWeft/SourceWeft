@@ -46,6 +46,18 @@ export type ArtifactStorageText = {
   /** `{approver}` */
   sharedDataOn: string;
   revokeApproval: string;
+  /** The HTML preview's own controls. */
+  viewSource: string;
+  pageData: string;
+  copyAndDownload: string;
+  copyHtml: string;
+  copied: string;
+  /** `{name}` */
+  downloadFile: string;
+  framelessView: string;
+  exitFramelessView: string;
+  enterFullscreen: string;
+  exitFullscreen: string;
 };
 
 export const DEFAULT_ARTIFACT_STORAGE_TEXT: ArtifactStorageText = {
@@ -87,6 +99,16 @@ export const DEFAULT_ARTIFACT_STORAGE_TEXT: ArtifactStorageText = {
   allowSharedData: "Allow shared data",
   sharedDataOn: "Shared data is on for this version (approved by {approver}).",
   revokeApproval: "Revoke approval",
+  viewSource: "Source",
+  pageData: "Page data",
+  copyAndDownload: "Copy and download",
+  copyHtml: "Copy HTML",
+  copied: "Copied",
+  downloadFile: "Download {name}",
+  framelessView: "Frameless view",
+  exitFramelessView: "Exit frameless view",
+  enterFullscreen: "Enter fullscreen",
+  exitFullscreen: "Exit fullscreen",
 };
 
 /** Fills `{name}` placeholders; an unknown placeholder is left as written. */

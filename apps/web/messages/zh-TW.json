@@ -2877,6 +2877,8 @@
       "downloadFile": "下載檔案",
       "copyPreview": "複製預覽",
       "save": "儲存",
+      "more": "更多操作",
+      "details": "詳細資訊",
       "openCurrent": "開啟目前版本"
     },
     "labels": {
@@ -7393,6 +7395,7 @@
     "viewCount": "{count, plural, other {# 次檢視}}",
     "exitFullscreenEsc": "退出全螢幕（Esc）",
     "exitFullscreen": "退出全螢幕",
+    "userGenerated": "使用者產生內容，未經核實",
     "madeWith": "由 <brand>SourceWeft</brand> 製作",
     "preview": {
       "missingIds": "缺少 workspaceId 或 artifactId。",
@@ -7430,6 +7433,16 @@
       "consentMeta": "版本作者：{author}，核准人：{approver}。",
       "allowSharedData": "允許使用共享資料",
       "sharedDataOn": "此版本已啟用共享資料（核准人：{approver}）。",
+      "viewSource": "原始碼",
+      "pageData": "頁面資料",
+      "copyAndDownload": "複製和下載",
+      "copyHtml": "複製 HTML",
+      "copied": "已複製",
+      "downloadFile": "下載 {name}",
+      "framelessView": "無框檢視",
+      "exitFramelessView": "退出無框檢視",
+      "enterFullscreen": "進入全螢幕",
+      "exitFullscreen": "退出全螢幕",
       "revokeApproval": "撤銷核准",
       "approvalAsk": "此版本請求讀取並修改<strong>共享資料</strong>，所有能開啟它的人都會看到這些資料。核准通過前，它無法使用共享資料。"
     }

@@ -19,6 +19,8 @@
 @source "../../../packages/builtin-tool-table/src/ui";
 /* The evidence popover and stale banner shared by study and table viewers. */
 @source "../../../packages/grounded-generation/src/ui";
+/* The HTML artifact preview, its frameless view and its storage notices. */
+@source "../../../packages/builtin-tool-publish-artifact/src/ui";
 /* Optional commercial UI ships in the same build and loads at runtime. */
 @source "../../../enterprise/billing/src/ui";
 /* Streamdown supplies runtime markup, including negative margins for its toolbar. */

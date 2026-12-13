@@ -55,6 +55,7 @@ export function resolveArtifactPreviewRenderer(
     return {
       blocksDefaultDownload: owned.blocksDefaultDownload,
       blocksDefaultOpen: owned.blocksDefaultOpen,
+      bleed: owned.bleed,
       id: owned.id,
       match: () => true,
       render: () => (

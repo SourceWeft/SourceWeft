@@ -120,6 +120,7 @@ function HtmlArtifactPreviewContent({
       runtime={htmlArtifactRuntimeGrant(payload)}
       records={isShare ? (context.records ?? null) : appRecords}
       text={text}
+      toolbar={context.toolbar}
     />
   );
 }
@@ -163,6 +164,7 @@ export function htmlArtifactPreview(
     id: "html-document",
     blocksDefaultDownload: true,
     blocksDefaultFullscreen: true,
+    bleed: true,
     content: (
       <HtmlArtifactPreviewContent
         key={primary.url}

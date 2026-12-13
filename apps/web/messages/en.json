@@ -2877,6 +2877,8 @@
       "downloadFile": "Download file",
       "copyPreview": "Copy preview",
       "save": "Save",
+      "more": "More actions",
+      "details": "Details",
       "openCurrent": "Open current version"
     },
     "labels": {
@@ -7393,6 +7395,7 @@
     "viewCount": "{count, plural, one {# view} other {# views}}",
     "exitFullscreenEsc": "Exit fullscreen (Esc)",
     "exitFullscreen": "Exit fullscreen",
+    "userGenerated": "User-generated, not verified",
     "madeWith": "Made with <brand>SourceWeft</brand>",
     "preview": {
       "missingIds": "Missing workspaceId or artifactId.",
@@ -7430,6 +7433,16 @@
       "consentMeta": "Version by {author}, approved by {approver}.",
       "allowSharedData": "Allow shared data",
       "sharedDataOn": "Shared data is on for this version (approved by {approver}).",
+      "viewSource": "Source",
+      "pageData": "Page data",
+      "copyAndDownload": "Copy and download",
+      "copyHtml": "Copy HTML",
+      "copied": "Copied",
+      "downloadFile": "Download {name}",
+      "framelessView": "Frameless view",
+      "exitFramelessView": "Exit frameless view",
+      "enterFullscreen": "Enter fullscreen",
+      "exitFullscreen": "Exit fullscreen",
       "revokeApproval": "Revoke approval",
       "approvalAsk": "This version asks to read and change <strong>shared data</strong> that everyone who can open it sees. It cannot use shared data until it is approved."
     }
