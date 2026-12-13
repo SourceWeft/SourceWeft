@@ -2,7 +2,7 @@
 
 import { formatDisplayDate } from "@/lib/i18n/format";
 import { useLocale as useDisplayLocale } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
@@ -104,6 +104,7 @@ export function ArtifactPreviewPanel({
   // the slot exists.
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
   const versionMedia =
     artifactVersionMediaProjectionSchema.safeParse(storedPayload);
   const payload =
@@ -177,6 +178,21 @@ export function ArtifactPreviewPanel({
       }
       // A frameless preview takes this Escape to come back to the panel.
       if (document.querySelector("[data-artifact-immersive]")) {
+        return;
+      }
+      // A menu or dialog opened over the panel closes itself. One that holds
+      // the panel (a mobile sheet) and the details drawer do not count.
+      const layer =
+        event.target instanceof Element
+          ? event.target.closest(
+              '[role="menu"], [role="dialog"], [role="alertdialog"]',
+            )
+          : null;
+      if (
+        layer &&
+        !layer.contains(panelRef.current) &&
+        !layer.hasAttribute("data-artifact-details")
+      ) {
         return;
       }
 
@@ -386,6 +402,7 @@ export function ArtifactPreviewPanel({
 
   return (
     <section
+      ref={panelRef}
       className={cn(
         "relative flex h-full min-h-0 flex-col bg-background text-foreground",
         isPageLayout ? "overflow-hidden" : "border-l",
@@ -533,6 +550,7 @@ export function ArtifactPreviewPanel({
           />
           <div
             aria-label={title}
+            data-artifact-details
             className="flex w-[min(24rem,100%)] shrink-0 flex-col border-l bg-background shadow-lg"
             role="dialog"
           >
