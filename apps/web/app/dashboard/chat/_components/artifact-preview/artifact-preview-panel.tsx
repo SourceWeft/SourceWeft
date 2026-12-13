@@ -9,7 +9,9 @@ import {
   Download,
   ExternalLink,
   Globe,
+  Info,
   Loader2,
+  MoreHorizontal,
   Share2,
   Trash2,
   X,
@@ -34,6 +36,18 @@ import {
   Button,
   buttonVariants,
 } from "@sourceweft/ui-web/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@sourceweft/ui-web/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@sourceweft/ui-web/components/ui/sheet";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { contentClient } from "../../../../../lib/sdk";
 import {
@@ -92,6 +106,10 @@ export function ArtifactPreviewPanel({
   const downloadUrl = resolveArtifactDownloadUrl({ artifact, workspaceId });
   const title = artifactTitle(artifact);
   const storedPayload = payloadRecord(artifact);
+  // State, not a ref: the preview portals into it, so it must re-render once
+  // the slot exists.
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const versionMedia =
     artifactVersionMediaProjectionSchema.safeParse(storedPayload);
   const payload =
@@ -106,6 +124,7 @@ export function ArtifactPreviewPanel({
     payload,
     proxyFileUrl,
     title,
+    toolbar,
     workspaceId,
   };
   const renderer = resolveArtifactPreviewRenderer(previewContext);
@@ -160,6 +179,10 @@ export function ArtifactPreviewPanel({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") {
+        return;
+      }
+      // A frameless preview takes this Escape to come back to the panel.
+      if (document.querySelector("[data-artifact-immersive]")) {
         return;
       }
 
@@ -233,181 +256,285 @@ export function ArtifactPreviewPanel({
     <UnsupportedArtifactPreview />
   );
 
+  const bleed = Boolean(renderer?.bleed);
+  const metadata = (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+      <TypeBadge
+        label={artifactTypeLabel(artifact.artifactType, (key) => tHub(key))}
+      />
+      <TypeBadge label={artifact.status} />
+      <span>
+        {formatDisplayDate(new Date(artifact.createdAt), displayLocale)}
+      </span>
+      {artifact.completedAt ? (
+        <span>
+          {t("labels.completedAt", {
+            date: formatDisplayDate(
+              new Date(artifact.completedAt),
+              displayLocale,
+            ),
+          })}
+        </span>
+      ) : null}
+    </div>
+  );
+  const extras = (
+    <>
+      {/* Decides for itself whether this artifact is a ready HTML report with
+          a member-readable source file; the shell stays feature-agnostic. */}
+      <ReportEvidencePanel artifact={artifact} workspaceId={workspaceId} />
+
+      {/* Likewise decides for itself: only HTML pages that declare storage. */}
+      <ArtifactPageData
+        artifact={artifact}
+        title={title}
+        workspaceId={workspaceId}
+      />
+
+      {artifact.promptText ? (
+        <div className="mt-3 rounded-xl border bg-background/70 p-3">
+          <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+            {t("labels.prompt")}
+          </p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            {artifact.promptText}
+          </p>
+        </div>
+      ) : null}
+    </>
+  );
+  const publicBadge = share ? (
+    <button
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+      onClick={() => setShareOpen(true)}
+      title={t("labels.sharedManageTitle")}
+      type="button"
+    >
+      <Globe className="size-3" />
+      {t("labels.public")}
+    </button>
+  ) : null;
+  const closeLabel = isPageLayout
+    ? t("actions.close")
+    : t("actions.artifactsBack");
+  const compactHeader = (
+    <div className="flex h-11 shrink-0 items-center gap-1 border-b bg-muted/20 px-2">
+      {onClose ? (
+        <Button
+          {...(isPageLayout ? {} : swipeBackProps)}
+          aria-label={closeLabel}
+          onClick={onClose}
+          size="icon-sm"
+          title={closeLabel}
+          type="button"
+          variant="ghost"
+        >
+          {isPageLayout ? (
+            <X className="size-3.5" />
+          ) : (
+            <ArrowLeft className="size-3.5" />
+          )}
+        </Button>
+      ) : null}
+      <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-foreground">
+        {title}
+      </h3>
+      {publicBadge}
+      <div className="flex shrink-0 items-center gap-0.5" ref={setToolbar} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={t("actions.more")}
+            size="icon-sm"
+            title={t("actions.more")}
+            type="button"
+            variant="ghost"
+          >
+            <MoreHorizontal className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max max-w-72">
+          {canShare ? (
+            <DropdownMenuItem onSelect={() => setShareOpen(true)}>
+              <Share2 className="size-3.5" />
+              {t("actions.share")}
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem
+            disabled={!pageUrl || !canOpenFile || !canUseDefaultOpen}
+            onSelect={handleOpenExternal}
+          >
+            <ExternalLink className="size-3.5" />
+            {t("actions.openInNewTab")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDetailsOpen(true)}>
+            <Info className="size-3.5" />
+            {t("actions.details")}
+          </DropdownMenuItem>
+          {canDelete ? (
+            <DropdownMenuItem
+              onSelect={() => setDeleteOpen(true)}
+              variant="destructive"
+            >
+              <Trash2 className="size-3.5" />
+              {t("actions.delete")}
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   return (
     <section
       className={cn(
         "flex h-full min-h-0 flex-col bg-background text-foreground",
         isPageLayout ? "overflow-hidden" : "border-l",
         className,
+        // A page that fills its host does not keep the reading column.
+        bleed && isPageLayout && "max-w-none border-x-0",
       )}
     >
-      <div
-        className={cn(
-          "shrink-0 border-b bg-muted/20",
-          isPageLayout ? "px-4 py-3 sm:px-5" : "px-3 py-3",
-        )}
-      >
-        <div className="flex items-center justify-between gap-2">
-          {onClose ? (
-            <Button
-              {...(isPageLayout ? {} : swipeBackProps)}
-              className="gap-1.5"
-              onClick={onClose}
-              size="xs"
-              type="button"
-              variant="ghost"
-            >
-              {isPageLayout ? (
-                <X className="size-3.5" />
-              ) : (
-                <ArrowLeft className="size-3.5" />
-              )}
-              {isPageLayout ? t("actions.close") : t("actions.artifactsBack")}
-            </Button>
-          ) : (
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-                {t("labels.artifactPreview")}
-              </p>
-            </div>
+      {bleed ? (
+        compactHeader
+      ) : (
+        <div
+          className={cn(
+            "shrink-0 border-b bg-muted/20",
+            isPageLayout ? "px-4 py-3 sm:px-5" : "px-3 py-3",
           )}
-          <div className="flex shrink-0 items-center gap-1">
-            {canShare ? (
+        >
+          <div className="flex items-center justify-between gap-2">
+            {onClose ? (
               <Button
-                onClick={() => setShareOpen(true)}
-                size="icon-xs"
-                title={t("actions.share")}
+                {...(isPageLayout ? {} : swipeBackProps)}
+                className="gap-1.5"
+                onClick={onClose}
+                size="xs"
                 type="button"
                 variant="ghost"
               >
-                <Share2 className="size-3.5" />
-                <span className="sr-only">{t("actions.share")}</span>
+                {isPageLayout ? (
+                  <X className="size-3.5" />
+                ) : (
+                  <ArrowLeft className="size-3.5" />
+                )}
+                {isPageLayout ? t("actions.close") : t("actions.artifactsBack")}
               </Button>
-            ) : null}
-            <Button
-              disabled={!pageUrl || !canOpenFile || !canUseDefaultOpen}
-              onClick={handleOpenExternal}
-              size="icon-xs"
-              title={t("actions.openInNewTab")}
-              type="button"
-              variant="ghost"
-            >
-              <ExternalLink className="size-3.5" />
-              <span className="sr-only">{t("actions.openInNewTab")}</span>
-            </Button>
-            <Button
-              disabled={
-                !downloadUrl || !canDownloadFile || !canUseDefaultDownload
-              }
-              onClick={handleDownload}
-              size="icon-xs"
-              title={t("actions.download")}
-              type="button"
-              variant="ghost"
-            >
-              <Download className="size-3.5" />
-              <span className="sr-only">{t("actions.download")}</span>
-            </Button>
-            {canDelete ? (
-              <Button
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => setDeleteOpen(true)}
-                size="icon-xs"
-                title={t("actions.delete")}
-                type="button"
-                variant="ghost"
-              >
-                <Trash2 className="size-3.5" />
-                <span className="sr-only">{t("actions.delete")}</span>
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="mt-2 min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
-              {title}
-            </h3>
-            {share ? (
-              <button
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
-                onClick={() => setShareOpen(true)}
-                title={t("labels.sharedManageTitle")}
-                type="button"
-              >
-                <Globe className="size-3" />
-                {t("labels.public")}
-              </button>
-            ) : null}
-          </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-            <TypeBadge
-              label={artifactTypeLabel(artifact.artifactType, (key) =>
-                tHub(key),
-              )}
-            />
-            <TypeBadge label={artifact.status} />
-            <span>
-              {formatDisplayDate(new Date(artifact.createdAt), displayLocale)}
-            </span>
-            {artifact.completedAt ? (
-              <span>
-                {t("labels.completedAt", {
-                  date: formatDisplayDate(
-                    new Date(artifact.completedAt),
-                    displayLocale,
-                  ),
-                })}
-              </span>
-            ) : null}
-          </div>
-          {artifact.status === "failed" &&
-          (artifact.errorMessage || artifact.errorCode) ? (
-            <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2">
-              {artifact.errorCode ? (
-                <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-destructive">
-                  {artifact.errorCode}
+            ) : (
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                  {t("labels.artifactPreview")}
                 </p>
+              </div>
+            )}
+            <div className="flex shrink-0 items-center gap-1">
+              {canShare ? (
+                <Button
+                  onClick={() => setShareOpen(true)}
+                  size="icon-xs"
+                  title={t("actions.share")}
+                  type="button"
+                  variant="ghost"
+                >
+                  <Share2 className="size-3.5" />
+                  <span className="sr-only">{t("actions.share")}</span>
+                </Button>
               ) : null}
-              <p className="mt-0.5 break-words text-xs leading-5 text-destructive/80">
-                {artifact.errorMessage || t("errors.noDetails")}
-              </p>
+              <Button
+                disabled={!pageUrl || !canOpenFile || !canUseDefaultOpen}
+                onClick={handleOpenExternal}
+                size="icon-xs"
+                title={t("actions.openInNewTab")}
+                type="button"
+                variant="ghost"
+              >
+                <ExternalLink className="size-3.5" />
+                <span className="sr-only">{t("actions.openInNewTab")}</span>
+              </Button>
+              <Button
+                disabled={
+                  !downloadUrl || !canDownloadFile || !canUseDefaultDownload
+                }
+                onClick={handleDownload}
+                size="icon-xs"
+                title={t("actions.download")}
+                type="button"
+                variant="ghost"
+              >
+                <Download className="size-3.5" />
+                <span className="sr-only">{t("actions.download")}</span>
+              </Button>
+              {canDelete ? (
+                <Button
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => setDeleteOpen(true)}
+                  size="icon-xs"
+                  title={t("actions.delete")}
+                  type="button"
+                  variant="ghost"
+                >
+                  <Trash2 className="size-3.5" />
+                  <span className="sr-only">{t("actions.delete")}</span>
+                </Button>
+              ) : null}
             </div>
-          ) : null}
+          </div>
+
+          <div className="mt-2 min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="min-w-0 truncate text-sm font-medium text-foreground">
+                {title}
+              </h3>
+              {publicBadge}
+            </div>
+            <div className="mt-1">{metadata}</div>
+            {artifact.status === "failed" &&
+            (artifact.errorMessage || artifact.errorCode) ? (
+              <div className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-2.5 py-2">
+                {artifact.errorCode ? (
+                  <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-destructive">
+                    {artifact.errorCode}
+                  </p>
+                ) : null}
+                <p className="mt-0.5 break-words text-xs leading-5 text-destructive/80">
+                  {artifact.errorMessage || t("errors.noDetails")}
+                </p>
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
 
       <div
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto bg-muted/10",
-          isPageLayout ? "px-4 py-4 sm:px-5" : "px-3 py-3",
+          "min-h-0 flex-1",
+          bleed
+            ? "overflow-hidden"
+            : cn(
+                "overflow-y-auto bg-muted/10",
+                isPageLayout ? "px-4 py-4 sm:px-5" : "px-3 py-3",
+              ),
         )}
       >
         {previewContent}
 
-        {/* Decides for itself whether this artifact is a ready HTML report with
-            a member-readable source file; the shell stays feature-agnostic. */}
-        <ReportEvidencePanel artifact={artifact} workspaceId={workspaceId} />
-
-        {/* Likewise decides for itself: only HTML pages that declare storage. */}
-        <ArtifactPageData
-          artifact={artifact}
-          title={title}
-          workspaceId={workspaceId}
-        />
-
-        {artifact.promptText ? (
-          <div className="mt-3 rounded-xl border bg-background/70 p-3">
-            <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-              {t("labels.prompt")}
-            </p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">
-              {artifact.promptText}
-            </p>
-          </div>
-        ) : null}
+        {bleed ? null : extras}
       </div>
+
+      {bleed ? (
+        <Sheet onOpenChange={setDetailsOpen} open={detailsOpen}>
+          <SheetContent className="overflow-y-auto" side="right">
+            <SheetHeader>
+              <SheetTitle className="break-words">{title}</SheetTitle>
+            </SheetHeader>
+            <div className="px-4 pb-4">
+              {metadata}
+              {extras}
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : null}
 
       {canShare && workspaceId ? (
         <ShareArtifactDialog

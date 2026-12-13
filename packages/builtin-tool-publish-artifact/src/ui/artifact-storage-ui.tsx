@@ -175,10 +175,13 @@ export function ArtifactStorageBar({
   transport,
   shared,
   text = DEFAULT_ARTIFACT_STORAGE_TEXT,
+  onlyWhenActionNeeded = false,
 }: {
   transport: ArtifactRecordsTransport;
   shared: boolean;
   text?: ArtifactStorageText;
+  /** Draw nothing unless the viewer has to approve, consent or see an error. */
+  onlyWhenActionNeeded?: boolean;
 }) {
   const personName = (person: ArtifactRecordPerson | null) =>
     person?.name || text.memberFallback;
@@ -217,6 +220,14 @@ export function ArtifactStorageBar({
 
   if (!transport.status) return null;
   const sharedState = status?.shared ? status : null;
+  const actionNeeded =
+    Boolean(error) ||
+    Boolean(
+      shared &&
+      sharedState &&
+      (!sharedState.approval || !sharedState.consented),
+    );
+  if (onlyWhenActionNeeded && !actionNeeded) return null;
   return (
     <div
       className="border-b bg-muted/10 px-3 py-2 text-xs"

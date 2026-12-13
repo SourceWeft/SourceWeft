@@ -169,6 +169,11 @@ export type ArtifactPreviewContext = {
   readonly title: string;
   readonly workspaceId?: string | null;
   /**
+   * A slot in the host's header for a preview that asks to `bleed`. Null until
+   * the host has mounted it; unset where the host has no such slot.
+   */
+  readonly toolbar?: HTMLElement | null;
+  /**
    * Page storage for this rendering, when the host supplies it directly (the
    * public share page passes its token-bound, read-only transport). In-app
    * previews leave it unset and get theirs from the render host.
@@ -192,6 +197,11 @@ export type ArtifactPreviewResult = {
   readonly blocksDefaultFullscreen?: boolean;
   /** The preview owns opening; the host chrome must not offer its own. */
   readonly blocksDefaultOpen?: boolean;
+  /**
+   * The content is a whole page: draw it edge to edge under one header row, and
+   * put the preview's own controls into that row (`context.toolbar`).
+   */
+  readonly bleed?: boolean;
 };
 
 // ---------------------------------------------------------------------------

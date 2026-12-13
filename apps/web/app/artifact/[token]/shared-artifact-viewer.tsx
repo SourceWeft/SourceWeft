@@ -49,6 +49,8 @@ export function SharedArtifactViewer({
   const stageRef = useRef<HTMLDivElement>(null);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [overlayFullscreen, setOverlayFullscreen] = useState(false);
+  // The header slot a whole-page preview puts its controls in.
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const immersive = nativeFullscreen || overlayFullscreen;
   const title = artifact.title || t("fallbackTitle");
 
@@ -88,14 +90,17 @@ export function SharedArtifactViewer({
         artifact.token,
       ),
       storageText,
+      toolbar,
     };
     try {
       return resolveArtifactPreview(context) ?? null;
     } catch {
       return null;
     }
-  }, [artifact, title, storageText]);
+  }, [artifact, title, storageText, toolbar]);
   const capabilityContent = capability?.content ?? null;
+  // A whole page takes the window under one header row, with no footer.
+  const bleed = Boolean(capability?.bleed);
   // A capability that renders its own download (e.g. the video presentation's
   // client-render overlay) suppresses the header's generic file download, so a
   // viewer never sees two.
@@ -189,15 +194,44 @@ export function SharedArtifactViewer({
       </div>
     ));
 
+  const madeWith = (
+    <Link
+      className="text-xs text-muted-foreground hover:text-foreground"
+      href="/"
+      rel="noopener"
+    >
+      {t.rich("madeWith", {
+        brand: (chunks) => <span className="font-medium">{chunks}</span>,
+      })}
+    </Link>
+  );
+
   return (
-    <main className="flex min-h-dvh flex-col bg-background">
+    <main
+      className={`flex flex-col bg-background ${bleed ? "h-dvh" : "min-h-dvh"}`}
+    >
       <header
         className={`items-center justify-between gap-3 border-b px-4 py-2.5 ${
           immersive ? "hidden" : "flex"
         }`}
       >
-        <span className="truncate text-sm font-medium">{title}</span>
+        {/* Stacked on a phone, so the notice never squeezes out the title. */}
+        <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+          <span className="min-w-0 truncate text-sm font-medium sm:flex-1">
+            {title}
+          </span>
+          {bleed ? (
+            // Anyone can publish a page here, so a visitor is always told
+            // whose content it is before they type anything into it.
+            <span className="min-w-0 truncate text-[11px] leading-tight text-muted-foreground sm:text-xs">
+              {t("userGenerated")}
+            </span>
+          ) : null}
+        </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {bleed ? (
+            <div className="flex items-center gap-0.5" ref={setToolbar} />
+          ) : null}
           {hasVisual && !capability?.blocksDefaultFullscreen ? (
             <button
               className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
@@ -220,9 +254,22 @@ export function SharedArtifactViewer({
               {t("download")}
             </a>
           ) : null}
-          <span className="text-xs text-muted-foreground">
+          <span className="hidden text-xs text-muted-foreground sm:inline">
             {t("viewCount", { count: artifact.viewCount })}
           </span>
+          {bleed ? (
+            <>
+              <span className="hidden sm:inline">{madeWith}</span>
+              {/* A phone has room for the name only. */}
+              <Link
+                className="text-xs font-medium text-muted-foreground sm:hidden"
+                href="/"
+                rel="noopener"
+              >
+                SourceWeft
+              </Link>
+            </>
+          ) : null}
         </div>
       </header>
 
@@ -269,19 +316,13 @@ export function SharedArtifactViewer({
         </div>
       </div>
 
-      <footer
-        className={`border-t px-4 py-2 text-center ${immersive ? "hidden" : ""}`}
-      >
-        <Link
-          className="text-xs text-muted-foreground hover:text-foreground"
-          href="/"
-          rel="noopener"
+      {bleed ? null : (
+        <footer
+          className={`border-t px-4 py-2 text-center ${immersive ? "hidden" : ""}`}
         >
-          {t.rich("madeWith", {
-            brand: (chunks) => <span className="font-medium">{chunks}</span>,
-          })}
-        </Link>
-      </footer>
+          {madeWith}
+        </footer>
+      )}
     </main>
   );
 }

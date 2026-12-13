@@ -1,18 +1,32 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Code2,
   Copy,
+  Database,
   Download,
   Expand,
   Eye,
   ChevronLeft,
   ChevronRight,
   Grid2X2,
+  Maximize2,
   Minimize2,
 } from "lucide-react";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@sourceweft/ui-web/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@sourceweft/ui-web/components/ui/popover";
 import {
   htmlIframeAllow,
   htmlIframeSandbox,
@@ -31,7 +45,11 @@ import {
 } from "./artifact-file-downloads";
 import { ARTIFACT_LIMITS } from "@sourceweft/contracts/artifact-files";
 import type { ArtifactRecordsTransport } from "@sourceweft/contracts/artifact-records";
-import type { ArtifactStorageText } from "@sourceweft/contracts/artifact-storage-text";
+import {
+  DEFAULT_ARTIFACT_STORAGE_TEXT,
+  formatArtifactText,
+  type ArtifactStorageText,
+} from "@sourceweft/contracts/artifact-storage-text";
 import { ArtifactBridgeHost, artifactRuntimeUrl } from "./artifact-bridge";
 import {
   ArtifactStorageBar,
@@ -59,6 +77,7 @@ export function HtmlPreview({
   runtime = NO_RUNTIME_GRANT,
   records = null,
   text,
+  toolbar,
 }: {
   fileUrl: string;
   downloadUrl: string | null;
@@ -77,7 +96,15 @@ export function HtmlPreview({
   records?: ArtifactRecordsTransport | null;
   /** The storage prompts in the viewer's language; English when omitted. */
   text?: ArtifactStorageText;
+  /**
+   * The host's header slot. When the host has one the controls go there and no
+   * row is drawn above the page; null while the host is still mounting it.
+   */
+  toolbar?: HTMLElement | null;
 }) {
+  const hosted = toolbar !== undefined;
+  const [isImmersive, setIsImmersive] = useState(false);
+  const [handleIdle, setHandleIdle] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const [frameGeneration, setFrameGeneration] = useState(0);
   const [navigatedAway, setNavigatedAway] = useState(false);
@@ -198,6 +225,56 @@ export function HtmlPreview({
     setPendingLink(null);
     window.open(url.href, "_blank", "noopener,noreferrer");
   }
+
+  // The frameless view restyles the box already holding the frame: moving the
+  // iframe would reload the page and lose whatever it was doing. The top layer
+  // lets that box cover the window from inside a transformed or clipped panel.
+  useEffect(() => {
+    const element = stage.current;
+    if (!isImmersive || !element) return;
+    if (typeof element.showPopover === "function") {
+      element.setAttribute("popover", "manual");
+      element.showPopover();
+    }
+    // Capture on the window so this runs before the panel or dialog around the
+    // preview reads Escape as "close". Keys typed inside the page stay there.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.fullscreenElement) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setIsImmersive(false);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    setHandleIdle(false);
+    const idle = setTimeout(() => setHandleIdle(true), 3000);
+    return () => {
+      clearTimeout(idle);
+      window.removeEventListener("keydown", onKey, { capture: true });
+      if (element.hasAttribute("popover")) {
+        element.hidePopover();
+        element.removeAttribute("popover");
+      }
+      if (document.fullscreenElement === element)
+        void document.exitFullscreen();
+    };
+  }, [isImmersive]);
+
+  // A phone's back gesture leaves the frameless view, not the screen under it.
+  useEffect(() => {
+    if (!isImmersive) return;
+    // Keeping the current state keeps what the app's router stored in it.
+    window.history.pushState(
+      { ...window.history.state, artifactImmersive: true },
+      "",
+    );
+    const back = () => setIsImmersive(false);
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener("popstate", back);
+      // Left by the handle or Escape: drop the entry added for the gesture.
+      if (window.history.state?.artifactImmersive) window.history.back();
+    };
+  }, [isImmersive]);
 
   useEffect(() => {
     const changed = () =>
@@ -342,70 +419,156 @@ export function HtmlPreview({
     }
   }
 
-  return (
-    <div
-      ref={stage}
-      className="flex h-full min-h-80 w-full flex-col overflow-hidden bg-background text-foreground"
+  const copy = text ?? DEFAULT_ARTIFACT_STORAGE_TEXT;
+  const downloads = artifactDownloadFiles(files);
+  const fileLinks = downloads.length
+    ? downloads.map((file) => ({
+        label: file.fileName,
+        href: file.downloadUrl,
+      }))
+    : downloadUrl
+      ? [{ label: "HTML", href: downloadUrl }]
+      : [];
+  const framelessButton = (
+    <Button
+      size="icon-sm"
+      variant="ghost"
+      onClick={() => {
+        setMode("preview");
+        setIsImmersive(true);
+      }}
+      aria-label={copy.framelessView}
+      title={copy.framelessView}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-3 py-2">
-        <div className="flex items-center gap-1" aria-label="Document view">
-          <Button
-            size="sm"
-            variant={mode === "preview" ? "secondary" : "ghost"}
-            onClick={() => setMode("preview")}
-            aria-pressed={mode === "preview"}
-          >
-            <Eye className="size-3.5" />
-            Preview
-          </Button>
-          <Button
-            size="sm"
-            variant={mode === "source" ? "secondary" : "ghost"}
-            onClick={() => setMode("source")}
-            aria-pressed={mode === "source"}
-          >
-            <Code2 className="size-3.5" />
-            Source
-          </Button>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void copySource()}
-            aria-label="Copy HTML"
-          >
-            <Copy className="size-3.5" />
-            {copied ? "Copied" : "Copy"}
-          </Button>
-          {downloadUrl && !artifactDownloadFiles(files).length && (
-            <Button size="sm" variant="ghost" asChild>
-              <a href={downloadUrl} aria-label="Download HTML">
-                <Download className="size-3.5" />
-                <span className="hidden sm:inline">Download</span>
-              </a>
+      <Maximize2 className="size-3.5" />
+    </Button>
+  );
+  const hostControls = (
+    <>
+      <Button
+        size="icon-sm"
+        variant={mode === "source" ? "secondary" : "ghost"}
+        onClick={() => setMode(mode === "source" ? "preview" : "source")}
+        aria-pressed={mode === "source"}
+        aria-label={copy.viewSource}
+        title={copy.viewSource}
+      >
+        <Code2 className="size-3.5" />
+      </Button>
+      {storage?.storage && records && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={copy.pageData}
+              title={copy.ownData}
+            >
+              <Database className="size-3.5" />
             </Button>
-          )}
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 p-0">
+            <ArtifactStorageBar
+              transport={records}
+              shared={storage.shared}
+              text={text}
+            />
+          </PopoverContent>
+        </Popover>
+      )}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
           <Button
             size="icon-sm"
             variant="ghost"
-            onClick={() => void fullscreen()}
-            aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            aria-label={copy.copyAndDownload}
+            title={copy.copyAndDownload}
           >
-            {isFullscreen ? (
-              <Minimize2 className="size-3.5" />
-            ) : (
-              <Expand className="size-3.5" />
-            )}
+            <Download className="size-3.5" />
           </Button>
-        </div>
-      </div>
-      <ArtifactFileDownloads files={files} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max max-w-72">
+          <DropdownMenuItem onSelect={() => void copySource()}>
+            <Copy className="size-3.5" />
+            {copied ? copy.copied : copy.copyHtml}
+          </DropdownMenuItem>
+          {fileLinks.map((file) => (
+            <DropdownMenuItem key={file.label} asChild>
+              <a
+                href={file.href}
+                rel="noopener"
+                aria-label={formatArtifactText(copy.downloadFile, {
+                  name: file.label,
+                })}
+              >
+                <Download className="size-3.5" />
+                <span className="truncate">{file.label}</span>
+              </a>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {framelessButton}
+    </>
+  );
+
+  return (
+    <div className="flex h-full min-h-80 w-full flex-col overflow-hidden bg-background text-foreground">
+      {hosted ? (
+        toolbar && createPortal(hostControls, toolbar)
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-3 py-2">
+            <div className="flex items-center gap-1" aria-label="Document view">
+              <Button
+                size="sm"
+                variant={mode === "preview" ? "secondary" : "ghost"}
+                onClick={() => setMode("preview")}
+                aria-pressed={mode === "preview"}
+              >
+                <Eye className="size-3.5" />
+                Preview
+              </Button>
+              <Button
+                size="sm"
+                variant={mode === "source" ? "secondary" : "ghost"}
+                onClick={() => setMode("source")}
+                aria-pressed={mode === "source"}
+              >
+                <Code2 className="size-3.5" />
+                Source
+              </Button>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void copySource()}
+                aria-label="Copy HTML"
+              >
+                <Copy className="size-3.5" />
+                {copied ? "Copied" : "Copy"}
+              </Button>
+              {downloadUrl && !downloads.length && (
+                <Button size="sm" variant="ghost" asChild>
+                  <a href={downloadUrl} aria-label="Download HTML">
+                    <Download className="size-3.5" />
+                    <span className="hidden sm:inline">Download</span>
+                  </a>
+                </Button>
+              )}
+              {framelessButton}
+            </div>
+          </div>
+          <ArtifactFileDownloads files={files} />
+        </>
+      )}
       {storage?.storage && records && (
         <ArtifactStorageBar
           transport={records}
           shared={storage.shared}
           text={text}
+          onlyWhenActionNeeded={hosted}
         />
       )}
       {error && (
@@ -421,7 +584,48 @@ export function HtmlPreview({
           {connectionError}
         </p>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div
+        ref={stage}
+        data-artifact-immersive={isImmersive ? "" : undefined}
+        className={
+          isImmersive
+            ? "fixed inset-0 z-50 m-0 block h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-background p-0 text-foreground"
+            : "relative min-h-0 flex-1"
+        }
+      >
+        {isImmersive && (
+          // Always present: the page's own pointer and key events never reach
+          // this document, so there is no activity to reveal it on. Top centre
+          // is clear of the corners games use for score and touch controls.
+          <div
+            className={`absolute left-1/2 top-[max(0.25rem,env(safe-area-inset-top))] z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/45 p-1 text-white backdrop-blur-sm transition-opacity hover:opacity-100 focus-within:opacity-100 ${handleIdle ? "opacity-35" : "opacity-90"}`}
+          >
+            <button
+              type="button"
+              className="grid size-7 place-items-center rounded-full hover:bg-white/20"
+              onClick={() => setIsImmersive(false)}
+              aria-label={copy.exitFramelessView}
+              title={copy.exitFramelessView}
+            >
+              <Minimize2 className="size-3.5" />
+            </button>
+            {document.fullscreenEnabled && (
+              <button
+                type="button"
+                className="grid size-7 place-items-center rounded-full hover:bg-white/20"
+                onClick={() => void fullscreen()}
+                aria-label={
+                  isFullscreen ? copy.exitFullscreen : copy.enterFullscreen
+                }
+                title={
+                  isFullscreen ? copy.exitFullscreen : copy.enterFullscreen
+                }
+              >
+                <Expand className="size-3.5" />
+              </button>
+            )}
+          </div>
+        )}
         {navigatedAway && mode === "preview" ? (
           <NavigatedAwayNotice onReload={reloadFrame} text={text} />
         ) : (
