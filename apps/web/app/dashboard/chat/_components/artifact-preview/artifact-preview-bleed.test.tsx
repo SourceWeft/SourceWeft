@@ -141,6 +141,51 @@ test("the details drawer closes from its own button and from the backdrop", asyn
   }
 });
 
+test("Escape closes a menu or dialog opened from the panel, not the panel", async () => {
+  const onClose = vi.fn();
+  await mountWithIntl(
+    <ArtifactPreviewPanel
+      artifact={artifact}
+      onClose={onClose}
+      workspaceId="workspace-1"
+    />,
+  );
+  await flush(3);
+
+  const layer = () =>
+    document.querySelector(
+      '[role="menu"], [role="dialog"], [role="alertdialog"]',
+    );
+  const openMenu = () =>
+    act(async () => {
+      byLabel("More actions")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+  const choose = async (label: string) => {
+    const item = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((element) => element.textContent?.trim() === label);
+    assert.ok(item, label);
+    await act(async () => item.click());
+    await flush(3);
+  };
+
+  for (const label of [null, "Share artifact", "Delete artifact"]) {
+    await openMenu();
+    if (label) await choose(label);
+    assert.ok(layer(), String(label));
+    await act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await flush(3);
+    assert.equal(onClose.mock.calls.length, 0, String(label));
+    assert.equal(layer(), null, String(label));
+  }
+});
+
 test("the share page keeps one row that says the page is user generated", async () => {
   const { container } = await mountWithIntl(
     <SharedArtifactViewer
