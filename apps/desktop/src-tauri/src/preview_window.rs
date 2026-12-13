@@ -200,7 +200,10 @@ pub fn open_file_preview(
                 height.min(defaults.min_height.unwrap_or(480.0)),
             )
             .initialization_script(crate::desktop_bridge_script())
-            .on_navigation(move |url| same_origin(url, &allowed) && url.path() == PATH)
+            .on_navigation(move |url| {
+                same_origin(url, &allowed)
+                    && (url.path() == PATH || crate::native_access::is_artifact_frame_url(url))
+            })
             .on_new_window(|url, _| {
                 if matches!(url.scheme(), "https" | "http") {
                     let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
