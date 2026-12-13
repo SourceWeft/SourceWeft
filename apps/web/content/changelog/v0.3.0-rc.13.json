@@ -1,0 +1,15 @@
+{
+  "tag": "v0.3.0-rc.13",
+  "releasedAt": "2026-12-13",
+  "category": "Release",
+  "commit": "4f9a2cae537d8ccf32cd2c6472147fc027bd4bfd",
+  "title": "Artifact previews no longer reload the desktop window",
+  "summary": "Opening an HTML artifact preview in the desktop app could reload the window and send you back to the chat list. The preview now loads in place. The macOS app is signed and notarized, Windows installers are not publisher-signed, and the stable and latest channels are unchanged.",
+  "items": [
+    "HTML artifact previews load inside the desktop app instead of reloading the window.",
+    "The same fix applies to the Hub window and the separate preview window.",
+    "Other app features and your connection to your workspace are unchanged from the previous release."
+  ],
+  "githubPrerelease": false,
+  "desktopPublicationPolicy": "macos-signed"
+}
