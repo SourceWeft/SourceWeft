@@ -42,12 +42,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@sourceweft/ui-web/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@sourceweft/ui-web/components/ui/sheet";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { contentClient } from "../../../../../lib/sdk";
 import {
@@ -188,6 +182,11 @@ export function ArtifactPreviewPanel({
 
       event.preventDefault();
       event.stopPropagation();
+      // The details drawer is on top of the panel, so it goes first.
+      if (detailsOpen) {
+        setDetailsOpen(false);
+        return;
+      }
       onClose();
     };
 
@@ -195,7 +194,7 @@ export function ArtifactPreviewPanel({
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [onClose]);
+  }, [detailsOpen, onClose]);
 
   const handleOpenExternal = () => {
     if (!canUseDefaultOpen) {
@@ -388,7 +387,7 @@ export function ArtifactPreviewPanel({
   return (
     <section
       className={cn(
-        "flex h-full min-h-0 flex-col bg-background text-foreground",
+        "relative flex h-full min-h-0 flex-col bg-background text-foreground",
         isPageLayout ? "overflow-hidden" : "border-l",
         className,
         // A page that fills its host does not keep the reading column.
@@ -522,18 +521,43 @@ export function ArtifactPreviewPanel({
         {bleed ? null : extras}
       </div>
 
-      {bleed ? (
-        <Sheet onOpenChange={setDetailsOpen} open={detailsOpen}>
-          <SheetContent className="overflow-y-auto" side="right">
-            <SheetHeader>
-              <SheetTitle className="break-words">{title}</SheetTitle>
-            </SheetHeader>
-            <div className="px-4 pb-4">
+      {/* Inside the panel, under its header: a window-wide sheet would cover
+          the chat next to it. Not a portal, so the page's frame stays put. */}
+      {bleed && detailsOpen ? (
+        <div className="absolute inset-x-0 top-11 bottom-0 z-20 flex justify-end">
+          <div
+            aria-hidden
+            className="min-w-0 flex-1 bg-black/60"
+            data-artifact-details-backdrop
+            onClick={() => setDetailsOpen(false)}
+          />
+          <div
+            aria-label={title}
+            className="flex w-[min(24rem,100%)] shrink-0 flex-col border-l bg-background shadow-lg"
+            role="dialog"
+          >
+            <div className="flex shrink-0 items-start gap-2 p-4">
+              <h4 className="min-w-0 flex-1 break-words text-sm font-semibold">
+                {title}
+              </h4>
+              <Button
+                aria-label={t("actions.close")}
+                autoFocus
+                onClick={() => setDetailsOpen(false)}
+                size="icon-sm"
+                title={t("actions.close")}
+                type="button"
+                variant="ghost"
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
               {metadata}
               {extras}
             </div>
-          </SheetContent>
-        </Sheet>
+          </div>
+        </div>
       ) : null}
 
       {canShare && workspaceId ? (

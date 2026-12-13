@@ -79,6 +79,68 @@ test("a whole page gets one header row, and Escape returns to it before closing"
   assert.equal(onClose.mock.calls.length, 1);
 });
 
+async function openDetails() {
+  await act(async () => {
+    byLabel("More actions")!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+  });
+  const item = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ].find((element) => element.textContent?.trim() === "Details");
+  assert.ok(item);
+  await act(async () => item.click());
+  await flush(3);
+}
+
+test("details open inside the panel, and Escape closes only them", async () => {
+  const onClose = vi.fn();
+  const { container } = await mountWithIntl(
+    <ArtifactPreviewPanel artifact={artifact} onClose={onClose} />,
+  );
+  await flush(3);
+  const frame = container.querySelector("iframe");
+  await openDetails();
+
+  // A drawer of the panel, not a sheet over the whole window.
+  const drawer = container.querySelector('[role="dialog"]');
+  assert.ok(drawer);
+  assert.match(drawer.textContent ?? "", /make a snake game/);
+
+  const escape = () =>
+    act(async () => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+  await escape();
+  assert.equal(onClose.mock.calls.length, 0);
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.equal(container.querySelector("iframe"), frame);
+
+  await escape();
+  assert.equal(onClose.mock.calls.length, 1);
+});
+
+test("the details drawer closes from its own button and from the backdrop", async () => {
+  const { container } = await mountWithIntl(
+    <ArtifactPreviewPanel artifact={artifact} onClose={vi.fn()} />,
+  );
+  await flush(3);
+
+  for (const closer of ["button", "backdrop"]) {
+    await openDetails();
+    const target = container.querySelector<HTMLElement>(
+      closer === "button"
+        ? '[role="dialog"] button[aria-label="Close"]'
+        : "[data-artifact-details-backdrop]",
+    );
+    assert.ok(target, closer);
+    await act(async () => target.click());
+    assert.equal(container.querySelector('[role="dialog"]'), null, closer);
+  }
+});
+
 test("the share page keeps one row that says the page is user generated", async () => {
   const { container } = await mountWithIntl(
     <SharedArtifactViewer
