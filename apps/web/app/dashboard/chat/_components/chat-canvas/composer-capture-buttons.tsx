@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, FileText } from "lucide-react";
+import { Camera, ScanText } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PromptInputButton } from "@sourceweft/ui-web/components/ai-elements/prompt-input";
 import { useCaptureHost } from "../../../../../lib/capture-host";
@@ -15,7 +15,7 @@ export function ComposerCaptureButtons() {
     <>
       {(
         [
-          ["read", "composer.readPage", FileText],
+          ["read", "composer.readPage", ScanText],
           ["screenshot", "composer.screenshot", Camera],
         ] as const
       ).map(([action, label, Icon]) => (
