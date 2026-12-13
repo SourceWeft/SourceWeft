@@ -2226,7 +2226,13 @@
         "heading": "在本对话使用浏览器",
         "none": "不使用浏览器",
         "online": "在线",
-        "offline": "离线"
+        "offline": "离线",
+        "connect": "连接此浏览器",
+        "connecting": "正在连接…",
+        "connectHint": "让 AI 在这个浏览器里读网页、截图。Chrome 会请你确认。",
+        "connectFailed": "连接失败，请重试。",
+        "accessMissing": "这个浏览器的网站访问权限已关闭。请点面板顶部的“恢复访问”。",
+        "thisBrowser": "此浏览器"
       }
     },
     "modelSelector": {

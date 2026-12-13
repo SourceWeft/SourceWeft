@@ -2235,7 +2235,13 @@
         "heading": "Use a browser in this chat",
         "none": "No browser",
         "online": "Online",
-        "offline": "Offline"
+        "offline": "Offline",
+        "connect": "Connect this browser",
+        "connecting": "Connecting…",
+        "connectHint": "Lets the AI read pages and take screenshots in this browser. Chrome will ask you to confirm.",
+        "connectFailed": "Couldn't connect. Try again.",
+        "accessMissing": "This browser's site access is off. Choose Restore access at the top of the panel.",
+        "thisBrowser": "This browser"
       }
     },
     "modelSelector": {

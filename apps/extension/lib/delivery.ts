@@ -8,10 +8,12 @@ export type Delivery = {
 export type WebEvent =
   | { type: "listening"; listening: boolean }
   | { type: "result"; id: string; accepted: boolean; reason?: string }
-  | { type: "request"; action: "read" | "screenshot" };
+  | { type: "request"; action: "read" | "screenshot" }
+  | { type: "connect-browser" };
 
 export type DeliveryEvent =
-  Exclude<WebEvent, { type: "request" }> | { type: "timeout" };
+  | Exclude<WebEvent, { type: "request" } | { type: "connect-browser" }>
+  | { type: "timeout" };
 
 export function nextDelivery(
   delivery: Delivery,
@@ -51,6 +53,9 @@ export function readWebMessage(
     (data.action === "read" || data.action === "screenshot")
   ) {
     return { type: "request", action: data.action };
+  }
+  if (data.type === "sourceweft:browser-connect") {
+    return { type: "connect-browser" };
   }
   if (
     data.type === "sourceweft:capture-listen" &&

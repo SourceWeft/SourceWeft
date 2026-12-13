@@ -42,12 +42,7 @@ import {
   type ActiveConnectorToolState,
 } from "../../_components/connector-agent-tools";
 import { useDesktopAuthDeepLink } from "../../../../../lib/use-desktop-auth-deep-link";
-import {
-  browserDevicesClient,
-  contentClient,
-  connectorsClient,
-} from "../../../../../lib/sdk";
-import type { ChatBrowserDevice } from "../../_components/chat-browser-picker";
+import { contentClient, connectorsClient } from "../../../../../lib/sdk";
 import type { SourceConnector } from "@sourceweft/sdk";
 import {
   resolveOtherUserRunActive,
@@ -56,6 +51,7 @@ import {
 } from "../chat-stream-runner-control";
 import { useAttachReattach } from "./use-attach-reattach";
 import { useThreadBootstrap } from "./use-thread-bootstrap";
+import { useThreadBrowser } from "./use-thread-browser";
 import { useThreadMessages } from "./use-thread-messages";
 import { useThreadRoom } from "./use-thread-room";
 import { useThreadPresence } from "./use-thread-presence";
@@ -700,74 +696,13 @@ export function useThreadPageController({
     ? { enabled: threadMemoryEnabled, onToggle: toggleThreadMemory }
     : null;
 
-  // The per-chat browser picker shares the memory control's gate (creator-only,
-  // private, non host-owned, top-level), and is offered only when the account
-  // has at least one connected browser. Only the creator ever learns or changes
-  // the binding; the server enforces the same rules (Issue #810).
-  const browserPickerEligible =
-    Boolean(listedChatItem) &&
-    canToggleThreadMemory(listedChatItem!, currentUserId);
-  const [browserDevices, setBrowserDevices] = useState<ChatBrowserDevice[]>([]);
-  const [threadBrowserDeviceId, setThreadBrowserDeviceId] = useState<
-    string | null
-  >(null);
-  const [threadBrowserBusy, setThreadBrowserBusy] = useState(false);
-  useEffect(() => {
-    if (!browserPickerEligible) {
-      setBrowserDevices([]);
-      setThreadBrowserDeviceId(null);
-      return;
-    }
-    let active = true;
-    void Promise.all([
-      browserDevicesClient.list(),
-      browserDevicesClient.getThreadBrowser(threadId),
-    ]).then(
-      ([list, binding]) => {
-        if (!active) return;
-        setBrowserDevices(
-          list.devices.map((device) => ({
-            id: device.id,
-            name: device.name,
-            online: device.online,
-          })),
-        );
-        setThreadBrowserDeviceId(binding.browser?.deviceId ?? null);
-      },
-      () => {
-        if (active) setBrowserDevices([]);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [browserPickerEligible, threadId]);
-  const selectThreadBrowser = useCallback(
-    async (deviceId: string | null) => {
-      setThreadBrowserBusy(true);
-      try {
-        const { browser } = await browserDevicesClient.setThreadBrowser(
-          threadId,
-          { deviceId },
-        );
-        setThreadBrowserDeviceId(browser?.deviceId ?? null);
-      } catch {
-        toast.error(t("thread.browserError"));
-      } finally {
-        setThreadBrowserBusy(false);
-      }
-    },
-    [threadId, t],
-  );
-  const threadBrowser =
-    browserPickerEligible && browserDevices.length > 0
-      ? {
-          devices: browserDevices,
-          selectedDeviceId: threadBrowserDeviceId,
-          onSelect: selectThreadBrowser,
-          busy: threadBrowserBusy,
-        }
-      : null;
+  // The per-chat browser picker shares the memory control's gate (Issue #810).
+  const threadBrowser = useThreadBrowser({
+    eligible:
+      Boolean(listedChatItem) &&
+      canToggleThreadMemory(listedChatItem!, currentUserId),
+    threadId,
+  });
 
   // Presence + typing state, fed by the room SSE below (opens no stream itself).
   const { presentViewers, typingViewers, onPresence, onTyping, notifyTyping } =

@@ -70,7 +70,18 @@ it, as does Chrome's own Options item. All sites are granted at install, so ther
 is no on/off switch: browser control is usable once this browser is paired and
 still holds that access. Connecting pairs the browser with the signed-in account
 (PKCE, through `chrome.identity`) from an extension page; the framed web app
-cannot start it. The credential is kept in `storage.local` and is good only for
+cannot start it, but it can ask. The side panel tells the framed app whether
+this browser is paired (its device id, whether site access is held, whether a
+connection is under way or just failed; never the credential), and the chat's
+browser menu offers "Connect this browser" when it is not. That item sends
+`sourceweft:browser-connect`, with nothing in it, and the side panel runs the
+same pairing as its own offer to connect (one at a time, whichever asked), with
+Chrome's window and the account's confirmation as always; a connection started
+from a chat then picks this browser for that chat. The app never makes the
+extension ask for site access: if it is missing, the chat points to Restore
+access at the top of the panel. The one-time offer covers the app until it is
+answered, so the two are never on screen together; the chat's item is the way
+in afterwards. The credential is kept in `storage.local` and is good only for
 the browser gateway, a WebSocket the service worker holds open while control is
 usable; otherwise there is no socket. Disconnecting deletes the local credential
 and returns the approval mode to the default; the account lists the browser until

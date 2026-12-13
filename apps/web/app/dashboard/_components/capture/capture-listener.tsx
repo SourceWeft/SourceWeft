@@ -3,6 +3,9 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BROWSER_CONNECT,
+  BROWSER_STATE,
+  browserStateMessageSchema,
   CAPTURE,
   CAPTURE_HOST,
   CAPTURE_LISTEN,
@@ -12,6 +15,7 @@ import {
   captureMessageSchema,
   type CaptureRejection,
 } from "@sourceweft/contracts";
+import { setBrowserHost } from "../../../../lib/browser-host";
 import { setCaptureHost } from "../../../../lib/capture-host";
 import { extensionParentOrigin } from "../../../../lib/extension-host";
 import {
@@ -43,7 +47,8 @@ function imageFile(dataUrl: string): File {
 
 /**
  * Receives what the browser extension captured, and passes on the composer's
- * requests. A request names no tab or address; the extension decides.
+ * requests. A request names no tab or address; the extension decides. It also
+ * hears whether this browser is paired for browser control (Issue #793).
  */
 export function CaptureListener() {
   const router = useRouter();
@@ -96,6 +101,15 @@ export function CaptureListener() {
         );
         return;
       }
+      if (data?.type === BROWSER_STATE) {
+        const parsed = browserStateMessageSchema.safeParse(data);
+        if (parsed.success)
+          setBrowserHost({
+            state: parsed.data,
+            connect: () => post({ type: BROWSER_CONNECT, version: 1 }),
+          });
+        return;
+      }
       if (data?.type !== CAPTURE || typeof data.id !== "string") return;
       const { id } = data;
       if (seen.has(id)) return;
@@ -121,6 +135,7 @@ export function CaptureListener() {
     return () => {
       window.removeEventListener("message", onMessage);
       setCaptureHost(null);
+      setBrowserHost(null);
       listen(false);
     };
   }, []);
