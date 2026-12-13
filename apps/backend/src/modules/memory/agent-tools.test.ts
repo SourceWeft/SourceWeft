@@ -213,6 +213,88 @@ test("memory_forget is NOT_FOUND for an id that is not the caller's own", async 
   assert.equal(forgetMemory.mock.calls.length, 0);
 });
 
+/** The `memory_save` tool's description for a given save mode. */
+function saveDescription(options?: { autoSave?: boolean }) {
+  const [save] = createMemoryAgentTools(context, options);
+  return (save as unknown as { description: string }).description;
+}
+
+test("by default memory_save tells the model to save lasting facts on its own", () => {
+  const description = saveDescription();
+  assert.ok(description.includes("without being asked"), "English proactive lead");
+  assert.ok(description.includes("无需用户要求"), "Chinese proactive lead");
+  assert.ok(description.includes("one-off task details"), "skip one-off details");
+  assert.ok(
+    description.includes("Do not duplicate a memory already in your memory context"),
+    "no-duplicate guidance",
+  );
+  // The explicit-request-only lead must NOT be used in this variant.
+  assert.ok(
+    !description.includes("explicitly asks you in this turn to remember something"),
+    "no manual-only lead",
+  );
+  // The sensitive-data bar and the bilingual tail are kept either way.
+  assert.ok(description.includes("passwords"));
+  assert.ok(description.includes("不记密钥"));
+});
+
+test("passing autoSave true keeps the proactive description (explicit default)", () => {
+  assert.equal(saveDescription({ autoSave: true }), saveDescription());
+});
+
+test("with autoSave off memory_save is limited to an explicit request this turn", () => {
+  const description = saveDescription({ autoSave: false });
+  assert.ok(
+    description.includes("only when the user explicitly asks you in this turn to remember something"),
+    "English explicit-request lead",
+  );
+  assert.ok(description.includes("仅在用户本轮明确要求记住某事时才调用"), "Chinese explicit-request lead");
+  // The proactive lead must NOT appear when saving on its own is off.
+  assert.ok(!description.includes("without being asked"), "no proactive English lead");
+  assert.ok(!description.includes("无需用户要求"), "no proactive Chinese lead");
+  // Same sensitive-data bar as the default variant.
+  assert.ok(description.includes("passwords"));
+  assert.ok(description.includes("不记密钥"));
+});
+
+/** The `memory_forget` tool's description for a given save mode. */
+function forgetDescription(options?: { autoSave?: boolean }) {
+  const [, forget] = createMemoryAgentTools(context, options);
+  return (forget as unknown as { description: string }).description;
+}
+
+test("with autoSave on both tools license tidying duplicates", () => {
+  const save = saveDescription();
+  // memory_save tells the model to merge and forget the extra one.
+  assert.ok(save.includes("tidy them"), "English merge guidance");
+  assert.ok(save.includes("forget the other with memory_forget"));
+  assert.ok(save.includes("never touch a locked memory this way"));
+  assert.ok(save.includes("顺手整理"), "Chinese merge guidance");
+
+  const forget = forgetDescription();
+  assert.ok(
+    forget.includes("merging duplicates on your own while chatting"),
+    "forget tidy clause",
+  );
+  assert.ok(forget.includes("never forget a locked memory this way"));
+  assert.ok(forget.includes("整理重复记忆时也可删除"), "Chinese forget tidy clause");
+});
+
+test("with autoSave off neither tool mentions tidying on its own", () => {
+  const save = saveDescription({ autoSave: false });
+  assert.ok(!save.includes("tidy them"), "no English merge guidance");
+  assert.ok(!save.includes("顺手整理"), "no Chinese merge guidance");
+
+  const forget = forgetDescription({ autoSave: false });
+  assert.ok(
+    !forget.includes("merging duplicates on your own"),
+    "no forget tidy clause",
+  );
+  assert.ok(!forget.includes("整理重复记忆时也可删除"), "no Chinese forget tidy clause");
+  // It stays an explicit-request tool.
+  assert.ok(forget.includes("only when the user asks to forget"));
+});
+
 test("a real memory tool result serializes `type` first", async () => {
   // The size-independent redaction detectors key on a `{"type":"<marker>"`
   // prefix, so the real tool result must serialize its `type` as the first key.

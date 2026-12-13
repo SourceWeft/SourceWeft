@@ -244,36 +244,6 @@ test("an artifact write failure rolls back the thread and public-share revocatio
   assert.ok(await shares.findLiveShareByToken(token));
 });
 
-test("returning a chat to private moves the memory extraction floor; sharing does not", async () => {
-  const old = new Date("2020-01-01T00:00:00Z");
-  const floorOf = async () => {
-    const [row] = await schema.db
-      .select({ at: schema.threads.memoryExtractAfter })
-      .from(schema.threads)
-      .where(eq(schema.threads.id, threadId));
-    return row!.at;
-  };
-  // Seeded as 'workspace'. An old floor, then a flip back to private, bumps it.
-  await schema.db
-    .update(schema.threads)
-    .set({ memoryExtractAfter: old })
-    .where(eq(schema.threads.id, threadId));
-  await change("private");
-  assert.ok((await floorOf()).getTime() > old.getTime());
-
-  // A private → private no-op does not move the floor.
-  await schema.db
-    .update(schema.threads)
-    .set({ memoryExtractAfter: old })
-    .where(eq(schema.threads.id, threadId));
-  await change("private");
-  assert.equal((await floorOf()).getTime(), old.getTime());
-
-  // Sharing (private → workspace) does not move the floor either.
-  await change("workspace");
-  assert.equal((await floorOf()).getTime(), old.getTime());
-});
-
 test("non-owner and mismatched tenant scopes cannot change any visibility", async () => {
   for (const overrides of [
     { viewerUserId: peerId },

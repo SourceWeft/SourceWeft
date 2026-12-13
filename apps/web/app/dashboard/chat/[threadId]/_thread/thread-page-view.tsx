@@ -440,6 +440,7 @@ export function DashboardChatThreadPageView({
               selectedSkillIds={activeSkillIds}
               selectedMcpInstallIds={activeMcpInstallIds}
               selectedMcpToolIds={activeMcpToolIds}
+              onMcpSelectionChange={handleMcpSelectionChange}
               sourcesVisible={sourcesVisible}
               thinkingCapabilities={selectedModels.llm?.capabilities}
               toolConfirmationInterventionSignal={

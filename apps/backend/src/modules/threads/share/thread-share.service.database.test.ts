@@ -357,29 +357,6 @@ test("stopping sharing removes the public view", async () => {
   assert.equal(snapshots.length, 0);
 });
 
-test("revoking a share moves the memory extraction floor forward", async () => {
-  const thread = await chat("Shared");
-  await message(thread.id, { content: "Hi" });
-  await shareOk(thread.id);
-  // An old floor stands in for one left behind while the chat was shared.
-  const old = new Date("2020-01-01T00:00:00Z");
-  await schema.db
-    .update(schema.threads)
-    .set({ memoryExtractAfter: old })
-    .where(eq(schema.threads.id, thread.id));
-
-  assert.deepEqual(await shares.revokeThreadShare(scope(thread.id)), {
-    ok: true,
-    value: true,
-  });
-
-  const [row] = await schema.db
-    .select({ at: schema.threads.memoryExtractAfter })
-    .from(schema.threads)
-    .where(eq(schema.threads.id, thread.id));
-  assert.ok(row!.at.getTime() > old.getTime());
-});
-
 test("deleting the chat revokes its share and removes the snapshot", async () => {
   const thread = await chat("Doomed");
   await message(thread.id, { content: "Hi" });

@@ -59,7 +59,7 @@ const capture = setUpCapture({ post });
 const browser =
   (import.meta as unknown as { env: { BROWSER: string } }).env.BROWSER ===
   "chrome"
-    ? setUpBrowserBar({ post })
+    ? setUpBrowserBar(webOrigin, { post })
     : null;
 
 window.addEventListener("message", (event) => {

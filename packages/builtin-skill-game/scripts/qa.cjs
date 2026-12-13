@@ -10,6 +10,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const zlib = require("node:zlib");
 
 const VIEWPORTS = [
   { name: "desktop", width: 1280, height: 720, touch: false },
@@ -58,6 +59,46 @@ async function waitForState(page, predicate, { timeout = 15_000 } = {}) {
   );
 }
 
+/** Milliseconds from navigation until the game reports a state other than loading. */
+async function readyTime(page) {
+  await page.waitForFunction(
+    () => window.sourceweftGame && window.sourceweftGame.status !== "loading",
+    null,
+    { timeout: 30_000, polling: 50 },
+  );
+  return Math.round(await page.evaluate(() => performance.now()));
+}
+
+/** Start counting animation frames; `frameStats` reads the result. */
+async function countFrames(page) {
+  await page.evaluate(() => {
+    const record = { gaps: [], start: performance.now() };
+    let last = record.start;
+    const tick = (now) => {
+      record.gaps.push(now - last);
+      last = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    window.__sourceweftQaFrames = record;
+  });
+}
+
+async function frameStats(page) {
+  return page.evaluate(() => {
+    const { gaps, start } = window.__sourceweftQaFrames;
+    const seconds = (performance.now() - start) / 1000;
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95)] || 0;
+    return {
+      fps: Math.round((gaps.length / seconds) * 10) / 10,
+      p95FrameMs: Math.round(p95),
+      worstFrameMs: Math.round(sorted.at(-1) || 0),
+      seconds: Math.round(seconds * 10) / 10,
+    };
+  });
+}
+
 async function screenshot(page, directory, viewport, name) {
   const file = path.resolve(directory, `${viewport.name}-${name}.jpg`);
   await page.screenshot({ path: file, type: "jpeg", quality: 90 });
@@ -97,9 +138,11 @@ async function main(file, directory, interactionScript) {
     try {
       const { page } = session;
       const extra = [];
+      const readyMs = await readyTime(page);
       await sleep(SETTLE_MS);
       const start = await frameHash(page);
       images.push(await screenshot(page, directory, viewport, "start"));
+      await countFrames(page);
       const result = await require(path.resolve(interactionScript))(page, {
         viewport,
         touch: viewport.touch,
@@ -113,6 +156,7 @@ async function main(file, directory, interactionScript) {
         throw new Error(
           "Interaction checks must complete their assertions and return true",
         );
+      const frames = await frameStats(page);
       images.push(await screenshot(page, directory, viewport, "play"));
       const end = await frameHash(page);
       if (start === end && !(await framesChange(page)))
@@ -134,6 +178,7 @@ async function main(file, directory, interactionScript) {
       checks.push({
         viewport,
         ...inspected,
+        metrics: { readyMs, ...frames },
         issues: [...inspected.issues, ...extra],
       });
     } finally {
@@ -148,6 +193,9 @@ async function main(file, directory, interactionScript) {
     passed: unchanged && checks.every((c) => !c.issues.length),
     contentDigest: digest,
     unchanged,
+    // Informational, never a pass/fail gate: the sandbox renders WebGL in
+    // software, so frame rate here is far below a player's device.
+    metrics: { bytes: bytes.length, gzipBytes: zlib.gzipSync(bytes).length },
     checks,
     // Every screenshot, in review order: pass all of these paths to
     // review_html_visuals.

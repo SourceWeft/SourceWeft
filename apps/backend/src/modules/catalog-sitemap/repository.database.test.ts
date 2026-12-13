@@ -1,11 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createIsolatedTestDatabase } from "../../test/isolated-database";
 import {
   seedSkillDefinition,
   seedSkillVersion,
 } from "../../test/skill-database";
+
+// The shipped list names real servers; the test names its own.
+vi.mock("../market/thin-page-keep", () => ({
+  MCP_THIN_PAGE_KEEP_IDENTIFIERS: ["io.github.thin/kept"],
+}));
 
 describe("catalog sitemap public boundary on PostgreSQL", () => {
   let isolated: Awaited<ReturnType<typeof createIsolatedTestDatabase>>;
@@ -563,6 +568,174 @@ describe("catalog sitemap public boundary on PostgreSQL", () => {
       for (const identifier of [...monorepo, moved]) {
         expect(indexable).toContain(identifier);
       }
+    });
+    test("servers with no README and no tool list from any source are noindex, unlisted and not queued for an overview", async () => {
+      const tool = { name: "search", inputSchema: { type: "object" } };
+      /** A public server whose newest published version is `version`. */
+      const seed = async (
+        name: string,
+        version: {
+          readmeStatus?: "pending" | "ok" | "not_found" | "error";
+          readmeMd?: string;
+          manifestJson?: Record<string, unknown>;
+        } = {},
+        server: {
+          metadataJson?: Record<string, unknown>;
+          older?: { readmeMd: string };
+        } = {},
+      ) => {
+        const id = randomUUID();
+        const identifier = "io.github.thin/" + name;
+        await data.db.insert(data.mcpServers).values({
+          id,
+          identifier,
+          name,
+          status: "published",
+          visibility: "public",
+          ...(server.metadataJson ? { metadataJson: server.metadataJson } : {}),
+        });
+        if (server.older)
+          await data.db.insert(data.mcpServerVersions).values({
+            id: randomUUID(),
+            serverId: id,
+            version: "0",
+            status: "published",
+            publishedAt: new Date("2025-01-01"),
+            readmeStatus: "ok",
+            readmeMd: server.older.readmeMd,
+          });
+        const versionId = randomUUID();
+        await data.db.insert(data.mcpServerVersions).values({
+          id: versionId,
+          serverId: id,
+          version: "1",
+          status: "published",
+          publishedAt: new Date("2026-01-01"),
+          readmeStatus: version.readmeStatus ?? "not_found",
+          ...(version.readmeMd !== undefined
+            ? { readmeMd: version.readmeMd }
+            : {}),
+          ...(version.manifestJson
+            ? { manifestJson: version.manifestJson }
+            : {}),
+        });
+        return { id, identifier, versionId };
+      };
+      const revision = (
+        itemId: string,
+        revisionNumber: number,
+        values: { toolsCount: number; withdrawn?: boolean },
+      ) =>
+        data.db.insert(data.marketMcpToolRevisions).values({
+          id: randomUUID(),
+          itemId,
+          source: "platform-indexed",
+          revision: revisionNumber,
+          toolsHash: "f".repeat(64),
+          canonicalVersion: 1,
+          withdrawn: values.withdrawn ?? false,
+          toolsCount: values.toolsCount,
+          toolsJson: values.toolsCount > 0 ? [tool] : [],
+          diffJson: {},
+          observedAt: new Date("2026-01-02"),
+          lastConfirmedAt: new Date("2026-01-02"),
+        });
+
+      const thin = [
+        await seed("nothing"),
+        await seed("fetch-failed", { readmeStatus: "error" }),
+        await seed("empty-readme", { readmeStatus: "ok", readmeMd: "" }),
+        await seed("empty-lists", {
+          manifestJson: { tools: [], toolsCount: 0 },
+        }),
+        // The page shows the newest version, which has no README.
+        await seed("readme-gone", {}, { older: { readmeMd: "# Before" } }),
+      ];
+      const withdrawn = await seed("list-withdrawn");
+      await revision(withdrawn.id, 1, { toolsCount: 2 });
+      await revision(withdrawn.id, 2, { toolsCount: 0, withdrawn: true });
+      thin.push(withdrawn);
+
+      const kept = [
+        await seed("readme", { readmeStatus: "ok", readmeMd: "# README" }),
+        await seed("readme-pending", { readmeStatus: "pending" }),
+        await seed("manifest-tools", { manifestJson: { tools: [tool] } }),
+        await seed("manifest-count", { manifestJson: { toolsCount: 3 } }),
+        await seed("metadata-count", {}, { metadataJson: { toolsCount: 1 } }),
+        // On `MCP_THIN_PAGE_KEEP_IDENTIFIERS` (mocked above).
+        await seed("kept"),
+      ];
+      const ownerListed = await seed("owner-tools");
+      await data.db.insert(data.marketMcpOwnerOverrides).values({
+        serverId: ownerListed.id,
+        updatedBy: "owner",
+        toolsJson: [tool],
+      });
+      const platformListed = await seed("platform-tools");
+      await revision(platformListed.id, 1, { toolsCount: 1 });
+      kept.push(ownerListed, platformListed);
+
+      const reads = await import("../market/read-repository");
+      const overviews = await import("../market/overview/repository");
+      const keys = await listedKeys("mcp");
+      const indexable = (
+        await reads.listMcp({
+          includeDesktopOnly: true,
+          indexableOnly: true,
+          limit: 100,
+        })
+      ).items.map((item) => item.identifier);
+      const serverIds = [...thin, ...kept].map((entry) => entry.id);
+      const queued = (
+        await overviews.findNewMcpOverviewCandidates({ limit: 100, serverIds })
+      ).map((candidate) => candidate.serverId);
+
+      for (const entry of thin) {
+        expect(keys, entry.identifier).not.toContain(entry.identifier);
+        expect(indexable, entry.identifier).not.toContain(entry.identifier);
+        expect(queued, entry.identifier).not.toContain(entry.id);
+        expect(
+          (await reads.findMcp(entry.identifier))?.searchIndexable,
+          entry.identifier,
+        ).toBe(false);
+      }
+      for (const entry of kept) {
+        expect(keys, entry.identifier).toContain(entry.identifier);
+        expect(indexable, entry.identifier).toContain(entry.identifier);
+        expect(
+          (await reads.findMcp(entry.identifier))?.searchIndexable,
+          entry.identifier,
+        ).toBe(true);
+        // A README still being fetched is not settled, so not queued yet.
+        if (entry.identifier !== "io.github.thin/readme-pending")
+          expect(queued, entry.identifier).toContain(entry.id);
+      }
+
+      // A thin server some workspace installed still gets its overview.
+      const workspaceId = randomUUID();
+      const teamId = randomUUID();
+      await data.db.insert(data.workspaces).values({
+        id: workspaceId,
+        organizationId: teamId,
+        name: "Thin page install",
+        slug: "thin-page-install-" + workspaceId,
+      });
+      await data.db.insert(data.workspaceMcpInstalls).values({
+        id: randomUUID(),
+        teamId,
+        workspaceId,
+        marketIdentifier: thin[0]!.identifier,
+        name: "installed",
+        transport: "stdio",
+      });
+      const queuedAfterInstall = (
+        await overviews.findNewMcpOverviewCandidates({ limit: 100, serverIds })
+      ).map((candidate) => candidate.serverId);
+      expect(queuedAfterInstall).toContain(thin[0]!.id);
+      expect(queuedAfterInstall).not.toContain(thin[1]!.id);
+      expect((await reads.findMcp(thin[0]!.identifier))?.searchIndexable).toBe(
+        false,
+      );
     });
   });
 });

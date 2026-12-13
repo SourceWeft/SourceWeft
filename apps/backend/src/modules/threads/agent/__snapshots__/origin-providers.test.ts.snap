@@ -39,6 +39,26 @@ exports[`a turn with no origin provider is assembled exactly as before > attende
       ],
     },
     {
+      "mode": "allow",
+      "operations": [
+        "read",
+      ],
+      "paths": [
+        "/skills",
+        "/skills/**",
+      ],
+    },
+    {
+      "mode": "deny",
+      "operations": [
+        "write",
+      ],
+      "paths": [
+        "/skills",
+        "/skills/**",
+      ],
+    },
+    {
       "mode": "deny",
       "operations": [
         "read",

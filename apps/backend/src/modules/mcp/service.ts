@@ -9,6 +9,7 @@ import { DynamicStructuredTool } from "@langchain/core/tools";
 import type { InterruptOnConfig } from "langchain";
 import type {
   DiscoverWorkspaceMcpToolsResponse,
+  RetryWorkspaceMcpInstallResponse,
   ToolConfirmationRequest,
 } from "@sourceweft/contracts";
 import type { Locale } from "@sourceweft/i18n";
@@ -233,6 +234,11 @@ const MCP_MAX_BOUND_TOOLS = Number(process.env.MCP_MAX_BOUND_TOOLS) || 128;
 // awaited in sequence). Mirrors the install-time auth probe's 5s abort.
 /** Length kept of a turn's connection error on the install. */
 const MCP_TURN_ERROR_CHARS = 500;
+// After this many chat turns in a row could not reach a server, turns stop
+// connecting to it for the window below and report it as unreachable at once,
+// so a dead server does not cost every message the discovery timeout.
+const MCP_TURN_SKIP_AFTER_FAILURES = 2;
+const MCP_TURN_SKIP_WINDOW_MS = 15 * 60_000;
 const MCP_GET_TOOLS_TIMEOUT_MS =
   Number(process.env.MCP_GET_TOOLS_TIMEOUT_MS) || 15_000;
 const MCP_INVOKE_TIMEOUT_MS =
@@ -459,8 +465,20 @@ function mcpConfirmationPayload(input: {
 export type McpUnavailableInstall = {
   installId: string;
   name: string;
-  reason: "timeout" | "connection";
+  /** `recent_failure`: not tried, because recent turns could not reach it. */
+  reason: "timeout" | "connection" | "recent_failure";
 };
+
+/** Whether a chat turn should leave this install alone for now. */
+export function mcpInstallInSkipWindow(
+  install: Pick<WorkspaceMcpInstallRecord, "turnFailureCount" | "turnFailedAt">,
+  now: number = Date.now(),
+) {
+  if (install.turnFailureCount < MCP_TURN_SKIP_AFTER_FAILURES) return false;
+  if (!install.turnFailedAt) return false;
+  const failedAt = Date.parse(install.turnFailedAt);
+  return Number.isFinite(failedAt) && now - failedAt < MCP_TURN_SKIP_WINDOW_MS;
+}
 
 export type McpActionExecutionRef = {
   actionRunId: string;
@@ -1265,6 +1283,7 @@ export class McpService {
         status: "active",
         lastTestedAt: new Date(),
         lastError: null,
+        turnOutcome: "reached",
       });
       // The stored row carries the install-level credentialStatus; the caller
       // gets their own, as from every other install response.
@@ -1298,6 +1317,111 @@ export class McpService {
     } finally {
       await client.close().catch(() => undefined);
     }
+  }
+
+  /**
+   * One connection attempt asked for from the chat, after a turn could not
+   * reach the server. Reaching it clears the failure the turn recorded, so the
+   * next turn connects again; failing keeps it. Unlike testInstall the
+   * install's status is never changed: a server that is down must stay
+   * selectable, and any member who can use it may ask.
+   */
+  async retryInstall(input: {
+    workspaceId: string;
+    userId: string;
+    installId: string;
+  }): Promise<RetryWorkspaceMcpInstallResponse> {
+    const { workspace } = await requireMcpWorkspace({
+      workspaceId: input.workspaceId,
+      userId: input.userId,
+      permission: "mcp.execute",
+    });
+    const install = await findWorkspaceMcpInstall({
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+      installId: input.installId,
+    });
+    if (!install) {
+      throw new McpError(404, "MCP_INSTALL_NOT_FOUND", "MCP install not found");
+    }
+    if (
+      install.transport === "stdio" ||
+      install.desktopOnly ||
+      !install.webExecutable
+    ) {
+      throw new McpError(
+        400,
+        "MCP_DESKTOP_ONLY",
+        "This MCP can only run from SourceWeft Desktop",
+      );
+    }
+    if (!install.endpointUrl) {
+      throw new McpError(
+        400,
+        "MCP_ENDPOINT_REQUIRED",
+        "MCP endpoint is required",
+      );
+    }
+    await assertSafeMcpEndpoint(install.endpointUrl, {
+      enforceAddressChecks: config.endpointAddressChecksEnabled,
+      allowedInternalOrigins: config.mcpAllowedInternalOrigins,
+    });
+    const auth = await resolveMemberMcpAuth({
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+      userId: input.userId,
+      install,
+    });
+    if ("missing" in auth) {
+      throw auth.missing === "oauth"
+        ? new McpError(
+            409,
+            "MCP_OAUTH_NOT_CONNECTED",
+            "Connect this MCP server before retrying it",
+          )
+        : new McpError(
+            409,
+            "MCP_CREDENTIAL_REQUIRED",
+            "Add your credential for this MCP server before retrying it",
+          );
+    }
+    const client = createLangChainMcpClient({
+      install,
+      headers: auth.headers,
+      authProvider: auth.authProvider,
+    });
+    try {
+      await withTimeout(
+        client.getTools(),
+        MCP_GET_TOOLS_TIMEOUT_MS,
+        `MCP ${install.name} tool discovery`,
+      );
+    } catch (error) {
+      if (error instanceof McpError && error.code !== "MCP_TIMEOUT") {
+        throw error;
+      }
+      const message = redactErrorMessage(
+        error instanceof Error ? error.message : String(error),
+      ).slice(0, MCP_TURN_ERROR_CHARS);
+      await updateWorkspaceMcpInstall({
+        teamId: workspace.organizationId,
+        workspaceId: workspace.id,
+        installId: install.id,
+        lastError: message,
+        turnOutcome: "failed",
+      });
+      return { reachable: false, error: message };
+    } finally {
+      await client.close().catch(() => undefined);
+    }
+    await updateWorkspaceMcpInstall({
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+      installId: install.id,
+      lastError: null,
+      turnOutcome: "reached",
+    });
+    return { reachable: true };
   }
 
   /**
@@ -1499,7 +1623,7 @@ export class McpService {
         ),
       );
     // Shown on the settings page. The status is left alone, so the install
-    // stays selectable and the next turn tries it again.
+    // stays selectable; repeated failures only pause the connection attempts.
     const recordTurnError = async (
       install: WorkspaceMcpInstallRecord,
       lastError: string | null,
@@ -1510,6 +1634,7 @@ export class McpService {
           workspaceId: workspace.id,
           installId: install.id,
           lastError,
+          turnOutcome: lastError === null ? "reached" : "failed",
         });
       } catch (error) {
         logger.warn("mcp.turn.install_error_not_recorded", {
@@ -1576,6 +1701,22 @@ export class McpService {
               );
         }
         const { headers, authProvider } = auth;
+        // Recent turns could not reach it: leave it out without the wait. A
+        // turn that was promised its tools still tries.
+        if (mcpInstallInSkipWindow(install) && !requiresInstall(install)) {
+          logger.info("mcp.turn.install_skipped", {
+            teamId: shortId(workspace.organizationId),
+            workspaceId: shortId(workspace.id),
+            installId: shortId(install.id),
+            failures: install.turnFailureCount,
+          });
+          unavailableInstalls.push({
+            installId: install.id,
+            name: install.name,
+            reason: "recent_failure",
+          });
+          continue;
+        }
         // A server that cannot be reached is left out of the turn. Policy
         // refusals, which arrive as McpError, still fail it.
         const client = createLangChainMcpClient({
@@ -1636,7 +1777,7 @@ export class McpService {
           continue;
         }
         clients.push(client);
-        if (install.lastError) {
+        if (install.lastError || install.turnFailureCount > 0) {
           await recordTurnError(install, null);
         }
         const discoveredToolIds = new Set<string>();

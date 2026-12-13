@@ -30,6 +30,7 @@ import {
   evaluateMemoryEligibility,
   loadRuntimeMemories,
 } from "../../../memory";
+import { userSettingsService } from "../../../user-settings";
 import { createChatHistoryAgentTools } from "../chat-history-tools";
 import { browserTurnId, createBrowserAgentTools } from "../browser/tools";
 import {
@@ -182,7 +183,7 @@ function turnToolsReplacedByOrigin(prepared: PreparedThreadTurn) {
  * query per turn, not three. Every identity field is closed over here, never
  * taken from the model's arguments.
  */
-async function buildMemoryAgentToolsForTurn(input: {
+export async function buildMemoryAgentToolsForTurn(input: {
   prepared: PreparedThreadTurn;
   llm?: LlmExecutionConfig;
 }): Promise<StructuredToolInterface[]> {
@@ -194,17 +195,26 @@ async function buildMemoryAgentToolsForTurn(input: {
     unattended: prepared.unattended === true,
   });
   if (!eligibility.ok) return [];
+  // `memory.autoExtract` is now "the assistant may save memories on its own":
+  // on (default) the model is told to save lasting preferences and facts
+  // without being asked; off, only when the user asks in this turn.
+  const { settings } = await userSettingsService.getUserSettings({
+    userId: prepared.userId,
+  });
   return [
-    ...createMemoryAgentTools({
-      userId: prepared.userId,
-      teamId: prepared.workspace.organizationId,
-      workspaceId: prepared.workspace.id,
-      threadId: prepared.thread.id,
-      sourceMessageId: resolveSourceUserMessageId(prepared),
-      // The memory records whether it was written while the turn ran on the
-      // user's own key, so BYOK provenance is never lost or downgraded.
-      fromByok: llm?.executionMode === "BYOK",
-    }),
+    ...createMemoryAgentTools(
+      {
+        userId: prepared.userId,
+        teamId: prepared.workspace.organizationId,
+        workspaceId: prepared.workspace.id,
+        threadId: prepared.thread.id,
+        sourceMessageId: resolveSourceUserMessageId(prepared),
+        // The memory records whether it was written while the turn ran on the
+        // user's own key, so BYOK provenance is never lost or downgraded.
+        fromByok: llm?.executionMode === "BYOK",
+      },
+      { autoSave: settings.memory.autoExtract },
+    ),
     // Searching and reading the caller's own earlier chats: same owner, same
     // workspace, same attended-private gate. The current chat is excluded.
     ...createChatHistoryAgentTools({

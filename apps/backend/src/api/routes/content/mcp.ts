@@ -278,6 +278,20 @@ export function registerMcpRoutes(app: Hono) {
     });
     return ApiResponse.success(c, result);
   });
+
+  app.post("/mcp-installs/:installId/retry", async (c) => {
+    const session = await requireSession(c);
+    if (!session) {
+      throw ApiError.unauthorized();
+    }
+
+    const result = await mcpService.retryInstall({
+      workspaceId: requireRouteParam(c, "workspaceId"),
+      userId: getSessionUserId(session),
+      installId: requireRouteParam(c, "installId"),
+    });
+    return ApiResponse.success(c, result);
+  });
 }
 
 /**

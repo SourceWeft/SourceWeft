@@ -24,6 +24,7 @@ import {
   publicMarketSkillCondition,
 } from "../skills/market/read-repository";
 import { readMcpOverviewLocales } from "../market/overview/repository";
+import { mcpThinPageServerIds } from "../market/thin-page";
 import { readSkillOverviewLocales } from "../skills/market/overview-repository";
 import { planSitemapShards } from "./planner";
 
@@ -39,8 +40,10 @@ import { planSitemapShards } from "./planner";
  *
  * `where` leaves out the pages that stay out of search, by the same rules the
  * detail API reports them with: a server whose README is one file many servers
- * show (`noindex`; the set form of `mcpReadmeSharedOf`), and a skill whose
- * files another public skill's page carries (canonical to that page).
+ * show (`noindex`; the set form of `mcpReadmeSharedOf`), a server with no
+ * README and no tool list (`noindex`; the set form of `mcpThinPageOf`), and a
+ * skill whose files another public skill's page carries (canonical to that
+ * page).
  */
 function source(kind: CatalogSitemapKind) {
   if (kind === "mcp")
@@ -49,7 +52,9 @@ function source(kind: CatalogSitemapKind) {
       shardFrom: sql`${mcpServers} left join lateral (
         select ${latestPublishedVersionOf(mcpServers.id)} as id
       ) shown on true`,
-      where: sql`${publicMarketMcpCondition()} and ${mcpServers.id} not in ${mcpSharedReadmeServerIds()}`,
+      where: sql`${publicMarketMcpCondition()}
+        and ${mcpServers.id} not in ${mcpSharedReadmeServerIds()}
+        and ${mcpServers.id} not in ${mcpThinPageServerIds()}`,
       id: sql`${mcpServers.id}`,
       key: sql`${mcpServers.identifier}`,
       modified: sql`greatest(${mcpServers.updatedAt}, (

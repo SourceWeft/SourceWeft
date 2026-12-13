@@ -240,20 +240,22 @@ Model gateway catalog sync:
   }
   ```
 
-- A `chat` profile whose `profileAlias` is `memory-default` turns on automatic
-  memory extraction. The profile is internal and platform-paid: it is never
-  listed in a model selector, never selectable as a thread, persona or
-  scheduled-task model, and a user turn or deliverable job may never run on it.
-  Extraction is routed only through this profile, never the default `chat`
-  profile, so the feature stays off until the profile is added — there is no
-  environment variable and no fallback. The shipped config declares none.
-  `modelAlias` must equal `memory-default`, it must not be the default chat
-  profile, and it must not route to a BYOK gateway (a BYOK gateway records $0
-  cost for a call the platform pays for); any other shape fails config loading.
-  Route it to a cheap model with structured-output support — a DeepSeek Flash
-  style model through the same provider as `chat-default` is the suggested
-  choice. Fill in your own gateway, provider and target model; the example keeps
-  those generic rather than claiming any one provider accepts the request shape:
+- `memory-default` is a reserved profile alias. Memories are saved only during a
+  chat by the model you are chatting with (its `memory_save` tool); nothing reads
+  chat messages after the fact. The `memory-default` profile powers one thing
+  only: the background **memory tidy** job, which merges duplicate and superseded
+  saved memories (it never adds anything and never sees any chat). The profile is
+  internal and platform-paid (`platform_paid_memory`): it is never listed in a
+  model selector, never selectable as a thread, persona or scheduled-task model,
+  and a GLOBAL user turn or deliverable job may never run on it. The tidy is
+  routed only through this profile, never the default `chat` profile, so it stays
+  off until the profile is added — there is no environment variable and no
+  fallback. The shipped config declares none. When declared, `modelAlias` must
+  equal `memory-default`, it must not be the default chat profile, and it must not
+  route to a BYOK gateway (a BYOK gateway records $0 for a call the platform
+  pays); any other shape fails config loading. Route it to a cheap model with
+  structured-output support — a DeepSeek Flash style model through the same
+  provider as `chat-default` is the suggested choice:
 
   ```json
   {
@@ -268,6 +270,9 @@ Model gateway catalog sync:
     "isActive": true
   }
   ```
+
+  BYOK-derived (`from_byok`) and locked memories are never sent to this model or
+  modified by the tidy. See `modules/memory/tidy/` and the scheduler README.
 
 - Hand-written profiles in the JSON remain available when catalog sync is
   disabled. Global dynamic catalog import skips models that cannot be matched

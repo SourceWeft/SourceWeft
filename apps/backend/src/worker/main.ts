@@ -26,8 +26,8 @@ import {
 import { processSyncModelPricingJob } from "./processors/sync-model-pricing";
 import { processProviderCostReconciliationJob } from "../shared/model-gateway/provider-cost-reconciliation";
 import { processThreadTitleGenerateJob } from "./processors/thread-title";
-import { processMemoryExtractionJob } from "./processors/memory-extraction";
-import { MEMORY_EXTRACT_JOB } from "../modules/memory/extraction/queue";
+import { processMemoryTidyJob } from "./processors/memory-tidy";
+import { MEMORY_TIDY_JOB } from "../modules/memory/tidy/queue";
 import { processWelcomeEmailJob } from "./processors/welcome-email";
 import { WELCOME_EMAIL_JOB } from "../modules/onboarding/welcome-email";
 import { processSourceGuideGenerateJob } from "./processors/source-guide";
@@ -88,8 +88,8 @@ const primaryProcessors: Record<string, JobProcessor> = {
   "reconcile-provider-cost": processProviderCostReconciliationJob,
   "thread-chat-run": processThreadChatRunJob,
   "thread-title-generate": processThreadTitleGenerateJob,
+  [MEMORY_TIDY_JOB]: (job) => processMemoryTidyJob(job),
   [WELCOME_EMAIL_JOB]: processWelcomeEmailJob,
-  [MEMORY_EXTRACT_JOB]: (job) => processMemoryExtractionJob(job),
   "source-guide-generate": processSourceGuideGenerateJob,
   "study-generate": processStudyGenerateJob,
   "table-generate": processTableGenerateJob,

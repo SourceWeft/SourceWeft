@@ -1091,6 +1091,26 @@ describe("MCP AI overviews (real PostgreSQL)", () => {
       .set({ readmeStatus: "not_found", readmeFetchedAt: new Date() })
       .where(eq(data.mcpServerVersions.id, quiet.versionId));
 
+    // No README and no tool list: a thin page, not queued at all
+    // (`mcpThinPageOf`) until a workspace installs the server.
+    expect(await tick()).toMatchObject({ queued: 0 });
+    const workspaceId = randomUUID();
+    const teamId = randomUUID();
+    await data.db.insert(data.workspaces).values({
+      id: workspaceId,
+      organizationId: teamId,
+      name: "Quiet install",
+      slug: `quiet-install-${workspaceId}`,
+    });
+    await data.db.insert(data.workspaceMcpInstalls).values({
+      id: randomUUID(),
+      teamId,
+      workspaceId,
+      marketIdentifier: quiet.identifier,
+      name: "quiet",
+      transport: "stdio",
+    });
+
     expect(await tick()).toMatchObject({ queued: 1 });
     expect(await runJob(state.jobs[0]!)).toEqual({
       status: "skipped",

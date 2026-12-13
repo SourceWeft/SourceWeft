@@ -4,10 +4,17 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
-const templates = fs
-  .readdirSync(path.join(root, "templates"), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
+const list = (kind) =>
+  fs
+    .readdirSync(path.join(root, kind), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+const templates = list("templates");
+const examples = list("examples");
+const games = [
+  ...templates.map((name) => `templates/${name}`),
+  ...examples.map((name) => `examples/${name}`),
+];
 
 test("the game skill publishes through the common HTML publisher", () => {
   const manifest = JSON.parse(read("sourceweft.capability.json"));
@@ -32,26 +39,47 @@ test("ships the three starter templates, each with a playtest", () => {
       );
 });
 
-test("templates declare only the capabilities they use and load nothing remotely", () => {
+test("ships the four reference games, each with a playtest", () => {
+  assert.deepEqual(examples.sort(), [
+    "platformer-3d",
+    "racing-3d",
+    "shooter-2d",
+    "tower-defense",
+  ]);
+  for (const name of examples)
+    for (const file of ["index.html", "main.js", "interaction-checks.cjs"])
+      assert.ok(
+        fs.existsSync(path.join(root, "examples", name, file)),
+        `${name}/${file}`,
+      );
+});
+
+test("games declare only the capabilities they use and load nothing remotely", () => {
   const expected = {
-    "arcade-2d": ["storage"],
-    "runner-3d": ["storage"],
-    "physics-3d": ["runtime.compute", "storage"],
+    "templates/arcade-2d": ["storage"],
+    "templates/runner-3d": ["storage"],
+    "templates/physics-3d": ["runtime.compute", "storage"],
+    "examples/racing-3d": ["runtime.compute", "storage"],
+    "examples/platformer-3d": ["runtime.compute", "storage"],
+    "examples/shooter-2d": ["storage"],
+    "examples/tower-defense": ["storage"],
   };
-  for (const name of templates) {
-    const html = read(`templates/${name}/index.html`);
+  const sources = (name) =>
+    fs
+      .readdirSync(path.join(root, name))
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => read(`${name}/${file}`))
+      .join("\n");
+  for (const name of games) {
+    const html = read(`${name}/index.html`);
     const meta = html.match(/name="sourceweft:artifact"\s+content='([^']+)'/);
     assert.ok(meta, name);
     assert.deepEqual(JSON.parse(meta[1]).capabilities, expected[name], name);
     assert.match(html, /<script src="game\.js"><\/script>/, name);
-    assert.doesNotMatch(
-      html + read(`templates/${name}/main.js`),
-      /https?:\/\/(?!www\.w3\.org)/,
-      name,
-    );
-    const main = read(`templates/${name}/main.js`);
-    assert.match(main, /window\.sourceweftGame/, name);
-    assert.match(main, /["']blur["']/, `${name} pauses on blur`);
+    const code = sources(name);
+    assert.doesNotMatch(html + code, /https?:\/\/(?!www\.w3\.org)/, name);
+    assert.match(code, /window\.sourceweftGame/, name);
+    assert.match(code, /["']blur["']/, `${name} pauses on blur`);
   }
 });
 

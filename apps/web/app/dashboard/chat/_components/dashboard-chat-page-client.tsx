@@ -1356,6 +1356,7 @@ export function DashboardChatPageClient() {
                 selectedSkillIds={activeSkillIds}
                 selectedMcpInstallIds={activeMcpInstallIds}
                 selectedMcpToolIds={activeMcpToolIds}
+                onMcpSelectionChange={handleMcpSelectionChange}
                 sourcesVisible={sourcesVisible}
                 thinkingCapabilities={selectedModels.llm?.capabilities}
                 modelCapabilities={selectedModelCapabilities(selectedModels)}

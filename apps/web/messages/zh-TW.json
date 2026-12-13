@@ -1494,8 +1494,8 @@
       "sharingNote": "分享對話時，分享內容可能包含受記憶影響的回答。",
       "enabledLabel": "使用記憶",
       "enabledHint": "關閉後，助理既不讀取也不寫入你的記憶。",
-      "autoLabel": "自動新增記憶",
-      "autoHint": "讓助理自行記下對話中有用的資訊。",
+      "autoLabel": "自動儲存記憶",
+      "autoHint": "助理在對話中自行儲存有用的偏好和事實。關閉後，僅在你要求時才儲存。",
       "loading": "正在載入記憶…",
       "loadError": "無法載入你的記憶。",
       "workspaceError": "無法開啟你的工作區。請重新整理後重試。",
@@ -2348,6 +2348,15 @@
       }
     },
     "composer": {
+      "mcpUnreachable": {
+        "buttonLabel": "選項。有 MCP 伺服器連不上。",
+        "status": "連不上",
+        "turnOff": "關閉",
+        "retry": "重試",
+        "retrying": "正在重試…",
+        "stillDown": "仍然連不上",
+        "retryHint": "上一次回覆沒有用到它。連續失敗後會暫停連接 15 分鐘，點「重試」可立即再連一次。"
+      },
       "readPage": "讀取網頁",
       "screenshot": "截圖",
       "webPageSave": "儲存為來源",
@@ -2370,6 +2379,7 @@
       "thinkingEffortUnavailable": "思考強度不可用",
       "noReasoningOptions": "無可用的推理選項",
       "webAccess": "網路存取",
+      "more": "新增",
       "disableThinking": "關閉思考",
       "enableThinking": "開啟思考",
       "cancelEdit": "取消編輯（Esc）",
@@ -2825,9 +2835,6 @@
       "finalizing": "正在整理最終進度總結。",
       "budget": "每個 Agent：一般 {normalLimit} 步 + 收尾 {closingLimit} 步。",
       "usage": "已用：一般 {normalSteps} 步，收尾 {closingSteps} 步。"
-    },
-    "mcpUnavailable": {
-      "notice": "以下 MCP 伺服器連不上，其工具本次不可用：{servers}。"
     },
     "stepLimit": {
       "title": "本次執行已達到步數上限",
@@ -3586,6 +3593,7 @@
       "disabled": "已停用",
       "tested": "{time} 測試",
       "notTested": "未測試",
+      "failing": "上次使用時連不上",
       "moreTools": "選擇該伺服器後還有 {count} 個工具可用。"
     },
     "citations": {

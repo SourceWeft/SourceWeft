@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- Rapier runs as WebAssembly (runtime.compute); the best score is saved
+         through the host storage API (storage). Nothing else is declared. -->
+    <meta
+      name="sourceweft:artifact"
+      content='{"schemaVersion":1,"capabilities":["runtime.compute","storage"]}'
+    />
+    <title>Skyhop Isles</title>
+    <style>
+      :root {
+        --game-font: "Space Grotesk", sans-serif;
+        --title-font: "Archivo Black", sans-serif;
+        --ink: #2b1d3a;
+        --cream: #fff6e8;
+        --peach: #ffb38a;
+        --gem: #5ff3ff;
+        --accent: #ff7a59;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #2a1f4a;
+        font-family: var(--game-font);
+        color: var(--cream);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      /* A soft vignette grades the edges of the picture without a shader pass. */
+      #vignette {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse at 50% 45%,
+          transparent 55%,
+          rgba(30, 12, 50, 0.45) 100%
+        );
+      }
+      #flash {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: #ff5d73;
+        opacity: 0;
+        transition: opacity 0.5s ease-out;
+      }
+
+      /* ── HUD ─────────────────────────────────────────────── */
+      #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        padding: max(12px, env(safe-area-inset-top))
+          max(14px, env(safe-area-inset-right)) 0
+          max(14px, env(safe-area-inset-left));
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        text-shadow: 0 2px 6px rgba(30, 12, 50, 0.6);
+      }
+      #hud[hidden] {
+        display: none;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px 8px 12px;
+        border-radius: 999px;
+        background: rgba(43, 29, 58, 0.55);
+        border: 1px solid rgba(255, 246, 232, 0.18);
+        font-weight: 700;
+        font-size: 24px;
+        line-height: 1;
+      }
+      .gem-icon {
+        width: 18px;
+        height: 18px;
+        margin: 0 4px;
+        transform: rotate(45deg);
+        border-radius: 3px;
+        background: linear-gradient(135deg, #e6fdff, var(--gem) 45%, #1aa6d9);
+        box-shadow: 0 0 12px rgba(95, 243, 255, 0.8);
+      }
+      #gems.pop {
+        animation: pop 0.35s ease-out;
+      }
+      @keyframes pop {
+        40% {
+          transform: scale(1.35);
+          color: var(--gem);
+        }
+      }
+      #sub {
+        margin: 6px 0 0 14px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #ffd9c4;
+      }
+      #lives {
+        display: flex;
+        gap: 6px;
+        padding: 9px 12px;
+      }
+      #lives svg {
+        width: 26px;
+        height: 24px;
+        transition:
+          transform 0.3s,
+          opacity 0.3s;
+      }
+      #lives svg.lost {
+        opacity: 0.25;
+        transform: scale(0.75);
+      }
+      #pause {
+        pointer-events: auto;
+        width: 44px;
+        height: 44px;
+        margin: 0 auto;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 246, 232, 0.18);
+        background: rgba(43, 29, 58, 0.55);
+        display: grid;
+        place-items: center;
+      }
+      #pause::before {
+        content: "";
+        width: 12px;
+        height: 14px;
+        border-left: 4px solid var(--cream);
+        border-right: 4px solid var(--cream);
+        box-sizing: border-box;
+      }
+      #toast {
+        position: fixed;
+        left: 50%;
+        top: 22%;
+        transform: translate(-50%, -8px);
+        padding: 10px 20px;
+        border-radius: 14px;
+        background: rgba(43, 29, 58, 0.72);
+        font-weight: 700;
+        font-size: 20px;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0;
+        transition:
+          opacity 0.3s,
+          transform 0.3s;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      /* ── touch controls (shapes only, no glyphs) ─────────── */
+      #touch {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      #touch[hidden] {
+        display: none;
+      }
+      #stick {
+        position: absolute;
+        width: 124px;
+        height: 124px;
+        margin: -62px 0 0 -62px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          rgba(255, 246, 232, 0.08),
+          rgba(255, 246, 232, 0.2)
+        );
+        border: 2px solid rgba(255, 246, 232, 0.45);
+      }
+      #knob {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 54px;
+        height: 54px;
+        margin: -27px 0 0 -27px;
+        border-radius: 50%;
+        background: rgba(255, 246, 232, 0.85);
+        box-shadow: 0 4px 14px rgba(30, 12, 50, 0.4);
+      }
+      #jump {
+        position: absolute;
+        right: max(26px, env(safe-area-inset-right));
+        bottom: max(30px, env(safe-area-inset-bottom));
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 246, 232, 0.6);
+        background: rgba(255, 122, 89, 0.55);
+        pointer-events: auto;
+        touch-action: none;
+        display: grid;
+        place-items: center;
+      }
+      #jump::before {
+        /* An upward chevron made from two borders. */
+        content: "";
+        width: 26px;
+        height: 26px;
+        margin-top: 12px;
+        border-left: 6px solid var(--cream);
+        border-top: 6px solid var(--cream);
+        transform: rotate(45deg);
+        border-radius: 3px;
+      }
+      #jump.down {
+        transform: scale(0.92);
+        background: rgba(255, 122, 89, 0.85);
+      }
+
+      /* ── overlay screens ─────────────────────────────────── */
+      /* The card sits to the left (or at the bottom on a tall phone); the
+         camera shifts the island into the free space beside it. */
+      #overlay {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 16px 16px 16px max(5vw, 16px, env(safe-area-inset-left));
+        background: linear-gradient(
+          90deg,
+          rgba(42, 31, 74, 0.55),
+          rgba(42, 31, 74, 0) 70%
+        );
+      }
+      @media (max-aspect-ratio: 4/5) {
+        #overlay {
+          justify-content: center;
+          align-items: flex-end;
+          padding: 16px 16px max(24px, env(safe-area-inset-bottom));
+          background: linear-gradient(
+            0deg,
+            rgba(42, 31, 74, 0.6),
+            rgba(42, 31, 74, 0) 70%
+          );
+        }
+      }
+      #overlay[hidden] {
+        display: none;
+      }
+      .card {
+        max-width: 440px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 26px 26px 24px;
+        border-radius: 26px;
+        text-align: center;
+        background: rgba(43, 29, 58, 0.72);
+        border: 1px solid rgba(255, 246, 232, 0.16);
+        box-shadow: 0 24px 60px rgba(20, 8, 40, 0.45);
+        backdrop-filter: blur(6px);
+      }
+      #title {
+        margin: 0;
+        font-family: var(--title-font);
+        font-weight: 400;
+        font-size: clamp(32px, 9vw, 52px);
+        line-height: 1.02;
+        letter-spacing: 0.01em;
+        background: linear-gradient(180deg, #fff6e8 20%, #ffb38a 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      #hint {
+        margin: 10px 0 0;
+        font-size: 18px;
+        font-weight: 600;
+        color: #ffd9c4;
+      }
+      #controls {
+        display: grid;
+        grid-template-columns: auto auto;
+        justify-content: center;
+        gap: 8px 14px;
+        margin: 16px 0 0;
+        font-size: 16px;
+        text-align: left;
+        color: #efe3ff;
+      }
+      #controls[hidden] {
+        display: none;
+      }
+      .keys {
+        display: flex;
+        gap: 4px;
+        justify-content: flex-end;
+      }
+      kbd {
+        min-width: 22px;
+        padding: 3px 7px;
+        border-radius: 7px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 14px;
+        text-align: center;
+        background: rgba(255, 246, 232, 0.14);
+        border-bottom: 2px solid rgba(255, 246, 232, 0.3);
+      }
+      #stats {
+        margin: 14px 0 0;
+        font-size: 17px;
+        color: #efe3ff;
+      }
+      #play {
+        margin-top: 20px;
+        padding: 15px 44px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 21px;
+        color: var(--ink);
+        background: linear-gradient(180deg, #ffd27a, #ff9a5c);
+        border: 0;
+        border-radius: 999px;
+        box-shadow: 0 6px 0 #c4603d;
+        cursor: pointer;
+      }
+      #play:active {
+        transform: translateY(3px);
+        box-shadow: 0 3px 0 #c4603d;
+      }
+      #play:disabled {
+        opacity: 0.5;
+      }
+      /* Short landscape phones: tighten the card so it fits. */
+      @media (max-height: 460px) {
+        .card {
+          padding: 16px 22px;
+          max-width: 400px;
+        }
+        #title {
+          font-size: 34px;
+        }
+        #hint {
+          margin-top: 6px;
+          font-size: 16px;
+        }
+        #controls {
+          margin-top: 10px;
+          gap: 5px 12px;
+          font-size: 15px;
+        }
+        #play {
+          margin-top: 14px;
+          padding: 11px 38px;
+        }
+        .pill {
+          font-size: 20px;
+          padding: 6px 14px 6px 10px;
+        }
+        #jump {
+          width: 80px;
+          height: 80px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Skyhop Isles game"></canvas>
+    <div id="vignette"></div>
+    <div id="flash"></div>
+
+    <div id="hud" hidden>
+      <div>
+        <div class="pill">
+          <span class="gem-icon"></span><span id="gems">0 / 7</span>
+        </div>
+        <div id="sub">Score 0</div>
+      </div>
+      <button id="pause" type="button" aria-label="Pause"></button>
+      <div class="pill" id="lives" aria-label="Lives"></div>
+    </div>
+    <div id="toast" role="status"></div>
+
+    <div id="touch" hidden>
+      <div id="stick"><div id="knob"></div></div>
+      <button id="jump" type="button" aria-label="Jump"></button>
+    </div>
+
+    <div id="overlay">
+      <div class="card">
+        <h1 id="title">Skyhop Isles</h1>
+        <p id="hint">Collect 7 gems, then reach the portal</p>
+        <div id="controls"></div>
+        <p id="stats" hidden></p>
+        <button id="play" type="button" disabled>Loading</button>
+      </div>
+    </div>
+    <script src="game.js"></script>
+  </body>
+</html>

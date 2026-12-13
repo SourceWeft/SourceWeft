@@ -32,13 +32,13 @@ import { scheduleMarketFederation } from "./schedules/market-federation";
 import { scheduleMcpOverviews } from "./schedules/mcp-overview";
 import { scheduleMcpSummaryTranslations } from "./schedules/mcp-summary-translation";
 import {
-  MEMORY_EXTRACTION_SCHEDULE_INTERVAL_MS,
-  runMemoryExtractionTick,
-} from "./schedules/memory-extraction";
-import {
   MCP_README_SCHEDULE_INTERVAL_MS,
   scheduleMcpReadmeFetches,
 } from "./schedules/mcp-readme";
+import {
+  MEMORY_TIDY_SCHEDULE_INTERVAL_MS,
+  runMemoryTidyTick,
+} from "./schedules/memory-tidy";
 import {
   MCP_STDIO_SCHEDULE_INTERVAL_MS,
   scheduleMcpStdioValidations,
@@ -176,6 +176,13 @@ async function mcpReadmeTick() {
   }
 }
 
+// Background memory tidy: queue due (user, workspace) units for duplicate
+// merging, then purge long-soft-deleted memories. Steps isolate their own
+// failures; the worker does the model call.
+async function memoryTidyTick() {
+  await runMemoryTidyTick();
+}
+
 // MCP AI overviews: a batch per run on their own interval, only while the
 // system model is ready. A version becomes a candidate once its README
 // settles (the README tick above), so no other coupling is needed.
@@ -253,13 +260,6 @@ async function indexNowTick() {
   }
 }
 
-// Automatic memory extraction: queue idle threads with new user messages, then
-// purge old soft-deleted memories and call records. Steps isolate their own
-// failures; the worker does the model call.
-async function memoryExtractionTick() {
-  await runMemoryExtractionTick();
-}
-
 void tick();
 const timer = setInterval(() => {
   void tick();
@@ -279,10 +279,10 @@ const mcpReadmeTimer = setInterval(() => {
   void mcpReadmeTick();
 }, MCP_README_SCHEDULE_INTERVAL_MS);
 
-void memoryExtractionTick();
-const memoryExtractionTimer = setInterval(() => {
-  void memoryExtractionTick();
-}, MEMORY_EXTRACTION_SCHEDULE_INTERVAL_MS);
+void memoryTidyTick();
+const memoryTidyTimer = setInterval(() => {
+  void memoryTidyTick();
+}, MEMORY_TIDY_SCHEDULE_INTERVAL_MS);
 
 void mcpOverviewTick();
 const mcpOverviewTimer = setInterval(() => {
@@ -352,7 +352,7 @@ async function shutdown() {
   clearInterval(modelPricingSyncTimer);
   clearInterval(marketFederationTimer);
   clearInterval(mcpReadmeTimer);
-  clearInterval(memoryExtractionTimer);
+  clearInterval(memoryTidyTimer);
   clearInterval(mcpOverviewTimer);
   clearInterval(mcpStdioValidationTimer);
   clearInterval(skillMarketTimer);

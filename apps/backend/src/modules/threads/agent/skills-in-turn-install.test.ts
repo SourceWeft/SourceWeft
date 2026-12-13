@@ -5,7 +5,12 @@ import {
   type BaseMessage,
 } from "@langchain/core/messages";
 import { Command, MemorySaver } from "@langchain/langgraph";
-import { CompositeBackend, StateBackend, createDeepAgent } from "deepagents";
+import {
+  CompositeBackend,
+  StateBackend,
+  createDeepAgent,
+  type SandboxBackendProtocolV2,
+} from "deepagents";
 import { tool } from "langchain";
 import { test } from "vitest";
 import { z } from "zod";
@@ -13,7 +18,15 @@ import { ScriptedChatModel } from "../../../test/chat-model";
 import { SelectedSkillsBackend } from "../../skills/backend";
 import { inlineSkillContent } from "../../skills/file-content";
 import type { EnabledSkillDescriptor } from "../../skills/types";
-import { skillMetadataForTurn } from "./turn/turn-assembly";
+import {
+  createDefaultFilesystemMounts,
+  filesystemPermissionsForMounts,
+} from "./filesystem-capabilities";
+import {
+  buildAgentBackend,
+  filesystemMountsForPrompt,
+  skillMetadataForTurn,
+} from "./turn/turn-assembly";
 
 // A skill mounted by a tool call must be readable by the NEXT tool call of the
 // same agent run — that is what lets `install_skill` be followed by use within
@@ -138,5 +151,98 @@ for (const [label, initial] of [
     for (const existing of initial) {
       assert.equal(prompts[1]?.includes(existing.description), true);
     }
+  });
+}
+
+// The tests above grant no permissions, so they cannot see a denial. A turn
+// builds its permissions from the mounts it advertises, and a turn that starts
+// with no skills advertises no /skills mount (and passes Deep Agents no skills
+// list). What it installs must still be readable, and still not writable.
+for (const executeCapable of [false, true]) {
+  test(`in-turn install under turn permissions — ${executeCapable ? "with" : "without"} a sandbox`, async () => {
+    const skillsBackend = new SelectedSkillsBackend([]);
+    const filesystemBackend = {
+      backend: new StateBackend(),
+      knowledgeBackend: new StateBackend(),
+      workingFilesBackend: new StateBackend(),
+      skillsBackend,
+      localFiles: false,
+      filesystemMounts: createDefaultFilesystemMounts({
+        skillsEnabled: false,
+      }),
+    } as unknown as Parameters<
+      typeof buildAgentBackend
+    >[0]["filesystemBackend"];
+    const sandboxRuntime = executeCapable
+      ? ({
+          backend: Object.assign(new StateBackend(), {
+            id: "in-turn-install-sandbox",
+            async execute() {
+              return { output: "", exitCode: 0, truncated: false };
+            },
+          }) as unknown as SandboxBackendProtocolV2,
+          pathPolicy: { workspaceRoot: "/workspace" },
+        } as unknown as Parameters<
+          typeof buildAgentBackend
+        >[0]["sandboxRuntime"])
+      : null;
+    const installed = skill("new-skill");
+    const installSkill = tool(
+      async () => {
+        skillsBackend.addSkill(installed);
+        return "Installed new-skill.";
+      },
+      { name: "install_skill", description: "install", schema: z.object({}) },
+    );
+    const calls = [
+      { id: "call-install", name: "install_skill", args: {} },
+      { id: "call-ls", name: "ls", args: { path: "/skills" } },
+      {
+        id: "call-read",
+        name: "read_file",
+        args: { file_path: "/skills/new-skill/SKILL.md" },
+      },
+      {
+        id: "call-write",
+        name: "write_file",
+        args: { file_path: "/skills/new-skill/notes.md", content: "x" },
+      },
+    ];
+    let step = 0;
+    const model = new ScriptedChatModel(() => {
+      const call = calls[step++];
+      return call
+        ? new AIMessage({ content: "", tool_calls: [call] })
+        : new AIMessage("done");
+    });
+    const agent = createDeepAgent({
+      model: model as never,
+      tools: [installSkill],
+      backend: buildAgentBackend({ filesystemBackend, sandboxRuntime }),
+      permissions: filesystemPermissionsForMounts(
+        filesystemMountsForPrompt({ filesystemBackend, sandboxRuntime }),
+      ),
+    });
+    const result = await agent.invoke({
+      messages: [{ role: "user", content: "install and use new-skill" }],
+    });
+    const output = (id: string) =>
+      JSON.stringify(
+        (result.messages as BaseMessage[]).find(
+          (message) =>
+            message.getType() === "tool" &&
+            (message as ToolMessage).tool_call_id === id,
+        )?.content ?? null,
+      );
+
+    assert.ok(output("call-ls").includes("new-skill"), output("call-ls"));
+    assert.ok(
+      output("call-read").includes("BODY-OF-new-skill"),
+      output("call-read"),
+    );
+    assert.ok(
+      output("call-write").includes("permission denied for write"),
+      output("call-write"),
+    );
   });
 }

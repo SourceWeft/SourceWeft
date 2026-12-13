@@ -212,8 +212,20 @@
   "panelConnect": {
     "message": "连接此浏览器"
   },
+  "panelModeAsk": {
+    "message": "新网站先询问"
+  },
+  "panelModeSkip": {
+    "message": "跳过授权"
+  },
+  "panelConnectAction": {
+    "message": "连接"
+  },
+  "panelConnectBody": {
+    "message": "让 SourceWeft 聊天读取并操作此浏览器中的网页。访问每个新网站前会先询问你。"
+  },
   "panelConnectDismiss": {
-    "message": "收起"
+    "message": "暂不"
   },
   "panelConnectFailed": {
     "message": "无法连接此浏览器，请重试。"

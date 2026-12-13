@@ -53,6 +53,10 @@ export type WorkspaceMcpInstallRecord = {
   signingKeyId: string | null;
   lastTestedAt: string | null;
   lastError: string | null;
+  /** Chat turns in a row that could not reach the server. */
+  turnFailureCount: number;
+  /** When the last of those turns failed. */
+  turnFailedAt: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

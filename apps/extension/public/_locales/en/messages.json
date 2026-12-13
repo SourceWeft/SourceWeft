@@ -212,8 +212,20 @@
   "panelConnect": {
     "message": "Connect this browser"
   },
+  "panelModeAsk": {
+    "message": "Ask before new sites"
+  },
+  "panelModeSkip": {
+    "message": "Skip approvals"
+  },
+  "panelConnectAction": {
+    "message": "Connect"
+  },
+  "panelConnectBody": {
+    "message": "Let your SourceWeft chats read and act on pages in this browser. You are asked before each new site."
+  },
   "panelConnectDismiss": {
-    "message": "Hide"
+    "message": "Not now"
   },
   "panelConnectFailed": {
     "message": "This browser could not be connected. Try again."

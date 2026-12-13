@@ -1,8 +1,10 @@
 /**
- * `#ask` and `#status` cover the whole panel, but the bar under them would
+ * `#ask` and `#status` cover the whole panel, but what is under them would
  * still take the keyboard. Call after showing or hiding either one.
  */
 export function syncPanelBar() {
   const open = (id: string) => !document.getElementById(id)!.hidden;
-  document.getElementById("panel-bar")!.inert = open("ask") || open("status");
+  const covered = open("ask") || open("status");
+  for (const id of ["panel-bar", "browser-connect", "panel-foot"])
+    document.getElementById(id)!.inert = covered;
 }

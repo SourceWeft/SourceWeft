@@ -78,7 +78,6 @@ function response(input: Partial<MemoryListResponse> = {}): MemoryListResponse {
     user: [],
     workspace: [],
     workspaceEnabled: true,
-    autoExtractAvailable: false,
     ...input,
   };
 }
@@ -188,19 +187,10 @@ test("clear asks for confirmation before clearing", async () => {
   assert.deepEqual(clear.mock.calls[0], ["ws1"]);
 });
 
-test("no auto-extract switch when the feature is unavailable", async () => {
-  list.mockResolvedValue(response({ autoExtractAvailable: false }));
+test("always shows the auto-save switch alongside the master switch", async () => {
+  list.mockResolvedValue(response());
   const element = await render();
-  assert.equal(
-    element.querySelector('[data-testid="memory-auto-switch"]'),
-    null,
-  );
   assert.ok(element.querySelector('[data-testid="memory-master-switch"]'));
-});
-
-test("shows the auto-extract switch when available", async () => {
-  list.mockResolvedValue(response({ autoExtractAvailable: true }));
-  const element = await render();
   assert.ok(element.querySelector('[data-testid="memory-auto-switch"]'));
 });
 

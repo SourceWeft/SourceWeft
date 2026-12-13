@@ -1485,8 +1485,8 @@
       "sharingNote": "分享对话时，分享内容可能包含受记忆影响的回答。",
       "enabledLabel": "使用记忆",
       "enabledHint": "关闭后，助手既不读取也不写入你的记忆。",
-      "autoLabel": "自动添加记忆",
-      "autoHint": "让助手自行记下对话中有用的信息。",
+      "autoLabel": "自动保存记忆",
+      "autoHint": "助手在对话中自行保存有用的偏好和事实。关闭后，仅在你要求时才保存。",
       "loading": "正在加载记忆…",
       "loadError": "无法加载你的记忆。",
       "workspaceError": "无法打开你的工作区。请刷新后重试。",
@@ -2339,6 +2339,15 @@
       }
     },
     "composer": {
+      "mcpUnreachable": {
+        "buttonLabel": "选项。有 MCP 服务器连不上。",
+        "status": "连不上",
+        "turnOff": "关闭",
+        "retry": "重试",
+        "retrying": "正在重试…",
+        "stillDown": "仍然连不上",
+        "retryHint": "上一次回复没有用到它。连续失败后会暂停连接 15 分钟，点“重试”可立即再连一次。"
+      },
       "readPage": "读取网页",
       "screenshot": "截图",
       "webPageSave": "保存为来源",
@@ -2361,6 +2370,7 @@
       "thinkingEffortUnavailable": "思考强度不可用",
       "noReasoningOptions": "无可用的推理选项",
       "webAccess": "联网访问",
+      "more": "添加",
       "disableThinking": "关闭思考",
       "enableThinking": "开启思考",
       "cancelEdit": "取消编辑（Esc）",
@@ -2816,9 +2826,6 @@
       "finalizing": "正在整理最终进度总结。",
       "budget": "每个 Agent：常规 {normalLimit} 步 + 收尾 {closingLimit} 步。",
       "usage": "已用：常规 {normalSteps} 步，收尾 {closingSteps} 步。"
-    },
-    "mcpUnavailable": {
-      "notice": "以下 MCP 服务器连不上，其工具本次不可用：{servers}。"
     },
     "stepLimit": {
       "title": "本次运行已达到步数上限",
@@ -3577,6 +3584,7 @@
       "disabled": "已停用",
       "tested": "{time} 测试",
       "notTested": "未测试",
+      "failing": "上次使用时连不上",
       "moreTools": "选择该服务器后还有 {count} 个工具可用。"
     },
     "citations": {

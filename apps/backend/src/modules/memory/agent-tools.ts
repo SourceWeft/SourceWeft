@@ -32,8 +32,34 @@ export type MemoryAgentToolContext = MemoryActor & {
   fromByok: boolean;
 };
 
-const MEMORY_SAVE_DESCRIPTION =
-  "Save a long-term memory about THIS user so later chats remember it. " +
+/**
+ * How eagerly `memory_save` should be used this turn. `autoSave` mirrors the
+ * user's `memory.autoExtract` setting: on (the default) the model is told to
+ * save lasting preferences and facts on its own; off, only when the user asks
+ * in this very turn. Everything else about the tool — the sensitive-data bar,
+ * the scope rules, the id/locked handling — is the same either way.
+ */
+export type MemoryAgentToolOptions = {
+  autoSave?: boolean;
+};
+
+/** When to reach for `memory_save`, as the model should hear it. */
+const MEMORY_SAVE_AUTO_LEAD =
+  "Save a long-term memory about THIS user so later chats remember it. Save on " +
+  "your own, without being asked, lasting preferences and facts the user states " +
+  "about themselves or how they want you to work; do NOT save one-off task " +
+  "details. Do not duplicate a memory already in your memory context — change " +
+  "it by passing its id instead. When two of your existing memories say the " +
+  "same thing, tidy them: update the one to keep (by its id) and forget the " +
+  "other with memory_forget; never touch a locked memory this way.";
+
+const MEMORY_SAVE_MANUAL_LEAD =
+  "Save a long-term memory about THIS user so later chats remember it. Call it " +
+  "only when the user explicitly asks you in this turn to remember something; " +
+  "do not save anything on your own.";
+
+/** The restrictions that hold however the save was prompted. */
+const MEMORY_SAVE_SHARED_GUIDANCE =
   "Record only durable facts or preferences the user stated about themselves " +
   "or how they want you to work. Do NOT record: secrets, API keys, passwords, " +
   "government IDs, financial account numbers, health or other sensitive " +
@@ -44,15 +70,56 @@ const MEMORY_SAVE_DESCRIPTION =
   "existing memory pass its id (shown in your memory context); omit id to add a " +
   "new one. A memory shown as locked was written by the user by hand — edit it " +
   "only when the user explicitly asks you to in this turn. Content is capped at " +
-  "500 characters. 记录本人说过的持久事实或偏好；不记密钥、证件号、财务账号、" +
+  "500 characters.";
+
+const MEMORY_SAVE_AUTO_LEAD_ZH =
+  "在用户说出关于自己的长期偏好或事实时主动保存，无需用户要求；不保存一次性的" +
+  "任务细节；记忆上下文中已有的条目不要重复保存，按 id 更新。若已有两条记忆表达" +
+  "同一件事，顺手整理：保留其一并按 id 更新，另一条用 memory_forget 删除；locked 条目不要这样处理。";
+
+const MEMORY_SAVE_MANUAL_LEAD_ZH =
+  "仅在用户本轮明确要求记住某事时才调用，不要主动保存。";
+
+const MEMORY_SAVE_SHARED_GUIDANCE_ZH =
+  "记录本人说过的持久事实或偏好；不记密钥、证件号、财务账号、" +
   "健康等敏感信息、skill 流程或 persona 设定；'user' 仅用于跨会话的回答偏好，" +
   "拿不准就用 'workspace'；locked 条目仅在用户本轮明确要求时才改。";
 
-const MEMORY_FORGET_DESCRIPTION =
+/** The `memory_save` description for this turn's save mode, bilingual. */
+function memorySaveDescription(autoSave: boolean): string {
+  const lead = autoSave ? MEMORY_SAVE_AUTO_LEAD : MEMORY_SAVE_MANUAL_LEAD;
+  const leadZh = autoSave
+    ? MEMORY_SAVE_AUTO_LEAD_ZH
+    : MEMORY_SAVE_MANUAL_LEAD_ZH;
+  return `${lead} ${MEMORY_SAVE_SHARED_GUIDANCE} ${leadZh}${MEMORY_SAVE_SHARED_GUIDANCE_ZH}`;
+}
+
+/** The shared body of the `memory_forget` description, used in both modes. */
+const MEMORY_FORGET_BASE =
   "Forget (soft-delete) one of THIS user's long-term memories, named by its id " +
-  "(shown in your memory context). Use it only when the user asks to forget, " +
-  "drop, or stop remembering something. The change can be undone from the chat. " +
-  "仅当用户要求忘记某条记忆时使用，按记忆上下文中的 id 指定。";
+  "(shown in your memory context). The change can be undone from the chat.";
+
+/**
+ * The extra licence to forget a duplicate while tidying, given only when saving
+ * on its own is enabled. With it off, `memory_forget` stays strictly an
+ * explicit-request tool, matching `memory_save`.
+ */
+const MEMORY_FORGET_TIDY_CLAUSE =
+  " You may also forget a memory that another of your memories now covers, when " +
+  "you are merging duplicates on your own while chatting; never forget a locked " +
+  "memory this way. 整理重复记忆时也可删除已被另一条覆盖的那条；locked 条目除外。";
+
+const MEMORY_FORGET_REQUEST_ONLY =
+  " Otherwise use it only when the user asks to forget, drop, or stop " +
+  "remembering something. 仅当用户要求忘记某条记忆时使用，按记忆上下文中的 id 指定。";
+
+/** The `memory_forget` description for this turn's save mode. */
+function memoryForgetDescription(autoSave: boolean): string {
+  return autoSave
+    ? `${MEMORY_FORGET_BASE}${MEMORY_FORGET_TIDY_CLAUSE}${MEMORY_FORGET_REQUEST_ONLY}`
+    : `${MEMORY_FORGET_BASE} Use it only when the user asks to forget, drop, or ` +
+        "stop remembering something. 仅当用户要求忘记某条记忆时使用，按记忆上下文中的 id 指定。";
+}
 
 const saveSchema = z
   .object({
@@ -148,7 +215,9 @@ function success(
  */
 export function createMemoryAgentTools(
   context: MemoryAgentToolContext,
+  options: MemoryAgentToolOptions = {},
 ): StructuredToolInterface[] {
+  const autoSave = options.autoSave ?? true;
   const actor: MemoryActor = {
     userId: context.userId,
     teamId: context.teamId,
@@ -180,7 +249,7 @@ export function createMemoryAgentTools(
     },
     {
       name: MEMORY_SAVE_TOOL_NAME,
-      description: MEMORY_SAVE_DESCRIPTION,
+      description: memorySaveDescription(autoSave),
       schema: saveSchema,
     },
   );
@@ -209,7 +278,7 @@ export function createMemoryAgentTools(
     },
     {
       name: MEMORY_FORGET_TOOL_NAME,
-      description: MEMORY_FORGET_DESCRIPTION,
+      description: memoryForgetDescription(autoSave),
       schema: forgetSchema,
     },
   );

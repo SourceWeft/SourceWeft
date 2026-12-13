@@ -5,10 +5,10 @@ import type { BrowserStateMessage } from "@sourceweft/contracts";
  * is paired, and a way to ask for it to be connected from the chat. The app
  * learns the device id only, never the credential; and it can only ask. The
  * pairing runs here, through Chrome's identity window and the account's own
- * confirmation, exactly as from the panel bar or the settings page. All-sites
+ * confirmation, exactly as from the panel's offer or the settings page. All-sites
  * access is never requested on the app's behalf: Chrome asks only on a click
  * in the extension's own page, so a missing grant is only reported, and the
- * panel bar offers to restore it.
+ * panel offers to restore it.
  */
 export type BrowserHostDeps = {
   readState(): Promise<{

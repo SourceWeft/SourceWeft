@@ -1,5 +1,8 @@
 import type { FilesystemPermission } from "deepagents";
-import type { AgentFilesystemMountCapability } from "@sourceweft/builtin-vfs";
+import {
+  SKILLS_MOUNT,
+  type AgentFilesystemMountCapability,
+} from "@sourceweft/builtin-vfs";
 
 export {
   buildEditFileToolDescription,
@@ -41,6 +44,9 @@ function mountPaths(root: string) {
  * execute-capable SourceWeft CompositeBackend declares its sandbox default as
  * the `/` route, keeping every rule natively scoped; the sandbox provider's
  * path policy remains the authority for shell-visible paths used by `execute`.
+ *
+ * `/skills` is granted read-only even when the turn advertises no skills mount:
+ * `install_skill` can mount one mid-turn, after these rules are fixed.
  */
 export function filesystemPermissionsForMounts(
   mounts: AgentFilesystemMountCapability[],
@@ -58,7 +64,13 @@ export function filesystemPermissionsForMounts(
     },
   ];
 
-  for (const mount of mounts) {
+  const permittedMounts = mounts.some(
+    (mount) => mount.root === SKILLS_MOUNT.root,
+  )
+    ? mounts
+    : [...mounts, SKILLS_MOUNT];
+
+  for (const mount of permittedMounts) {
     permissions.push({
       operations: ["read"],
       paths: mountPaths(mount.root),

@@ -149,6 +149,7 @@ import {
   MCP_TOOL_APPROVED_NOTE,
   McpService,
   mcpEndpointRequiresAuth,
+  mcpInstallInSkipWindow,
   stripLangChainMcpToolPrefix,
   withMcpApprovalNote,
 } from "./service";
@@ -244,6 +245,8 @@ function mcpInstall(
     signingKeyId: null,
     lastTestedAt: null,
     lastError: null,
+    turnFailureCount: 0,
+    turnFailedAt: null,
     createdBy: "user_1",
     createdAt: NOW,
     updatedAt: NOW,
@@ -653,6 +656,216 @@ test("buildLangChainToolsForTurn clears a recorded error once the server answers
     mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0].lastError,
     null,
   );
+});
+
+function recentlyFailing(failures: number, minutesAgo: number) {
+  return {
+    lastError: "connection refused",
+    turnFailureCount: failures,
+    turnFailedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  };
+}
+
+test("mcpInstallInSkipWindow holds for 15 minutes after two failures in a row", () => {
+  const now = Date.parse("2026-12-12T10:00:00.000Z");
+  const failedAt = (minutesAgo: number) =>
+    new Date(now - minutesAgo * 60_000).toISOString();
+  const inWindow = (turnFailureCount: number, turnFailedAt: string | null) =>
+    mcpInstallInSkipWindow({ turnFailureCount, turnFailedAt }, now);
+
+  assert.equal(inWindow(0, null), false);
+  assert.equal(inWindow(1, failedAt(1)), false);
+  assert.equal(inWindow(2, failedAt(1)), true);
+  assert.equal(inWindow(5, failedAt(14)), true);
+  assert.equal(inWindow(2, failedAt(15)), false);
+  assert.equal(inWindow(2, null), false);
+  assert.equal(inWindow(2, "not a date"), false);
+});
+
+test("buildLangChainToolsForTurn counts a failed turn against the server", async () => {
+  resetMcpServiceMocks();
+  const { broken } = brokenAndHealthyInstalls();
+  mockBrokenInstallClient();
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [broken.id] }),
+  );
+
+  assert.equal(
+    mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0].turnOutcome,
+    "failed",
+  );
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn leaves out a server that just failed twice, without connecting", async () => {
+  resetMcpServiceMocks();
+  const healthy = mcpInstall({ id: "healthy" });
+  const broken = mcpInstall({
+    id: "broken",
+    name: "Broken",
+    marketIdentifier: "broken",
+    ...recentlyFailing(2, 5),
+  });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([healthy, broken]);
+  toolsByInstallId.set(healthy.id, [
+    originalTool({ name: "mcp__github__read_repo" }),
+  ]);
+  mockBrokenInstallClient();
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [broken.id, healthy.id] }),
+  );
+
+  assert.deepEqual(result.unavailableInstalls, [
+    { installId: "broken", name: "Broken", reason: "recent_failure" },
+  ]);
+  // Only the healthy server was connected, and nothing was written: a skipped
+  // turn must not push the window further out.
+  assert.equal(mocks.createLangChainMcpClient.mock.calls.length, 1);
+  assert.equal(
+    mocks.createLangChainMcpClient.mock.calls[0]?.[0].install.id,
+    "healthy",
+  );
+  assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 0);
+  assert.deepEqual(
+    result.tools.map((tool) => tool.name),
+    ["mcp__github__read_repo"],
+  );
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn still connects after a single failure", async () => {
+  resetMcpServiceMocks();
+  const broken = mcpInstall({
+    id: "broken",
+    name: "Broken",
+    marketIdentifier: "broken",
+    ...recentlyFailing(1, 1),
+  });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([broken]);
+  mockBrokenInstallClient();
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [broken.id] }),
+  );
+
+  assert.equal(mocks.createLangChainMcpClient.mock.calls.length, 1);
+  assert.equal(result.unavailableInstalls[0]?.reason, "connection");
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn connects again once the 15 minutes are over and clears the count on success", async () => {
+  resetMcpServiceMocks();
+  const install = mcpInstall({ id: "healthy", ...recentlyFailing(3, 16) });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([install]);
+  toolsByInstallId.set(install.id, [
+    originalTool({ name: "mcp__github__read_repo" }),
+  ]);
+
+  const result = await new McpService().buildLangChainToolsForTurn(
+    serviceInput({ installIds: [install.id] }),
+  );
+
+  assert.deepEqual(result.unavailableInstalls, []);
+  const update = mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0];
+  assert.equal(update.lastError, null);
+  assert.equal(update.turnOutcome, "reached");
+  await result.close();
+});
+
+test("buildLangChainToolsForTurn still tries a recently failed server for an approved call on it", async () => {
+  resetMcpServiceMocks();
+  const broken = mcpInstall({
+    id: "broken",
+    name: "Broken",
+    marketIdentifier: "broken",
+    ...recentlyFailing(2, 1),
+  });
+  mocks.listWorkspaceMcpInstalls.mockResolvedValue([broken]);
+  mockBrokenInstallClient();
+
+  await assert.rejects(
+    () =>
+      new McpService().buildLangChainToolsForTurn({
+        ...serviceInput({ installIds: [broken.id] }),
+        mcpActions: [approvedCallOn(broken)],
+      }),
+    (error) =>
+      error instanceof McpError && error.code === "MCP_CONNECTION_FAILED",
+  );
+  assert.equal(mocks.createLangChainMcpClient.mock.calls.length, 1);
+});
+
+test("retryInstall clears the failure when the server answers and leaves its status alone", async () => {
+  resetMcpServiceMocks();
+  const install = mcpInstall({ id: "healthy", ...recentlyFailing(2, 1) });
+  mocks.findWorkspaceMcpInstall.mockResolvedValue(install);
+
+  const result = await new McpService().retryInstall({
+    workspaceId: "workspace_1",
+    userId: "user_1",
+    installId: install.id,
+  });
+
+  assert.deepEqual(result, { reachable: true });
+  // Any member who can use the server in a chat may ask.
+  assert.equal(
+    mocks.requireMcpWorkspace.mock.calls[0]?.[0].permission,
+    "mcp.execute",
+  );
+  assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 1);
+  const update = mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0];
+  assert.equal(update.lastError, null);
+  assert.equal(update.turnOutcome, "reached");
+  assert.equal(update.status, undefined);
+  assert.equal(update.lastTestedAt, undefined);
+  assert.equal(clientCloseMocks[0]?.mock.calls.length, 1);
+});
+
+test("retryInstall reports a server that is still down without marking the install as broken", async () => {
+  resetMcpServiceMocks();
+  const install = mcpInstall({
+    id: "broken",
+    name: "Broken",
+    ...recentlyFailing(2, 1),
+  });
+  mocks.findWorkspaceMcpInstall.mockResolvedValue(install);
+  mockBrokenInstallClient();
+
+  const result = await new McpService().retryInstall({
+    workspaceId: "workspace_1",
+    userId: "user_1",
+    installId: install.id,
+  });
+
+  assert.deepEqual(result, { reachable: false, error: "connection refused" });
+  const update = mocks.updateWorkspaceMcpInstall.mock.calls[0]?.[0];
+  assert.equal(update.lastError, "connection refused");
+  assert.equal(update.turnOutcome, "failed");
+  assert.equal(update.status, undefined);
+  assert.equal(clientCloseMocks[0]?.mock.calls.length, 1);
+});
+
+test("retryInstall fails on a policy refusal instead of reporting the server as down", async () => {
+  resetMcpServiceMocks();
+  const install = mcpInstall({ id: "broken", name: "Broken" });
+  mocks.findWorkspaceMcpInstall.mockResolvedValue(install);
+  mockBrokenInstallClient(
+    () => new McpError(400, "MCP_ENDPOINT_BLOCKED", "redirect blocked"),
+  );
+
+  await assert.rejects(
+    () =>
+      new McpService().retryInstall({
+        workspaceId: "workspace_1",
+        userId: "user_1",
+        installId: install.id,
+      }),
+    (error) =>
+      error instanceof McpError && error.code === "MCP_ENDPOINT_BLOCKED",
+  );
+  assert.equal(mocks.updateWorkspaceMcpInstall.mock.calls.length, 0);
 });
 
 test("buildLangChainToolsForTurn leaves a tool the workspace has not registered unbound and runs the turn", async () => {

@@ -54,6 +54,8 @@ function install(
     signingKeyId: "sourceweft",
     lastTestedAt: null,
     lastError: null,
+    turnFailureCount: 0,
+    turnFailedAt: null,
     createdBy: "user_1",
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",

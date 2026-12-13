@@ -7,14 +7,9 @@ import { Checkbox } from "@sourceweft/ui-web/components/ui/checkbox";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { formatShortRelativeTime } from "../../../../../../lib/relative-time";
 import { McpIcon } from "../../../../../_components/site-icons";
+import { installStatusMeta } from "../../../../mcp/_components/mcp-install-status";
 import { HubEmptyState } from "../components/hub-empty-state";
 import { TypeBadge } from "../type-badge";
-
-function installStatusDotClass(status: WorkspaceMcpInstall["status"]): string {
-  if (status === "error") return "bg-red-500";
-  if (status === "disabled") return "bg-muted-foreground/50";
-  return "bg-emerald-500";
-}
 
 function McpRow({
   install,
@@ -43,6 +38,7 @@ function McpRow({
     install.desktopOnly ||
     (install.authType !== "none" && install.credentialStatus !== "configured");
   const selected = selectedInstallSet.has(install.id);
+  const status = installStatusMeta(install);
   const enabledTools = install.tools.filter((tool) => tool.enabled);
   const selectedToolCount = enabledTools.filter((tool) =>
     selectedToolSet.has(tool.id),
@@ -145,20 +141,31 @@ function McpRow({
             ) : null}
             {!install.enabled ? <TypeBadge label={t("mcp.disabled")} /> : null}
             <span
-              className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"
+              className={cn(
+                "inline-flex items-center gap-1 text-[10px] text-muted-foreground",
+                status.statusKey === "failing" &&
+                  "text-amber-700 dark:text-amber-400",
+              )}
+              data-status={status.statusKey}
+              data-testid="hub-mcp-install-status"
               title={install.lastError ?? undefined}
             >
               <span
                 className={cn(
                   "size-1.5 shrink-0 rounded-full",
-                  installStatusDotClass(install.status),
+                  status.dotClass,
                 )}
               />
-              {install.lastTestedAt
-                ? t("mcp.tested", {
-                    time: formatShortRelativeTime(install.lastTestedAt, locale),
-                  })
-                : t("mcp.notTested")}
+              {status.statusKey === "failing"
+                ? t("mcp.failing")
+                : install.lastTestedAt
+                  ? t("mcp.tested", {
+                      time: formatShortRelativeTime(
+                        install.lastTestedAt,
+                        locale,
+                      ),
+                    })
+                  : t("mcp.notTested")}
             </span>
           </div>
         </div>

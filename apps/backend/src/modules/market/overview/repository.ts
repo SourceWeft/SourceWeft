@@ -25,6 +25,7 @@ import type { OverviewStore } from "../../catalog-overview/types";
 import { logger } from "../../../shared/logger";
 import { upsertMcpCategories } from "../ingest/repository";
 import { latestPublishedVersionOf } from "../latest-version";
+import { mcpThinPageServerIds } from "../thin-page";
 import { getMcpCategoryDefinition } from "../parser/categories";
 import {
   MCP_OVERVIEW_PROMPT_VERSION,
@@ -295,6 +296,16 @@ const installedServers = sql`
   )
 `;
 
+/**
+ * A thin page (`mcpThinPageOf`: no README, no tool list) gets no overview:
+ * there is nothing to describe beyond the registry's one line, and the page
+ * stays out of search. A server some workspace installed still gets one, for
+ * the people who use it. Overviews already written stay.
+ */
+const describable = sql`(
+  i.identifier is not null or s.id not in ${mcpThinPageServerIds()}
+)`;
+
 export type McpOverviewCandidateRow = {
   versionId: string;
   serverId: string;
@@ -345,6 +356,7 @@ export async function findNewMcpOverviewCandidates(input: {
     join ${mcpServers} s on s.id = v.server_id
     left join installed i on i.identifier = s.identifier
     where ${eligibleSettled}
+      and ${describable}
       and not exists (
         select 1 from ${mcpServerVersionAnalysis} a
         where a.mcp_server_version_id = v.id
@@ -404,6 +416,7 @@ export async function findMcpOverviewAttempts(input: {
     left join installed i on i.identifier = s.identifier
     ${ownerOverridesJoin}
     where ${eligibleSettled}
+      and ${describable}
       and a.status not in ('pending', 'running')
       and v.id > ${input.after}
       ${serverFilter(input.serverIds)}
