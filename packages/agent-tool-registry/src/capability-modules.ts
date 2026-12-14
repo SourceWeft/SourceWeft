@@ -85,6 +85,8 @@ export const BUILTIN_CAPABILITY_MODULES: Record<
     import("@sourceweft/sandbox-provider-daytona"),
   "@sourceweft/sandbox-provider-cloudflare": () =>
     import("@sourceweft/sandbox-provider-cloudflare"),
+  "@sourceweft/sandbox-provider-floo": () =>
+    import("@sourceweft/sandbox-provider-floo"),
 };
 
 export function loadBuiltinCapabilityModule(
