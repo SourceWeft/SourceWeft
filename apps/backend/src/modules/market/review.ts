@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import type { AdminPage, AdminPageQuery } from "@sourceweft/contracts";
 import { db, mcpServers, mcpServerVersions } from "@sourceweft/db";
 
 export type ReviewQueueEntry = {
@@ -33,17 +34,27 @@ export async function countReviewQueue(): Promise<number> {
 }
 
 /**
- * Submissions awaiting human review (auto-triaged as flagged). Small by design:
- * clean submissions publish without ever entering this queue.
+ * One page of the submissions awaiting human review (auto-triaged as flagged),
+ * newest first and then by id. Clean submissions publish without ever entering
+ * this queue.
  */
-export async function listReviewQueue(): Promise<ReviewQueueEntry[]> {
-  const items = await db
-    .select()
-    .from(mcpServers)
-    .where(eq(mcpServers.status, "reviewing"))
-    .orderBy(desc(mcpServers.createdAt));
+export async function listReviewQueue({
+  page,
+  pageSize,
+}: AdminPageQuery): Promise<AdminPage<ReviewQueueEntry>> {
+  const [total, items] = await Promise.all([
+    countReviewQueue(),
+    db
+      .select()
+      .from(mcpServers)
+      .where(eq(mcpServers.status, "reviewing"))
+      // Ends on the id, so a submission is on one page only.
+      .orderBy(desc(mcpServers.createdAt), desc(mcpServers.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+  ]);
   if (items.length === 0) {
-    return [];
+    return { items: [], total, page, pageSize };
   }
 
   const versions = await db
@@ -63,7 +74,7 @@ export async function listReviewQueue(): Promise<ReviewQueueEntry[]> {
   }
 
   const meta = (value: Record<string, unknown> | null) => value ?? {};
-  return items.map((item) => {
+  const entries = items.map((item) => {
     const metadata = meta(item.metadataJson);
     const { flags, submittedBy } = readScan(provenanceByItem.get(item.id));
     return {
@@ -78,6 +89,7 @@ export async function listReviewQueue(): Promise<ReviewQueueEntry[]> {
       createdAt: item.createdAt.toISOString(),
     };
   });
+  return { items: entries, total, page, pageSize };
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   regenerateMcpOverviewResponseSchema,
   setMcpOverviewHiddenRequestSchema,
   setMcpOverviewHiddenResponseSchema,
+  adminPageQuerySchema,
 } from "@sourceweft/contracts";
 import { isMarketAdmin } from "../../modules/market/admin";
 import {
@@ -231,7 +232,13 @@ export function registerMarketRoutes(app: Hono) {
 
   app.get("/v1/market/admin/submissions", async (c) => {
     await requireMarketAdmin(c);
-    return ApiResponse.success(c, { items: await listReviewQueue() });
+    const parsed = adminPageQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+    return ApiResponse.success(c, await listReviewQueue(parsed.data));
   });
 
   app.post("/v1/market/admin/submissions/:identifier/publish", async (c) => {

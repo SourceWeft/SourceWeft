@@ -193,34 +193,52 @@ test("the admin queue and resolve refuse anyone who is not a market admin", asyn
   assert.equal(mocks.resolveSkillReport.mock.calls.length, 0);
 });
 
-test("the admin queue reads status, cursor and limit from the query", async () => {
+test("the admin queue reads status, page and page size from the query", async () => {
   mocks.session = { user: { id: "admin_1" } };
-  mocks.listSkillReports.mockResolvedValue({ items: [], nextCursor: null });
+  const page = { items: [], total: 0, page: 1, pageSize: 20 };
+  mocks.listSkillReports.mockResolvedValue(page);
   const app = createTestApp();
-  const defaults = await app.request("/v1/skills/registry/admin/reports");
+  const path = "/v1/skills/registry/admin/reports";
+  const defaults = await app.request(path);
   assert.equal(defaults.status, 200);
-  assert.deepEqual(await defaults.json(), { items: [], nextCursor: null });
+  assert.deepEqual(await defaults.json(), page);
   assert.deepEqual(mocks.listSkillReports.mock.calls[0]![0], {
     status: "open",
-    cursor: undefined,
-    limit: 50,
+    page: 1,
+    pageSize: 20,
   });
 
-  await app.request(
-    "/v1/skills/registry/admin/reports?status=dismissed&cursor=abc&limit=10",
-  );
+  await app.request(`${path}?status=dismissed&page=3&pageSize=100`);
   assert.deepEqual(mocks.listSkillReports.mock.calls[1]![0], {
     status: "dismissed",
-    cursor: "abc",
-    limit: 10,
+    page: 3,
+    pageSize: 100,
   });
 
-  for (const query of ["status=closed", "limit=0", "limit=abc", "limit=500"]) {
-    const response = await app.request(
-      `/v1/skills/registry/admin/reports?${query}`,
-    );
+  // A parameter left empty was not given.
+  assert.equal(
+    (await app.request(`${path}?status=&page=&pageSize=`)).status,
+    200,
+  );
+  assert.deepEqual(mocks.listSkillReports.mock.calls[2]![0], {
+    status: "open",
+    page: 1,
+    pageSize: 20,
+  });
+
+  for (const query of [
+    "status=closed",
+    "page=0",
+    "page=1.5",
+    "page=abc",
+    "page=100001",
+    "pageSize=30",
+    "pageSize=0",
+  ]) {
+    const response = await app.request(`${path}?${query}`);
     assert.equal(response.status, 400, query);
   }
+  assert.equal(mocks.listSkillReports.mock.calls.length, 3);
 });
 
 test("resolve passes the decision and the admin through, and 404s an unknown report", async () => {

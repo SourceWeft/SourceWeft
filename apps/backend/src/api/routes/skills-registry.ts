@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  adminPageQuerySchema,
   grantSkillClaimRequestSchema,
   setSkillMarketCategoriesRequestSchema,
   setSkillMarketFeaturedRequestSchema,
@@ -10,9 +11,7 @@ import { getRegistryVersionDetail } from "../../modules/skills/registry/versions
 import type { Hono } from "hono";
 import { isMarketAdmin } from "../../modules/market/admin";
 import { findUserIdentitiesByIds } from "../../modules/workspace/store";
-import { decodeRegistryReviewCursor } from "../../modules/skills/registry/review-cursor";
 import {
-  countRegistryReviewQueue,
   listRegistryReviewQueue,
   setRegistrySkillVersionStatus,
 } from "../../modules/skills/registry/review";
@@ -86,37 +85,34 @@ export function registerSkillRegistryAdminRoutes(app: Hono) {
     return session;
   }
 
+  function queuePage(c: Parameters<typeof requireSession>[0]) {
+    const parsed = adminPageQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) {
+      throw ApiError.validation(
+        parsed.error.flatten() as Record<string, unknown>,
+      );
+    }
+    return parsed.data;
+  }
+
   // Published skills carrying an advisory flag: usable by their importer, but
   // going public is this admin's call (`market/auto-list.ts`).
   app.get("/v1/skills/registry/admin/listing-queue", async (c) => {
     await requireSkillRegistryAdmin(c);
+    const page = await listSkillListingQueue(queuePage(c));
     return ApiResponse.success(c, {
-      items: await withSubmitterNames(await listSkillListingQueue()),
+      ...page,
+      items: await withSubmitterNames(page.items),
     });
   });
 
+  // Submitted versions awaiting review, newest first.
   app.get("/v1/skills/registry/admin/submissions", async (c) => {
     await requireSkillRegistryAdmin(c);
-    // A page at a time, newest first: `cursor` is the `nextCursor` of the page
-    // before, and `total` counts the whole queue.
-    const rawLimit = c.req.query("limit");
-    const limit = rawLimit === undefined ? undefined : Number(rawLimit);
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
-      throw ApiError.validation({ limit: "must be a positive whole number" });
-    }
-    const rawCursor = c.req.query("cursor");
-    const cursor = rawCursor ? decodeRegistryReviewCursor(rawCursor) : null;
-    if (rawCursor && !cursor) {
-      throw ApiError.validation({ cursor: "is not a cursor from this queue" });
-    }
-    const [page, total] = await Promise.all([
-      listRegistryReviewQueue({ limit, cursor }),
-      countRegistryReviewQueue(),
-    ]);
+    const page = await listRegistryReviewQueue(queuePage(c));
     return ApiResponse.success(c, {
+      ...page,
       items: await withSubmitterNames(page.items),
-      nextCursor: page.nextCursor,
-      total,
     });
   });
 

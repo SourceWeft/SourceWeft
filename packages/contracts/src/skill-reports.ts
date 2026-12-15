@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { adminPageQueryShape, adminPageResponseSchema } from "./admin-paging";
 
 /**
  * Reports about market skills and reviews (skill-marketplace-plan §17.2).
@@ -71,8 +72,7 @@ export type CreateSkillReportResponse = z.infer<
 
 export const listSkillReportsRequestSchema = z.object({
   status: skillReportStatusSchema.default("open"),
-  cursor: z.string().max(512).optional(),
-  limit: z.number().int().min(1).max(100).default(50),
+  ...adminPageQueryShape,
 });
 export type ListSkillReportsRequest = z.infer<
   typeof listSkillReportsRequestSchema
@@ -119,10 +119,9 @@ export const skillReportItemSchema = z.object({
 });
 export type SkillReportItem = z.infer<typeof skillReportItemSchema>;
 
-export const listSkillReportsResponseSchema = z.object({
-  items: z.array(skillReportItemSchema),
-  nextCursor: z.string().nullable(),
-});
+export const listSkillReportsResponseSchema = adminPageResponseSchema(
+  skillReportItemSchema,
+);
 export type ListSkillReportsResponse = z.infer<
   typeof listSkillReportsResponseSchema
 >;

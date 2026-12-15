@@ -5,8 +5,6 @@ import {
 } from "@sourceweft/contracts";
 import {
   SKILL_REPORT_LIMITS,
-  decodeSkillReportCursor,
-  encodeSkillReportCursor,
   hashSkillReporterIp,
   skillReportRetryAfterSeconds,
 } from "./reports";
@@ -152,17 +150,5 @@ describe("reporter address hashing", () => {
     expect(hashSkillReporterIp(" 203.0.113.9 ", "secret-a")).toBe(hash);
     expect(hashSkillReporterIp("203.0.113.10", "secret-a")).not.toBe(hash);
     expect(hashSkillReporterIp("203.0.113.9", "secret-b")).not.toBe(hash);
-  });
-});
-
-describe("report queue cursor", () => {
-  test("round-trips, and anything else is refused", () => {
-    const at = new Date("2026-09-22T10:00:00.123Z");
-    expect(decodeSkillReportCursor(encodeSkillReportCursor(at, "r1"))).toEqual({
-      createdAt: at,
-      id: "r1",
-    });
-    expect(decodeSkillReportCursor("garbage")).toBeNull();
-    expect(decodeSkillReportCursor("")).toBeNull();
   });
 });

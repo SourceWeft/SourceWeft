@@ -142,6 +142,18 @@ describe.skipIf(!skillDatabaseEnabled)(
       ids.add(saved.skillId);
       return saved;
     }
+    /** Every page of the listing queue; other suites' skills are in it too. */
+    async function wholeListingQueue() {
+      const items = [];
+      for (let page = 1; ; page += 1) {
+        const result = await autoList.listSkillListingQueue({
+          page,
+          pageSize: 100,
+        });
+        items.push(...result.items);
+        if (result.items.length < result.pageSize) return items;
+      }
+    }
     async function definition(skillId: string) {
       const [row] = await data.db
         .select()
@@ -193,7 +205,7 @@ describe.skipIf(!skillDatabaseEnabled)(
       });
       expect((await definition(skill.skillId)).visibility).toBe("restricted");
 
-      const queued = (await autoList.listSkillListingQueue()).find(
+      const queued = (await wholeListingQueue()).find(
         (entry) => entry.skillId === skill.skillId,
       );
       expect(queued).toMatchObject({
@@ -201,7 +213,7 @@ describe.skipIf(!skillDatabaseEnabled)(
         flags: ["binary:executable"],
       });
       expect(await autoList.countSkillListingQueue()).toBe(
-        (await autoList.listSkillListingQueue()).length,
+        (await autoList.listSkillListingQueue({ page: 1, pageSize: 20 })).total,
       );
 
       // The admin's decision either way takes it out of the queue.
@@ -211,7 +223,7 @@ describe.skipIf(!skillDatabaseEnabled)(
       });
       expect((await definition(skill.skillId)).visibility).toBe("public");
       expect(
-        (await autoList.listSkillListingQueue()).some(
+        (await wholeListingQueue()).some(
           (entry) => entry.skillId === skill.skillId,
         ),
       ).toBe(false);

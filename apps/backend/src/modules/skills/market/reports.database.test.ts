@@ -367,17 +367,28 @@ describe.skipIf(!skillDatabaseEnabled)(
         reporterUserId: unnamed,
         contactEmail: "alt@example.test",
       });
+      // Time runs against the ids, so newest first is lowest id first:
+      // ordering by id alone would give the reverse.
+      const newestFirst = [anonymousId, namedId, unnamedId].sort();
+      const now = Date.now();
+      for (const [index, id] of newestFirst.entries()) {
+        await data.db
+          .update(data.skillReports)
+          .set({ createdAt: new Date(now - index * 1000) })
+          .where(eq(data.skillReports.id, id));
+      }
 
       const page = await reports.listSkillReports({
         status: "open",
-        limit: 100,
+        page: 1,
+        pageSize: 100,
       });
       const mine = new Map(
         page.items
           .filter((item) => item.skill.id === skill.skillId)
           .map((item) => [item.id, item]),
       );
-      expect([...mine.keys()]).toEqual([unnamedId, namedId, anonymousId]);
+      expect([...mine.keys()]).toEqual(newestFirst);
       expect(mine.get(anonymousId)).toMatchObject({
         reason: "spam",
         details: "Looks copied",
@@ -412,24 +423,44 @@ describe.skipIf(!skillDatabaseEnabled)(
       expect(aboutReview.review!.excerpt.length).toBe(280);
       expect(mine.get(unnamedId)!.reporter.displayName).toBe(unnamed);
 
-      // Pages follow one another without repeating an item.
-      const first = await reports.listSkillReports({
-        status: "open",
-        limit: 1,
-      });
-      expect(first.nextCursor).not.toBeNull();
-      const second = await reports.listSkillReports({
-        status: "open",
-        limit: 1,
-        cursor: first.nextCursor!,
-      });
-      expect(second.items[0]!.id).not.toBe(first.items[0]!.id);
-      expect(Date.parse(second.items[0]!.createdAt)).toBeLessThanOrEqual(
-        Date.parse(first.items[0]!.createdAt),
+      // Twenty newer reports push these three past the first page.
+      const filler = await registrySkill();
+      await data.db.insert(data.skillReports).values(
+        Array.from({ length: 20 }, () => ({
+          id: randomUUID(),
+          skillId: filler.skillId,
+          reason: "spam" as const,
+          contactEmail: "filler@example.test",
+          createdAt: new Date(now + 1000),
+        })),
       );
-      await expect(
-        reports.listSkillReports({ status: "open", limit: 1, cursor: "%%%" }),
-      ).rejects.toMatchObject({ code: "SKILL_REPORT_CURSOR_INVALID" });
+
+      // Pages follow one another without repeating an item.
+      const seen: Array<{ id: string; createdAt: string }> = [];
+      let number = 1;
+      for (; ; number += 1) {
+        const next = await reports.listSkillReports({
+          status: "open",
+          page: number,
+          pageSize: 20,
+        });
+        expect(next).toMatchObject({ page: number, pageSize: 20 });
+        expect(next.total).toBeGreaterThanOrEqual(23);
+        if (next.items.length === 0) break;
+        expect(next.items.length).toBeLessThanOrEqual(20);
+        if (number === 1) {
+          expect(next.items.some((item) => newestFirst.includes(item.id))).toBe(
+            false,
+          );
+        }
+        seen.push(...next.items);
+      }
+      expect(number).toBeGreaterThan(2);
+      expect(
+        seen.map((item) => item.id).filter((id) => newestFirst.includes(id)),
+      ).toEqual(newestFirst);
+      const times = seen.map((item) => Date.parse(item.createdAt));
+      expect(times).toEqual([...times].sort((a, b) => b - a));
     });
 
     async function events(skillId: string) {

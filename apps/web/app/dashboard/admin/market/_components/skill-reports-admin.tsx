@@ -7,13 +7,22 @@ import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@sourceweft/ui-web/components/ui/badge";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { Textarea } from "@sourceweft/ui-web/components/ui/textarea";
+import { cn } from "@sourceweft/ui-web/lib/utils";
 import { useAdminOverview } from "../../_components/admin-overview-context";
+import { AdminPagination } from "../../_components/admin-pagination";
 import {
   AdminEmpty,
   AdminError,
   AdminHeader,
   AdminLoading,
 } from "../../_components/admin-ui";
+import { useAdminListView } from "../../_components/use-admin-list-view";
+import { useAdminPage } from "../../_components/use-admin-page";
+import {
+  changeSkillReportsView,
+  parseSkillReportsView,
+  skillReportsViewSearch,
+} from "../../../../../lib/admin-queue-query";
 import {
   listSkillReports,
   resolveSkillReport,
@@ -23,7 +32,12 @@ import {
 } from "../../../../../lib/skill-reports";
 
 const STATUSES: SkillReportStatus[] = ["open", "actioned", "dismissed"];
-const PAGE_SIZE = 25;
+
+const reportsViewCodec = {
+  parse: parseSkillReportsView,
+  toSearch: skillReportsViewSearch,
+  change: changeSkillReportsView,
+};
 
 /** Actions that change the market and are asked about twice. */
 const DESTRUCTIVE: ReadonlySet<SkillReportAction> = new Set([
@@ -64,7 +78,17 @@ function ReportCard({
   const [confirming, setConfirming] = React.useState<SkillReportAction | null>(
     null,
   );
-  const [busy, setBusy] = React.useState<SkillReportAction | null>(null);
+  // The action running, or done while the card is still shown.
+  const [decision, setDecision] = React.useState<{
+    action: SkillReportAction;
+    done: boolean;
+  } | null>(null);
+  const [seenReport, setSeenReport] = React.useState(report);
+  if (seenReport !== report) {
+    // Loaded again: a report still listed can be decided again.
+    setSeenReport(report);
+    if (decision?.done) setDecision(null);
+  }
   const [error, setError] = React.useState<string | null>(null);
   const open = report.status === "open";
 
@@ -74,7 +98,7 @@ function ReportCard({
       return;
     }
     setConfirming(null);
-    setBusy(action);
+    setDecision({ action, done: false });
     setError(null);
     try {
       const result = await resolveSkillReport(report.id, {
@@ -82,6 +106,8 @@ function ReportCard({
         resolution,
         alsoResolveSameTarget: alsoSameTarget,
       });
+      // Stays busy: the reload takes the card away.
+      setDecision({ action, done: true });
       onResolved(result.resolvedReportIds.length);
     } catch (failure) {
       setError(
@@ -89,8 +115,7 @@ function ReportCard({
           ? `${t("admin.resolveError")} ${failure.message}`
           : t("admin.resolveError"),
       );
-    } finally {
-      setBusy(null);
+      setDecision(null);
     }
   }
 
@@ -250,10 +275,10 @@ function ReportCard({
                 type="button"
                 size="sm"
                 variant={DESTRUCTIVE.has(action) ? "outline" : "secondary"}
-                disabled={busy !== null}
+                disabled={decision !== null}
                 onClick={() => resolve(action)}
               >
-                {busy === action ? (
+                {decision?.action === action ? (
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
                 ) : null}
                 {t(`admin.actions.${action}`)}
@@ -271,71 +296,44 @@ function ReportCard({
   );
 }
 
-/** Reports about community skills and their reviews (§17.2). */
+/**
+ * Reports about community skills and their reviews (§17.2), a page at a time.
+ * The status, page and its size live in the address.
+ */
 export function SkillReportsAdmin() {
   const t = useTranslations("dashboardSkillReports");
   const { refresh: refreshOverview } = useAdminOverview();
-  const [status, setStatus] = React.useState<SkillReportStatus>("open");
-  const [items, setItems] = React.useState<SkillReportItem[]>([]);
-  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [loadingMore, setLoadingMore] = React.useState(false);
-  const [error, setError] = React.useState(false);
+  // `view` is what the address shows and what is loaded; `requested` is what the
+  // filter and footer show and change.
+  const { view, requested, pending, go, apply } =
+    useAdminListView(reportsViewCodec);
+  const fetch = React.useCallback(
+    // The answer says whose it is: the last one stays while the next loads.
+    async () => ({
+      ...(await listSkillReports(view)),
+      status: view.status,
+    }),
+    [view],
+  );
+  const { data, busy, error, reload } = useAdminPage({
+    page: view.page,
+    fetch,
+    // A change already on its way wins; its own load follows.
+    onPastEnd: (lastPage) => {
+      if (!pending.current) go({ ...view, page: lastPage });
+    },
+  });
   const [notice, setNotice] = React.useState<string | null>(null);
-  const requestId = React.useRef(0);
-
-  const load = React.useCallback(async (which: SkillReportStatus) => {
-    const current = ++requestId.current;
-    setLoading(true);
-    setError(false);
-    try {
-      const page = await listSkillReports({ status: which, limit: PAGE_SIZE });
-      if (current !== requestId.current) return;
-      setItems(page.items);
-      setNextCursor(page.nextCursor);
-    } catch {
-      if (current !== requestId.current) return;
-      setItems([]);
-      setNextCursor(null);
-      setError(true);
-    } finally {
-      if (current === requestId.current) setLoading(false);
-    }
-  }, []);
-
-  React.useEffect(() => {
-    void load(status);
-  }, [load, status]);
-
-  async function loadMore() {
-    if (!nextCursor) return;
-    const current = requestId.current;
-    setLoadingMore(true);
-    try {
-      const page = await listSkillReports({
-        status,
-        cursor: nextCursor,
-        limit: PAGE_SIZE,
-      });
-      if (current !== requestId.current) return;
-      setItems((previous) => {
-        const seen = new Set(previous.map((item) => item.id));
-        return [
-          ...previous,
-          ...page.items.filter((item) => !seen.has(item.id)),
-        ];
-      });
-      setNextCursor(page.nextCursor);
-    } catch {
-      if (current === requestId.current) setError(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
+  const status = requested.status;
+  // Nothing to show until there is an answer for the status asked for.
+  const shown = data?.status === status ? data : null;
 
   return (
     <section className="space-y-4">
-      <AdminHeader description={t("admin.description")} title={t("admin.title")} />
+      <AdminHeader
+        description={t("admin.description")}
+        title={t("admin.title")}
+      />
       <div
         className="flex flex-wrap gap-2"
         role="group"
@@ -350,7 +348,7 @@ export function SkillReportsAdmin() {
             aria-pressed={status === value}
             onClick={() => {
               setNotice(null);
-              setStatus(value);
+              apply({ status: value });
             }}
           >
             {t(`admin.statuses.${value}`)}
@@ -364,16 +362,14 @@ export function SkillReportsAdmin() {
         </p>
       ) : null}
 
-      {loading ? (
-        <AdminLoading>{t("admin.loading")}</AdminLoading>
-      ) : error && items.length === 0 ? (
+      {error ? (
         <AdminError
           action={
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void load(status)}
+              onClick={() => void reload()}
             >
               {t("admin.retry")}
             </Button>
@@ -381,38 +377,43 @@ export function SkillReportsAdmin() {
         >
           {t("admin.loadError")}
         </AdminError>
-      ) : items.length === 0 ? (
-        <AdminEmpty done={status === "open"}>{t(`admin.empty.${status}`)}</AdminEmpty>
+      ) : shown === null ? (
+        <AdminLoading>{t("admin.loading")}</AdminLoading>
       ) : (
-        <ul className="space-y-3">
-          {items.map((report) => (
-            <ReportCard
-              key={report.id}
-              report={report}
-              onResolved={(count) => {
-                setNotice(t("admin.resolved", { count }));
-                refreshOverview();
-                void load(status);
-              }}
-            />
-          ))}
-        </ul>
+        <>
+          {shown.items.length === 0 ? (
+            <AdminEmpty done={status === "open"}>
+              {t(`admin.empty.${status}`)}
+            </AdminEmpty>
+          ) : (
+            <ul
+              aria-busy={busy}
+              className={cn("space-y-3", busy && "opacity-60")}
+            >
+              {shown.items.map((report) => (
+                <ReportCard
+                  key={report.id}
+                  report={report}
+                  onResolved={(count) => {
+                    setNotice(t("admin.resolved", { count }));
+                    refreshOverview();
+                    void reload();
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          <AdminPagination
+            busy={busy}
+            onPage={(page) => apply({ page })}
+            onPageSize={(pageSize) => apply({ pageSize })}
+            page={requested.page}
+            pageSize={requested.pageSize}
+            total={shown.total}
+            visibleRowCount={shown.items.length}
+          />
+        </>
       )}
-
-      {!loading && nextCursor ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={loadingMore}
-          onClick={() => void loadMore()}
-        >
-          {loadingMore ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          ) : null}
-          {t("admin.loadMore")}
-        </Button>
-      ) : null}
     </section>
   );
 }

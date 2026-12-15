@@ -18,7 +18,7 @@ export function registerAdminOverviewRoutes(app: Hono) {
     const [mcpReview, skillReview, listing, reports, blog] = await Promise.all([
       countReviewQueue(),
       countRegistryReviewQueue(),
-      // The same two bounded reads the listing queue page makes, counted.
+      // The whole queue, both halves, as the listing queue page totals it.
       countSkillListingQueue(),
       countOpenSkillReports(),
       countBlogPostsForAdmin(),
