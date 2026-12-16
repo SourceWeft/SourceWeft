@@ -181,6 +181,9 @@ pub fn open_file_preview(
         let main_position = main.outer_position().map_err(|e| e.to_string())?;
         let main_size = main.outer_size().map_err(|e| e.to_string())?;
         let allowed = url.clone();
+        let new_window_origin = url.clone();
+        let navigation_handle = app.clone();
+        let new_window_handle = app.clone();
         let defaults = app
             .config()
             .app
@@ -201,10 +204,31 @@ pub fn open_file_preview(
             )
             .initialization_script(crate::desktop_bridge_script())
             .on_navigation(move |url| {
-                same_origin(url, &allowed)
+                let on_app_origin = same_origin(url, &allowed);
+                if on_app_origin
                     && (url.path() == PATH || crate::native_access::is_artifact_frame_url(url))
+                {
+                    return true;
+                }
+                if on_app_origin {
+                    if let Some(allowed) =
+                        crate::downloads::handle_link(&navigation_handle, LABEL, url)
+                    {
+                        return allowed;
+                    }
+                }
+                if crate::native_access::opens_in_browser(url, on_app_origin) {
+                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+                }
+                false
             })
-            .on_new_window(|url, _| {
+            .on_download(crate::downloads::handler())
+            .on_new_window(move |url, _| {
+                if same_origin(&url, &new_window_origin)
+                    && crate::downloads::handle_link(&new_window_handle, LABEL, &url).is_some()
+                {
+                    return tauri::webview::NewWindowResponse::Deny;
+                }
                 if matches!(url.scheme(), "https" | "http") {
                     let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
                 }

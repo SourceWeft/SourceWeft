@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod downloads;
 mod hub_window;
 mod preview_window;
 mod local_bridge;
@@ -142,7 +143,13 @@ fn main() {
             let _ = focus_main_window(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_opener::init())
+        // Its click script would send every `target="_blank"` link to a command the web app may
+        // not call, so the link did nothing. The windows' own `on_new_window` opens them.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -304,6 +311,7 @@ fn create_main_window(app: &mut tauri::App, locale: &str) -> tauri::Result<()> {
         tauri::WebviewUrl::App("index.html".into())
     };
     let handle = app.handle().clone();
+    let new_window_handle = app.handle().clone();
     let builder = WebviewWindowBuilder::from_config(app.handle(), &window_config)?;
     #[cfg(target_os = "macos")]
     let builder = builder
@@ -318,8 +326,13 @@ fn create_main_window(app: &mut tauri::App, locale: &str) -> tauri::Result<()> {
         .initialization_script(desktop_bridge_script())
         .initialization_script(startup_page::initialization_script(&web_app, locale))
         .on_navigation(move |url| handle_navigation(&handle, url))
+        .on_download(downloads::handler())
         .on_new_window(move |url, _features| {
-            let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            if !is_desktop_web_url(&new_window_handle, &url)
+                || downloads::handle_link(&new_window_handle, MAIN_WINDOW_LABEL, &url).is_none()
+            {
+                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            }
             NewWindowResponse::Deny
         })
         .build()?;
@@ -345,6 +358,13 @@ fn handle_navigation(app: &AppHandle, url: &Url) -> bool {
         }
         if is_allowed_desktop_path(url.path()) || native_access::is_artifact_frame_url(url) {
             return true;
+        }
+        if let Some(allowed) = downloads::handle_link(app, MAIN_WINDOW_LABEL, url) {
+            return allowed;
+        }
+        if native_access::opens_in_browser(url, true) {
+            let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            return false;
         }
 
         let _ = navigate_main_window(app, "/dashboard/chat");

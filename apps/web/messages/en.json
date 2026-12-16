@@ -1562,6 +1562,10 @@
       "copyWebWithDate": "SourceWeft web build {sha} ({date})",
       "copyWebNoDate": "SourceWeft web build {sha}"
     },
+    "desktopDownload": {
+      "saved": "Saved {name} to your Downloads folder",
+      "failed": "Could not download {name}"
+    },
     "desktopUpdate": {
       "title": "Software update",
       "description": "Settings apply to this computer’s current OS user, across SourceWeft accounts.",

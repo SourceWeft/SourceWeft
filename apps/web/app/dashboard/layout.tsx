@@ -12,6 +12,7 @@ import type * as React from "react";
 
 import { ClientMessagesProvider } from "../_components/client-messages-provider";
 import { DashboardLayoutClient } from "./dashboard-layout-client";
+import { DesktopDownloadRuntime } from "./_components/desktop-download-runtime";
 import { DesktopUpdateRuntime } from "./_components/desktop-update-runtime";
 import { DesktopRecovery } from "./_components/desktop-recovery";
 import { NO_INDEX_METADATA } from "../seo";
@@ -35,6 +36,7 @@ export default function DashboardLayout({
 }) {
   return (
     <ClientMessagesProvider area="dashboard">
+      <DesktopDownloadRuntime />
       <DesktopUpdateRuntime />
       <DesktopRecovery />
       <DashboardLayoutClient>{children}</DashboardLayoutClient>
