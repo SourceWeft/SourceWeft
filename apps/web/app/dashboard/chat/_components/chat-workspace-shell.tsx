@@ -104,6 +104,8 @@ export function HubSlot() {
     <SourcesHub
       key={`${context?.desktop.contextKey}:${context?.desktop.viewVersion}`}
       activeCitationIndex={registration.activeCitationIndex}
+      addSourceRequested={context?.addSourceRequested}
+      onAddSourceRequestHandled={context?.clearAddSourceRequest}
       artifactsRefreshKey={registration.artifactsRefreshKey}
       citations={registration.displayedCitations}
       currentCitationMessageId={registration.activeCitationMessageId}
@@ -183,6 +185,8 @@ function MobileHubDrawer() {
         <SourcesHub
           key={`${context.desktop.contextKey}:${context.desktop.viewVersion}`}
           activeCitationIndex={registration.activeCitationIndex}
+          addSourceRequested={context.addSourceRequested}
+          onAddSourceRequestHandled={context.clearAddSourceRequest}
           artifactsRefreshKey={registration.artifactsRefreshKey}
           citations={registration.displayedCitations}
           currentCitationMessageId={registration.activeCitationMessageId}

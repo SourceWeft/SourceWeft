@@ -2343,8 +2343,13 @@
     },
     "emptyState": {
       "title": "What would you like to work on?",
-      "description": "Start with a prompt, compare evidence, or have the agent synthesize what matters most before you open a thread.",
+      "description": "Ask a question, or add files and web pages to get answers that cite them.",
+      "addSource": "Add source",
       "suggestions": {
+        "capabilities": "What can you help me with?",
+        "whatsNew": "What's new in the latest iOS? Include links",
+        "compareTools": "Compare three popular note-taking apps in a table",
+        "makePlan": "Make me a four-week plan to learn Python",
         "summarize": "Summarize the selected sources",
         "compareClaims": "Compare the main claims across these documents",
         "whatChanged": "What changed between these reports?",

@@ -2343,8 +2343,13 @@
     },
     "emptyState": {
       "title": "你想做些什麼？",
-      "description": "先輸入提示、比較證據，或讓代理程式在你開啟新對話前先歸納出最重要的內容。",
+      "description": "直接提問，或新增檔案和網頁，讓回答附上出處。",
+      "addSource": "新增來源",
       "suggestions": {
+        "capabilities": "你能幫我做什麼？",
+        "whatsNew": "最新版 iOS 有哪些新功能？請附上連結",
+        "compareTools": "比較三款常用的筆記工具，列成表格",
+        "makePlan": "幫我制定一份四週的 Python 入門計畫",
         "summarize": "總結所選來源",
         "compareClaims": "比較這些文件中的主要論點",
         "whatChanged": "這些報告之間有哪些變化？",
