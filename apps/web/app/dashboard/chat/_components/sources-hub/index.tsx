@@ -163,6 +163,8 @@ export function SourcesHub({
   initialView,
   onViewChange,
   viewKey,
+  addSourceRequested = false,
+  onAddSourceRequestHandled,
   activeCitationIndex = null,
   citations = [],
   currentCitationMessageId = null,
@@ -206,6 +208,9 @@ export function SourcesHub({
   initialView?: import("../hub-protocol").HubViewState;
   onViewChange?: (view: import("../hub-protocol").HubViewState) => void;
   viewKey?: string;
+  /** Opens the add-source dialog, then reports it handled. */
+  addSourceRequested?: boolean;
+  onAddSourceRequestHandled?: () => void;
   activeCitationIndex?: number | null;
   citations?: CitationRecord[];
   currentCitationMessageId?: string | null;
@@ -614,6 +619,15 @@ export function SourcesHub({
     setActiveTab(tab);
     persistHubTab(tab);
   }
+
+  const openAddSourceDialog = addSourceDialog.open;
+  useEffect(() => {
+    if (!addSourceRequested) return;
+    setActiveTab("Sources");
+    persistHubTab("Sources");
+    openAddSourceDialog(null);
+    onAddSourceRequestHandled?.();
+  }, [addSourceRequested, onAddSourceRequestHandled, openAddSourceDialog]);
 
   const updateTabScrollState = useCallback(() => {
     const strip = tabStripRef.current;

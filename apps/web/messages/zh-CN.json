@@ -2334,8 +2334,13 @@
     },
     "emptyState": {
       "title": "你想做些什么？",
-      "description": "先输入提示、对比证据，或让智能体在你新建会话前先归纳出最重要的内容。",
+      "description": "直接提问，或添加文件和网页，让回答附上出处。",
+      "addSource": "添加来源",
       "suggestions": {
+        "capabilities": "你能帮我做什么？",
+        "whatsNew": "最新版 iOS 有哪些新功能？请附上链接",
+        "compareTools": "比较三款常用的笔记工具，列成表格",
+        "makePlan": "帮我制定一份四周的 Python 入门计划",
         "summarize": "总结所选来源",
         "compareClaims": "对比这些文档中的主要论点",
         "whatChanged": "这些报告之间有哪些变化？",

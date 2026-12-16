@@ -21,13 +21,25 @@ export function EmptyStateIntro() {
   );
 }
 
-/** The starter suggestions, in the order they are offered. */
-export const STARTER_SUGGESTION_KEYS = [
-  "emptyState.suggestions.summarize",
-  "emptyState.suggestions.compareClaims",
-  "emptyState.suggestions.whatChanged",
-  "emptyState.suggestions.strongestEvidence",
-] as const;
+/**
+ * The starter suggestions, in the order they are offered. A click sends one at
+ * once, so each has to work with what is selected: without a source, asking
+ * about "these documents" only gets a failed search back.
+ */
+export const STARTER_SUGGESTION_KEYS = {
+  withoutSources: [
+    "emptyState.suggestions.capabilities",
+    "emptyState.suggestions.whatsNew",
+    "emptyState.suggestions.compareTools",
+    "emptyState.suggestions.makePlan",
+  ],
+  withSources: [
+    "emptyState.suggestions.summarize",
+    "emptyState.suggestions.compareClaims",
+    "emptyState.suggestions.whatChanged",
+    "emptyState.suggestions.strongestEvidence",
+  ],
+} as const;
 
 /**
  * Whether the new-chat canvas is still on its way. The draft context can be

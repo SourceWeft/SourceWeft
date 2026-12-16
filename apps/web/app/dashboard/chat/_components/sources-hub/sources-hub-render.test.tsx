@@ -135,6 +135,21 @@ afterEach(async () => {
   delete (window as { matchMedia?: unknown }).matchMedia;
 });
 
+test("opens the add-source dialog on the Sources tab when asked to", async () => {
+  window.sessionStorage.setItem("chat:sources-hub:active-tab:v1", "Skills");
+  const onAddSourceRequestHandled = vi.fn();
+  const el = await renderHub({
+    addSourceRequested: true,
+    onAddSourceRequestHandled,
+  });
+
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+    "Add source",
+  );
+  expect(el.querySelector("input")?.placeholder).toBe("Search sources...");
+  expect(onAddSourceRequestHandled).toHaveBeenCalled();
+});
+
 test("mounts in new mode and renders the hub tab strip", async () => {
   const el = await renderHub({ mode: "new" });
   // The hub renders one <button> per tab; assert a couple of stable labels.

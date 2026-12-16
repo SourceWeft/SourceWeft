@@ -23,6 +23,7 @@ import type {
 import type { ArtifactListItem, ThreadCitationRecord } from "./sources-hub";
 import type { SourceItem } from "./source-types";
 
+import { useDashboardChatState } from "../../_components/dashboard-chat-state";
 import { useWorkspaceLayout } from "../../_components/dashboard-workspace-layout";
 
 export type ChatHubMode = "new" | "thread";
@@ -99,6 +100,11 @@ type ChatHubContextValue = {
   registration: ChatHubRegistration;
   mobileHubOpen: boolean;
   setMobileHubOpen: (open: boolean) => void;
+  /** Shows the Hub, wherever it lives, with its add-source dialog open. */
+  openAddSource: () => void;
+  /** Set until a Hub on screen has opened the dialog. */
+  addSourceRequested: boolean;
+  clearAddSourceRequest: () => void;
   setRegistration: (partial: Partial<ChatHubRegistration>) => void;
 };
 
@@ -173,6 +179,7 @@ export function ChatHubProvider({
     setHubDrawerOpen: setMobileHubOpen,
     canDockHub,
   } = useWorkspaceLayout();
+  const { sourcesVisible, toggleSourcesVisible } = useDashboardChatState();
   const [registered, setRegistered] = useState(false);
   const activeRegistration = useRef<ChatHubRegistration | null>(null);
   const desktop = useDesktopHubHost(registration, registered, () => {
@@ -194,7 +201,31 @@ export function ChatHubProvider({
   const clearRegistration = useCallback((value: ChatHubRegistration) => {
     if (activeRegistration.current === value) setRegistered(false);
   }, []);
+  const [addSourceRequested, setAddSourceRequested] = useState(false);
+  const clearAddSourceRequest = useCallback(
+    () => setAddSourceRequested(false),
+    [],
+  );
+  const openAddSource = () => {
+    // The request does not reach a Hub in its own window; it only comes forward.
+    if (desktop.mode === "detached") {
+      void desktop.open();
+      return;
+    }
+    if (!desktop.inlineVisible) desktop.showInline();
+    if (registration.previewArtifact) {
+      // The preview stands in the Hub's place, and a saved view restores it.
+      desktop.saveView({ ...desktop.getView(), artifactId: undefined });
+      registration.onArtifactPreviewClose();
+    }
+    if (!canDockHub) setMobileHubOpen(true);
+    else if (!sourcesVisible) toggleSourcesVisible();
+    setAddSourceRequested(true);
+  };
   const value = {
+    addSourceRequested,
+    clearAddSourceRequest,
+    openAddSource,
     mobileHubOpen,
     registration,
     setMobileHubOpen,
