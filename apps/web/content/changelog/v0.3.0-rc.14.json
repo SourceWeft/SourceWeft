@@ -1,0 +1,15 @@
+{
+  "tag": "v0.3.0-rc.14",
+  "releasedAt": "2026-12-16",
+  "category": "Release",
+  "commit": "87409c81b8f190fcd67b780290b26da57229534b",
+  "title": "Downloads and new-tab links work in the desktop app",
+  "summary": "Download links in the desktop app could reload the window or do nothing, and links that open a new tab did not open. Files are now saved to your Downloads folder, and links to other sites open in your browser. The macOS app is signed and notarized, Windows installers are not publisher-signed, and the stable and latest channels are unchanged.",
+  "items": [
+    "Download links save the file to your Downloads folder and leave the window where it is. The main window tells you when a file was saved or failed.",
+    "Links that open a new tab now work: other sites and public SourceWeft pages open in your browser.",
+    "Updated a cookie library to include a security fix."
+  ],
+  "githubPrerelease": false,
+  "desktopPublicationPolicy": "macos-signed"
+}
