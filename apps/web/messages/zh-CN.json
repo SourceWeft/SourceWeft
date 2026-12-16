@@ -1553,6 +1553,10 @@
       "copyWebWithDate": "SourceWeft 网页构建 {sha}（{date}）",
       "copyWebNoDate": "SourceWeft 网页构建 {sha}"
     },
+    "desktopDownload": {
+      "saved": "{name} 已保存到“下载”文件夹",
+      "failed": "{name} 下载失败"
+    },
     "desktopUpdate": {
       "title": "软件更新",
       "description": "设置适用于这台电脑当前操作系统用户下的所有 SourceWeft 账户。",

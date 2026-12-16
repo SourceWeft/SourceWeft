@@ -1562,6 +1562,10 @@
       "copyWebWithDate": "SourceWeft 網頁建置 {sha}（{date}）",
       "copyWebNoDate": "SourceWeft 網頁建置 {sha}"
     },
+    "desktopDownload": {
+      "saved": "{name} 已儲存到「下載」資料夾",
+      "failed": "{name} 下載失敗"
+    },
     "desktopUpdate": {
       "title": "軟體更新",
       "description": "設定適用於這臺電腦目前作業系統使用者下的所有 SourceWeft 帳戶。",

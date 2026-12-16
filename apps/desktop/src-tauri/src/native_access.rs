@@ -85,6 +85,19 @@ pub fn is_artifact_frame_url(url: &Url) -> bool {
     url.path() == "/api/artifact-file" && !url.query_pairs().any(|(key, _)| key == "download")
 }
 
+/// Pages a window hands to the system browser instead of loading them: other sites, and the web
+/// app's public pages. macOS asks the navigation handler about `target="_blank"` links before
+/// it asks for a new window, so this covers both. The site's front pages are left out because
+/// signing out lands there, and API addresses because they are not pages.
+pub fn opens_in_browser(url: &Url, on_app_origin: bool) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && (!on_app_origin
+            || !(matches!(url.path(), "/" | "/zh-CN" | "/zh-TW")
+                || ["/api/", "/v1/", "/dashboard", "/auth"]
+                    .iter()
+                    .any(|prefix| url.path().starts_with(prefix))))
+}
+
 pub fn is_allowed_external_url(url: &Url, base: &Url) -> bool {
     same_trusted_origin(url, base)
 }
@@ -291,6 +304,21 @@ mod tests {
             "https://user:pass@sourceweft.com/changelog",
         ] {
             assert!(!is_allowed_external_url(&url(value), &base), "{value}");
+        }
+    }
+
+    #[test]
+    fn sends_other_sites_and_public_pages_to_the_browser() {
+        let url = |value: &str| Url::parse(value).unwrap();
+        assert!(opens_in_browser(&url("https://example.com/"), false));
+        assert!(!opens_in_browser(&url("file:///etc/hosts"), false));
+        for path in ["/changelog", "/zh-CN/changelog", "/terms"] {
+            let page = url(&format!("https://sourceweft.com{path}"));
+            assert!(opens_in_browser(&page, true), "{path}");
+        }
+        for path in ["/", "/zh-TW", "/api/x", "/v1/x", "/dashboard/chat", "/auth/sign-in"] {
+            let page = url(&format!("https://sourceweft.com{path}"));
+            assert!(!opens_in_browser(&page, true), "{path}");
         }
     }
 

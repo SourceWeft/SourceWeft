@@ -326,3 +326,9 @@ export const desktopUpdates = {
   onSave: (handler: DesktopListener<{ operationId: string }>) =>
     listenDesktop("sourceweft:update-save", handler),
 };
+
+export const desktopDownloads = {
+  /** Runs when a file saved from any of the app's windows is finished or failed. */
+  onFinished: (handler: DesktopListener<{ name: string; success: boolean }>) =>
+    listenDesktop("sourceweft:download", handler),
+};
