@@ -5,6 +5,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const dependency = require("./dependencies.cjs");
 const browsers = dependency("playwright");
+const { launchBrowser } = require("./launch.cjs");
 const { csp, grantFromCapabilities } = require("./policy.cjs");
 const { parse } = dependency("parse5");
 const CSP = csp();
@@ -49,7 +50,7 @@ async function openDocument(
   if (bytes.length > 25 * 1024 * 1024) throw new Error("HTML exceeds 25 MiB");
   if (!["chromium", "firefox", "webkit"].includes(engine))
     throw new Error("Unsupported browser engine");
-  const browser = await browsers[engine].launch({ headless: true });
+  const browser = await launchBrowser(browsers[engine], { headless: true });
   const context = await browser.newContext({
     viewport,
     offline: engine === "chromium" || (standalone && engine === "firefox"),
