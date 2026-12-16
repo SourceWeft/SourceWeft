@@ -36,6 +36,27 @@ VITE_WEB_BASE_URL=https://sourceweft.com VITE_API_BASE_URL=https://api.sourcewef
 Load `apps/extension/.output/chrome-mv3` from `chrome://extensions` with
 Developer mode on.
 
+## Submit a release to the Chrome Web Store
+
+```bash
+pnpm extension:publish
+```
+
+Builds the package with the production URLs, uploads it and submits it for
+review. Raise `version` in `package.json` first. `--dry-run` only checks the
+sign-in. The listing text, permission justifications and screenshots can only be
+changed in the developer dashboard.
+
+One-time setup: enable the Chrome Web Store API in a Google Cloud project, create
+a service account with a JSON key, add the account's email under Account in the
+developer dashboard, then write `apps/extension/.env.submit` (git ignores it):
+
+```bash
+CHROME_PUBLISHER_ID="<publisher id from the dashboard>"
+CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL="<client_email from the key file>"
+CHROME_SERVICE_ACCOUNT_PRIVATE_KEY="<private_key from the key file, \n and all, in double quotes>"
+```
+
 ## Allow the extension to frame the app
 
 Nothing may frame SourceWeft until the deployment names the extension. Set its

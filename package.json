@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "turbo run build",
+    "extension:publish": "pnpm --filter @sourceweft/extension run publish:store",
     "dev": "turbo run dev --continue --filter=@sourceweft/ui-web --filter=web --filter=@sourceweft/backend",
     "dev:fast": "turbo run dev:fast --filter=@sourceweft/ui-web --filter=web --filter=@sourceweft/backend",
     "dev:web": "turbo run dev --filter=@sourceweft/ui-web --filter=web",
