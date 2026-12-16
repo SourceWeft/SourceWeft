@@ -25,3 +25,7 @@ export {
   boundReasoningRenderBlocks,
   boundSnapshotReasoning,
 } from "./reasoning-bounds";
+
+// Referenced by agent/middleware/tool-execution-timeout.test.ts: a delegation's
+// timeout must expire before the run's silence window does.
+export { STALE_ACTIVE_RUN_TIMEOUT_MS } from "./run-constants";

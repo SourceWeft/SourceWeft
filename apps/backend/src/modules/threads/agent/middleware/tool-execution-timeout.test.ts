@@ -5,7 +5,7 @@ import { resolveAgentToolHostInvocationSignal } from "@sourceweft/contracts/agen
 import { tool } from "langchain";
 import { afterEach, test, vi } from "vitest";
 import { z } from "zod";
-import { STALE_ACTIVE_RUN_TIMEOUT_MS } from "../../durable/run-constants";
+import { STALE_ACTIVE_RUN_TIMEOUT_MS } from "../../durable";
 import {
   AGENT_TOOL_EXECUTION_TIMEOUT_CODE,
   AGENT_TOOL_TERMINATION_GRACE_MS,
