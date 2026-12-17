@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildOnScreenPrompt } from "../src/prompt";
 
+function extractBlock(text: string, tag: string): string {
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
+  const start = text.indexOf(open);
+  const end = text.indexOf(close);
+  assert.ok(start >= 0 && end >= 0, `expected a <${tag}> block in: ${text}`);
+  return text.slice(start, end + close.length);
+}
+
 test("says nothing without on-screen facts", () => {
   assert.deepEqual(
     buildOnScreenPrompt({
@@ -53,6 +62,65 @@ test("names the tool when it can read", () => {
   assert.ok(
     /never ask|do not ask|don't ask/i.test(text) && /screenshot/i.test(text),
   );
+});
+
+for (const toolBound of [true, false]) {
+  test(`side panel forbids /kb and a screenshot-first ask when toolBound is ${toolBound}`, () => {
+    const lines = buildOnScreenPrompt({
+      viewing: null,
+      sidePanel: { canRead: ["text"], toolBound },
+      browserSelected: true,
+    });
+    const sidePanelBlock = extractBlock(lines.join("\n"), "side_panel");
+    assert.ok(/not under \/kb/i.test(sidePanelBlock));
+    assert.ok(
+      /screenshot/i.test(sidePanelBlock) && /do not ask/i.test(sidePanelBlock),
+    );
+  });
+}
+
+test("viewing a source names its path under /kb, without forbidding /kb", () => {
+  const lines = buildOnScreenPrompt({
+    viewing: {
+      kind: "source",
+      id: "src_9",
+      title: "Widget guide",
+      path: "/kb/widgets/guide.md",
+    },
+    sidePanel: null,
+    browserSelected: true,
+  });
+  const text = lines.join("\n");
+  assert.ok(text.includes("/kb/widgets/guide.md"));
+  assert.ok(!/not under \/kb/i.test(text));
+  assert.ok(!/do not search/i.test(text));
+  assert.ok(!text.includes("read_current_page"));
+});
+
+test("viewing an artifact or workfile applies a change to that item without asking which one", () => {
+  const lines = buildOnScreenPrompt({
+    viewing: { kind: "artifact", id: "art_7", title: "Q4 table" },
+    sidePanel: null,
+    browserSelected: true,
+  });
+  const text = lines.join("\n");
+  assert.ok(text.includes('id="art_7"'));
+  assert.ok(/without asking which one is meant/i.test(text));
+});
+
+test("with both a viewing and a side panel present, each rule applies only to its own part", () => {
+  const lines = buildOnScreenPrompt({
+    viewing: { kind: "artifact", id: "art_3", title: "Report" },
+    sidePanel: { canRead: ["text"], toolBound: true },
+    browserSelected: true,
+  });
+  const text = lines.join("\n");
+  const viewingBlock = extractBlock(text, "viewing_now");
+  const sidePanelBlock = extractBlock(text, "side_panel");
+  assert.ok(/without asking which one is meant/i.test(viewingBlock));
+  assert.ok(!/not under \/kb/i.test(viewingBlock));
+  assert.ok(/not under \/kb/i.test(sidePanelBlock));
+  assert.ok(!/without asking which one is meant/i.test(sidePanelBlock));
 });
 
 test("explains choosing a browser", () => {
