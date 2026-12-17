@@ -21,6 +21,10 @@ export const TEAM_ID = "PBML833M58";
 // The oldest iOS the app installs on. tauri.conf.json, project.yml, the Xcode
 // project and the Podfile declare the same version.
 export const MINIMUM_IOS_VERSION = "15.0";
+// The iOS OAuth client, reversed: Google's sign-in page returns to the app
+// through it, and the sign-in library refuses to start without it.
+export const GOOGLE_CALLBACK_SCHEME =
+  /^com\.googleusercontent\.apps\.\d+-[a-z0-9]+$/;
 export const REQUIRED_TESTFLIGHT_SECRETS = [
   "IOS_DIST_CERT_P12_BASE64",
   "IOS_DIST_CERT_PASSWORD",
@@ -97,6 +101,24 @@ export const verifyAppBundle = (appPath, { signed }) => {
     );
   if (!keys.includes("ITSAppUsesNonExemptEncryption"))
     throw new Error("Export-compliance flag is missing");
+  // Checked in the built app, not the sources: the deep-link plugin's build
+  // script rewrites CFBundleURLTypes after the Tauri CLI merged Info.ios.plist.
+  const schemes = keys.includes("CFBundleURLTypes")
+    ? JSON.parse(
+        run("plutil", [
+          "-extract",
+          "CFBundleURLTypes",
+          "json",
+          "-o",
+          "-",
+          info,
+        ]),
+      ).flatMap((type) => type.CFBundleURLSchemes ?? [])
+    : [];
+  if (!schemes.some((scheme) => GOOGLE_CALLBACK_SCHEME.test(scheme)))
+    throw new Error(
+      "The app registers no Google sign-in callback scheme, so Google sign-in fails at once",
+    );
   const minimum = plistValue(info, "MinimumOSVersion");
   if (minimum !== MINIMUM_IOS_VERSION)
     throw new Error(

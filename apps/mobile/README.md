@@ -229,9 +229,11 @@ client and hands its id to the app through `/v1/auth/config`:
 AUTH_GOOGLE_IOS_CLIENT_ID=your-ios-client-id.apps.googleusercontent.com
 ```
 
-The iOS flow runs in the system's web authentication session, which receives
-the callback itself, so no URL scheme is registered in `Info.plist`. (The
-deep-link plugin removes `CFBundleURLTypes` on every build anyway.)
+The iOS sign-in library refuses to start unless the app registers that client
+id, reversed (`com.googleusercontent.apps.<id>`), as a URL scheme. Declare it as
+a deep-link scheme in `tauri.ios.conf.json`, not in `Info.ios.plist`: the
+deep-link plugin rewrites `CFBundleURLTypes` on every fresh build from its own
+configuration. A different client id needs a new app build with its scheme.
 
 Both variables only take effect while the Google web client
 (`AUTH_GOOGLE_SIGNIN_WEB_CLIENT_ID` and its secret) is configured.
