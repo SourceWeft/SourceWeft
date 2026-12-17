@@ -50,7 +50,12 @@ test("no preview open resolves to nothing and logs nothing", async () => {
 
 test("an artifact is described from the database, for the current user", async () => {
   mocks.getArtifact.mockResolvedValue({
-    artifact: { id: "art", title: "Q3 table", artifactType: "table" },
+    artifact: {
+      id: "art",
+      title: "Q3 table",
+      artifactType: "table",
+      status: "ready",
+    },
   });
   expect(
     await resolveViewing({
@@ -66,6 +71,57 @@ test("an artifact is described from the database, for the current user", async (
     userId: "user",
     artifactId: "art",
   });
+});
+
+test("an artifact that is not ready says so", async () => {
+  mocks.getArtifact.mockResolvedValue({
+    artifact: {
+      id: "art",
+      title: "Q3 table",
+      artifactType: "table",
+      status: "running",
+    },
+  });
+  const resolved = await resolveViewing({
+    ...scope,
+    viewing: { kind: "artifact", id: "art" },
+  });
+  expect(resolved?.context.status).toBe("running");
+});
+
+test("a long title or heading path is cut to the prompt's title length", async () => {
+  mocks.findChunkLocation.mockResolvedValue({
+    sourceId: "src",
+    chunkNo: 4,
+    headingPath: "h".repeat(500),
+  });
+  mocks.requireContentSource.mockResolvedValue({
+    source: {
+      id: "src",
+      title: `Long\n title ${"t".repeat(500)}`,
+      sourceType: "file_upload",
+    },
+  });
+  const citation = await resolveViewing({
+    ...scope,
+    viewing: { kind: "citation", id: "chunk" },
+  });
+  expect(citation?.context.title).toBe(`Long title ${"t".repeat(149)}`);
+  expect(citation?.context.location).toBe(`chunk 4, ${"h".repeat(160)}`);
+
+  mocks.getArtifact.mockResolvedValue({
+    artifact: {
+      id: "art",
+      title: "a".repeat(500),
+      artifactType: "html",
+      status: "ready",
+    },
+  });
+  const artifact = await resolveViewing({
+    ...scope,
+    viewing: { kind: "artifact", id: "art" },
+  });
+  expect(artifact?.context.title).toBe("a".repeat(160));
 });
 
 test("a source carries its own id for this turn's reading scope", async () => {

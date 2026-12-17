@@ -85,9 +85,11 @@ async function fullPromptFor(
 
 beforeEach(() => {
   mocks.listVirtualFsSources.mockReset().mockResolvedValue([]);
-  mocks.resolveBrowserTurn
-    .mockReset()
-    .mockResolvedValue({ boundDeviceId: null, isBrowserTurn: false });
+  mocks.resolveBrowserTurn.mockReset().mockResolvedValue({
+    boundDeviceId: null,
+    isBrowserTurn: false,
+    eligible: true,
+  });
 });
 
 test("an open source gets the path the file tools list it under, folder included", async () => {
@@ -204,19 +206,32 @@ test("a file keeps its own path and reads no source listing", async () => {
   expect(mocks.listVirtualFsSources).not.toHaveBeenCalled();
 });
 
-test("the side panel offers no page-reading tool, and asks for a browser only when none is selected", async () => {
-  const none = await promptFor({ viewing: null, sidePanel });
-  expect(none).toContain("no page-reading tool is available this turn");
-  expect(none).not.toContain("read_current_page");
-  expect(none).toContain("Browser for this chat");
+test("the side panel offers the browser picker only where this chat has one and nothing is chosen", async () => {
+  const ownTabs = "see only this chat's own tabs";
+  const available = await promptFor({ viewing: null, sidePanel });
+  expect(available).not.toContain("read_current_page");
+  expect(available).toContain("Browser for this chat");
+  expect(available).not.toContain(ownTabs);
 
   mocks.resolveBrowserTurn.mockResolvedValue({
     boundDeviceId: "device",
     isBrowserTurn: true,
+    eligible: true,
   });
-  expect(await promptFor({ viewing: null, sidePanel })).not.toContain(
-    "Browser for this chat",
-  );
+  const selected = await promptFor({ viewing: null, sidePanel });
+  expect(selected).not.toContain("Browser for this chat");
+  expect(selected).toContain(ownTabs);
+
+  // A shared or someone else's chat: the picker is hidden there.
+  mocks.resolveBrowserTurn.mockResolvedValue({
+    boundDeviceId: null,
+    isBrowserTurn: false,
+    eligible: false,
+  });
+  const ineligible = await promptFor({ viewing: null, sidePanel });
+  expect(ineligible).not.toContain("Browser for this chat");
+  expect(ineligible).not.toContain(ownTabs);
+  expect(ineligible).toContain("cannot click, type or fill in");
 });
 
 test("without a side panel the prompt does not mention one, and the preview stays", async () => {

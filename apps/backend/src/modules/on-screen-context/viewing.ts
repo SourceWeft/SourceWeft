@@ -2,6 +2,7 @@ import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import type { ViewingContext } from "@sourceweft/on-screen-context";
 import { logger } from "../../shared/logger";
 import { toObjectRecord } from "../../shared/records";
+import { promptTitle } from "../../shared/strings";
 import { contentArtifactsService } from "../artifacts";
 import { isContentError } from "../content/errors";
 import { requireContentSource } from "../sources/guards";
@@ -38,8 +39,9 @@ async function lookUpViewing(
         context: {
           kind,
           id,
-          title: artifact.title ?? "Untitled",
+          title: promptTitle(artifact.title ?? "Untitled"),
           type: artifact.artifactType,
+          ...(artifact.status === "ready" ? {} : { status: artifact.status }),
         },
         sourceId: null,
       };
@@ -51,7 +53,12 @@ async function lookUpViewing(
         sourceId: id,
       });
       return {
-        context: { kind, id, title: source.title, type: source.sourceType },
+        context: {
+          kind,
+          id,
+          title: promptTitle(source.title),
+          type: source.sourceType,
+        },
         sourceId: source.id,
       };
     }
@@ -66,7 +73,7 @@ async function lookUpViewing(
         context: {
           kind,
           id,
-          title: basename(file.path),
+          title: promptTitle(basename(file.path)),
           type: file.mimeType,
           path: file.path,
         },
@@ -90,9 +97,12 @@ async function lookUpViewing(
         context: {
           kind,
           id,
-          title: source.title,
+          title: promptTitle(source.title),
           type: source.sourceType,
-          location: [`chunk ${chunk.chunkNo}`, chunk.headingPath]
+          location: [
+            `chunk ${chunk.chunkNo}`,
+            promptTitle(chunk.headingPath ?? ""),
+          ]
             .filter(Boolean)
             .join(", "),
         },

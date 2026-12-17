@@ -2,6 +2,7 @@ import {
   buildOnScreenPrompt,
   type OnScreenPromptInput,
 } from "@sourceweft/on-screen-context";
+import { promptTitle } from "../../../../shared/strings";
 import type { RuntimeMemory } from "../../../memory";
 import { skillRuntimeConfigLines } from "../../../skills/runtime-config";
 import type { CommandSuccessCriteria, PreparedThreadTurn } from "../..";
@@ -195,7 +196,7 @@ export function buildAgentRuntimeContext(input: {
       "For a requested edit, match the title and reuse the corresponding artifact id as republishArtifactId. Do not ask the user to provide an internal id already listed here. If the requested target is ambiguous, ask which title they mean.",
       ...input.publishedArtifacts.map(
         (artifact) =>
-          `- id="${escapeRuntimeValue(artifact.id)}" type="${escapeRuntimeValue(artifact.artifactType)}" title="${escapeRuntimeValue((artifact.title ?? "Untitled").replace(/\s+/g, " ").slice(0, 160))}"`,
+          `- id="${escapeRuntimeValue(artifact.id)}" type="${escapeRuntimeValue(artifact.artifactType)}" title="${escapeRuntimeValue(promptTitle(artifact.title ?? "Untitled"))}"`,
       ),
       "</thread_artifact_manifest>",
     );
@@ -303,8 +304,9 @@ export function buildAgentRuntimeContext(input: {
     lines.push(...providerLines.filter((line) => line.trim().length > 0));
   }
 
-  // Last: what the person has open can change with every message. Nothing
-  // above depends on it, so it does not cut the cached prefix any shorter.
+  // Last: what the person has open can change with every message, and nothing
+  // above depends on it. The history follows this prompt, though, so after a
+  // change the next turn re-reads the history uncached.
   if (input.onScreen) {
     lines.push(...buildOnScreenPrompt(input.onScreen));
   }

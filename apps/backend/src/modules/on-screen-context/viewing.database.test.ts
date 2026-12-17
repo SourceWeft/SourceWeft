@@ -148,6 +148,7 @@ test("returns each kind of preview as the database has it", async () => {
       id: artifactId,
       title: "Q3 page",
       type: "html",
+      status: "pending",
     },
     sourceId: null,
   });

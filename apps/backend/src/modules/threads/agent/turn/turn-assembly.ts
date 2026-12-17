@@ -58,7 +58,10 @@ import {
   filesystemPermissionsForMounts,
 } from "../filesystem-capabilities";
 import { MountedAgentFilesystemBackend } from "@sourceweft/builtin-vfs";
-import type { OnScreenPromptInput } from "@sourceweft/on-screen-context";
+import type {
+  OnScreenPromptInput,
+  OnScreenSidePanelContext,
+} from "@sourceweft/on-screen-context";
 import {
   CompositeBackend,
   StateBackend,
@@ -667,21 +670,27 @@ async function onScreenPromptInputForTurn(input: {
       : null,
     // No page-reading tool exists yet.
     sidePanel: sidePanel
-      ? { canRead: sidePanel.canRead, toolBound: false }
+      ? {
+          canRead: sidePanel.canRead,
+          toolBound: false,
+          browser: await browserForSidePanel(prepared, input.replaceTools),
+        }
       : null,
-    // Only the side panel's wording depends on it. "Selected" here means the
-    // browser tools are bound this turn.
-    browserSelected: sidePanel
-      ? (
-          await resolveBrowserTurn({
-            userId: prepared.userId,
-            thread: prepared.thread,
-            unattended: prepared.unattended === true,
-            replaceTools: input.replaceTools,
-          })
-        ).boundDeviceId !== null
-      : false,
   };
+}
+
+async function browserForSidePanel(
+  prepared: PreparedThreadTurn,
+  replaceTools: boolean,
+): Promise<OnScreenSidePanelContext["browser"]> {
+  const { boundDeviceId, eligible } = await resolveBrowserTurn({
+    userId: prepared.userId,
+    thread: prepared.thread,
+    unattended: prepared.unattended === true,
+    replaceTools,
+  });
+  if (boundDeviceId !== null) return "selected";
+  return eligible ? "available" : "unavailable";
 }
 
 export async function buildRuntimePromptContext(

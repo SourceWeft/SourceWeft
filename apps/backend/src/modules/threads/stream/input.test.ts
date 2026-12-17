@@ -255,6 +255,25 @@ test("a refresh outside the panel drops the side panel facts", async () => {
   assert.deepEqual(input.onScreen, { viewing: ORIGINAL_ON_SCREEN.viewing });
 });
 
+test("a refresh by another member leaves out the preview they did not open", async () => {
+  setOnScreenTurn();
+  const outside = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+  });
+  assert.equal(outside.onScreen, undefined);
+
+  setOnScreenTurn();
+  const inPanel = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.deepEqual(inPanel.onScreen, {
+    sidePanel: REQUEST_ON_SCREEN.sidePanel,
+  });
+});
+
 test("edit uses the new request's on-screen facts, and none when it sends none", async () => {
   setOnScreenTurn();
   const sent = await resolveEditThreadStreamInput({

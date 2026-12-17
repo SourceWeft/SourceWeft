@@ -477,13 +477,18 @@ function resolveEditBaseCheckpointFromMessages(input: {
 
 /**
  * "This" in the question still means the preview that was open when it was
- * asked; the side panel is wherever the person asks again from.
+ * asked; the side panel is wherever the person asks again from. Someone else
+ * refreshing a shared chat never had that preview open, so it is left out.
  */
 function refreshedOnScreen(
-  userMessage: { metadata?: unknown },
+  userMessage: { metadata?: unknown; createdBy: string | null },
   requested: OnScreen | undefined,
+  userId: string,
 ): OnScreen | undefined {
-  const viewing = onScreenFromMessage(userMessage.metadata)?.viewing;
+  const viewing =
+    userMessage.createdBy === userId
+      ? onScreenFromMessage(userMessage.metadata)?.viewing
+      : undefined;
   const sidePanel = requested?.sidePanel;
   return viewing || sidePanel
     ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
@@ -544,7 +549,11 @@ export async function resolveRefreshThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
-    onScreen: refreshedOnScreen(latestUserMessage, input.onScreen),
+    onScreen: refreshedOnScreen(
+      latestUserMessage,
+      input.onScreen,
+      input.userId,
+    ),
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,

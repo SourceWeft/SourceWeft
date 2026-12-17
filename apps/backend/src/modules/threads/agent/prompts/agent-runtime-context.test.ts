@@ -44,7 +44,6 @@ test("the on-screen block is added after the turn's other context, only when som
         type: "table",
       },
       sidePanel: null,
-      browserSelected: false,
     },
   });
   assert.match(prompt, /kind="artifact" id="artifact-1" title="Q3 table"/);
