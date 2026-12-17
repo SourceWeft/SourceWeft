@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import test from "node:test";
-import { MINIMUM_IOS_VERSION } from "./ios-build.mjs";
+import { GOOGLE_CALLBACK_SCHEME, MINIMUM_IOS_VERSION } from "./ios-build.mjs";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const mobile = resolve(root, "apps/mobile");
@@ -111,7 +111,7 @@ test("universal links name the same host, app and pages in the app, its entitlem
   const host = new URL(PRODUCTION_ORIGIN).host;
   const [link, ...others] = json(resolve(tauri, "tauri.ios.conf.json")).plugins[
     "deep-link"
-  ].mobile;
+  ].mobile.filter((entry) => entry.scheme.includes("https"));
   assert.deepEqual(others, []);
   assert.deepEqual(link, {
     scheme: ["https"],
@@ -331,18 +331,25 @@ test("the launch image uses the splash page's background, defined for light and 
   );
 });
 
-// The Google Sign-In SDK refuses to start unless the app registers its iOS
+// The Google sign-in library refuses to start unless the app registers its iOS
 // OAuth client, reversed, as a URL scheme. The client is the one the API
-// returns as nativeSignIn.googleIosClientId for sourceweft.com.
-test("Google Sign-In's reversed iOS client is a registered URL scheme", () => {
-  const plist = read(resolve(tauri, "Info.ios.plist"));
-  const types = plist.match(
-    /<key>CFBundleURLTypes<\/key>\s*<array>([\s\S]*?)<\/array>\s*<key>/,
-  )?.[1];
-  assert(types, "Info.ios.plist declares no CFBundleURLTypes");
-  assert.match(
-    types,
-    /<string>com\.googleusercontent\.apps\.\d+-[a-z0-9]+<\/string>/,
+// returns as nativeSignIn.googleIosClientId for sourceweft.com. The deep-link
+// plugin owns CFBundleURLTypes: its build script writes the custom schemes from
+// this config and drops the key when there are none, so a scheme declared only
+// in Info.ios.plist never reaches a fresh build.
+test("Google sign-in's callback scheme is declared to the deep-link plugin", () => {
+  const schemes = json(resolve(tauri, "tauri.ios.conf.json"))
+    .plugins["deep-link"].mobile.flatMap((entry) => entry.scheme)
+    .filter((scheme) => scheme !== "https");
+  assert.equal(schemes.length, 1);
+  assert.match(schemes[0], GOOGLE_CALLBACK_SCHEME);
+  assert(
+    !read(resolve(tauri, "Info.ios.plist")).includes("CFBundleURLTypes"),
+    "Info.ios.plist must not declare CFBundleURLTypes; the build overwrites it",
+  );
+  assert(
+    read(trackedInfo).includes(`<string>${schemes[0]}</string>`),
+    "the tracked Info.plist lacks the scheme the build writes",
   );
 });
 

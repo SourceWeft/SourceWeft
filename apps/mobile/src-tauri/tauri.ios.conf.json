@@ -6,6 +6,11 @@
           "scheme": ["https"],
           "host": "sourceweft.com",
           "pathPrefix": ["/dashboard"]
+        },
+        {
+          "scheme": [
+            "com.googleusercontent.apps.9626012186-j74fnf5a37l8hqmdapb1mm90842e4r5a"
+          ]
         }
       ]
     }
