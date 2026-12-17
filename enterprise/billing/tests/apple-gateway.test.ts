@@ -277,29 +277,35 @@ test("reads Apple's current state for one subscription", async () => {
     [5, "revoked"],
   ] as const) {
     const subscription = await response(status);
-    assert.equal(subscription?.status, expected);
-    assert.equal(subscription?.autoRenews, true);
+    assert.equal(subscription.status, expected);
+    assert.equal(subscription.autoRenews, true);
   }
   assert.equal(
-    (await response(1, { revocationDate: Date.now() }))?.status,
+    (await response(1, { revocationDate: Date.now() })).status,
     "revoked",
   );
   await assert.rejects(response(9), { code: "APPLE_UNAVAILABLE" });
 });
 
-test("tells an unknown purchase from a failure to ask", async () => {
+test("tells a purchase Apple does not list from a failure to ask", async () => {
   const failing = (error: Error) =>
     gateway(async () => {
       throw error;
     }).getSubscription("production", "100");
-  assert.equal(
-    await failing(
-      new APIException(404, APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND),
-    ),
-    null,
+  for (const code of [
+    APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND,
+    APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND_RETRYABLE,
+    APIError.TRANSACTION_ID_NOT_FOUND,
+    APIError.ACCOUNT_NOT_FOUND,
+  ])
+    await assert.rejects(failing(new APIException(404, code)), {
+      code: "APPLE_PURCHASE_NOT_FOUND",
+    });
+  await assert.rejects(
+    gateway(async () => ({ data: [] })).getSubscription("production", "100"),
+    { code: "APPLE_PURCHASE_NOT_FOUND" },
   );
   for (const error of [
-    new APIException(404, APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND_RETRYABLE),
     new APIException(404, APIError.APP_NOT_FOUND),
     new APIException(401),
     new APIException(500, APIError.GENERAL_INTERNAL),

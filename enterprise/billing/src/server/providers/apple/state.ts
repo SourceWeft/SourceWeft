@@ -61,6 +61,8 @@ const toRecord = (row: SubscriptionRow): AppleSubscriptionRecord => ({
 const MAX_HELD_LOCKS = 3;
 
 export class PostgresAppleStateStore implements AppleStateStore {
+  /** The last piece of work queued in this process for each subscription. */
+  private readonly turns = new Map<string, Promise<void>>();
   private heldLocks = 0;
   private readonly waiting: Array<() => void> = [];
 
@@ -87,27 +89,48 @@ export class PostgresAppleStateStore implements AppleStateStore {
     run: () => Promise<T>,
   ): Promise<T> {
     const key = `apple:${environment}:${originalTransactionId}`;
-    await this.reserveLock();
+    // Wait for this process's own work on the same subscription first, so that
+    // repeating one purchase cannot use up the slots everyone shares.
+    const previous = this.turns.get(key) ?? Promise.resolve();
+    let finish!: () => void;
+    const turn = new Promise<void>((resolve) => (finish = resolve));
+    this.turns.set(key, turn);
+    await previous;
     try {
-      const connection = await this.pool.connect();
+      await this.reserveLock();
       try {
-        await connection.query(
-          "select pg_advisory_lock(hashtextextended($1, 0))",
-          [key],
-        );
-        try {
-          return await run();
-        } finally {
-          await connection.query(
-            "select pg_advisory_unlock(hashtextextended($1, 0))",
-            [key],
-          );
-        }
+        return await this.withDatabaseLock(key, run);
       } finally {
-        connection.release();
+        this.freeLock();
       }
     } finally {
-      this.freeLock();
+      if (this.turns.get(key) === turn) this.turns.delete(key);
+      finish();
+    }
+  }
+
+  private async withDatabaseLock<T>(key: string, run: () => Promise<T>) {
+    const connection = await this.pool.connect();
+    let broken: Error | undefined;
+    // Nothing else listens while the connection waits for the work inside, and
+    // an unheard error (the database restarting) would stop the process.
+    const onError = (error: Error) => {
+      broken = error;
+    };
+    connection.on("error", onError);
+    try {
+      await connection.query(
+        "select pg_advisory_lock(hashtextextended($1, 0))",
+        [key],
+      );
+      return await run();
+    } finally {
+      // A connection that cannot unlock is closed, which also frees the lock.
+      await connection
+        .query("select pg_advisory_unlock(hashtextextended($1, 0))", [key])
+        .catch(onError);
+      connection.off("error", onError);
+      connection.release(broken);
     }
   }
 

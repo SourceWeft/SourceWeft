@@ -159,6 +159,11 @@ subscription's current state and apply it. Lost, repeated and reordered
 notifications are therefore harmless, and each subscription is checked again
 shortly after its paid period ends. Keep the scheduler running.
 
+A failed notification is retried with growing pauses. The alert
+`billing:apple-notifications` means one has kept failing for about ten minutes:
+people may have paid without getting Pro. The usual cause is a wrong or revoked
+In-App Purchase key.
+
 App Review and TestFlight always buy in Apple's sandbox, so a production
 deployment accepts sandbox purchases. They carry
 `metadata.paymentEnvironment = "sandbox"` on the order and the subscription;

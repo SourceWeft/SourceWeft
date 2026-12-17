@@ -38,10 +38,12 @@ const SUBSCRIPTION_STATUS: Record<number, AppleSubscription["status"]> = {
   [Status.REVOKED]: "revoked",
 };
 
-/** Apple's final "no such purchase"; its "not found, ask again" codes differ. */
-const UNKNOWN_SUBSCRIPTION_ERRORS = new Set<number>([
+/** Apple can answer these for a purchase it has only just signed. */
+const NOT_FOUND_ERRORS = new Set<number>([
   APIError.ACCOUNT_NOT_FOUND,
+  APIError.ACCOUNT_NOT_FOUND_RETRYABLE,
   APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND,
+  APIError.ORIGINAL_TRANSACTION_ID_NOT_FOUND_RETRYABLE,
   APIError.TRANSACTION_ID_NOT_FOUND,
 ]);
 
@@ -65,6 +67,14 @@ function unavailable(reason: string) {
     503,
     "Apple could not be reached to confirm this purchase",
     { reason },
+  );
+}
+
+function notFound() {
+  return new BillingError(
+    "APPLE_PURCHASE_NOT_FOUND",
+    503,
+    "Apple does not list this purchase yet",
   );
 }
 
@@ -189,15 +199,15 @@ export class AppStoreGateway implements AppleGateway {
   async getSubscription(
     environment: AppleEnvironment,
     originalTransactionId: string,
-  ): Promise<AppleSubscription | null> {
+  ): Promise<AppleSubscription> {
     const response = await this.fetchStatuses(
       environment,
       originalTransactionId,
     );
-    const item = response?.data
+    const item = response.data
       ?.flatMap((group) => group.lastTransactions ?? [])
       .find((entry) => entry.originalTransactionId === originalTransactionId);
-    if (!item) return null;
+    if (!item) throw notFound();
 
     const status = SUBSCRIPTION_STATUS[Number(item.status)];
     if (!status) throw unavailable(`unknown status ${item.status}`);
@@ -240,8 +250,7 @@ export class AppStoreGateway implements AppleGateway {
     } catch (error) {
       if (error instanceof BillingError) throw error;
       if (error instanceof APIException) {
-        if (UNKNOWN_SUBSCRIPTION_ERRORS.has(Number(error.apiError)))
-          return null;
+        if (NOT_FOUND_ERRORS.has(Number(error.apiError))) throw notFound();
         throw unavailable(
           `HTTP ${error.httpStatusCode}, code ${error.apiError ?? "none"}`,
         );

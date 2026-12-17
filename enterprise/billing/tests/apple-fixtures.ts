@@ -51,6 +51,21 @@ export function appleTransaction(
 export class FakeAppleGateway implements AppleGateway {
   subscriptions = new Map<string, AppleSubscription>();
   offline = false;
+  requests = 0;
+  /** Lets a test slow Apple down. */
+  beforeAnswer: (() => Promise<unknown>) | undefined;
+
+  /** The paid period is over and Apple says `status` about it. */
+  finish(
+    transaction: AppleTransaction,
+    status: AppleSubscription["status"] = "expired",
+  ) {
+    return this.set(
+      { ...transaction, expiresAt: new Date(Date.now() - 1_000) },
+      status,
+      false,
+    );
+  }
 
   set(
     transaction: AppleTransaction,
@@ -93,8 +108,13 @@ export class FakeAppleGateway implements AppleGateway {
   ) {
     if (this.offline)
       throw new BillingError("APPLE_UNAVAILABLE", 503, "offline");
-    return (
-      this.subscriptions.get(`${environment}:${originalTransactionId}`) ?? null
+    await this.beforeAnswer?.();
+    this.requests += 1;
+    const known = this.subscriptions.get(
+      `${environment}:${originalTransactionId}`,
     );
+    if (!known)
+      throw new BillingError("APPLE_PURCHASE_NOT_FOUND", 503, "not listed");
+    return known;
   }
 }

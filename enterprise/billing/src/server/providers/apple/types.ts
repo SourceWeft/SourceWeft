@@ -36,9 +36,12 @@ export type AppleNotification = {
 export interface AppleGateway {
   verifyTransaction(signedTransaction: string): Promise<AppleTransaction>;
   verifyNotification(signedPayload: string): Promise<AppleNotification>;
-  /** Apple's current state, or null when Apple does not know the id. */
+  /**
+   * Apple's current state. Throws `APPLE_PURCHASE_NOT_FOUND` when Apple does not
+   * list the id, which also happens shortly after a purchase.
+   */
   getSubscription(
     environment: AppleEnvironment,
     originalTransactionId: string,
-  ): Promise<AppleSubscription | null>;
+  ): Promise<AppleSubscription>;
 }

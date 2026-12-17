@@ -32,6 +32,12 @@ const DAY = 24 * HOUR;
 const CLOCK_SKEW_MS = 5 * SECOND;
 const NOTIFICATION_BATCH = 100;
 const DUE_BATCH = 50;
+/** The scheduler shares its tick with other work, so one pass stays short. */
+const DRAIN_BUDGET_MS = 30 * SECOND;
+/** About ten minutes of failures, given the growing pauses between them. */
+const ALERT_AFTER_FAILURES = 5;
+/** About three days. */
+const GIVE_UP_NOT_FOUND_AFTER = 100;
 
 type Claimant = { teamId: string; userId: string };
 /** `unclaimed`: nobody we know made this purchase. Only without a claimant. */
@@ -71,6 +77,8 @@ function checkAgainAfterEnd(now: Date, periodEnd: Date) {
  */
 export class AppleSubscriptionService {
   private readonly drainSerially = serialDrain(() => this.drainPending());
+  /** Syncs that have not asked Apple yet, which an equal request can share. */
+  private readonly queued = new Map<string, Promise<SyncResult>>();
 
   constructor(
     private readonly input: {
@@ -120,10 +128,21 @@ export class AppleSubscriptionService {
       }
       const { environment, originalTransactionId } = transaction;
       const key = `${environment}:${originalTransactionId}`;
-      const result =
-        synced.get(key) ??
-        (await this.sync(environment, originalTransactionId, claimant));
-      synced.set(key, result);
+      let result = synced.get(key);
+      if (!result) {
+        try {
+          result = await this.sync(
+            environment,
+            originalTransactionId,
+            claimant,
+          );
+        } catch (error) {
+          if (!isNotFound(error)) throw error;
+          // Must not hold up the other purchases in this report.
+          result = { outcome: "pending", teamId: null };
+        }
+        synced.set(key, result);
+      }
       results.push({
         transactionId: transaction.transactionId,
         outcome: result.outcome === "unclaimed" ? "rejected" : result.outcome,
@@ -179,9 +198,22 @@ export class AppleSubscriptionService {
     originalTransactionId: string,
     claimant?: Claimant,
   ): Promise<SyncResult> {
-    return this.input.state.withLock(environment, originalTransactionId, () =>
-      this.syncLocked(environment, originalTransactionId, claimant),
-    );
+    const key = `${environment}:${originalTransactionId}:${claimant?.teamId ?? ""}`;
+    const waiting = this.queued.get(key);
+    if (waiting) return waiting;
+    const leaveQueue = () => {
+      if (this.queued.get(key) === result) this.queued.delete(key);
+    };
+    const result: Promise<SyncResult> = this.input.state
+      .withLock(environment, originalTransactionId, () => {
+        // A request from here on may know of something newer than this sync
+        // reads, so it needs its own.
+        leaveQueue();
+        return this.syncLocked(environment, originalTransactionId, claimant);
+      })
+      .finally(leaveQueue);
+    this.queued.set(key, result);
+    return result;
   }
 
   private async syncLocked(
@@ -198,11 +230,11 @@ export class AppleSubscriptionService {
       environment,
       originalTransactionId,
     );
-    const transaction = apple && this.proTransaction(apple.transaction);
-    if (!apple || !transaction) {
+    const transaction = this.proTransaction(apple.transaction);
+    if (!transaction) {
       logger.warn("An App Store purchase is not a Pro plan we sell", {
         environment,
-        productId: apple?.transaction.productId ?? null,
+        productId: apple.transaction.productId,
       });
       // A plan already running on it needs an operator (a product id was
       // removed from the catalog, say), so keep looking and keep warning.
@@ -223,8 +255,17 @@ export class AppleSubscriptionService {
     if (claimant && owner.teamId !== claimant.teamId)
       return { outcome: "other_account", teamId: owner.teamId };
 
-    if (record && record.teamId !== owner.teamId)
+    if (record && record.teamId !== owner.teamId) {
+      if (apple.status === "active" && startsLater(transaction)) {
+        // The previous owner keeps the period that is still running.
+        await state.saveSubscription({
+          ...record,
+          nextCheckAt: transaction.purchasedAt,
+        });
+        return { outcome: "scheduled", teamId: owner.teamId };
+      }
       await this.release(record.teamId, transaction);
+    }
     const save = (nextCheckAt: Date | null) =>
       state.saveSubscription({
         environment,
@@ -289,7 +330,12 @@ export class AppleSubscriptionService {
   ): Promise<Applied> {
     const current = await this.current(owner.teamId, transaction);
 
-    if (apple.status !== "active") {
+    // A failed renewal never takes back a period that is already paid.
+    const paid =
+      apple.status === "active" ||
+      (apple.status !== "revoked" &&
+        transaction.expiresAt.getTime() > Date.now());
+    if (!paid) {
       if (current) await this.end(apple, transaction, current);
       const mayStillCharge =
         apple.status === "billing_retry" || apple.status === "grace_period";
@@ -301,14 +347,14 @@ export class AppleSubscriptionService {
       };
     }
 
-    const startsIn = transaction.purchasedAt.getTime() - Date.now();
-    if (startsIn > CLOCK_SKEW_MS)
+    if (startsLater(transaction))
       // Apple may renew before the paid period ends. Its credits belong to the
       // new period, so it is applied when that starts.
       return {
         outcome: current ? "active" : "scheduled",
         nextCheckAt: transaction.purchasedAt,
       };
+    const startsIn = transaction.purchasedAt.getTime() - Date.now();
     if (startsIn >= 0)
       await new Promise((resolve) => setTimeout(resolve, startsIn + 1));
     if (transaction.expiresAt.getTime() <= Date.now())
@@ -500,9 +546,12 @@ export class AppleSubscriptionService {
 
   private async drainPending() {
     const { state, logger } = this.input;
+    // Whatever does not fit stays due and is picked up by the next pass.
+    const deadline = Date.now() + DRAIN_BUDGET_MS;
     for (const notification of await state.pendingNotifications(
       NOTIFICATION_BATCH,
     )) {
+      if (Date.now() > deadline) return;
       try {
         await this.process(notification);
       } catch (error) {
@@ -510,6 +559,7 @@ export class AppleSubscriptionService {
       }
     }
     for (const due of await state.dueSubscriptions(new Date(), DUE_BATCH)) {
+      if (Date.now() > deadline) return;
       try {
         await this.sync(due.environment, due.originalTransactionId);
       } catch (error) {
@@ -587,6 +637,16 @@ export class AppleSubscriptionService {
     error: unknown,
   ) {
     const { code, message } = describe(error);
+    const failures = notification.attemptCount + 1;
+    if (isNotFound(error) && failures >= GIVE_UP_NOT_FOUND_AFTER) {
+      await this.input.store.updateWebhookEventState(notification.id, {
+        status: "ignored",
+        processedAt: new Date().toISOString(),
+        errorCode: code,
+        errorMessage: code,
+      });
+      return;
+    }
     this.input.logger.error("Apple notification failed; it will be retried", {
       notificationId: notification.id,
       attempt: notification.attemptCount,
@@ -594,7 +654,27 @@ export class AppleSubscriptionService {
       error: message,
     });
     await this.input.state.failNotification(notification.id, code);
+    if (failures >= ALERT_AFTER_FAILURES)
+      await triggerSafely(this.input.alerts, this.input.logger, {
+        alertKey: "billing:apple-notifications",
+        level: "error",
+        source: "billing.apple",
+        title: "App Store purchases are not being applied",
+        message:
+          "An App Store notification keeps failing. People may have paid without getting Pro. Check the In-App Purchase key and the error code.",
+        metadata: { code, failures },
+      });
   }
+}
+
+function startsLater(transaction: AppleTransaction) {
+  return transaction.purchasedAt.getTime() - Date.now() > CLOCK_SKEW_MS;
+}
+
+function isNotFound(error: unknown) {
+  return (
+    error instanceof BillingError && error.code === "APPLE_PURCHASE_NOT_FOUND"
+  );
 }
 
 function describe(error: unknown) {

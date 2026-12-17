@@ -271,6 +271,7 @@ export const appleTransactionsRequestSchema = z.object({
 /**
  * - `active`: the account has Pro through this purchase.
  * - `scheduled`: paid, for a period that has not started yet.
+ * - `pending`: Apple does not list the purchase yet; keep it and report it again.
  * - `inactive`: ended, refunded, or waiting for Apple to collect a payment.
  * - `conflict`: paid, but the account already has another plan.
  * - `other_account`: the purchase belongs to a different SourceWeft account.
@@ -279,6 +280,7 @@ export const appleTransactionsRequestSchema = z.object({
 export const appleTransactionOutcomeSchema = z.enum([
   "active",
   "scheduled",
+  "pending",
   "inactive",
   "conflict",
   "other_account",

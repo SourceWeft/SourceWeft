@@ -290,7 +290,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     const buyer = await newAccount();
     const bought = await purchase(buyer);
     await claim(buyer, bought);
-    gateway.set(bought, "expired", false);
+    gateway.finish(bought);
     await notify(bought, "EXPIRED");
     await instance().drain();
     assert.equal((await plan(buyer))!.status, "expired");
@@ -441,7 +441,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     const second = await newAccount();
     const bought = await purchase(first);
     await claim(first, bought);
-    gateway.set(bought, "expired", false);
+    gateway.finish(bought);
     await notify(bought, "EXPIRED");
     await instance().drain();
 
@@ -497,7 +497,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     const buyer = await newAccount();
     const bought = await purchase(buyer);
     await claim(buyer, bought);
-    gateway.set(bought, "expired", false);
+    gateway.finish(bought);
     assert.equal(await claim(buyer, bought), "inactive");
     await creemPlan(buyer, "active");
     assert.equal((await plan(buyer))!.provider, "creem");
@@ -565,7 +565,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     const buyer = await newAccount();
     const bought = await purchase(buyer);
     await claim(buyer, bought);
-    gateway.set(bought, "expired", false);
+    gateway.finish(bought);
     await pool.query(
       "update billing_apple_subscriptions set next_check_at = now() where team_id = $1",
       [buyer.teamId],
@@ -585,7 +585,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     );
     assert.deepEqual(
       results.map((result) => result.outcome),
-      ["rejected", "rejected", "rejected", "rejected"],
+      ["rejected", "rejected", "rejected", "pending"],
     );
     assert.equal(await plan(buyer), null);
     assert.equal((await orders(buyer)).length, 0);
@@ -608,6 +608,208 @@ describe("Apple subscriptions on PostgreSQL", () => {
     ]);
     await pool.query(
       "delete from billing_webhook_events where provider = 'apple' and team_id is null",
+    );
+  });
+
+  test("a purchase Apple does not list yet is kept until it does", async () => {
+    const buyer = await newAccount();
+    const { appAccountToken } = await instance().purchaseIntent(buyer.teamId);
+    const bought = appleTransaction({
+      originalTransactionId: randomUUID(),
+      appAccountToken,
+    });
+    const event = () =>
+      pool
+        .query(
+          "select id, status, error_code from billing_webhook_events where external_subscription_id = $1",
+          [bought.originalTransactionId],
+        )
+        .then((result) => result.rows[0]);
+    const retry = async (attempts: number) => {
+      await pool.query(
+        "update billing_webhook_events set attempt_count = $2, updated_at = now() - interval '2 hours' where id = $1",
+        [(await event()).id, attempts],
+      );
+      await instance().drain();
+    };
+    await notify(bought, "SUBSCRIBED");
+    await instance().drain();
+    assert.equal(await claim(buyer, bought), "pending");
+    assert.equal((await event()).status, "failed");
+    assert.equal(alerts.length, 0);
+
+    gateway.set(bought);
+    await retry(1);
+    assert.equal((await event()).status, "processed");
+    assert.equal((await account(buyer)).planFamily, "individual_pro");
+
+    // One that never appears raises an alert, and is dropped after some days.
+    const ghost = appleTransaction({ originalTransactionId: randomUUID() });
+    bought.originalTransactionId = ghost.originalTransactionId;
+    await notify(ghost, "SUBSCRIBED");
+    await retry(4);
+    assert.equal((await event()).status, "failed");
+    assert.ok(
+      alerts.some((alert) => alert.alertKey === "billing:apple-notifications"),
+    );
+    await retry(99);
+    assert.deepEqual((await event()).status, "ignored");
+    await pool.query("delete from billing_webhook_events where id = $1", [
+      (await event()).id,
+    ]);
+  });
+
+  test("a period already paid is kept, and can be extended", async () => {
+    const buyer = await newAccount();
+    const bought = await purchase(buyer);
+    await claim(buyer, bought);
+    await pool.query(
+      "update billing_accounts set monthly_credits_balance = 7 where team_id = $1",
+      [buyer.teamId],
+    );
+    // Apple tries the renewal and fails while the paid period is still running.
+    for (const status of ["billing_retry", "grace_period", "active"] as const) {
+      gateway.set(bought, status);
+      assert.equal(await claim(buyer, bought), "active");
+      assert.equal((await account(buyer)).planFamily, "individual_pro");
+    }
+    const extended = gateway.set({
+      ...bought,
+      expiresAt: new Date(bought.expiresAt!.getTime() + 10 * DAY),
+    });
+    assert.equal(await claim(buyer, extended), "active");
+    const after = await account(buyer);
+    assert.equal(
+      (await plan(buyer))!.confirmedPeriodEnd,
+      extended.expiresAt!.toISOString(),
+    );
+    assert.equal(
+      new Date(after.cycleEndAt).getTime(),
+      extended.expiresAt!.getTime(),
+    );
+    assert.equal(after.monthlyCreditsBalance, 7);
+    assert.equal(await proGrants(buyer), 1);
+  });
+
+  test("an early renewal by another account leaves the running period alone", async () => {
+    const first = await newAccount();
+    const second = await newAccount();
+    const bought = await purchase(first);
+    await claim(first, bought);
+    const { appAccountToken } = await instance().purchaseIntent(second.teamId);
+    const renewal = gateway.set({
+      ...bought,
+      transactionId: randomUUID(),
+      appAccountToken,
+      purchasedAt: new Date(Date.now() + HOUR),
+      expiresAt: new Date(Date.now() + 31 * DAY),
+    });
+    assert.equal(await claim(second, renewal), "scheduled");
+    assert.equal((await account(first)).planFamily, "individual_pro");
+    assert.equal(
+      (await nextCheck(renewal))!.getTime(),
+      renewal.purchasedAt.getTime(),
+    );
+
+    gateway.set({ ...renewal, purchasedAt: new Date(Date.now() - 1_000) });
+    await pool.query(
+      "update billing_apple_subscriptions set next_check_at = now() where original_transaction_id = $1",
+      [bought.originalTransactionId],
+    );
+    await instance().drain();
+    assert.equal((await account(first)).planFamily, "individual_free");
+    assert.equal((await account(second)).planFamily, "individual_pro");
+  });
+
+  test("repeating one purchase neither floods Apple nor delays other buyers", async () => {
+    const noisy = await newAccount();
+    const other = await newAccount();
+    const repeated = await purchase(noisy);
+    const wanted = await purchase(other);
+    gateway.beforeAnswer = () =>
+      new Promise((resolve) => setTimeout(resolve, 100));
+    const service = instance();
+    const done: string[] = [];
+    const flood = Array.from({ length: 40 }, () =>
+      service
+        .claim([gateway.sign(repeated)], noisy)
+        .then(() => done.push("noisy")),
+    );
+    await Promise.all([
+      ...flood,
+      service
+        .claim([gateway.sign(wanted)], other)
+        .then(() => done.push("other")),
+    ]);
+    // One sync that started and at most one more shared by everybody else.
+    assert.ok(gateway.requests <= 3, `${gateway.requests} requests`);
+    assert.equal((await account(other)).planFamily, "individual_pro");
+  });
+
+  test("a report made while a sync is running is not answered from its result", async () => {
+    const buyer = await newAccount();
+    const bought = await purchase(buyer);
+    const service = instance();
+    let answered!: () => void;
+    const asked = new Promise<void>((resolve) => {
+      gateway.beforeAnswer = async () => {
+        gateway.beforeAnswer = undefined;
+        resolve();
+        await new Promise<void>((release) => (answered = release));
+      };
+    });
+    const first = service.sync("production", bought.originalTransactionId);
+    await asked;
+    const second = service.sync("production", bought.originalTransactionId);
+    answered();
+    await Promise.all([first, second]);
+    assert.equal(gateway.requests, 2);
+  });
+
+  test("a slow Apple ends the pass early and leaves the rest for the next", async () => {
+    const buyers = await Promise.all([newAccount(), newAccount()]);
+    for (const buyer of buyers)
+      await notify(await purchase(buyer), "SUBSCRIBED");
+    const realNow = Date.now;
+    gateway.beforeAnswer = async () => {
+      Date.now = () => realNow() + 31_000;
+    };
+    try {
+      await instance().drain();
+    } finally {
+      Date.now = realNow;
+    }
+    assert.equal(gateway.requests, 1);
+    gateway.beforeAnswer = undefined;
+    await instance().drain();
+    for (const buyer of buyers)
+      assert.equal((await account(buyer)).planFamily, "individual_pro");
+  });
+
+  test("a lost database connection fails the work without stopping the process", async () => {
+    const id = randomUUID();
+    const key = `apple:production:${id}`;
+    const unheard: unknown[] = [];
+    const listen = (error: unknown) => unheard.push(error);
+    process.on("uncaughtException", listen);
+    try {
+      await state.withLock("production", id, async () => {
+        const killed = await pool.query(
+          `select pg_terminate_backend(pid) from pg_locks
+           where locktype = 'advisory' and granted
+             and (classid::bigint << 32 | objid::bigint) = hashtextextended($1, 0)`,
+          [key],
+        );
+        assert.equal(killed.rows.length, 1);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+    } finally {
+      process.off("uncaughtException", listen);
+    }
+    assert.deepEqual(unheard, []);
+    assert.equal(
+      await state.withLock("production", id, async () => "ok"),
+      "ok",
     );
   });
 
