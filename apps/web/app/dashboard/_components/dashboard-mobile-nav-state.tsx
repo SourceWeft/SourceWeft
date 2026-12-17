@@ -2,13 +2,20 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
+import type { SettingsCenterTab } from "./dashboard-settings-center/types";
 
 export type DashboardMobileView = "main" | "me" | "observability";
 
+/** The settings sections the phone's Me page has. */
+export type MobileMePanel = Exclude<SettingsCenterTab, "local" | "browsers">;
+
 type DashboardMobileNavState = {
   view: DashboardMobileView;
+  /** The section the Me page starts on, or its list. */
+  mePanel: MobileMePanel | null;
   openMain: () => void;
   openMe: () => void;
+  openMePanel: (panel: MobileMePanel) => void;
   openObservability: () => void;
 };
 
@@ -21,6 +28,7 @@ export function DashboardMobileNavProvider({
   children: React.ReactNode;
 }) {
   const [view, setView] = React.useState<DashboardMobileView>("main");
+  const [mePanel, setMePanel] = React.useState<MobileMePanel | null>(null);
   const pathname = usePathname();
   // Opening a page or a conversation from the drawer leaves the Me page.
   React.useEffect(() => {
@@ -30,11 +38,19 @@ export function DashboardMobileNavProvider({
   const value = React.useMemo<DashboardMobileNavState>(
     () => ({
       view,
+      mePanel,
       openMain: () => setView("main"),
-      openMe: () => setView("me"),
+      openMe: () => {
+        setMePanel(null);
+        setView("me");
+      },
+      openMePanel: (panel) => {
+        setMePanel(panel);
+        setView("me");
+      },
       openObservability: () => setView("observability"),
     }),
-    [view],
+    [view, mePanel],
   );
 
   return (

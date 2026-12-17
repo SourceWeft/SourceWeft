@@ -34,14 +34,16 @@ import {
   TrustRulesPanel,
   UsagePanel,
   WorkspaceMembersPanel,
-  type SettingsCenterTab,
 } from "./dashboard-settings-center-modal";
 import {
   getMobileMeInitials,
   MobileMeAvatar,
   useMobileMeUser,
 } from "./dashboard-mobile-me-entry";
-import { useDashboardMobileNav } from "./dashboard-mobile-nav-state";
+import {
+  type MobileMePanel,
+  useDashboardMobileNav,
+} from "./dashboard-mobile-nav-state";
 import {
   getVisibleTeamOrganizations,
   useDashboardTeamSelector,
@@ -49,7 +51,6 @@ import {
 import { useWorkspaceLayout } from "./dashboard-workspace-layout";
 import { swipeBackProps } from "@/lib/left-edge-swipe";
 
-type MobileMePanel = Exclude<SettingsCenterTab, "local" | "browsers">;
 type IconComponent = React.ComponentType<{ className?: string }>;
 
 // Grouped like the iOS Settings app: one rounded card per group, a tinted
@@ -115,10 +116,10 @@ export function DashboardMobileMe() {
   const purchasesAllowed = usePurchasesAllowed();
   const user = useMobileMeUser();
   const { activeOrg, orgList } = useDashboardTeamSelector();
-  const { openMain, openObservability } = useDashboardMobileNav();
+  const { mePanel, openMain, openObservability } = useDashboardMobileNav();
   const { conversationsOpen, toggleConversations } = useWorkspaceLayout();
   const [activePanel, setActivePanel] = React.useState<MobileMePanel | null>(
-    null,
+    mePanel,
   );
   const [isSigningOut, setIsSigningOut] = React.useState(false);
   const [scope, setScope] = React.useState<"personal" | "team">(

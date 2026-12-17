@@ -22,6 +22,7 @@ import {
 } from "@sourceweft/ui-web/components/ui/scroll-area";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { trackWorkspaceCreated } from "../../lib/analytics-events";
+import { useTeamCreationAvailable } from "../../lib/billing-edition/capabilities";
 import { MAX_PINNED_THREADS } from "@sourceweft/contracts";
 import type { ThreadListItem } from "@sourceweft/contracts";
 import { contentClient, workspaceClient } from "../../lib/sdk";
@@ -31,6 +32,8 @@ import {
   setStoredDashboardWorkspaceId,
 } from "../../lib/dashboard-workspace-context";
 import { useDashboardChatState } from "./_components/dashboard-chat-state";
+import { useDashboardMobileNav } from "./_components/dashboard-mobile-nav-state";
+import { requestDashboardSettings } from "./_components/dashboard-settings-open";
 import { DashboardTeamSwitcher } from "./_components/dashboard-team-switcher";
 import {
   DashboardHomeOverviewPanelSkeleton,
@@ -557,6 +560,8 @@ function workspacesFromBootstrap(
 export default function DashboardPage() {
   const t = useTranslations("dashboardHome");
   const router = useRouter();
+  const teamCreationAvailable = useTeamCreationAvailable();
+  const { openMePanel } = useDashboardMobileNav();
   const dashboardState = useDashboardChatState();
   const resolvedOrganizationId = dashboardState.organizationId;
 
@@ -868,6 +873,13 @@ export default function DashboardPage() {
     }
   }
 
+  function handleAddTeam() {
+    // Phones have no settings dialog to take this: the Me page has the section.
+    if (!requestDashboardSettings("team")) {
+      openMePanel("team");
+    }
+  }
+
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/20">
       <header className="sticky top-0 z-10 shrink-0 border-b border-border/70 bg-background/95 backdrop-blur">
@@ -876,7 +888,7 @@ export default function DashboardPage() {
             <DashboardTeamSwitcher
               className="max-w-[48vw]"
               fallback={<DashboardHomeTeamSwitcherSkeleton />}
-              onAddTeam={() => router.push("/dashboard/settings")}
+              onAddTeam={teamCreationAvailable ? handleAddTeam : undefined}
               size="sm"
             />
           </div>

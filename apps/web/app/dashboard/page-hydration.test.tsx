@@ -54,6 +54,9 @@ vi.mock("./_components/dashboard-chat-state", () => ({
     switchWorkspace: vi.fn(),
   }),
 }));
+vi.mock("./_components/dashboard-mobile-nav-state", () => ({
+  useDashboardMobileNav: () => ({ openMePanel: vi.fn() }),
+}));
 vi.mock("./_components/dashboard-team-switcher", () => ({
   DashboardTeamSwitcher: () => null,
 }));
