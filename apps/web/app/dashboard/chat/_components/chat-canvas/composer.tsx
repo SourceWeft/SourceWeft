@@ -65,17 +65,11 @@ import {
 } from "@sourceweft/ui-web/components/ai-elements/prompt-input";
 import { ComposerScheduleButton } from "../../../scheduled/_components/composer-schedule-button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@sourceweft/ui-web/components/ui/dropdown-menu";
 import {
   Select,
@@ -109,6 +103,7 @@ import type { SourceItem } from "../source-types";
 import { ComposerDictationButton } from "./dictation/dictation-button";
 import { ComposerCaptureSlot } from "./composer-capture";
 import { ComposerMoreMenu } from "./composer-more-menu";
+import { ComposerOption, ComposerOptionsMenu } from "./composer-options-menu";
 import { ComposerCaptureButtons } from "./composer-capture-buttons";
 import { ComposerInsertSlot } from "./composer-insert";
 import { ComposerWebPageCards } from "./composer-web-pages";
@@ -1824,8 +1819,8 @@ function ComposerBody({
                     />
                   </span>
                 ) : null}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                <ComposerOptionsMenu
+                  trigger={
                     <PromptInputButton
                       className={cn(
                         "relative size-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -1855,322 +1850,525 @@ function ComposerBody({
                           : t("composer.options")}
                       </span>
                     </PromptInputButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64 p-1">
-                    <DropdownMenuLabel className="px-2 py-1.5 text-[11px] text-muted-foreground">
-                      {t("composer.options")}
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {unreachableMcpServers.length > 0 ? (
-                      <>
-                        <div
-                          className="space-y-1.5 px-2 py-1.5"
-                          data-testid="composer-mcp-unreachable"
-                          role="status"
-                        >
-                          {unreachableMcpServers.map((server) => {
-                            const installId = server.installId;
-                            const retryKey = installId ?? "";
-                            const canTurnOff =
-                              Boolean(onMcpSelectionChange) &&
-                              installId !== undefined &&
-                              selectedMcpInstallIds.includes(installId);
-                            return (
-                              <div
-                                className="flex min-w-0 items-center gap-2 text-xs"
-                                key={installId ?? server.name}
+                  }
+                >
+                  <DropdownMenuLabel className="px-2 py-1.5 text-[11px] text-muted-foreground">
+                    {t("composer.options")}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {unreachableMcpServers.length > 0 ? (
+                    <>
+                      <div
+                        className="space-y-1.5 px-2 py-1.5"
+                        data-testid="composer-mcp-unreachable"
+                        role="status"
+                      >
+                        {unreachableMcpServers.map((server) => {
+                          const installId = server.installId;
+                          const retryKey = installId ?? "";
+                          const canTurnOff =
+                            Boolean(onMcpSelectionChange) &&
+                            installId !== undefined &&
+                            selectedMcpInstallIds.includes(installId);
+                          return (
+                            <div
+                              className="flex min-w-0 items-center gap-2 text-xs"
+                              key={installId ?? server.name}
+                            >
+                              <Unplug className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-foreground">
+                                  {server.name}
+                                </span>
+                                <span className="block text-[11px] text-muted-foreground">
+                                  {mcpRetry[retryKey] === "failed"
+                                    ? t("composer.mcpUnreachable.stillDown")
+                                    : t("composer.mcpUnreachable.status")}
+                                </span>
+                              </span>
+                              {onRetryMcpServer && installId !== undefined ? (
+                                <button
+                                  className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
+                                  data-testid="composer-mcp-retry"
+                                  disabled={mcpRetry[retryKey] === "pending"}
+                                  onClick={() => retryMcp(installId)}
+                                  type="button"
+                                >
+                                  {mcpRetry[retryKey] === "pending"
+                                    ? t("composer.mcpUnreachable.retrying")
+                                    : t("composer.mcpUnreachable.retry")}
+                                </button>
+                              ) : null}
+                              {canTurnOff ? (
+                                <button
+                                  className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                  onClick={() =>
+                                    onMcpSelectionChange?.({
+                                      installIds: selectedMcpInstallIds.filter(
+                                        (id) => id !== installId,
+                                      ),
+                                      toolIds: selectedMcpToolIds,
+                                    })
+                                  }
+                                  type="button"
+                                >
+                                  {t("composer.mcpUnreachable.turnOff")}
+                                </button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                        <p className="text-[11px] text-muted-foreground">
+                          {t("composer.mcpUnreachable.retryHint")}
+                        </p>
+                      </div>
+                      <DropdownMenuSeparator />
+                    </>
+                  ) : null}
+                  {connectorTypes.map((connectorType) => {
+                    const toolNames = getConnectorAgentToolNames(connectorType);
+                    if (toolNames.length === 0) return null;
+                    const connectorEnabled =
+                      connectorToolsEnabled[connectorType] ?? true;
+                    const connectorChanged =
+                      connectorEnabled !== undefined && !connectorEnabled;
+                    const connectorSummary = connectorOptionSummary(
+                      connectorEnabled,
+                      resolvedConnectorIds[connectorType] ?? null,
+                      t,
+                    );
+                    const displayName =
+                      connectorType.charAt(0).toUpperCase() +
+                      connectorType.slice(1);
+                    const firstToolName = toolNames[0];
+                    return (
+                      <Fragment key={connectorType}>
+                        <ComposerOption
+                          id={`connector:${connectorType}`}
+                          label={
+                            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                              <PromptCommandIcon
+                                className="size-3.5 shrink-0"
+                                fallbackIconName="tool"
+                                {...(firstToolName
+                                  ? getPromptInputActionIcon(firstToolName)
+                                  : {})}
+                              />
+                              <span className="shrink-0">{displayName}</span>
+                              <span
+                                className={cn(
+                                  "ml-auto min-w-0 max-w-[108px] truncate text-right text-muted-foreground",
+                                  connectorChanged && "text-primary",
+                                )}
                               >
-                                <Unplug className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-foreground">
-                                    {server.name}
-                                  </span>
-                                  <span className="block text-[11px] text-muted-foreground">
-                                    {mcpRetry[retryKey] === "failed"
-                                      ? t("composer.mcpUnreachable.stillDown")
-                                      : t("composer.mcpUnreachable.status")}
-                                  </span>
-                                </span>
-                                {onRetryMcpServer && installId !== undefined ? (
-                                  <button
-                                    className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-60"
-                                    data-testid="composer-mcp-retry"
-                                    disabled={mcpRetry[retryKey] === "pending"}
-                                    onClick={() => retryMcp(installId)}
-                                    type="button"
-                                  >
-                                    {mcpRetry[retryKey] === "pending"
-                                      ? t("composer.mcpUnreachable.retrying")
-                                      : t("composer.mcpUnreachable.retry")}
-                                  </button>
-                                ) : null}
-                                {canTurnOff ? (
-                                  <button
-                                    className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    onClick={() =>
-                                      onMcpSelectionChange?.({
-                                        installIds:
-                                          selectedMcpInstallIds.filter(
-                                            (id) => id !== installId,
-                                          ),
-                                        toolIds: selectedMcpToolIds,
-                                      })
-                                    }
-                                    type="button"
-                                  >
-                                    {t("composer.mcpUnreachable.turnOff")}
-                                  </button>
-                                ) : null}
+                                {connectorSummary}
+                              </span>
+                            </span>
+                          }
+                          panelClassName="w-64 p-3"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-foreground">
+                                  {t("composer.connectorTools", {
+                                    name: displayName,
+                                  })}
+                                </div>
                               </div>
-                            );
-                          })}
-                          <p className="text-[11px] text-muted-foreground">
-                            {t("composer.mcpUnreachable.retryHint")}
-                          </p>
-                        </div>
+                              <Switch
+                                checked={connectorEnabled}
+                                onCheckedChange={(checked) =>
+                                  updateConnectorToolsEnabled(
+                                    connectorType,
+                                    Boolean(checked),
+                                  )
+                                }
+                                size="sm"
+                              />
+                            </div>
+                            <div className="flex items-center justify-between border-border/60 border-t pt-2">
+                              <span className="truncate text-[11px] text-muted-foreground">
+                                {connectorSummary}
+                              </span>
+                              <button
+                                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                onClick={() =>
+                                  updateConnectorToolsEnabled(
+                                    connectorType,
+                                    true,
+                                  )
+                                }
+                                type="button"
+                              >
+                                <RotateCcw className="size-3" />
+                                {t("composer.reset")}
+                              </button>
+                            </div>
+                          </div>
+                        </ComposerOption>
                         <DropdownMenuSeparator />
-                      </>
-                    ) : null}
-                    {connectorTypes.map((connectorType) => {
-                      const toolNames =
-                        getConnectorAgentToolNames(connectorType);
-                      if (toolNames.length === 0) return null;
-                      const connectorEnabled =
-                        connectorToolsEnabled[connectorType] ?? true;
-                      const connectorChanged =
-                        connectorEnabled !== undefined && !connectorEnabled;
-                      const connectorSummary = connectorOptionSummary(
-                        connectorEnabled,
-                        resolvedConnectorIds[connectorType] ?? null,
-                        t,
-                      );
-                      const displayName =
-                        connectorType.charAt(0).toUpperCase() +
-                        connectorType.slice(1);
-                      const firstToolName = toolNames[0];
-                      return (
-                        <Fragment key={connectorType}>
-                          <DropdownMenuSub>
-                            <DropdownMenuSubTrigger className="h-9 min-w-0 overflow-hidden rounded-lg px-2 text-xs whitespace-nowrap">
-                              <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                                <PromptCommandIcon
-                                  className="size-3.5 shrink-0"
-                                  fallbackIconName="tool"
-                                  {...(firstToolName
-                                    ? getPromptInputActionIcon(firstToolName)
-                                    : {})}
-                                />
-                                <span className="shrink-0">{displayName}</span>
-                                <span
-                                  className={cn(
-                                    "ml-auto min-w-0 max-w-[108px] truncate text-right text-muted-foreground",
-                                    connectorChanged && "text-primary",
-                                  )}
-                                >
-                                  {connectorSummary}
-                                </span>
+                      </Fragment>
+                    );
+                  })}
+                  {visibleCapabilityTools.map((tool) => {
+                    const toolOptions = tool.options.filter(
+                      (option) => option.target?.path,
+                    );
+                    const overrides =
+                      capabilityOptionOverrides[tool.toolName] ?? {};
+                    const changedCount = Object.values(overrides).filter(
+                      (value) => value !== undefined,
+                    ).length;
+                    const toolEnabled = getCapabilityToolEnabled(tool);
+                    const toolToggleChanged =
+                      capabilityToolEnabledOverrides[tool.toolName] !==
+                        undefined ||
+                      toolEnabled !==
+                        isAgentToolEnabledByDefault(tool.toolName);
+                    const summary = !toolEnabled
+                      ? t("composer.off")
+                      : changedCount > 0
+                        ? t("composer.changed", { count: changedCount })
+                        : capabilityToolEnabledOverrides[tool.toolName] === true
+                          ? t("composer.on")
+                          : t("composer.default");
+                    const toolChanged = changedCount > 0 || toolToggleChanged;
+                    return (
+                      <Fragment key={tool.id}>
+                        <ComposerOption
+                          id={`tool:${tool.id}`}
+                          label={
+                            <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                              <PromptCommandIcon
+                                className="size-3.5 shrink-0"
+                                fallbackIconName="tool"
+                                {...getPromptInputActionIcon(tool.toolName)}
+                              />
+                              <span className="min-w-0 shrink truncate">
+                                {tool.title}
                               </span>
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent className="w-64 p-3">
-                              <div className="space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-medium text-foreground">
-                                      {t("composer.connectorTools", {
-                                        name: displayName,
-                                      })}
-                                    </div>
-                                  </div>
-                                  <Switch
-                                    checked={connectorEnabled}
-                                    onCheckedChange={(checked) =>
-                                      updateConnectorToolsEnabled(
-                                        connectorType,
-                                        Boolean(checked),
-                                      )
-                                    }
-                                    size="sm"
-                                  />
+                              <span
+                                className={cn(
+                                  "ml-auto min-w-0 max-w-[96px] truncate text-right text-muted-foreground",
+                                  toolChanged && "text-primary",
+                                )}
+                              >
+                                {summary}
+                              </span>
+                            </span>
+                          }
+                          panelClassName="w-80 p-3"
+                        >
+                          <div className="space-y-3">
+                            <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5">
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-foreground">
+                                  {t("composer.enableTool")}
                                 </div>
-                                <div className="flex items-center justify-between border-border/60 border-t pt-2">
-                                  <span className="truncate text-[11px] text-muted-foreground">
-                                    {connectorSummary}
-                                  </span>
-                                  <button
-                                    className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    onClick={() =>
-                                      updateConnectorToolsEnabled(
-                                        connectorType,
-                                        true,
-                                      )
-                                    }
-                                    type="button"
-                                  >
-                                    <RotateCcw className="size-3" />
-                                    {t("composer.reset")}
-                                  </button>
+                                <div className="truncate text-[11px] text-muted-foreground">
+                                  {tool.description}
                                 </div>
                               </div>
-                            </DropdownMenuSubContent>
-                          </DropdownMenuSub>
-                          <DropdownMenuSeparator />
-                        </Fragment>
-                      );
-                    })}
-                    {visibleCapabilityTools.map((tool) => {
-                      const toolOptions = tool.options.filter(
-                        (option) => option.target?.path,
-                      );
-                      const overrides =
-                        capabilityOptionOverrides[tool.toolName] ?? {};
-                      const changedCount = Object.values(overrides).filter(
-                        (value) => value !== undefined,
-                      ).length;
-                      const toolEnabled = getCapabilityToolEnabled(tool);
-                      const toolToggleChanged =
-                        capabilityToolEnabledOverrides[tool.toolName] !==
-                          undefined ||
-                        toolEnabled !==
-                          isAgentToolEnabledByDefault(tool.toolName);
-                      const summary = !toolEnabled
-                        ? t("composer.off")
-                        : changedCount > 0
-                          ? t("composer.changed", { count: changedCount })
-                          : capabilityToolEnabledOverrides[tool.toolName] ===
-                              true
-                            ? t("composer.on")
-                            : t("composer.default");
-                      const toolChanged = changedCount > 0 || toolToggleChanged;
-                      return (
-                        <Fragment key={tool.id}>
-                          <DropdownMenuSub>
-                            <DropdownMenuSubTrigger className="h-9 min-w-0 overflow-hidden rounded-lg px-2 text-xs whitespace-nowrap">
-                              <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                                <PromptCommandIcon
-                                  className="size-3.5 shrink-0"
-                                  fallbackIconName="tool"
-                                  {...getPromptInputActionIcon(tool.toolName)}
-                                />
-                                <span className="min-w-0 shrink truncate">
-                                  {tool.title}
-                                </span>
-                                <span
-                                  className={cn(
-                                    "ml-auto min-w-0 max-w-[96px] truncate text-right text-muted-foreground",
-                                    toolChanged && "text-primary",
-                                  )}
-                                >
-                                  {summary}
-                                </span>
+                              <Switch
+                                checked={toolEnabled}
+                                onCheckedChange={(checked) =>
+                                  updateCapabilityToolEnabled(
+                                    tool,
+                                    Boolean(checked),
+                                  )
+                                }
+                                size="sm"
+                              />
+                            </div>
+                            {toolOptions.length > 0 ? (
+                              <div
+                                className={cn(
+                                  "space-y-2",
+                                  !toolEnabled && "opacity-60",
+                                )}
+                              >
+                                {toolOptions.map((option) => {
+                                  const value = getCapabilityOptionValue(
+                                    tool,
+                                    option,
+                                  );
+                                  const values =
+                                    getComposerOptionValues(option);
+                                  const optionChanged =
+                                    overrides[option.id] !== undefined;
+                                  const valueLabel = capabilityOptionValueLabel(
+                                    option,
+                                    value,
+                                    t,
+                                  );
+                                  if (option.valueType === "boolean") {
+                                    return (
+                                      <div
+                                        className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
+                                        key={option.id}
+                                        title={option.description}
+                                      >
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                          <span
+                                            className={cn(
+                                              "min-w-0 truncate text-xs font-medium text-foreground",
+                                              optionChanged && "text-primary",
+                                            )}
+                                          >
+                                            {option.title}
+                                          </span>
+                                          {optionChanged ? (
+                                            <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                                          ) : null}
+                                        </div>
+                                        <Switch
+                                          checked={value === true}
+                                          disabled={!toolEnabled}
+                                          onCheckedChange={(checked) =>
+                                            updateCapabilityOption(
+                                              tool,
+                                              option,
+                                              Boolean(checked),
+                                            )
+                                          }
+                                          size="sm"
+                                        />
+                                      </div>
+                                    );
+                                  }
+                                  if (values.length === 0) {
+                                    return (
+                                      <div
+                                        className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
+                                        key={option.id}
+                                        title={option.description}
+                                      >
+                                        <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+                                          {option.title}
+                                        </span>
+                                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                                          {t("composer.unavailable")}
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+                                  const selectedValueKey = values
+                                    .map((candidate) =>
+                                      capabilityOptionValueKey(candidate.value),
+                                    )
+                                    .includes(capabilityOptionValueKey(value))
+                                    ? capabilityOptionValueKey(value)
+                                    : undefined;
+                                  return (
+                                    <div
+                                      className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
+                                      key={option.id}
+                                      title={option.description}
+                                    >
+                                      <div className="flex min-w-0 items-center gap-1.5">
+                                        <span
+                                          className={cn(
+                                            "min-w-0 truncate text-xs font-medium text-foreground",
+                                            optionChanged && "text-primary",
+                                          )}
+                                        >
+                                          {option.title}
+                                        </span>
+                                        {optionChanged ? (
+                                          <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                                        ) : null}
+                                      </div>
+                                      <Select
+                                        disabled={!toolEnabled}
+                                        onValueChange={(nextValue) => {
+                                          const selected = values.find(
+                                            (candidate) =>
+                                              capabilityOptionValueKey(
+                                                candidate.value,
+                                              ) === nextValue,
+                                          );
+                                          if (!selected) {
+                                            return;
+                                          }
+                                          updateCapabilityOption(
+                                            tool,
+                                            option,
+                                            selected.value,
+                                          );
+                                        }}
+                                        value={selectedValueKey}
+                                      >
+                                        <SelectTrigger
+                                          className={cn(
+                                            "h-7 w-[116px] rounded-md text-xs",
+                                            optionChanged &&
+                                              "border-primary/50 text-primary",
+                                          )}
+                                          size="sm"
+                                        >
+                                          <SelectValue
+                                            placeholder={valueLabel}
+                                          />
+                                        </SelectTrigger>
+                                        <SelectContent className="max-h-64">
+                                          {values.map((candidate) => (
+                                            <SelectItem
+                                              className="text-xs"
+                                              key={capabilityOptionValueKey(
+                                                candidate.value,
+                                              )}
+                                              value={capabilityOptionValueKey(
+                                                candidate.value,
+                                              )}
+                                            >
+                                              {candidate.label ??
+                                                String(candidate.value)}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="rounded-lg bg-muted/40 px-2 py-2 text-[11px] text-muted-foreground">
+                                {t("composer.noConfigurableOptions")}
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between border-border/60 border-t pt-2">
+                              <span className="truncate text-[11px] text-muted-foreground">
+                                {summary}
                               </span>
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent className="w-80 p-3">
+                              <button
+                                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                onClick={() => {
+                                  resetCapabilityToolEnabled(tool);
+                                  resetCapabilityToolOptions(tool);
+                                }}
+                                type="button"
+                              >
+                                <RotateCcw className="size-3" />
+                                {t("composer.reset")}
+                              </button>
+                            </div>
+                          </div>
+                        </ComposerOption>
+                        <DropdownMenuSeparator />
+                      </Fragment>
+                    );
+                  })}
+                  {builtinSkillsWithOptions.length > 0 ? (
+                    <>
+                      {builtinSkillsWithOptions.map((skill) => {
+                        const options = skill.options ?? [];
+                        const overrides = skillOptionOverrides[skill.id] ?? {};
+                        const changedCount = Object.values(overrides).filter(
+                          (value) => value !== undefined,
+                        ).length;
+                        const skillEnabled = effectiveSelectedSkillIdSet.has(
+                          skill.id,
+                        );
+                        const skillUnavailable = !isSkillViable(
+                          skill,
+                          disabledToolNameSet,
+                        );
+                        const summary = !skillEnabled
+                          ? t("composer.off")
+                          : changedCount > 0
+                            ? t("composer.changed", { count: changedCount })
+                            : t("composer.default");
+                        const skillChanged = changedCount > 0;
+                        const skillCommandIcon =
+                          capabilitySkillCommandBySkillId.get(skill.id);
+                        return (
+                          <Fragment key={skill.id}>
+                            <ComposerOption
+                              id={`skill:${skill.id}`}
+                              label={
+                                <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                                  <PromptCommandIcon
+                                    className={cn(
+                                      "size-3.5 shrink-0 text-muted-foreground",
+                                      skillEnabled && "text-primary",
+                                    )}
+                                    fallbackIconName="skill"
+                                    {...getCapabilityCommandIcon(
+                                      skillCommandIcon,
+                                    )}
+                                  />
+                                  <span
+                                    className={cn(
+                                      "min-w-0 shrink truncate",
+                                      skillUnavailable &&
+                                        "text-muted-foreground",
+                                    )}
+                                  >
+                                    {skill.displayName}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      "ml-auto min-w-0 max-w-[96px] truncate text-right text-muted-foreground",
+                                      skillChanged && "text-primary",
+                                    )}
+                                  >
+                                    {summary}
+                                  </span>
+                                </span>
+                              }
+                              panelClassName="w-80 p-3"
+                            >
                               <div className="space-y-3">
                                 <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5">
                                   <div className="min-w-0">
                                     <div className="text-xs font-medium text-foreground">
-                                      {t("composer.enableTool")}
+                                      {t("composer.enableSkill")}
                                     </div>
                                     <div className="truncate text-[11px] text-muted-foreground">
-                                      {tool.description}
+                                      {skill.description}
                                     </div>
                                   </div>
                                   <Switch
-                                    checked={toolEnabled}
+                                    checked={skillEnabled}
+                                    disabled={
+                                      !onSkillSelectionChange ||
+                                      skillUnavailable
+                                    }
                                     onCheckedChange={(checked) =>
-                                      updateCapabilityToolEnabled(
-                                        tool,
+                                      updateSkillSelected(
+                                        skill,
                                         Boolean(checked),
                                       )
                                     }
                                     size="sm"
                                   />
                                 </div>
-                                {toolOptions.length > 0 ? (
-                                  <div
-                                    className={cn(
-                                      "space-y-2",
-                                      !toolEnabled && "opacity-60",
-                                    )}
-                                  >
-                                    {toolOptions.map((option) => {
-                                      const value = getCapabilityOptionValue(
-                                        tool,
+                                <div
+                                  className={cn(
+                                    "space-y-2",
+                                    (!skillEnabled || skillUnavailable) &&
+                                      "opacity-60",
+                                  )}
+                                >
+                                  {options.map((option) => {
+                                    const value = getSkillOptionValue(
+                                      skill,
+                                      option,
+                                    );
+                                    const values =
+                                      getComposerOptionValues(option);
+                                    const optionChanged =
+                                      overrides[option.id] !== undefined;
+                                    const valueLabel =
+                                      capabilityOptionValueLabel(
                                         option,
+                                        value,
+                                        t,
                                       );
-                                      const values =
-                                        getComposerOptionValues(option);
-                                      const optionChanged =
-                                        overrides[option.id] !== undefined;
-                                      const valueLabel =
-                                        capabilityOptionValueLabel(
-                                          option,
-                                          value,
-                                          t,
-                                        );
-                                      if (option.valueType === "boolean") {
-                                        return (
-                                          <div
-                                            className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
-                                            key={option.id}
-                                            title={option.description}
-                                          >
-                                            <div className="flex min-w-0 items-center gap-1.5">
-                                              <span
-                                                className={cn(
-                                                  "min-w-0 truncate text-xs font-medium text-foreground",
-                                                  optionChanged &&
-                                                    "text-primary",
-                                                )}
-                                              >
-                                                {option.title}
-                                              </span>
-                                              {optionChanged ? (
-                                                <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                                              ) : null}
-                                            </div>
-                                            <Switch
-                                              checked={value === true}
-                                              disabled={!toolEnabled}
-                                              onCheckedChange={(checked) =>
-                                                updateCapabilityOption(
-                                                  tool,
-                                                  option,
-                                                  Boolean(checked),
-                                                )
-                                              }
-                                              size="sm"
-                                            />
-                                          </div>
-                                        );
-                                      }
-                                      if (values.length === 0) {
-                                        return (
-                                          <div
-                                            className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
-                                            key={option.id}
-                                            title={option.description}
-                                          >
-                                            <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-                                              {option.title}
-                                            </span>
-                                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                                              {t("composer.unavailable")}
-                                            </span>
-                                          </div>
-                                        );
-                                      }
-                                      const selectedValueKey = values
-                                        .map((candidate) =>
-                                          capabilityOptionValueKey(
-                                            candidate.value,
-                                          ),
-                                        )
-                                        .includes(
-                                          capabilityOptionValueKey(value),
-                                        )
-                                        ? capabilityOptionValueKey(value)
-                                        : undefined;
+                                    const disabled =
+                                      !skillEnabled || skillUnavailable;
+                                    if (option.valueType === "boolean") {
                                       return (
                                         <div
                                           className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
@@ -2190,74 +2388,125 @@ function ComposerBody({
                                               <span className="size-1.5 shrink-0 rounded-full bg-primary" />
                                             ) : null}
                                           </div>
-                                          <Select
-                                            disabled={!toolEnabled}
-                                            onValueChange={(nextValue) => {
-                                              const selected = values.find(
-                                                (candidate) =>
-                                                  capabilityOptionValueKey(
-                                                    candidate.value,
-                                                  ) === nextValue,
-                                              );
-                                              if (!selected) {
-                                                return;
-                                              }
-                                              updateCapabilityOption(
-                                                tool,
+                                          <Switch
+                                            checked={value === true}
+                                            disabled={disabled}
+                                            onCheckedChange={(checked) =>
+                                              updateSkillOption(
+                                                skill,
                                                 option,
-                                                selected.value,
-                                              );
-                                            }}
-                                            value={selectedValueKey}
-                                          >
-                                            <SelectTrigger
-                                              className={cn(
-                                                "h-7 w-[116px] rounded-md text-xs",
-                                                optionChanged &&
-                                                  "border-primary/50 text-primary",
-                                              )}
-                                              size="sm"
-                                            >
-                                              <SelectValue
-                                                placeholder={valueLabel}
-                                              />
-                                            </SelectTrigger>
-                                            <SelectContent className="max-h-64">
-                                              {values.map((candidate) => (
-                                                <SelectItem
-                                                  className="text-xs"
-                                                  key={capabilityOptionValueKey(
-                                                    candidate.value,
-                                                  )}
-                                                  value={capabilityOptionValueKey(
-                                                    candidate.value,
-                                                  )}
-                                                >
-                                                  {candidate.label ??
-                                                    String(candidate.value)}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
+                                                Boolean(checked),
+                                              )
+                                            }
+                                            size="sm"
+                                          />
                                         </div>
                                       );
-                                    })}
-                                  </div>
-                                ) : (
-                                  <div className="rounded-lg bg-muted/40 px-2 py-2 text-[11px] text-muted-foreground">
-                                    {t("composer.noConfigurableOptions")}
-                                  </div>
-                                )}
+                                    }
+                                    if (values.length === 0) {
+                                      return (
+                                        <div
+                                          className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
+                                          key={option.id}
+                                          title={option.description}
+                                        >
+                                          <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
+                                            {option.title}
+                                          </span>
+                                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                                            {t("composer.unavailable")}
+                                          </span>
+                                        </div>
+                                      );
+                                    }
+                                    const selectedValueKey = values
+                                      .map((candidate) =>
+                                        capabilityOptionValueKey(
+                                          candidate.value,
+                                        ),
+                                      )
+                                      .includes(capabilityOptionValueKey(value))
+                                      ? capabilityOptionValueKey(value)
+                                      : undefined;
+                                    return (
+                                      <div
+                                        className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
+                                        key={option.id}
+                                        title={option.description}
+                                      >
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                          <span
+                                            className={cn(
+                                              "min-w-0 truncate text-xs font-medium text-foreground",
+                                              optionChanged && "text-primary",
+                                            )}
+                                          >
+                                            {option.title}
+                                          </span>
+                                          {optionChanged ? (
+                                            <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                                          ) : null}
+                                        </div>
+                                        <Select
+                                          disabled={disabled}
+                                          onValueChange={(nextValue) => {
+                                            const selected = values.find(
+                                              (candidate) =>
+                                                capabilityOptionValueKey(
+                                                  candidate.value,
+                                                ) === nextValue,
+                                            );
+                                            if (!selected) {
+                                              return;
+                                            }
+                                            updateSkillOption(
+                                              skill,
+                                              option,
+                                              selected.value,
+                                            );
+                                          }}
+                                          value={selectedValueKey}
+                                        >
+                                          <SelectTrigger
+                                            className={cn(
+                                              "h-7 w-[116px] rounded-md text-xs",
+                                              optionChanged &&
+                                                "border-primary/50 text-primary",
+                                            )}
+                                            size="sm"
+                                          >
+                                            <SelectValue
+                                              placeholder={valueLabel}
+                                            />
+                                          </SelectTrigger>
+                                          <SelectContent className="max-h-64">
+                                            {values.map((candidate) => (
+                                              <SelectItem
+                                                className="text-xs"
+                                                key={capabilityOptionValueKey(
+                                                  candidate.value,
+                                                )}
+                                                value={capabilityOptionValueKey(
+                                                  candidate.value,
+                                                )}
+                                              >
+                                                {candidate.label ??
+                                                  String(candidate.value)}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                                 <div className="flex items-center justify-between border-border/60 border-t pt-2">
                                   <span className="truncate text-[11px] text-muted-foreground">
                                     {summary}
                                   </span>
                                   <button
                                     className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                    onClick={() => {
-                                      resetCapabilityToolEnabled(tool);
-                                      resetCapabilityToolOptions(tool);
-                                    }}
+                                    onClick={() => resetSkillOptions(skill)}
                                     type="button"
                                   >
                                     <RotateCcw className="size-3" />
@@ -2265,365 +2514,100 @@ function ComposerBody({
                                   </button>
                                 </div>
                               </div>
-                            </DropdownMenuSubContent>
-                          </DropdownMenuSub>
-                          <DropdownMenuSeparator />
-                        </Fragment>
-                      );
-                    })}
-                    {builtinSkillsWithOptions.length > 0 ? (
-                      <>
-                        {builtinSkillsWithOptions.map((skill) => {
-                          const options = skill.options ?? [];
-                          const overrides =
-                            skillOptionOverrides[skill.id] ?? {};
-                          const changedCount = Object.values(overrides).filter(
-                            (value) => value !== undefined,
-                          ).length;
-                          const skillEnabled = effectiveSelectedSkillIdSet.has(
-                            skill.id,
-                          );
-                          const skillUnavailable = !isSkillViable(
-                            skill,
-                            disabledToolNameSet,
-                          );
-                          const summary = !skillEnabled
-                            ? t("composer.off")
-                            : changedCount > 0
-                              ? t("composer.changed", { count: changedCount })
-                              : t("composer.default");
-                          const skillChanged = changedCount > 0;
-                          const skillCommandIcon =
-                            capabilitySkillCommandBySkillId.get(skill.id);
-                          return (
-                            <Fragment key={skill.id}>
-                              <DropdownMenuSub>
-                                <DropdownMenuSubTrigger className="h-9 min-w-0 overflow-hidden rounded-lg px-2 text-xs whitespace-nowrap">
-                                  <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                                    <PromptCommandIcon
-                                      className={cn(
-                                        "size-3.5 shrink-0 text-muted-foreground",
-                                        skillEnabled && "text-primary",
-                                      )}
-                                      fallbackIconName="skill"
-                                      {...getCapabilityCommandIcon(
-                                        skillCommandIcon,
-                                      )}
-                                    />
-                                    <span
-                                      className={cn(
-                                        "min-w-0 shrink truncate",
-                                        skillUnavailable &&
-                                          "text-muted-foreground",
-                                      )}
-                                    >
-                                      {skill.displayName}
-                                    </span>
-                                    <span
-                                      className={cn(
-                                        "ml-auto min-w-0 max-w-[96px] truncate text-right text-muted-foreground",
-                                        skillChanged && "text-primary",
-                                      )}
-                                    >
-                                      {summary}
-                                    </span>
-                                  </span>
-                                </DropdownMenuSubTrigger>
-                                <DropdownMenuSubContent className="w-80 p-3">
-                                  <div className="space-y-3">
-                                    <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5">
-                                      <div className="min-w-0">
-                                        <div className="text-xs font-medium text-foreground">
-                                          {t("composer.enableSkill")}
-                                        </div>
-                                        <div className="truncate text-[11px] text-muted-foreground">
-                                          {skill.description}
-                                        </div>
-                                      </div>
-                                      <Switch
-                                        checked={skillEnabled}
-                                        disabled={
-                                          !onSkillSelectionChange ||
-                                          skillUnavailable
-                                        }
-                                        onCheckedChange={(checked) =>
-                                          updateSkillSelected(
-                                            skill,
-                                            Boolean(checked),
-                                          )
-                                        }
-                                        size="sm"
-                                      />
-                                    </div>
-                                    <div
-                                      className={cn(
-                                        "space-y-2",
-                                        (!skillEnabled || skillUnavailable) &&
-                                          "opacity-60",
-                                      )}
-                                    >
-                                      {options.map((option) => {
-                                        const value = getSkillOptionValue(
-                                          skill,
-                                          option,
-                                        );
-                                        const values =
-                                          getComposerOptionValues(option);
-                                        const optionChanged =
-                                          overrides[option.id] !== undefined;
-                                        const valueLabel =
-                                          capabilityOptionValueLabel(
-                                            option,
-                                            value,
-                                            t,
-                                          );
-                                        const disabled =
-                                          !skillEnabled || skillUnavailable;
-                                        if (option.valueType === "boolean") {
-                                          return (
-                                            <div
-                                              className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
-                                              key={option.id}
-                                              title={option.description}
-                                            >
-                                              <div className="flex min-w-0 items-center gap-1.5">
-                                                <span
-                                                  className={cn(
-                                                    "min-w-0 truncate text-xs font-medium text-foreground",
-                                                    optionChanged &&
-                                                      "text-primary",
-                                                  )}
-                                                >
-                                                  {option.title}
-                                                </span>
-                                                {optionChanged ? (
-                                                  <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                                                ) : null}
-                                              </div>
-                                              <Switch
-                                                checked={value === true}
-                                                disabled={disabled}
-                                                onCheckedChange={(checked) =>
-                                                  updateSkillOption(
-                                                    skill,
-                                                    option,
-                                                    Boolean(checked),
-                                                  )
-                                                }
-                                                size="sm"
-                                              />
-                                            </div>
-                                          );
-                                        }
-                                        if (values.length === 0) {
-                                          return (
-                                            <div
-                                              className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
-                                              key={option.id}
-                                              title={option.description}
-                                            >
-                                              <span className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-                                                {option.title}
-                                              </span>
-                                              <span className="shrink-0 text-[11px] text-muted-foreground">
-                                                {t("composer.unavailable")}
-                                              </span>
-                                            </div>
-                                          );
-                                        }
-                                        const selectedValueKey = values
-                                          .map((candidate) =>
-                                            capabilityOptionValueKey(
-                                              candidate.value,
-                                            ),
-                                          )
-                                          .includes(
-                                            capabilityOptionValueKey(value),
-                                          )
-                                          ? capabilityOptionValueKey(value)
-                                          : undefined;
-                                        return (
-                                          <div
-                                            className="flex min-h-9 items-center justify-between gap-3 rounded-lg px-2 py-1.5"
-                                            key={option.id}
-                                            title={option.description}
-                                          >
-                                            <div className="flex min-w-0 items-center gap-1.5">
-                                              <span
-                                                className={cn(
-                                                  "min-w-0 truncate text-xs font-medium text-foreground",
-                                                  optionChanged &&
-                                                    "text-primary",
-                                                )}
-                                              >
-                                                {option.title}
-                                              </span>
-                                              {optionChanged ? (
-                                                <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                                              ) : null}
-                                            </div>
-                                            <Select
-                                              disabled={disabled}
-                                              onValueChange={(nextValue) => {
-                                                const selected = values.find(
-                                                  (candidate) =>
-                                                    capabilityOptionValueKey(
-                                                      candidate.value,
-                                                    ) === nextValue,
-                                                );
-                                                if (!selected) {
-                                                  return;
-                                                }
-                                                updateSkillOption(
-                                                  skill,
-                                                  option,
-                                                  selected.value,
-                                                );
-                                              }}
-                                              value={selectedValueKey}
-                                            >
-                                              <SelectTrigger
-                                                className={cn(
-                                                  "h-7 w-[116px] rounded-md text-xs",
-                                                  optionChanged &&
-                                                    "border-primary/50 text-primary",
-                                                )}
-                                                size="sm"
-                                              >
-                                                <SelectValue
-                                                  placeholder={valueLabel}
-                                                />
-                                              </SelectTrigger>
-                                              <SelectContent className="max-h-64">
-                                                {values.map((candidate) => (
-                                                  <SelectItem
-                                                    className="text-xs"
-                                                    key={capabilityOptionValueKey(
-                                                      candidate.value,
-                                                    )}
-                                                    value={capabilityOptionValueKey(
-                                                      candidate.value,
-                                                    )}
-                                                  >
-                                                    {candidate.label ??
-                                                      String(candidate.value)}
-                                                  </SelectItem>
-                                                ))}
-                                              </SelectContent>
-                                            </Select>
-                                          </div>
-                                        );
-                                      })}
-                                    </div>
-                                    <div className="flex items-center justify-between border-border/60 border-t pt-2">
-                                      <span className="truncate text-[11px] text-muted-foreground">
-                                        {summary}
-                                      </span>
-                                      <button
-                                        className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                                        onClick={() => resetSkillOptions(skill)}
-                                        type="button"
-                                      >
-                                        <RotateCcw className="size-3" />
-                                        {t("composer.reset")}
-                                      </button>
-                                    </div>
-                                  </div>
-                                </DropdownMenuSubContent>
-                              </DropdownMenuSub>
-                              <DropdownMenuSeparator />
-                            </Fragment>
-                          );
-                        })}
-                      </>
-                    ) : null}
-                    {supportsThinking && supportedThinkingEfforts.length > 0 ? (
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger className="h-9 min-w-0 overflow-hidden rounded-lg px-2 text-xs whitespace-nowrap">
-                          <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-                            <Brain className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="shrink-0">
-                              {t("composer.thinking")}
-                            </span>
-                            <span className="ml-auto min-w-0 max-w-[108px] truncate text-right text-muted-foreground">
-                              {selectedThinkingValue === "off"
-                                ? t("composer.off")
-                                : selectedThinkingValue === "auto"
-                                  ? t("composer.auto")
-                                  : t(
-                                      `composer.thinkingEffort.${selectedThinkingValue}`,
-                                    )}
-                            </span>
+                            </ComposerOption>
+                            <DropdownMenuSeparator />
+                          </Fragment>
+                        );
+                      })}
+                    </>
+                  ) : null}
+                  {supportsThinking && supportedThinkingEfforts.length > 0 ? (
+                    <ComposerOption
+                      id="thinking"
+                      label={
+                        <span className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+                          <Brain className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="shrink-0">
+                            {t("composer.thinking")}
                           </span>
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent className="w-36 p-1">
-                          <DropdownMenuRadioGroup
-                            onValueChange={(value) => {
-                              if (value === "off") {
-                                updateThinkingSettings({
-                                  ...(activeThinkingSettings ?? {
-                                    mode: "auto" as const,
-                                    effort: "medium" as const,
-                                  }),
-                                  mode: "off",
-                                });
-                                return;
-                              }
+                          <span className="ml-auto min-w-0 max-w-[108px] truncate text-right text-muted-foreground">
+                            {selectedThinkingValue === "off"
+                              ? t("composer.off")
+                              : selectedThinkingValue === "auto"
+                                ? t("composer.auto")
+                                : t(
+                                    `composer.thinkingEffort.${selectedThinkingValue}`,
+                                  )}
+                          </span>
+                        </span>
+                      }
+                      panelClassName="w-36 p-1"
+                    >
+                      <DropdownMenuRadioGroup
+                        onValueChange={(value) => {
+                          if (value === "off") {
+                            updateThinkingSettings({
+                              ...(activeThinkingSettings ?? {
+                                mode: "auto" as const,
+                                effort: "medium" as const,
+                              }),
+                              mode: "off",
+                            });
+                            return;
+                          }
 
-                              if (value === "auto") {
-                                updateThinkingSettings({
-                                  ...(activeThinkingSettings ?? {
-                                    mode: "auto" as const,
-                                    effort: "medium" as const,
-                                  }),
-                                  mode: "auto",
-                                });
-                                return;
-                              }
+                          if (value === "auto") {
+                            updateThinkingSettings({
+                              ...(activeThinkingSettings ?? {
+                                mode: "auto" as const,
+                                effort: "medium" as const,
+                              }),
+                              mode: "auto",
+                            });
+                            return;
+                          }
 
-                              updateThinkingSettings({
-                                mode: "effort",
-                                effort: value as ThinkingEffort,
-                              });
-                            }}
-                            value={selectedThinkingValue}
-                          >
-                            <DropdownMenuRadioItem
-                              className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
-                              value="off"
-                            >
-                              {t("composer.off")}
-                            </DropdownMenuRadioItem>
-                            <DropdownMenuRadioItem
-                              className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
-                              value="auto"
-                            >
-                              {t("composer.auto")}
-                            </DropdownMenuRadioItem>
-                            {supportedThinkingEfforts.map((option) => (
-                              <DropdownMenuRadioItem
-                                className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {t(`composer.thinkingEffort.${option.value}`)}
-                              </DropdownMenuRadioItem>
-                            ))}
-                          </DropdownMenuRadioGroup>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                    ) : (
-                      <DropdownMenuItem
-                        className="h-9 rounded-lg px-2 text-xs"
-                        disabled
+                          updateThinkingSettings({
+                            mode: "effort",
+                            effort: value as ThinkingEffort,
+                          });
+                        }}
+                        value={selectedThinkingValue}
                       >
-                        {supportsThinking
-                          ? t("composer.thinkingEffortUnavailable")
-                          : t("composer.noReasoningOptions")}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                        <DropdownMenuRadioItem
+                          className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
+                          value="off"
+                        >
+                          {t("composer.off")}
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem
+                          className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
+                          value="auto"
+                        >
+                          {t("composer.auto")}
+                        </DropdownMenuRadioItem>
+                        {supportedThinkingEfforts.map((option) => (
+                          <DropdownMenuRadioItem
+                            className="h-7 rounded-lg py-1.5 pr-7 pl-2 text-xs"
+                            key={option.value}
+                            value={option.value}
+                          >
+                            {t(`composer.thinkingEffort.${option.value}`)}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </ComposerOption>
+                  ) : (
+                    <DropdownMenuItem
+                      className="h-9 rounded-lg px-2 text-xs"
+                      disabled
+                    >
+                      {supportsThinking
+                        ? t("composer.thinkingEffortUnavailable")
+                        : t("composer.noReasoningOptions")}
+                    </DropdownMenuItem>
+                  )}
+                </ComposerOptionsMenu>
 
                 <PromptInputButton
                   aria-pressed={searchEnabled}
