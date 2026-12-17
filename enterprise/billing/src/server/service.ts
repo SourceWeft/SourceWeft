@@ -199,6 +199,12 @@ export class BillingService {
     return this.orderService.getOrder(orderId);
   }
 
+  recordStorePurchase(
+    input: Parameters<BillingOrderService["recordStorePurchase"]>[0],
+  ): Promise<BillingOrderState> {
+    return this.orderService.recordStorePurchase(input);
+  }
+
   fulfillOrder(input: Parameters<BillingOrderService["fulfillOrder"]>[0]) {
     return this.orderService.fulfillOrder(input);
   }

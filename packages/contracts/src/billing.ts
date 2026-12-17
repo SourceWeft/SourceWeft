@@ -16,6 +16,7 @@ export const billingProviderSchema = z.enum([
   "creem",
   "waffo",
   "stripe",
+  "apple",
   "manual",
 ]);
 
@@ -255,6 +256,44 @@ export const createTopupCheckoutRequestSchema = z
       });
     }
   });
+
+export const applePurchaseIntentResponseSchema = z.object({
+  /** Passed to StoreKit, so the purchase names the account that made it. */
+  appAccountToken: z.uuid(),
+  productIds: z.object({ monthly: z.string(), yearly: z.string() }),
+});
+
+export const appleTransactionsRequestSchema = z.object({
+  /** StoreKit's signed (JWS) transactions, exactly as received. */
+  signedTransactions: z.array(z.string().min(1).max(20_000)).min(1).max(20),
+});
+
+/**
+ * - `active`: the account has Pro through this purchase.
+ * - `scheduled`: paid, for a period that has not started yet.
+ * - `inactive`: ended, refunded, or waiting for Apple to collect a payment.
+ * - `conflict`: paid, but the account already has another plan.
+ * - `other_account`: the purchase belongs to a different SourceWeft account.
+ * - `rejected`: not a purchase this deployment can verify or sells.
+ */
+export const appleTransactionOutcomeSchema = z.enum([
+  "active",
+  "scheduled",
+  "inactive",
+  "conflict",
+  "other_account",
+  "rejected",
+]);
+
+export const appleTransactionsResponseSchema = z.object({
+  /** One result for each submitted transaction, in the same order. */
+  results: z.array(
+    z.object({
+      transactionId: z.string().nullable(),
+      outcome: appleTransactionOutcomeSchema,
+    }),
+  ),
+});
 
 export const createTopupCheckoutResponseSchema = z.object({
   orderId: z.string(),
@@ -535,6 +574,18 @@ export type CreatePricingCheckoutResponse = z.infer<
 >;
 export type CreateTopupCheckoutRequest = z.infer<
   typeof createTopupCheckoutRequestSchema
+>;
+export type ApplePurchaseIntentResponse = z.infer<
+  typeof applePurchaseIntentResponseSchema
+>;
+export type AppleTransactionsRequest = z.infer<
+  typeof appleTransactionsRequestSchema
+>;
+export type AppleTransactionOutcome = z.infer<
+  typeof appleTransactionOutcomeSchema
+>;
+export type AppleTransactionsResponse = z.infer<
+  typeof appleTransactionsResponseSchema
 >;
 export type CreateTopupCheckoutResponse = z.infer<
   typeof createTopupCheckoutResponseSchema

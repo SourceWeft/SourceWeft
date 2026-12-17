@@ -968,6 +968,62 @@ export class BillingOrderService {
     return this.store.getOrderById(orderId);
   }
 
+  /**
+   * Records a Pro purchase that was paid outside our checkout, in a store that
+   * reports it afterwards. `checkoutReference` makes a repeated report return
+   * the order that already exists. Fulfil it with {@link fulfillOrder}.
+   */
+  async recordStorePurchase(input: {
+    provider: BillingOrderState["provider"];
+    checkoutReference: string;
+    userId: string;
+    teamId: string;
+    billingInterval: Exclude<BillingInterval, "unknown">;
+    externalPaymentId: string;
+    externalSubscriptionId: string;
+    externalProductId: string;
+    amountTotal: number | null;
+    currency: string | null;
+    metadata: Record<string, unknown>;
+  }): Promise<BillingOrderState> {
+    return this.store.runInTransaction(async (client) => {
+      const existing = await this.store.getOrderByProviderCheckoutId(
+        input.provider,
+        input.checkoutReference,
+        client,
+      );
+      if (existing) return existing;
+      return this.store.insertOrder(
+        {
+          ...createOrderBase({
+            provider: input.provider,
+            kind: "subscription",
+            userId: input.userId,
+            teamId: input.teamId,
+            clientReferenceKey: null,
+            planFamily: INDIVIDUAL_PRO_PLAN,
+            billingInterval: input.billingInterval,
+            quantity: 1,
+            unitType: null,
+            unitAmount: null,
+            grantedCredits: 0,
+            grantedPages: 0,
+            externalProductId: input.externalProductId,
+            amountTotal: input.amountTotal,
+            currency: input.currency,
+            successUrl: null,
+            cancelUrl: null,
+            metadata: input.metadata,
+          }),
+          externalCheckoutId: input.checkoutReference,
+          externalPaymentId: input.externalPaymentId,
+          externalSubscriptionId: input.externalSubscriptionId,
+        },
+        client,
+      );
+    });
+  }
+
   async reconcileRetryableOrders(): Promise<BillingOrderReconcileResult> {
     const orders = await this.store.listRetryableOrders({ limit: 25 });
     const result: BillingOrderReconcileResult = {

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { and, desc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@sourceweft/db/schema";
 import {
@@ -777,6 +777,8 @@ export class PostgresBillingStore implements BillingStore {
           sql`${billingOrders.planFamily} = ${input.planFamily}`,
           sql`${billingOrders.billingInterval} = ${input.billingInterval}`,
           sql`${billingOrders.status} in ('pending', 'checkout_created')`,
+          // Never a checkout that can be reopened on the web.
+          ne(billingOrders.provider, "apple"),
         ),
       )
       .orderBy(desc(billingOrders.createdAt))
@@ -813,6 +815,8 @@ export class PostgresBillingStore implements BillingStore {
       .where(
         and(
           sql`${billingOrders.status} in ('payment_confirmed', 'fulfillment_failed')`,
+          // The Apple sync retries its own orders with the current period.
+          ne(billingOrders.provider, "apple"),
           or(
             isNull(billingOrders.nextRetryAt),
             lte(billingOrders.nextRetryAt, new Date()),

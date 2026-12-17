@@ -133,6 +133,42 @@ deployments — raises an error-level unmatched alert. Before enabling on the
 live endpoint, verify in Stripe test mode with a full refund, two successive
 partial refunds on one payment and a lost dispute.
 
+### Apple In-App Purchase
+
+Pro can also be sold in the iOS app with Apple In-App Purchase. It runs beside
+`BACKEND_BILLING_PROVIDER`, which stays the channel behind web checkout, seats
+and the portal. It needs `SOURCEWEFT_SAAS_ENABLED=true` and is switched on by the
+billing catalog file, not by credentials:
+
+```json
+"apple": { "bundleId": "com.example.app", "appAppleId": 1234567890 },
+"plans": { "pro": { "appleProductId": { "monthly": "…", "yearly": "…" } } }
+```
+
+`appAppleId` is the numeric Apple ID of the app. The two products are
+auto-renewable subscriptions at the same level of one subscription group. Leave
+the billing grace period and Family Sharing off in App Store Connect; neither is
+supported. With the block present, startup requires `APPLE_IAP_ISSUER_ID`,
+`APPLE_IAP_KEY_ID` and `APPLE_IAP_PRIVATE_KEY`: an **In-App Purchase** key, which
+is neither an App Store Connect API key nor a Sign in with Apple key.
+
+Set the App Store Server Notifications V2 URL, for production and for sandbox, to
+`<API origin>/v1/billing/webhooks/apple`. A notification, a purchase reported by
+the app and the schedule all lead to the same step: ask Apple for the
+subscription's current state and apply it. Lost, repeated and reordered
+notifications are therefore harmless, and each subscription is checked again
+shortly after its paid period ends. Keep the scheduler running.
+
+App Review and TestFlight always buy in Apple's sandbox, so a production
+deployment accepts sandbox purchases. They carry
+`metadata.paymentEnvironment = "sandbox"` on the order and the subscription;
+leave them out of revenue figures.
+
+A purchase belongs to the account that made it. If that account was deleted, the
+person can restore it into a new one. Someone who already pays for another plan is
+refused before paying; if they pay Apple anyway, an order-fulfilment alert is
+raised and Pro starts once the other plan ends.
+
 Restart API, worker and scheduler together after changing module settings. Their
 startup capabilities must agree. The same image supports both states. Web and PC
 read `/v1/deployment/capabilities` at runtime; obsolete
