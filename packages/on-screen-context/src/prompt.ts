@@ -73,9 +73,7 @@ function readCapabilityList(canRead: readonly PageReadKind[]): string {
  *    button when no read tool is bound, "Browser for this chat" when the
  *    user wants the page operated but no browser is selected.
  */
-export function buildOnScreenPrompt(
-  input: OnScreenPromptInput,
-): readonly string[] {
+export function buildOnScreenPrompt(input: OnScreenPromptInput): string[] {
   const { viewing, sidePanel, browserSelected } = input;
   if (!viewing && !sidePanel) {
     return [];
