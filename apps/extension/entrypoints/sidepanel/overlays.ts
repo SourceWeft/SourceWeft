@@ -5,6 +5,6 @@
 export function syncPanelBar() {
   const open = (id: string) => !document.getElementById(id)!.hidden;
   const covered = open("ask") || open("status");
-  for (const id of ["panel-bar", "browser-connect", "panel-foot"])
+  for (const id of ["panel-bar", "browser-connect"])
     document.getElementById(id)!.inert = covered;
 }

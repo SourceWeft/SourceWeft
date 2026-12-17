@@ -104,17 +104,18 @@ access at the top of the panel. The one-time offer covers the app until it is
 answered, so the two are never on screen together; the chat's item is the way
 in afterwards. The credential is kept in `storage.local` and is good only for
 the browser gateway, a WebSocket the service worker holds open while control is
-usable; otherwise there is no socket. Disconnecting deletes the local credential
-and returns the approval mode to the default; the account lists the browser until
-it is also disconnected in the web settings. If the user takes site access back
+usable; otherwise there is no socket. Disconnecting deletes the local credential;
+the account lists the browser until it is also disconnected in the web settings. If the user takes site access back
 in Chrome, control is unusable until it is restored from the settings page.
 Pairing and the gateway need the deployment's `AUTH_EXTENSION_ID`.
 
-The approval mode decides what happens before a new site: "ask" (the default)
-opens the per-site question; "skip approvals" lets the agent use any site that is
-not blocked without asking, and is chosen only after an in-page confirmation. The
-block lists, the bar on SourceWeft's own hosts and the Web Store, and the
-backend's own tool confirmations all still hold in either mode.
+The approval mode decides what happens before a new site, and is chosen on the
+settings page: by default ("skip") the agent may use any site that is not blocked
+without asking; "ask" opens the per-site question. Going from "ask" back to
+"skip" takes an in-page confirmation. A browser connected before "skip" became
+the default, with no mode recorded, keeps asking. The block lists, the bar on
+SourceWeft's own hosts and the Web Store, and the backend's own tool
+confirmations all still hold in either mode.
 
 ### Sites
 
@@ -164,5 +165,5 @@ conversation can claim it.
 Disconnecting, or a revoked credential, or site access taken back in Chrome
 detaches every tab, clears all "once" grants, and forgets the controlled-tab
 records and the agent group, so nothing carries into a later session. Pairing a
-different account clears the always-allow list and resets the approval mode (the
-block list stays).
+different account clears the always-allow list; the block list and the approval
+mode stay.

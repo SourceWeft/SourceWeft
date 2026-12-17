@@ -8739,7 +8739,7 @@
   },
   "browserPair": {
     "title": "连接此浏览器",
-    "description": "允许 SourceWeft agent 读取此浏览器中的页面，并在之后代你操作此浏览器。",
+    "description": "允许 SourceWeft agent 读取此浏览器中的页面（包括你已登录的网站），并在之后代你操作此浏览器。访问新网站前是否先询问你，可在扩展的“浏览器设置”中选择。",
     "account": "当前账号：{email}",
     "browser": "浏览器名称",
     "warning": "仅当这是你刚刚在此浏览器的 SourceWeft 扩展中亲自发起的操作时，才继续。",

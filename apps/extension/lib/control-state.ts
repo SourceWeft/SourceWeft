@@ -27,7 +27,7 @@ export const CREDENTIAL_KEY = "browserCredential";
 export const STATUS_KEY = "browserConnection";
 /** Each thread's stopped run, by thread (`storage.session`). */
 const STOPPED_RUNS_KEY = "browserStoppedRuns";
-/** How browser control asks about new sites: "ask" (default) or "skip". */
+/** How browser control treats new sites: "skip" (default) or "ask". */
 const MODE_KEY = "browserPermissionMode";
 const TABS_KEY = "browserControlledTabs";
 const STARTED_KEY = "browserStartedCalls";
@@ -69,8 +69,14 @@ export async function readCredential(
   return (await read<Credential>(local, CREDENTIAL_KEY)) ?? null;
 }
 
-export const saveCredential = (local: StorageArea, credential: Credential) =>
-  local.set({ [CREDENTIAL_KEY]: credential });
+/** Also records the mode the browser connects under, see `readPermissionMode`. */
+export async function saveCredential(
+  local: StorageArea,
+  credential: Credential,
+) {
+  const mode = await readPermissionMode(local);
+  await local.set({ [CREDENTIAL_KEY]: credential, [MODE_KEY]: mode });
+}
 
 /** With a token, removes only that credential: a newer pairing stays. */
 export async function clearCredential(local: StorageArea, token?: string) {
@@ -234,37 +240,37 @@ export async function isThreadStopped(
 /**
  * Record the account this browser is now paired to. Switching to a different
  * account clears the always-allow list so one account's grants never carry to
- * another; the block list and stopped threads stay. Kept across a disconnect,
- * which removes the credential, so a later re-pair can still see the change.
+ * another; the block list, the approval mode and stopped threads stay. Kept
+ * across a disconnect, which removes the credential, so a later re-pair can
+ * still see the change.
  */
 export async function reconcilePairedUser(
   local: StorageArea,
   userId: string,
 ): Promise<void> {
   const previous = await read<string>(local, LAST_USER_KEY);
-  if (previous !== undefined && previous !== userId) {
+  if (previous !== undefined && previous !== userId)
     await change<string[]>(local, ALLOWED_KEY, () => []);
-    // A different account starts from the safe default, never the last
-    // account's "skip approvals".
-    await setPermissionMode(local, "ask");
-  }
   await local.set({ [LAST_USER_KEY]: userId });
 }
 
 export type PermissionMode = "ask" | "skip";
 
 /**
- * How browser control asks about new sites: "ask" (the default) opens the
- * per-site question; "skip" allows any site that is not blocked without asking.
- * Written only from the extension's own pages; reset to "ask" on disconnect or
- * an account switch.
+ * How browser control treats new sites: "skip" (the default) allows any site
+ * that is not blocked without asking; "ask" opens the per-site question. Written
+ * only from the extension's own pages, and kept across a disconnect or an
+ * account switch, so a choice to be asked is never undone.
+ *
+ * A connected browser with no recorded mode was connected when the default was
+ * "ask" and its user was told so, so it keeps asking.
  */
 export async function readPermissionMode(
   local: StorageArea,
 ): Promise<PermissionMode> {
-  return (await read<PermissionMode>(local, MODE_KEY)) === "skip"
-    ? "skip"
-    : "ask";
+  const mode = await read<PermissionMode>(local, MODE_KEY);
+  if (mode !== undefined) return mode === "skip" ? "skip" : "ask";
+  return (await readCredential(local)) ? "ask" : "skip";
 }
 
 export const setPermissionMode = (local: StorageArea, mode: PermissionMode) =>

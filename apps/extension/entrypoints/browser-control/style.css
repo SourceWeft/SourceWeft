@@ -90,6 +90,11 @@ input {
   gap: 8px;
 }
 
+/* Beside its label, not stretched like the address field. */
+.choice input {
+  flex: none;
+}
+
 #mode-skip-warning {
   font-size: 13px;
 }

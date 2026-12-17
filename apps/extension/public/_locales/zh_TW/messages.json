@@ -102,7 +102,7 @@
     "message": "連接這個瀏覽器後，在你選用它的對話中，SourceWeft 可以使用它：開啟網頁、讀取內容、捲動和截圖，也包括你已登入的網站。"
   },
   "controlAsk": {
-    "message": "使用每個新網站前都會先徵求你的同意，除非你選擇跳過授權。"
+    "message": "它使用網站時不會每次詢問你。你可以在下方改為每個新網站都先詢問。"
   },
   "controlWhere": {
     "message": "讀取的網頁文字和截圖會成為對話內容，並傳送給 SourceWeft，以及為你的對話產生回答的模型服務供應商。"
@@ -117,13 +117,13 @@
     "message": "每個新網站都先詢問我"
   },
   "modeSkip": {
-    "message": "跳過授權"
+    "message": "不詢問"
   },
   "skipWarning": {
     "message": "SourceWeft 將無需詢問即可讀取這個瀏覽器中的任何網站，包括你已登入的網站。已封鎖的網站仍然封鎖。"
   },
   "skipConfirm": {
-    "message": "跳過授權"
+    "message": "不再詢問"
   },
   "skipCancel": {
     "message": "取消"
@@ -212,17 +212,11 @@
   "panelConnect": {
     "message": "連接這個瀏覽器"
   },
-  "panelModeAsk": {
-    "message": "新網站先詢問"
-  },
-  "panelModeSkip": {
-    "message": "跳過授權"
-  },
   "panelConnectAction": {
     "message": "連接"
   },
   "panelConnectBody": {
-    "message": "讓 SourceWeft 聊天讀取並操作這個瀏覽器中的網頁。造訪每個新網站前會先詢問你。"
+    "message": "讓 SourceWeft 聊天讀取並操作這個瀏覽器中的網頁，包括你已登入的網站，不會每次詢問。如需在造訪新網站前先詢問你，請在 SourceWeft 圖示上按右鍵，開啟「瀏覽器設定」。"
   },
   "panelConnectDismiss": {
     "message": "暫時不要"

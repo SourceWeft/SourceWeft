@@ -56,65 +56,6 @@ iframe {
   flex-basis: 100%;
 }
 
-/* Matches the app's own background, so the control reads as part of the chat. */
-#panel-foot {
-  padding: 0 12px 8px;
-  font-size: 12px;
-  background: light-dark(#fff, #171717);
-}
-
-/* Nothing to say: the app gets the whole panel. */
-#panel-foot:not(:has(> :not([hidden]))) {
-  display: none;
-}
-
-#panel-foot .browser-row {
-  justify-content: flex-start;
-}
-
-#panel-foot select {
-  appearance: none;
-  height: 26px;
-  padding: 0 24px 0 10px;
-  font: inherit;
-  color: color-mix(in srgb, CanvasText 70%, transparent);
-  background: transparent
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23888' stroke-width='1.5'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")
-    no-repeat right 8px center;
-  border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
-  border-radius: 13px;
-  cursor: pointer;
-}
-
-#panel-foot select:hover {
-  color: CanvasText;
-  border-color: color-mix(in srgb, CanvasText 28%, transparent);
-}
-
-#panel-foot button {
-  height: 26px;
-  padding: 0 12px;
-  color: inherit;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, CanvasText 20%, transparent);
-  border-radius: 13px;
-  cursor: pointer;
-}
-
-#browser-mode-confirm {
-  flex-basis: 100%;
-  padding-top: 4px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 #browser-connect {
   display: flex;
   flex: 1;
