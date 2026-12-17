@@ -12,6 +12,11 @@ export type ViewingContext = {
   type?: string;
   path?: string;
   location?: string;
+  /**
+   * An open document that is not among the sources the user selected, when
+   * there are some. Generation from the selected sources leaves it out.
+   */
+  outsideSelection?: boolean;
 };
 
 export type OnScreenSidePanelContext = {
@@ -100,6 +105,11 @@ export function buildOnScreenPrompt(input: OnScreenPromptInput): string[] {
       "<viewing_now>",
       `Open in preview: ${attrs.join(" ")}`,
       guidance,
+      ...(viewing.outsideSelection
+        ? [
+            "Tools that generate tables or study material from the selected sources do not include this document. If the user wants one about it, tell them to select it first.",
+          ]
+        : []),
       "</viewing_now>",
     );
   }

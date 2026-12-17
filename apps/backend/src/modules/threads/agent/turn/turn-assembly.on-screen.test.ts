@@ -58,15 +58,29 @@ async function promptFor(
     ReturnType<typeof createPreparedThreadTurn>["onScreen"]
   > | null,
   sourceIds: string[] = [],
+  selection: string[] = sourceIds,
+) {
+  // The block alone: the source list above it prints paths of its own.
+  const prompt = await fullPromptFor(onScreen, sourceIds, selection);
+  const start = prompt.indexOf("<on_screen>");
+  return start === -1 ? "" : prompt.slice(start);
+}
+
+async function fullPromptFor(
+  onScreen: ReturnType<typeof createPreparedThreadTurn>["onScreen"],
+  sourceIds: string[],
+  selection: string[],
 ) {
   const { runtimePrompt } = await buildRuntimePromptContext({
-    prepared: createPreparedThreadTurn({ onScreen, sourceIds }),
+    prepared: createPreparedThreadTurn({
+      onScreen,
+      sourceIds,
+      sourceScope: { effectiveSourceIds: selection },
+    }),
     toolCollection,
     sandboxRuntime: null,
   });
-  // The block alone: the source list above it prints paths of its own.
-  const start = runtimePrompt.indexOf("<on_screen>");
-  return start === -1 ? "" : runtimePrompt.slice(start);
+  return runtimePrompt;
 }
 
 beforeEach(() => {
@@ -105,6 +119,64 @@ test("with too many sources to list, the path comes from the tools' own listing"
   expect(
     await promptFor({ viewing: openSource, sidePanel: null }, ids),
   ).toContain('path="/kb/Open-paper__src_open-sou.md"');
+});
+
+test("an open source outside the selection is not listed as selected, and keeps its path", async () => {
+  const all = [
+    source("selected-id", "Selected paper"),
+    { ...source("folder", "Papers"), sourceType: "directory" as const },
+    source("open-source-id", "Open paper", "folder"),
+  ];
+  mocks.listVirtualFsSources.mockImplementation(
+    async (input: { sourceIds: string[] }) =>
+      buildVirtualSourceTree(
+        // The real query adds the folders above a listed source.
+        all.filter(
+          (item) =>
+            input.sourceIds.includes(item.sourceId) ||
+            (item.sourceId === "folder" &&
+              input.sourceIds.includes("open-source-id")),
+        ),
+      ),
+  );
+  const prompt = await fullPromptFor(
+    { viewing: openSource, sidePanel: null },
+    ["selected-id", "open-source-id"],
+    ["selected-id"],
+  );
+  const manifest = prompt.slice(
+    prompt.indexOf("<selected_source_manifest>"),
+    prompt.indexOf("</selected_source_manifest>"),
+  );
+  expect(manifest).toContain("Selected paper");
+  expect(manifest).not.toContain("Open paper");
+  expect(prompt.slice(prompt.indexOf("<on_screen>"))).toContain(
+    'path="/kb/Papers/Open-paper__src_open-sou.md"',
+  );
+});
+
+test("the agent is told when generation would leave the open source out, and only then", async () => {
+  const view = { viewing: openSource, sidePanel: null };
+  const line = "do not include this document";
+  expect(
+    await promptFor(view, ["other", "open-source-id"], ["other"]),
+  ).toContain(line);
+  // Selected, and nothing selected: generation does use it.
+  expect(await promptFor(view, ["open-source-id"])).not.toContain(line);
+  expect(await promptFor(view, ["open-source-id"], [])).not.toContain(line);
+  // Not a source at all.
+  expect(
+    await promptFor(
+      {
+        viewing: {
+          context: { kind: "artifact", id: "artifact", title: "Table" },
+          sourceId: null,
+        },
+        sidePanel: null,
+      },
+      ["other"],
+    ),
+  ).not.toContain(line);
 });
 
 test("a source the file tools do not list is described without a path", async () => {

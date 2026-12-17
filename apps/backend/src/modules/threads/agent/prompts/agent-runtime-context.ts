@@ -303,8 +303,8 @@ export function buildAgentRuntimeContext(input: {
     lines.push(...providerLines.filter((line) => line.trim().length > 0));
   }
 
-  // Last: it can change with every message, so what precedes it stays the
-  // same for prompt caching.
+  // Last: what the person has open can change with every message. Nothing
+  // above depends on it, so it does not cut the cached prefix any shorter.
   if (input.onScreen) {
     lines.push(...buildOnScreenPrompt(input.onScreen));
   }

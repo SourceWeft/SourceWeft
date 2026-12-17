@@ -618,9 +618,10 @@ export interface RuntimePromptContext {
 
 /**
  * What the person has open, ready for the prompt. An open source gets the /kb
- * path the file tools list it under. With omitted sources the manifest may
- * miss the source or its folder, so the tools' own full listing is read then;
- * a source in neither is described without a path.
+ * path the file tools list it under. The manifest has it only when the source
+ * is selected and nothing was omitted (an omitted folder changes the path);
+ * otherwise the tools' own full listing is read. A source in neither is
+ * described without a path.
  */
 async function onScreenPromptInputForTurn(input: {
   prepared: PreparedThreadTurn;
@@ -633,9 +634,13 @@ async function onScreenPromptInputForTurn(input: {
   const { viewing, sidePanel } = prepared.onScreen;
 
   let path = viewing?.context.path;
+  let outsideSelection = false;
   if (viewing?.sourceId) {
+    const selected = prepared.sourceScope.effectiveSourceIds;
+    const isSelected = selected.includes(viewing.sourceId);
+    outsideSelection = selected.length > 0 && !isSelected;
     const listed =
-      input.selectedSourcesOmitted === 0
+      isSelected && input.selectedSourcesOmitted === 0
         ? input.visibleSources
         : await listVirtualFsSources({
             teamId: prepared.workspace.organizationId,
@@ -653,7 +658,13 @@ async function onScreenPromptInputForTurn(input: {
   }
 
   return {
-    viewing: viewing ? { ...viewing.context, ...(path ? { path } : {}) } : null,
+    viewing: viewing
+      ? {
+          ...viewing.context,
+          ...(path ? { path } : {}),
+          ...(outsideSelection ? { outsideSelection } : {}),
+        }
+      : null,
     // No page-reading tool exists yet.
     sidePanel: sidePanel
       ? { canRead: sidePanel.canRead, toolBound: false }
@@ -685,18 +696,20 @@ export async function buildRuntimePromptContext(
     ? { webTools: [], artifactTools: [], mcpTools: [], promptProviders: [] }
     : toolCollection;
 
+  // The manifest is the selection; the on-screen block names the open source.
+  const selectedScopeSourceIds = prepared.sourceScope.effectiveSourceIds;
   const runtimeSourceReferences =
-    prepared.sourceIds.length > 0
+    selectedScopeSourceIds.length > 0
       ? await listVirtualFsSources({
           teamId: prepared.workspace.organizationId,
           workspaceId: prepared.workspace.id,
-          sourceIds: prepared.sourceIds,
+          sourceIds: selectedScopeSourceIds,
           limit: MAX_RUNTIME_SOURCE_REFERENCES + 1,
         }).catch((error) => {
           logger.warn("Failed to build selected source runtime manifest", {
             teamId: prepared.workspace.organizationId,
             workspaceId: prepared.workspace.id,
-            sourceCount: prepared.sourceIds.length,
+            sourceCount: selectedScopeSourceIds.length,
             error: error instanceof Error ? error.message : String(error),
           });
           return [] as VirtualFsSource[];

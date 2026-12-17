@@ -152,3 +152,28 @@ test("never claims the agent can see the page", () => {
   const text = lines.join("\n");
   assert.ok(/cannot see/i.test(text));
 });
+
+test("says when generation leaves the open document out, and only then", () => {
+  const promptFor = (outsideSelection?: boolean) =>
+    buildOnScreenPrompt({
+      viewing: {
+        kind: "source",
+        id: "src_1",
+        title: "Paper",
+        ...(outsideSelection === undefined ? {} : { outsideSelection }),
+      },
+      sidePanel: null,
+      browserSelected: true,
+    });
+  const matches = (lines: string[]) =>
+    lines.filter((line) => line.includes("do not include this document"));
+
+  const told = promptFor(true);
+  assert.equal(matches(told).length, 1);
+  assert.match(matches(told)[0]!, /select it first/);
+  assert.ok(
+    extractBlock(told.join("\n"), "viewing_now").includes(matches(told)[0]!),
+  );
+  assert.equal(matches(promptFor(false)).length, 0);
+  assert.equal(matches(promptFor()).length, 0);
+});

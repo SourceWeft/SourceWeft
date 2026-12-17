@@ -6,6 +6,7 @@ import {
   invokeDeepAgentTurn,
   type DeepAgentTurnOutcome,
 } from "../agent/turn/runner";
+import { projectThreadMessageForClient } from "../message-client-view";
 import { createRunCancellationGate } from "../run-cancellation";
 import { agentSandboxService } from "../agent/sandbox-service/service";
 import type { AgentCitation } from "../agent/citation-registry";
@@ -1303,7 +1304,7 @@ class ContentThreadStreamService {
 
       return {
         thread: prepared.thread,
-        userMessage: prepared.userMessage,
+        userMessage: projectThreadMessageForClient(prepared.userMessage),
         assistantMessage: {
           ...assistantMessage,
           metadata: clientReasoningMetadata(assistantMessage.metadata),

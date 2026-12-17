@@ -769,6 +769,40 @@ test("streamThreadEvents does not announce the source open in preview on start",
   assert.deepEqual(events[0]?.effectiveSourceIds, ["selected"]);
 });
 
+test("a complete (non-streamed) answer leaves out what the sender had on screen", async () => {
+  const service = new ContentThreadStreamService(
+    createTurnService({
+      prepared: createPrepared({
+        userMessage: {
+          ...prepared.userMessage,
+          metadata: {
+            sourceIds: ["selected"],
+            onScreen: { viewing: { kind: "artifact", id: "private-artifact" } },
+          },
+        },
+      }),
+    }) as unknown as ConstructorParameters<
+      typeof ContentThreadStreamService
+    >[0],
+    async function* (): AsyncGenerator<DeepAgentTurnEvent> {
+      yield { type: "text-delta", delta: "Answer" };
+      yield { type: "done", outcome };
+    },
+    async () => null,
+    undefined,
+    createBillingPort(),
+  );
+
+  const result = await service.streamThread({
+    workspaceId: "workspace-1",
+    threadId: "thread-1",
+    userId: "user-1",
+    content: "what is this?",
+  });
+
+  assert.deepEqual(result.userMessage.metadata, { sourceIds: ["selected"] });
+});
+
 test("streamThreadEvents hands the placeholder message id to the agent turn", async () => {
   let seen: string | undefined;
   const turn = createPrepared({});
