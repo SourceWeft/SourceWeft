@@ -12,6 +12,7 @@ import type {
   ThinkingStepRecord,
   ToolCallRecord,
 } from "../_components/chat-canvas";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import type { ToolApprovalResume } from "@sourceweft/sdk";
 import type {
   ModelType,
@@ -156,6 +157,7 @@ type RunChatStreamInput = {
   getStreamingAssistantMessageId: () => string;
   webPages?: ChatSendInput["webPages"];
   images?: ChatSendInput["images"];
+  onScreen?: OnScreen;
   assistantMessageId?: string | null;
   isCompletedArtifactToolCall: (
     toolCall: ToolCallRecord,
@@ -325,6 +327,7 @@ export async function runChatStream(
     content: input.content,
     images: input.images,
     webPages: input.webPages,
+    onScreen: input.onScreen,
     userMessageId: input.userMessageId,
     assistantMessageId: input.assistantMessageId,
     toolApprovalResume: input.toolApprovalResume,

@@ -3,6 +3,7 @@ import {
   type ChatSendInput,
   type PromptThinkingSettings,
 } from "../_components/chat-canvas";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import type { ToolApprovalResume } from "@sourceweft/sdk";
 import { wireWebPages } from "./_thread/web-page-send";
 import {
@@ -31,6 +32,7 @@ type BuildStreamingRequestBodyInput = {
   durableRunKey: string;
   webPages?: ChatSendInput["webPages"];
   images?: ChatSendInput["images"];
+  onScreen?: OnScreen;
   mentionedSourceIds?: string[];
   mode: "send" | "refresh" | "edit" | "resume";
   selectedByokModels: Partial<Record<ModelType, ByokModelSelection | null>>;
@@ -91,6 +93,23 @@ export function buildRequestThinking(input: {
   };
 }
 
+/**
+ * A refresh asks the same question again, so the server keeps the preview it
+ * was asked about; only where it is asked from is new. A resume or an attach
+ * continues a turn that already has both.
+ */
+function onScreenForMode(
+  input: Pick<
+    BuildStreamingRequestBodyInput,
+    "attachOnly" | "mode" | "onScreen"
+  >,
+): OnScreen | undefined {
+  if (input.attachOnly || input.mode === "resume") return undefined;
+  if (input.mode !== "refresh") return input.onScreen;
+  const sidePanel = input.onScreen?.sidePanel;
+  return sidePanel ? { sidePanel } : undefined;
+}
+
 export function buildStreamingThreadRequestBody(
   input: BuildStreamingRequestBodyInput,
 ) {
@@ -100,7 +119,9 @@ export function buildStreamingThreadRequestBody(
       ? { mentionedSourceIds: input.mentionedSourceIds }
       : {}),
     ...(input.sourceIds ? { sourceIds: input.sourceIds } : {}),
-    ...(input.sourceSelectionRevision !== undefined ? { sourceSelectionRevision: input.sourceSelectionRevision } : {}),
+    ...(input.sourceSelectionRevision !== undefined
+      ? { sourceSelectionRevision: input.sourceSelectionRevision }
+      : {}),
     timezone: input.timezone,
     idempotencyKey: input.durableRunKey,
   };
@@ -110,6 +131,11 @@ export function buildStreamingThreadRequestBody(
   }
   if (input.invocation) {
     requestBody.invocation = input.invocation;
+  }
+
+  const onScreen = onScreenForMode(input);
+  if (onScreen) {
+    requestBody.onScreen = onScreen;
   }
 
   const selectedSkillIds = input.skillIds ?? [];

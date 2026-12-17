@@ -2,6 +2,10 @@
 import { sanitizeClientErrorMessage } from "../../_components/chat-canvas/client-error-message";
 
 import { synchronizeHubBeforeSend } from "../../../../../lib/hub-send-barrier";
+import {
+  onScreenForSend,
+  type OpenPreviews,
+} from "../../../../../lib/on-screen";
 
 import {
   useCallback,
@@ -43,6 +47,7 @@ import {
 } from "../../_components/connector-agent-tools";
 import { useDesktopAuthDeepLink } from "../../../../../lib/use-desktop-auth-deep-link";
 import { contentClient, connectorsClient } from "../../../../../lib/sdk";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import type { SourceConnector } from "@sourceweft/sdk";
 import {
   resolveOtherUserRunActive,
@@ -56,7 +61,7 @@ import { useThreadMessages } from "./use-thread-messages";
 import { useThreadRoom } from "./use-thread-room";
 import { useThreadPresence } from "./use-thread-presence";
 import { useThreadModels } from "./use-thread-models";
-import { useThreadPreviews } from "./use-thread-previews";
+import { openPreviews, useThreadPreviews } from "./use-thread-previews";
 import { useThreadSources } from "./use-thread-sources";
 import {
   useThreadStreamAction,
@@ -107,7 +112,10 @@ import {
   readAgentParam,
   withAgentParam,
 } from "../../../../../lib/thread-embed-params";
-import type { ChatHubSubagentPanel } from "../../_components/chat-hub-context";
+import {
+  useArtifactPreviewVisible,
+  type ChatHubSubagentPanel,
+} from "../../_components/chat-hub-context";
 import { useWorkspaceLayout } from "../../../_components/dashboard-workspace-layout";
 
 type DashboardChatState = ReturnType<typeof useDashboardChatState>;
@@ -633,6 +641,28 @@ export function useThreadPageController({
     workspaceId,
   });
 
+  // Kept in a ref so a send handler from an older render still reads what is
+  // open when it is called.
+  const artifactPanelVisible = useArtifactPreviewVisible(
+    Boolean(subagentPanel),
+  );
+  const openPreviewsRef = useRef<OpenPreviews>({ panelVisible: false });
+  useBrowserLayoutEffect(() => {
+    openPreviewsRef.current = openPreviews({
+      artifactPanelVisible,
+      previewArtifact,
+      previewCitation,
+      previewSource,
+      previewWorkfile,
+    });
+  }, [
+    artifactPanelVisible,
+    previewArtifact,
+    previewCitation,
+    previewSource,
+    previewWorkfile,
+  ]);
+
   useDesktopAuthDeepLink("/dashboard");
 
   useEffect(() => {
@@ -1022,8 +1052,14 @@ export function useThreadPageController({
         queuedSendId?: string;
         durableRunKey?: string;
         attempts?: number;
+        onScreen?: OnScreen;
       },
     ) => {
+      // Read before anything is awaited: it is what was open on pressing send.
+      // A queued message was sent earlier and brings its own.
+      const onScreen = options?.queuedSendId
+        ? options.onScreen
+        : onScreenForSend(openPreviewsRef.current);
       if (!localConversationStatus.ready) {
         toast.error(
           localConversationStatus.message ?? t("toasts.computerUnavailable"),
@@ -1043,6 +1079,7 @@ export function useThreadPageController({
               requeueSendAfterRunActive({
                 id: options.queuedSendId as string,
                 input,
+                onScreen,
                 durableRunKey: options.durableRunKey as string,
                 attempts: options.attempts ?? 0,
               })
@@ -1069,6 +1106,7 @@ export function useThreadPageController({
         const queued: QueuedSend = {
           id: `queued-${queuedSendIdRef.current}`,
           input,
+          onScreen,
           durableRunKey: createDurableRunKey(),
           attempts: 0,
         };
@@ -1177,6 +1215,7 @@ export function useThreadPageController({
           images,
           // Always sent on edit: an empty list removes the message's pages.
           webPages,
+          onScreen,
           mentionedSourceIds,
           sourceIds: mergedEditSourceIds,
           sourceSelectionRevision,
@@ -1199,6 +1238,7 @@ export function useThreadPageController({
         images,
         webPages: input.webPages,
         webPagesKey: input.webPagesKey,
+        onScreen,
         mentionedSourceIds,
         sourceIds: sendSourceIds,
         sourceSelectionRevision,
@@ -1264,6 +1304,7 @@ export function useThreadPageController({
         queuedSendId: next.id,
         durableRunKey: next.durableRunKey,
         attempts: next.attempts,
+        onScreen: next.onScreen,
       });
     }
   }, [
@@ -1327,6 +1368,8 @@ export function useThreadPageController({
 
       await streamThreadAction({
         mode: "refresh",
+        // No preview: the server keeps the one the question was asked about.
+        onScreen: onScreenForSend({ panelVisible: false }),
         sourceIds: refreshSourceIds,
         sourceSelectionRevision,
         skillIds: effectiveActiveSkillIds,

@@ -9,6 +9,7 @@ import {
   WorkingFolderPicker,
 } from "./chat-work-context";
 import { synchronizeHubBeforeSend } from "../../../../lib/hub-send-barrier";
+import { onScreenForSend, type OpenPreviews } from "../../../../lib/on-screen";
 
 import {
   useCallback,
@@ -101,6 +102,7 @@ import {
 } from "../../../_components/route-loading-skeleton";
 import { resolveChatUiState } from "./chat-ui-state";
 import {
+  useArtifactPreviewVisible,
   useChatHubContext,
   useRegisterChatHub,
   type ChatHubRegistration,
@@ -339,6 +341,15 @@ export function DashboardChatPageClient() {
     canDockPreview: isDesktopPanel,
     ready: layoutReady,
   } = useWorkspaceLayout();
+  const artifactPanelVisible = useArtifactPreviewVisible(false);
+  // Read through a ref, so a send handler from an older render is not stale.
+  const openPreviewsRef = useRef<OpenPreviews>({ panelVisible: false });
+  useBrowserLayoutEffect(() => {
+    openPreviewsRef.current = {
+      artifactId: previewArtifact?.id,
+      panelVisible: artifactPanelVisible,
+    };
+  }, [artifactPanelVisible, previewArtifact]);
   const isStartingChatRef = useRef(false);
   const creationAttempt = useRef<{ fingerprint: string; id: string } | null>(
     null,
@@ -981,6 +992,8 @@ export function DashboardChatPageClient() {
 
   const handleSendMessage = useCallback(
     async (input: ChatSendInput) => {
+      // Read before anything is awaited: it is what was open on pressing send.
+      const onScreen = onScreenForSend(openPreviewsRef.current);
       const preserveDraft = () =>
         setRecoveries((previous) => ({
           ...previous,
@@ -1131,6 +1144,7 @@ export function DashboardChatPageClient() {
           content: text,
           images,
           webPages: input.webPages,
+          onScreen,
           mentionedSourceIds,
           sourceIds,
           skillIds: selectedSkillIds,

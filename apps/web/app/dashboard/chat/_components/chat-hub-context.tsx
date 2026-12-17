@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import type {
   ListCapabilityCatalogResponse,
   McpToolSelection,
@@ -25,6 +26,7 @@ import type { SourceItem } from "./source-types";
 
 import { useDashboardChatState } from "../../_components/dashboard-chat-state";
 import { useWorkspaceLayout } from "../../_components/dashboard-workspace-layout";
+import { isEmbedMode } from "../../../../lib/thread-embed-params";
 
 export type ChatHubMode = "new" | "thread";
 
@@ -241,6 +243,48 @@ export function ChatHubProvider({
 
 export function useChatHubContext() {
   return useContext(ChatHubContext);
+}
+
+/**
+ * Whether the slot beside the conversation is on screen. A sub-agent panel
+ * takes it even while the Hub is hidden; otherwise it follows the Hub toggle
+ * and the desktop Hub host.
+ */
+export function isHubSlotVisible(input: {
+  canDockHub: boolean;
+  desktop:
+    Pick<ChatHubContextValue["desktop"], "mode" | "inlineVisible"> | undefined;
+  sourcesVisible: boolean;
+  subagentPanelOpen: boolean;
+}) {
+  return (
+    input.canDockHub &&
+    input.desktop?.mode !== "detached" &&
+    input.desktop?.inlineVisible !== false &&
+    (input.sourcesVisible || input.subagentPanelOpen)
+  );
+}
+
+/**
+ * Whether an open artifact preview is on screen: docked in the slot beside the
+ * conversation, or in a sheet over it where the preview cannot dock.
+ */
+export function useArtifactPreviewVisible(subagentPanelOpen: boolean) {
+  const desktop = useChatHubContext()?.desktop;
+  const { sourcesVisible } = useDashboardChatState();
+  const { canDockHub, canDockPreview } = useWorkspaceLayout();
+  const embed = isEmbedMode(useSearchParams());
+  const inSheet = sourcesVisible && !canDockPreview;
+  const docked =
+    !embed &&
+    !subagentPanelOpen &&
+    isHubSlotVisible({
+      canDockHub,
+      desktop,
+      sourcesVisible,
+      subagentPanelOpen,
+    });
+  return inSheet || docked;
 }
 
 export function useRegisterChatHub(registration: ChatHubRegistration) {
