@@ -1,4 +1,7 @@
 import type {
+  AppleTransactionsRequest,
+  AppleTransactionsResponse,
+  ApplePurchaseIntentResponse,
   BillingSubscriptionResponse,
   BillingOrderResponse,
   BillingLedgerResponse,
@@ -87,6 +90,22 @@ export class BillingClient {
     );
   }
 
+  /** What the iOS app needs to open Apple's purchase sheet for Pro. */
+  createApplePurchaseIntent() {
+    return this.http.post<ApplePurchaseIntentResponse>(
+      "/v1/billing/apple/purchase-intent",
+      {},
+    );
+  }
+
+  /** Reports App Store purchases; safe to repeat. */
+  submitAppleTransactions(input: AppleTransactionsRequest) {
+    return this.http.post<AppleTransactionsResponse>(
+      "/v1/billing/apple/transactions",
+      input,
+    );
+  }
+
   getOrder(orderId: string) {
     return this.http.get<BillingOrderResponse>(
       `/v1/billing/orders/${encodeURIComponent(orderId)}`,
@@ -149,5 +168,4 @@ export class BillingClient {
       {},
     );
   }
-
 }

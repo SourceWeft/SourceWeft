@@ -1,3 +1,4 @@
+import { createPrivateKey } from "node:crypto";
 import { createWaffoClient } from "./providers/waffo/client";
 import { validateBillingCatalog } from "./catalog";
 import type {
@@ -8,7 +9,7 @@ import type {
 } from "@sourceweft/credits-core";
 import type { BillingCatalog } from "../catalog/billing-catalog";
 import type { PlanQuota } from "./plans";
-import type { BillingRuntimeConfig } from "./types";
+import type { AppleBillingConfig, BillingRuntimeConfig } from "./types";
 import { parseBooleanEnv as parseBoolean } from "./env";
 
 const billingModes: ReadonlySet<BillingMode> = new Set([
@@ -145,6 +146,47 @@ function planQuota(plan: { credits: number; pages: number }): PlanQuota {
   };
 }
 
+/** The catalog switches Apple purchases on; the environment holds only the key. */
+function readAppleConfig(
+  env: Readonly<Record<string, string | undefined>>,
+  catalog: BillingCatalog,
+): AppleBillingConfig | null {
+  const products = catalog.plans.pro.appleProductId;
+  if (!catalog.apple || !products) return null;
+  return {
+    issuerId: env.APPLE_IAP_ISSUER_ID?.trim() || "",
+    keyId: env.APPLE_IAP_KEY_ID?.trim() || "",
+    // Env files often hold the PEM on one line with escaped line breaks.
+    privateKey: (env.APPLE_IAP_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim(),
+    bundleId: catalog.apple.bundleId,
+    appAppleId: catalog.apple.appAppleId,
+    proProductIds: { ...products },
+  };
+}
+
+function validateAppleConfig(apple: AppleBillingConfig) {
+  for (const [name, value] of [
+    ["APPLE_IAP_ISSUER_ID", apple.issuerId],
+    ["APPLE_IAP_KEY_ID", apple.keyId],
+    ["APPLE_IAP_PRIVATE_KEY", apple.privateKey],
+  ] as const) {
+    if (!value)
+      throw new Error(
+        `${name} is required because the billing catalog enables Apple purchases`,
+      );
+  }
+  let curve: string | undefined;
+  try {
+    curve = createPrivateKey(apple.privateKey).asymmetricKeyDetails?.namedCurve;
+  } catch {
+    // Never surface the parser's message: it can quote key material.
+  }
+  if (curve !== "prime256v1")
+    throw new Error(
+      "APPLE_IAP_PRIVATE_KEY must be the PEM text of an App Store Connect In-App Purchase key",
+    );
+}
+
 export function readBillingConfig(
   env: Readonly<Record<string, string | undefined>>,
   webBaseUrl: string,
@@ -221,6 +263,7 @@ export function readBillingConfig(
       privateKey: env.WAFFO_PRIVATE_KEY || "",
       environment: parseWaffoEnvironment(env),
     },
+    apple: saasEnabled ? readAppleConfig(env, catalog) : null,
     catalog: {
       individualProMonthlyAmountCents: catalog.plans.pro.priceCents.monthly,
       individualProYearlyAmountCents: catalog.plans.pro.priceCents.yearly,
@@ -238,6 +281,7 @@ export function readBillingConfig(
 export function validateBillingConfiguration(
   config: BillingRuntimeConfig,
 ): void {
+  if (config.apple) validateAppleConfig(config.apple);
   if (config.saasEnabled && config.provider === "stripe") {
     const prefix = config.stripe.testMode
       ? /^(sk|rk)_test_\S+$/

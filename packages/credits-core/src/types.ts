@@ -9,7 +9,8 @@ export type BillingMode = "disabled" | "shadow" | "enforced";
 
 export type BillingScope = "individual_only" | "team_enabled";
 
-export type BillingProvider = "none" | "creem" | "waffo" | "stripe" | "manual";
+export type BillingProvider =
+  "none" | "creem" | "waffo" | "stripe" | "apple" | "manual";
 
 export type LedgerEventType =
   "grant" | "reserve" | "consume" | "release" | "refund" | "expire" | "adjust";

@@ -1,5 +1,7 @@
 export const billingHttpPaths = [
   ["post", "/v1/billing/pricing/checkout"],
+  ["post", "/v1/billing/apple/purchase-intent"],
+  ["post", "/v1/billing/apple/transactions"],
   ["get", "/v1/billing/orders/:orderId"],
   ["get", "/v1/teams/:teamId/billing/summary"],
   ["get", "/v1/teams/:teamId/billing/usage"],
