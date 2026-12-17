@@ -4,9 +4,9 @@ import {
   ConversationContent,
   ConversationEmptyState,
 } from "@sourceweft/ui-web/components/ai-elements/conversation";
-import { Suggestion } from "@sourceweft/ui-web/components/ai-elements/suggestion";
 import type { PromptInputMentionSourceLoader } from "@sourceweft/ui-web/components/ai-elements/prompt-input";
 import type { FileUIPart } from "ai";
+import { useChatHubContext } from "../chat-hub-context";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
 import { saveWebPageAsSource, waitingWebPages } from "./composer-web-pages";
@@ -19,7 +19,8 @@ import type {
   PromptThinkingSettings,
 } from "./types";
 import type { ComposerOptionsState } from "./composer-options";
-import { EmptyStateIntro, STARTER_SUGGESTION_KEYS } from "./empty-state-intro";
+import { EmptyStateIntro } from "./empty-state-intro";
+import { StarterSuggestions } from "./starter-suggestions";
 
 function promptFilesToImages(files: FileUIPart[] | undefined) {
   return (files ?? [])
@@ -110,7 +111,7 @@ export function EmptyState({
   onComposerOptionsChange?: (options: ComposerOptionsState) => void;
 }) {
   const t = useTranslations("dashboardChatCanvas");
-  const starterSuggestions = STARTER_SUGGESTION_KEYS.map((key) => t(key));
+  const hub = useChatHubContext();
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <Conversation className="h-full min-h-0 flex-1 overflow-hidden">
@@ -120,19 +121,12 @@ export function EmptyState({
               <div className="space-y-2">
                 <EmptyStateIntro />
               </div>
-              <div className="flex w-full flex-wrap items-start gap-2 pt-2">
-                {starterSuggestions.map((suggestion) => (
-                  <Suggestion
-                    // A suggestion that wraps on a narrow screen stays flush left
-                    // like the single-line ones; the button default centres it.
-                    className="h-auto max-w-full justify-start rounded-full border-border/70 bg-background px-4 py-2 text-left text-sm text-muted-foreground whitespace-normal hover:bg-muted hover:text-foreground"
-                    key={suggestion}
-                    onClick={(content) => onSendMessage({ content })}
-                    suggestion={suggestion}
-                    variant="outline"
-                  />
-                ))}
-              </div>
+              <StarterSuggestions
+                addSourceDisabled={!workspaceId || !hub}
+                hasSelectedSources={selectedSources.length > 0}
+                onAddSource={() => hub?.openAddSource()}
+                onSelect={(content) => onSendMessage({ content })}
+              />
             </ConversationEmptyState>
           </div>
         </ConversationContent>

@@ -523,20 +523,30 @@ function ChatComposerSkeleton() {
   );
 }
 
-// Sized by the real labels, hidden, so they wrap as the buttons will.
+// Sized by the real labels, hidden, so they wrap as the buttons will. A new
+// chat starts with no source selected.
 function ChatSuggestionSkeletons() {
   const t = useTranslations("dashboardChatCanvas");
   return (
-    <div aria-hidden className="flex w-full flex-wrap items-start gap-2 pt-2">
-      {STARTER_SUGGESTION_KEYS.map((key) => (
-        <span
-          key={key}
-          className="max-w-full select-none rounded-full border border-transparent bg-muted/60 px-4 py-2 text-sm font-medium text-transparent"
-        >
-          {t(key)}
-        </span>
-      ))}
-    </div>
+    <>
+      <div
+        aria-hidden
+        className="flex h-8 select-none items-center gap-1.5 rounded-lg bg-muted/60 px-2.5 text-sm font-medium text-transparent"
+      >
+        <span className="size-4" />
+        {t("emptyState.addSource")}
+      </div>
+      <div aria-hidden className="flex w-full flex-wrap items-start gap-2 pt-2">
+        {STARTER_SUGGESTION_KEYS.withoutSources.map((key) => (
+          <span
+            key={key}
+            className="max-w-full select-none rounded-full border border-transparent bg-muted/60 px-4 py-2 text-sm font-medium text-transparent"
+          >
+            {t(key)}
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 
