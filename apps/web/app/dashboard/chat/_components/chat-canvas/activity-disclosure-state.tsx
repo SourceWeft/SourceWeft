@@ -7,7 +7,7 @@ import {
   type PropsWithChildren,
 } from "react";
 
-type DisclosureKind = "reasoning" | "tool-group";
+type DisclosureKind = "reasoning" | "tool-group" | "tool-row";
 type DisclosureState = {
   choices: ReadonlyMap<string, boolean>;
   setChoice: (key: string, open: boolean) => void;

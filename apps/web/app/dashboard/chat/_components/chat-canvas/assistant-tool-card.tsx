@@ -5,18 +5,7 @@ import {
   ChevronRight,
   CircleSlash,
   Clock3,
-  FileCode2,
-  FilePenLine,
-  FileSearch,
-  FolderOpen,
-  Globe,
-  History,
-  ImageIcon,
   Loader2,
-  ScrollText,
-  Search,
-  TerminalSquare,
-  Wrench,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@sourceweft/ui-web/lib/utils";
@@ -50,7 +39,6 @@ import { compactText, getToolOutputContent } from "./message-assets";
 import {
   getResolvedToolConfirmationMessage,
   getToolCallDetailParts,
-  getToolCallQuery,
   isToolConfirmationResolved,
 } from "./reasoning-trace-state";
 import {
@@ -65,6 +53,8 @@ import {
   type ReadFileBinaryUnsupported,
   type ReadFilePreview,
 } from "./read-file-preview";
+import { getToolTarget } from "./tool-rows";
+import { ToolTypeIcon } from "./tool-type-icon";
 import { WorkfileMutationPreview } from "./workfile-mutation-preview";
 import { resolveWorkfileMutationPreview } from "./workfile-mutation-state";
 import {
@@ -149,45 +139,6 @@ function getStatusKey(input: {
     return "failed";
   }
   return "done";
-}
-
-function ToolTypeIcon({ toolName }: { toolName: string }) {
-  switch (toolName) {
-    case "ls":
-      return <FolderOpen className="size-3.5 text-muted-foreground/75" />;
-    case "read_file":
-      return <ScrollText className="size-3.5 text-muted-foreground/75" />;
-    case "glob":
-      return <FileSearch className="size-3.5 text-muted-foreground/75" />;
-    case "grep":
-      return <Search className="size-3.5 text-muted-foreground/75" />;
-    case "write_file":
-      return <FilePenLine className="size-3.5 text-muted-foreground/75" />;
-    case "edit_file":
-      return <FileCode2 className="size-3.5 text-muted-foreground/75" />;
-    case "execute":
-      return <TerminalSquare className="size-3.5 text-muted-foreground/75" />;
-    case "web_fetch":
-    case "web_search":
-      return <Globe className="size-3.5 text-muted-foreground/75" />;
-    case "chat_search":
-    case "chat_read":
-      return <History className="size-3.5 text-muted-foreground/75" />;
-    case "generate_image":
-      return <ImageIcon className="size-3.5 text-muted-foreground/75" />;
-    default:
-      if (
-        toolName.startsWith("search_notion") ||
-        toolName.startsWith("read_notion") ||
-        toolName.startsWith("create_notion") ||
-        toolName.startsWith("append_notion") ||
-        toolName.startsWith("update_notion") ||
-        toolName.startsWith("delete_notion")
-      ) {
-        return <FileSearch className="size-3.5 text-muted-foreground/75" />;
-      }
-      return <Wrench className="size-3.5 text-muted-foreground/75" />;
-  }
 }
 
 function StatusIcon({
@@ -397,8 +348,9 @@ function GenericAssistantToolCard({
     toolStep,
     confirmationResolution,
   );
-  const query = getToolCallQuery(toolCall);
   const isRedactedSkillRead = isRedactedSkillInstructionRead(toolCall);
+  // A skill read names its file in the title, so it needs no target beside it.
+  const query = isRedactedSkillRead ? null : getToolTarget(toolCall);
   const skillReadFileLabel = isRedactedSkillRead
     ? getSkillInstructionReadFileLabel(toolCall)
     : null;

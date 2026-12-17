@@ -47,6 +47,36 @@ describe("getAssistantToolTitle — skill instruction reads", () => {
     );
   });
 
+  it("names the file from the redacted input the server sends", () => {
+    // `sanitizeFilesystemToolInputForClient` drops `path`, so a fixture that
+    // keeps it proves nothing about what the user sees.
+    const redactedRead = (skillPath: string) =>
+      ({
+        id: skillPath,
+        input: {
+          filesystemScope: "skills",
+          redacted: true,
+          skillDisplayName: "Game",
+          skillFileName: skillPath.split("/").at(-1),
+          skillPath,
+          skillSlug: "game",
+          visibility: "internal_instruction",
+        },
+        status: "completed",
+        tool: "read_file",
+      }) as unknown as ToolCallRecord;
+
+    expect(
+      getAssistantToolTitle(redactedRead("/skills/game/SKILL.md"), t),
+    ).toBe("Load Game skill instructions");
+    expect(
+      getAssistantToolTitle(
+        redactedRead("/skills/game/references/runtime.md"),
+        t,
+      ),
+    ).toBe("Read references/runtime.md from Game");
+  });
+
   it("falls back to the plain label when the skill cannot be named", () => {
     expect(getAssistantToolTitle(skillRead("/skills"), t)).toBe(
       "Load skill instructions",

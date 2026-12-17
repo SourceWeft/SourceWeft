@@ -1302,6 +1302,20 @@ async function say(page: Page, message: string) {
     if (attempt >= 3) throw new Error("chat message was never sent");
   }
 }
+
+/** Tool calls fold into groups and shared rows; open them until one shows. */
+async function expectToolRow(page: Page, text: string | RegExp) {
+  const folded = page
+    .locator(
+      '[data-tool-group] > button[aria-expanded="false"], [data-tool-row] > button[aria-expanded="false"]',
+    )
+    .first();
+  await expect(async () => {
+    while ((await folded.count()) > 0) await folded.click({ timeout: 2000 });
+    await expect(page.getByText(text).first()).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 120_000 });
+}
+
 test("E9 the chat agent installs a catalog skill and uses it in the same turn", async ({
   page,
 }) => {
@@ -1331,12 +1345,8 @@ test("E9 the chat agent installs a catalog skill and uses it in the same turn", 
   // Same turn: after the install card, the freshly mounted SKILL.md is loaded
   // (the chat renders a /skills read as "Load <skill> skill instructions"),
   // and only then does the answer arrive.
-  await expect(page.getByText("Install Skill", { exact: true })).toBeVisible({
-    timeout: 120_000,
-  });
-  await expect(page.getByText(/Load Feynman skill instructions/i)).toBeVisible({
-    timeout: 120_000,
-  });
+  await expectToolRow(page, /^Install Skill$/);
+  await expectToolRow(page, /Load Feynman skill instructions/i);
   await expect(page.getByText(HANDSHAKE_ANSWER).last()).toBeVisible({
     timeout: 180_000,
   });
@@ -1362,9 +1372,7 @@ test("E10 the chat agent finds and installs a fitting skill on its own", async (
       { timeout: 180_000, intervals: [2000] },
     )
     .toBe("agent");
-  await expect(page.getByText(/Load Feynman skill instructions/i)).toBeVisible({
-    timeout: 120_000,
-  });
+  await expectToolRow(page, /Load Feynman skill instructions/i);
   // It must say what it installed rather than use it silently.
   await expect(page.getByText(/feynman/i).last()).toBeVisible({
     timeout: 180_000,
@@ -1586,9 +1594,7 @@ test("E24 the skill page's agent prompt, pasted into chat, installs that skill a
     })
     .toBe("agent");
   expect((await installed())?.enabled).toBe(true);
-  await expect(page.getByText("Install Skill", { exact: true })).toBeVisible({
-    timeout: 120_000,
-  });
+  await expectToolRow(page, /^Install Skill$/);
 });
 
 // The page's main button: sign in (already done here), land on the skill in

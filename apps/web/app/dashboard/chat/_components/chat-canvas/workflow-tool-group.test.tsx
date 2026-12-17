@@ -127,24 +127,25 @@ test("a finished run collapses to its summary and expands on click", async () =>
   ]);
 });
 
-test("a live run stays open and names the running call", async () => {
-  const { element } = await renderGroup({
-    calls: [
-      toolCall("a", "execute"),
-      toolCall("b", "execute", {
-        input: { command: "pnpm test" },
-        status: "running",
-      }),
-    ],
-    isRunning: true,
-  });
+test("a live run stays folded and the header says what is running", async () => {
+  const calls = [
+    toolCall("a", "execute"),
+    toolCall("b", "execute", {
+      input: { command: "pnpm test" },
+      status: "running",
+    }),
+  ];
+  const { element, rerender } = await renderGroup({ calls, isRunning: true });
 
-  assert.equal(header(element).getAttribute("aria-expanded"), "true");
-  assert.notEqual(header(element).textContent, "Ran 2 commands");
-  assert.deepEqual(renderedEntries(element), ["block-a", "block-b"]);
+  assert.equal(header(element).getAttribute("aria-expanded"), "false");
+  assert.equal(header(element).textContent, "Run command · pnpm test");
+
+  await rerender([toolCall("a", "execute"), toolCall("b", "execute")], false);
+  assert.equal(header(element).getAttribute("aria-expanded"), "false");
+  assert.equal(header(element).textContent, "Ran 2 commands");
 });
 
-test("the group folds once the run finishes", async () => {
+test("a group the user opened stays open when the run finishes", async () => {
   const { element, rerender } = await renderGroup({
     calls: [
       toolCall("a", "execute"),
@@ -152,17 +153,12 @@ test("the group folds once the run finishes", async () => {
     ],
     isRunning: true,
   });
+  await act(async () => header(element).click());
+  await rerender([toolCall("a", "execute"), toolCall("b", "execute")], false);
   assert.equal(header(element).getAttribute("aria-expanded"), "true");
-
-  await rerender(
-    [toolCall("a", "execute"), toolCall("b", "execute")],
-    false,
-  );
-  assert.equal(header(element).getAttribute("aria-expanded"), "false");
-  assert.equal(header(element).textContent, "Ran 2 commands");
 });
 
-test("failures keep the group open and are counted in the header", async () => {
+test("failures are counted in the header without opening the group", async () => {
   const { element } = await renderGroup({
     calls: [
       toolCall("a", "execute"),
@@ -170,6 +166,33 @@ test("failures keep the group open and are counted in the header", async () => {
     ],
   });
 
-  assert.equal(header(element).getAttribute("aria-expanded"), "true");
+  assert.equal(header(element).getAttribute("aria-expanded"), "false");
   assert.match(header(element).textContent ?? "", /Ran 2 commands· 1 failed/);
+});
+
+test("neighbouring reads share a row that opens to each call", async () => {
+  const { element } = await renderGroup({
+    calls: [
+      toolCall("a", "read_file", { input: { file_path: "/src/a.ts" } }),
+      toolCall("b", "read_file", { input: { file_path: "/src/b.ts" } }),
+      toolCall("c", "read_file", { input: { file_path: "/src/a.ts" } }),
+      toolCall("d", "execute"),
+    ],
+  });
+  await act(async () => header(element).click());
+
+  const row = element.querySelector<HTMLButtonElement>(
+    "[data-tool-row] > button",
+  );
+  assert.ok(row);
+  assert.equal(row.textContent, "Read filesa.ts ×2, b.ts");
+  assert.deepEqual(renderedEntries(element), ["block-d"]);
+
+  await act(async () => row.click());
+  assert.deepEqual(renderedEntries(element), [
+    "block-a",
+    "block-b",
+    "block-c",
+    "block-d",
+  ]);
 });

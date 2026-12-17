@@ -2562,6 +2562,15 @@
         "noVisibleContent": "（无可见内容）"
       }
     },
+    "toolRow": {
+      "separator": "、",
+      "readSkill": "读取 {skill} 技能",
+      "readFile": "读取文件",
+      "readFiles": "读取文件",
+      "listFiles": "列出文件",
+      "findFiles": "查找文件",
+      "searchFiles": "搜索文件"
+    },
     "toolGroup": {
       "chatSearch": "搜索了历史对话",
       "chatRead": "读取了一个历史对话",

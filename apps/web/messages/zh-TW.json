@@ -2571,6 +2571,15 @@
         "noVisibleContent": "（無可見內容）"
       }
     },
+    "toolRow": {
+      "separator": "、",
+      "readSkill": "讀取 {skill} 技能",
+      "readFile": "讀取檔案",
+      "readFiles": "讀取檔案",
+      "listFiles": "列出檔案",
+      "findFiles": "尋找檔案",
+      "searchFiles": "搜尋檔案"
+    },
     "toolGroup": {
       "chatSearch": "搜尋了歷史對話",
       "chatRead": "讀取了一個歷史對話",
