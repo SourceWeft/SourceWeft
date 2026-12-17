@@ -5,9 +5,12 @@ import type {
   ChatMessageWebPagePart,
   AgentRunStop,
   AgentRunProgress,
+  OnScreen,
+  OnScreenSidePanel,
   ToolApprovalResume,
 } from "@sourceweft/contracts";
 import type { InvocationEvent, InvocationPlan } from "../../invocations/types";
+import type { ResolvedViewing } from "../../on-screen-context/viewing";
 import { AGENT_TOOL_NAMES } from "@sourceweft/agent-tool-registry";
 import type { AgentCitation } from "../agent/citation-registry";
 import type { ContentBillingPort } from "../../content/billing-port";
@@ -173,6 +176,8 @@ export type StreamThreadEventInput = LegacyThreadProfileAliasInput & {
   command?: ThreadCommandSelection;
   invocation?: ThreadInvocationSelection;
   timezone?: string;
+  /** What the person has open now (Issue #793): ids only, not yet checked. */
+  onScreen?: OnScreen;
   idempotencyKey?: string;
   llm?: LlmExecutionConfig;
   image?: LlmExecutionConfig;
@@ -260,7 +265,9 @@ export type PreparedThreadTurn = {
   effectiveMentionedSourceIds: string[];
   selectedSourceIds: string[];
   sourceSelectionRevision: number;
+  /** What this turn may read: the selection, plus the source open in preview. */
   sourceIds: string[];
+  /** The selection alone, folders expanded. */
   sourceScope: {
     requestedSourceIds: string[];
     effectiveSourceIds: string[];
@@ -293,6 +300,11 @@ export type PreparedThreadTurn = {
    */
   turnState: Record<string, unknown>;
   timezone: string;
+  /** What the person has open, checked against their access (Issue #793). */
+  onScreen?: {
+    viewing: ResolvedViewing | null;
+    sidePanel: OnScreenSidePanel | null;
+  } | null;
   userMessage: MessageRecord;
   runTraceId: string;
   reasoningRun: import("./reasoning-state").ReasoningRun;

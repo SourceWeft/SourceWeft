@@ -366,7 +366,8 @@ class ContentThreadStreamService {
         mentionedSourceIds: prepared.mentionedSourceIds,
         effectiveMentionedSourceIds: prepared.effectiveMentionedSourceIds,
         sourceIds: prepared.selectedSourceIds,
-        effectiveSourceIds: prepared.sourceIds,
+        // The selection only: followers must not learn what is open in preview.
+        effectiveSourceIds: prepared.sourceScope.effectiveSourceIds,
         contentJson: prepared.userMessage.contentJson,
         ...(prepared.command
           ? {

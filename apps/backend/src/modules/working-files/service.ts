@@ -15,6 +15,7 @@ import {
   countWorkingFileRecords,
   deleteWorkingFileRecord,
   findWorkingFileRecord,
+  findWorkingFileRecordById,
   listWorkingFileRecords,
   listWorkingFileRecordsByUpdatedAt,
   touchWorkingFileRecord,
@@ -143,6 +144,32 @@ export class WorkingFilesService {
       workspaceId: workspace.id,
       threadId: thread.id,
       path,
+    });
+
+    if (!file) {
+      throw new ContentError(
+        404,
+        "WORKING_FILE_NOT_FOUND",
+        "Working file not found",
+      );
+    }
+
+    return { file };
+  }
+
+  /** Same access rule as `getWorkingFile`, for a caller that holds the id. */
+  async getWorkingFileById(input: {
+    workspaceId: string;
+    threadId: string;
+    userId: string;
+    fileId: string;
+  }) {
+    const { workspace, thread } = await this.requireThreadScope(input);
+    const file = await findWorkingFileRecordById({
+      teamId: workspace.organizationId,
+      workspaceId: workspace.id,
+      threadId: thread.id,
+      fileId: input.fileId,
     });
 
     if (!file) {

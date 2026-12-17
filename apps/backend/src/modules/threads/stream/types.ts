@@ -1,4 +1,4 @@
-import type { ChatInputWebPage } from "@sourceweft/contracts";
+import type { ChatInputWebPage, OnScreen } from "@sourceweft/contracts";
 import type { LlmExecutionConfig } from "../../content/model-gateway-audit";
 import type { ToolApprovalResume } from "@sourceweft/contracts";
 import type {
@@ -20,6 +20,8 @@ export type RefreshThreadInput = {
   command?: ThreadCommandSelection;
   invocation?: ThreadInvocationSelection;
   timezone?: string;
+  /** A resume ignores this and keeps the original message's. */
+  onScreen?: OnScreen;
   userMessageId?: string;
   assistantMessageId?: string;
   idempotencyKey?: string;

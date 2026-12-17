@@ -58,6 +58,7 @@ import {
   filesystemPermissionsForMounts,
 } from "../filesystem-capabilities";
 import { MountedAgentFilesystemBackend } from "@sourceweft/builtin-vfs";
+import type { OnScreenPromptInput } from "@sourceweft/on-screen-context";
 import {
   CompositeBackend,
   StateBackend,
@@ -615,6 +616,63 @@ export interface RuntimePromptContext {
   selectedSourcesOmitted: number;
 }
 
+/**
+ * What the person has open, ready for the prompt. An open source gets the /kb
+ * path the file tools list it under. With omitted sources the manifest may
+ * miss the source or its folder, so the tools' own full listing is read then;
+ * a source in neither is described without a path.
+ */
+async function onScreenPromptInputForTurn(input: {
+  prepared: PreparedThreadTurn;
+  replaceTools: boolean;
+  visibleSources: VirtualFsSource[];
+  selectedSourcesOmitted: number;
+}): Promise<OnScreenPromptInput | null> {
+  const { prepared } = input;
+  if (!prepared.onScreen) return null;
+  const { viewing, sidePanel } = prepared.onScreen;
+
+  let path = viewing?.context.path;
+  if (viewing?.sourceId) {
+    const listed =
+      input.selectedSourcesOmitted === 0
+        ? input.visibleSources
+        : await listVirtualFsSources({
+            teamId: prepared.workspace.organizationId,
+            workspaceId: prepared.workspace.id,
+            sourceIds: prepared.sourceIds,
+          }).catch((error) => {
+            logger.warn("Failed to find the open source's path", {
+              kind: viewing.context.kind,
+              errorName: error instanceof Error ? error.name : typeof error,
+            });
+            return [] as VirtualFsSource[];
+          });
+    const source = listed.find((item) => item.sourceId === viewing.sourceId);
+    path = source?.filePath ?? source?.readmePath ?? undefined;
+  }
+
+  return {
+    viewing: viewing ? { ...viewing.context, ...(path ? { path } : {}) } : null,
+    // No page-reading tool exists yet.
+    sidePanel: sidePanel
+      ? { canRead: sidePanel.canRead, toolBound: false }
+      : null,
+    // Only the side panel's wording depends on it. "Selected" here means the
+    // browser tools are bound this turn.
+    browserSelected: sidePanel
+      ? (
+          await resolveBrowserTurn({
+            userId: prepared.userId,
+            thread: prepared.thread,
+            unattended: prepared.unattended === true,
+            replaceTools: input.replaceTools,
+          })
+        ).boundDeviceId !== null
+      : false,
+  };
+}
+
 export async function buildRuntimePromptContext(
   input: RuntimePromptContextInput,
 ): Promise<RuntimePromptContext> {
@@ -735,6 +793,12 @@ export async function buildRuntimePromptContext(
     selectedSourcesOmitted,
     publishedArtifacts,
     userMemories,
+    onScreen: await onScreenPromptInputForTurn({
+      prepared,
+      replaceTools,
+      visibleSources,
+      selectedSourcesOmitted,
+    }),
   });
 
   // A host-owned conversation's provider prompt says who is (not) present;

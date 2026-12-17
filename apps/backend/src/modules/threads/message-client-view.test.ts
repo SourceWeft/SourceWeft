@@ -506,3 +506,19 @@ test("the thread creator's own view keeps the private tool content", () => {
     assert.ok(serialized.includes(BROWSER_SENTINEL));
   }
 });
+
+test("what the sender had on screen is never sent to a client, its own or another viewer's", () => {
+  for (const options of [undefined, { redactPrivateTools: true }]) {
+    const view = projectThreadMessageForClient(
+      message("user", {
+        sourceIds: ["source-1"],
+        onScreen: {
+          viewing: { kind: "artifact", id: "private-artifact" },
+          sidePanel: { version: 1, canRead: ["text"] },
+        },
+      }),
+      options,
+    );
+    assert.deepEqual(view.metadata, { sourceIds: ["source-1"] });
+  }
+});

@@ -322,6 +322,9 @@ importers:
       '@sourceweft/model-gateway':
         specifier: workspace:*
         version: link:../../packages/model-gateway
+      '@sourceweft/on-screen-context':
+        specifier: workspace:*
+        version: link:../../packages/on-screen-context
       '@sourceweft/security-braces':
         specifier: workspace:*
         version: link:../../packages/security-braces

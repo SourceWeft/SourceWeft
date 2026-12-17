@@ -1,3 +1,7 @@
+import {
+  buildOnScreenPrompt,
+  type OnScreenPromptInput,
+} from "@sourceweft/on-screen-context";
 import type { RuntimeMemory } from "../../../memory";
 import { skillRuntimeConfigLines } from "../../../skills/runtime-config";
 import type { CommandSuccessCriteria, PreparedThreadTurn } from "../..";
@@ -166,6 +170,8 @@ export function buildAgentRuntimeContext(input: {
     artifactType: string;
   }>;
   userMemories?: ReadonlyArray<RuntimeMemory>;
+  /** What the person has open now (Issue #793). */
+  onScreen?: OnScreenPromptInput | null;
 }) {
   const timeZone = input.timezone;
   const currentDate = formatDateInTimeZone(new Date(), timeZone);
@@ -295,6 +301,12 @@ export function buildAgentRuntimeContext(input: {
     const output = provider({ currentDate });
     const providerLines = Array.isArray(output) ? output : [output];
     lines.push(...providerLines.filter((line) => line.trim().length > 0));
+  }
+
+  // Last: it can change with every message, so what precedes it stays the
+  // same for prompt caching.
+  if (input.onScreen) {
+    lines.push(...buildOnScreenPrompt(input.onScreen));
   }
 
   return lines.join("\n");
