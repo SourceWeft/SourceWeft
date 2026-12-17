@@ -65,3 +65,24 @@ test("the loading shell reads the main view without a provider", async () => {
   await act(async () => root?.render(<ViewOnly />));
   expect(shownView()).toBe("main");
 });
+
+test("the Me page can open on one section, and otherwise opens on its list", async () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () =>
+    root?.render(
+      <DashboardMobileNavProvider>
+        <Probe />
+      </DashboardMobileNavProvider>,
+    ),
+  );
+
+  await act(async () => nav?.openMePanel("team"));
+  expect(shownView()).toBe("me");
+  expect(nav?.mePanel).toBe("team");
+
+  await act(async () => nav?.openMe());
+  expect(shownView()).toBe("me");
+  expect(nav?.mePanel).toBeNull();
+});

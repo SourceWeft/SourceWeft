@@ -4,12 +4,15 @@ import { toast } from "sonner";
 
 import { button, click, flush, mountWithIntl, unmountAll } from "@/test/react";
 
+import { subscribeDashboardSettingsOpen } from "./_components/dashboard-settings-open";
 import DashboardPage from "./page";
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 const chatState = vi.hoisted(() => ({
   switchWorkspace: vi.fn(),
 }));
+const openMePanel = vi.hoisted(() => vi.fn());
+const capabilities = vi.hoisted(() => ({ teamCreation: true }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -55,7 +58,14 @@ vi.mock("./_components/dashboard-chat-state", () => ({
   }),
 }));
 vi.mock("./_components/dashboard-team-switcher", () => ({
-  DashboardTeamSwitcher: () => null,
+  DashboardTeamSwitcher: ({ onAddTeam }: { onAddTeam?: () => void }) =>
+    onAddTeam ? <button onClick={onAddTeam}>Add team</button> : null,
+}));
+vi.mock("./_components/dashboard-mobile-nav-state", () => ({
+  useDashboardMobileNav: () => ({ openMePanel }),
+}));
+vi.mock("../../lib/billing-edition/capabilities", () => ({
+  useTeamCreationAvailable: () => capabilities.teamCreation,
 }));
 
 async function mountDashboard() {
@@ -66,6 +76,7 @@ async function mountDashboard() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  capabilities.teamCreation = true;
 });
 afterEach(unmountAll);
 
@@ -121,4 +132,33 @@ test("a superseded switch neither navigates nor reports an error", async () => {
 
   expect(toast.error).not.toHaveBeenCalled();
   expect(router.push).not.toHaveBeenCalled();
+});
+
+test("adding a team opens the team section of the settings dialog", async () => {
+  const opened = vi.fn(() => true);
+  const unsubscribe = subscribeDashboardSettingsOpen(opened);
+  await mountDashboard();
+
+  await click(button("Add team"));
+  unsubscribe();
+
+  expect(opened).toHaveBeenCalledWith("team");
+  expect(openMePanel).not.toHaveBeenCalled();
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test("on a phone, with no settings dialog, adding a team opens the Me page's team section", async () => {
+  await mountDashboard();
+
+  await click(button("Add team"));
+
+  expect(openMePanel).toHaveBeenCalledWith("team");
+  expect(router.push).not.toHaveBeenCalled();
+});
+
+test("adding a team is not offered where teams cannot be created", async () => {
+  capabilities.teamCreation = false;
+  await mountDashboard();
+
+  expect(button("Add team")).toBeUndefined();
 });
