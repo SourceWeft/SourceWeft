@@ -22,5 +22,6 @@ test("the browser extension's data use is held to the store's Limited Use", () =
 test("the extension section describes connecting and approvals", () => {
   const text = renderToStaticMarkup(<PrivacyPolicyPage />);
   expect(text).not.toContain("off until you turn it on");
-  expect(text).toContain("skip approvals");
+  expect(text).toContain("uses sites without asking you each time");
+  expect(text).toContain("choose to be asked before each new site");
 });

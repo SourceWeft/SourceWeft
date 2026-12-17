@@ -63,7 +63,10 @@ test("an unconnected browser is offered a connection until dismissed", () => {
 test("the offer to connect waits for a sign-in", () => {
   assert.equal(state({ signedIn: false }), "hidden");
   // A connected browser does not depend on the panel's own session.
-  assert.equal(state({ paired: true, signedIn: false }), "mode");
+  assert.equal(
+    state({ paired: true, access: false, signedIn: false }),
+    "access",
+  );
 });
 
 test("signed in means the web app's session answers with a user", async () => {
@@ -87,11 +90,11 @@ test("signed in means the web app's session answers with a user", async () => {
   );
 });
 
-test("a connected browser shows lost access, else the approval mode", () => {
+test("a connected browser shows lost access, else nothing", () => {
   // Dismissing the offer to connect says nothing about a connected browser.
   for (const dismissed of [false, true]) {
     assert.equal(state({ paired: true, access: false, dismissed }), "access");
-    assert.equal(state({ paired: true, dismissed }), "mode");
+    assert.equal(state({ paired: true, dismissed }), "hidden");
   }
 });
 
@@ -106,41 +109,45 @@ const element = (more = {}) => {
 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-test("a dropdown writes skip only once the warning is confirmed", async () => {
-  const stored = {};
+test("skip is written only once the warning is confirmed", async () => {
+  const stored = { browserPermissionMode: "ask" };
   const local = {
     get: async (key) => ({ [key]: stored[key] }),
     set: async (items) => void Object.assign(stored, items),
     remove: async (key) => void delete stored[key],
   };
-  const select = element({ value: "" });
+  const askRadio = element({ checked: false });
+  const skipRadio = element({ checked: false });
   const confirm = element();
   const confirmButton = element();
   const cancelButton = element();
   const control = bindModeControl(
-    { select, confirm, confirmButton, cancelButton },
+    { askRadio, skipRadio, confirm, confirmButton, cancelButton },
     { local },
   );
   const choose = async (value) => {
-    select.value = value;
-    select.fire("change");
+    askRadio.checked = value === "ask";
+    skipRadio.checked = value === "skip";
+    (value === "ask" ? askRadio : skipRadio).fire("change");
     await settle();
   };
   await control.refresh();
-  assert.equal(select.value, "ask");
+  assert.equal(askRadio.checked, true);
+  assert.equal(skipRadio.checked, false);
   assert.equal(confirm.hidden, true);
 
   await choose("skip");
   assert.equal(confirm.hidden, false);
-  assert.deepEqual(stored, {});
+  assert.equal(stored.browserPermissionMode, "ask");
   await control.refresh();
   assert.equal(confirm.hidden, false);
 
   cancelButton.fire("click");
   await settle();
-  assert.equal(select.value, "ask");
+  assert.equal(askRadio.checked, true);
+  assert.equal(skipRadio.checked, false);
   assert.equal(confirm.hidden, true);
-  assert.deepEqual(stored, {});
+  assert.equal(stored.browserPermissionMode, "ask");
 
   await choose("skip");
   confirmButton.fire("click");
@@ -154,21 +161,32 @@ test("a dropdown writes skip only once the warning is confirmed", async () => {
 test("a refresh still reading storage leaves a newly opened warning", async () => {
   let answer;
   const local = {
-    get: () => new Promise((resolve) => (answer = () => resolve({}))),
+    get: () =>
+      new Promise(
+        (resolve) => (answer = () => resolve({ browserPermissionMode: "ask" })),
+      ),
     set: async () => {},
     remove: async () => {},
   };
-  const select = element({ value: "ask" });
+  const askRadio = element({ checked: true });
+  const skipRadio = element({ checked: false });
   const confirm = element({ hidden: true });
   const control = bindModeControl(
-    { select, confirm, confirmButton: element(), cancelButton: element() },
+    {
+      askRadio,
+      skipRadio,
+      confirm,
+      confirmButton: element(),
+      cancelButton: element(),
+    },
     { local },
   );
   const refreshing = control.refresh();
-  select.value = "skip";
-  select.fire("change");
+  askRadio.checked = false;
+  skipRadio.checked = true;
+  skipRadio.fire("change");
   answer();
   await refreshing;
   assert.equal(confirm.hidden, false);
-  assert.equal(select.value, "skip");
+  assert.equal(skipRadio.checked, true);
 });

@@ -43,27 +43,6 @@
       title="SourceWeft"
       allow="clipboard-write; fullscreen"
     ></iframe>
-    <!-- The approval mode, under the app's message box. It is outside the frame,
-         so nothing in the web app can change it. -->
-    <footer id="panel-foot">
-      <div id="browser-mode" class="browser-row" hidden>
-        <!-- Named for screen readers; the options say enough on screen. -->
-        <label
-          id="browser-mode-label"
-          class="sr-only"
-          for="browser-mode-select"
-        ></label>
-        <select id="browser-mode-select">
-          <option id="browser-mode-ask" value="ask"></option>
-          <option id="browser-mode-skip" value="skip"></option>
-        </select>
-        <div id="browser-mode-confirm" class="browser-row" hidden>
-          <span id="browser-mode-warning" role="alert"></span>
-          <button id="browser-mode-confirm-skip" type="button"></button>
-          <button id="browser-mode-cancel-skip" type="button"></button>
-        </div>
-      </div>
-    </footer>
     <main id="status" role="status">
       <p id="status-text"></p>
       <button id="retry" type="button" hidden></button>

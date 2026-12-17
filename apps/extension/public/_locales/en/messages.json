@@ -102,7 +102,7 @@
     "message": "After you connect this browser, SourceWeft can use it in the chats where you choose it: open web pages, read them, scroll and take screenshots, including on sites you are signed in to."
   },
   "controlAsk": {
-    "message": "It asks you before using each new site, unless you choose to skip approvals."
+    "message": "It uses sites without asking you each time. You can choose below to be asked before each new site."
   },
   "controlWhere": {
     "message": "The page text and screenshots it takes become part of the chat. They are sent to SourceWeft and to the model provider that answers your chat."
@@ -117,13 +117,13 @@
     "message": "Ask me before each new site"
   },
   "modeSkip": {
-    "message": "Skip approvals"
+    "message": "Don't ask"
   },
   "skipWarning": {
     "message": "SourceWeft will read any site in this browser without asking, including sites you are signed in to. Blocked sites stay blocked."
   },
   "skipConfirm": {
-    "message": "Skip approvals"
+    "message": "Don't ask"
   },
   "skipCancel": {
     "message": "Cancel"
@@ -212,17 +212,11 @@
   "panelConnect": {
     "message": "Connect this browser"
   },
-  "panelModeAsk": {
-    "message": "Ask before new sites"
-  },
-  "panelModeSkip": {
-    "message": "Skip approvals"
-  },
   "panelConnectAction": {
     "message": "Connect"
   },
   "panelConnectBody": {
-    "message": "Let your SourceWeft chats read and act on pages in this browser. You are asked before each new site."
+    "message": "Let your SourceWeft chats read and act on pages in this browser, including sites you are signed in to, without asking each time. To be asked before each new site, right-click the SourceWeft icon and open Browser settings."
   },
   "panelConnectDismiss": {
     "message": "Not now"

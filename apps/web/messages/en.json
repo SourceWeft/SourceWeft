@@ -8748,7 +8748,7 @@
   },
   "browserPair": {
     "title": "Connect this browser",
-    "description": "Allow the SourceWeft agent to read pages in this browser and, later, to act in it on your behalf.",
+    "description": "Allow the SourceWeft agent to read pages in this browser, including sites you are signed in to, and, later, to act in it on your behalf. The extension's Browser settings control whether it asks before each new site.",
     "account": "Signed in as {email}",
     "browser": "Browser name",
     "warning": "Continue only if you just started this yourself from the SourceWeft extension in this browser.",

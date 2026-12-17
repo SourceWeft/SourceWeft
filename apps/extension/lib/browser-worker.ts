@@ -26,7 +26,6 @@ import {
   readPermissionMode,
   readSiteLists,
   runIdOf,
-  setPermissionMode,
 } from "./control-state";
 import { createDebuggerSession } from "./debugger-session";
 import {
@@ -334,14 +333,13 @@ export function setUpBrowserControl() {
   });
 
   local.onChanged.addListener((changes) => {
-    // Disconnecting removes the credential; it fails closed, detaches
-    // everything, and returns the permission mode to its safe default.
+    // Disconnecting removes the credential; it fails closed and detaches
+    // everything.
     const disconnected =
       changes[CREDENTIAL_KEY] && changes[CREDENTIAL_KEY].newValue === undefined;
     if (disconnected) {
       void dropAllOnceSites(session);
       void detachEverything();
-      void setPermissionMode(local, "ask");
     }
     if (changes[CREDENTIAL_KEY]) check();
   });

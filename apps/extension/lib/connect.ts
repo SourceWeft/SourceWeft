@@ -5,7 +5,7 @@ import { targets } from "./targets";
 /**
  * Connect this browser to the signed-in account (Issue #810). Runs the PKCE
  * pairing through `chrome.identity` and stores the credential; switching
- * accounts drops the previous account's always-allow list and permission mode.
+ * accounts drops the previous account's always-allow list.
  * It rejects if pairing fails, and the reason never carries the flow's address.
  * Callable only from the extension's own pages (it signs in through the
  * extension's identity), never from the framed web app or a content script.

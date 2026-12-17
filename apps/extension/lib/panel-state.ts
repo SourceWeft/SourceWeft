@@ -9,9 +9,9 @@ export function panelBrowserState(input: {
   dismissed: boolean;
   /** Whether the framed app has a signed-in user. */
   signedIn: boolean;
-}): "hidden" | "connect" | "access" | "mode" {
+}): "hidden" | "connect" | "access" {
   if (!input.chrome) return "hidden";
   if (!input.paired)
     return input.signedIn && !input.dismissed ? "connect" : "hidden";
-  return input.access ? "mode" : "access";
+  return input.access ? "hidden" : "access";
 }

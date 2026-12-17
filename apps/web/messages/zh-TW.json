@@ -8748,7 +8748,7 @@
   },
   "browserPair": {
     "title": "連接此瀏覽器",
-    "description": "允許 SourceWeft agent 讀取此瀏覽器中的頁面，並在之後代你操作此瀏覽器。",
+    "description": "允許 SourceWeft agent 讀取此瀏覽器中的頁面（包括你已登入的網站），並在之後代你操作此瀏覽器。存取新網站前是否先詢問你，可在擴充功能的「瀏覽器設定」中選擇。",
     "account": "目前帳號：{email}",
     "browser": "瀏覽器名稱",
     "warning": "僅當這是你剛剛在此瀏覽器的 SourceWeft 擴充功能中親自發起的操作時，才繼續。",

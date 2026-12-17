@@ -19,6 +19,7 @@ const {
   allowSite,
   allowSiteOnce,
   blockSite,
+  clearCredential,
   clearThreadRun,
   clearThreadRuns,
   hasActiveRun,
@@ -144,23 +145,44 @@ test("stopping with no active run records nothing", async () => {
   assert.equal(await isThreadStopped(session, "t1"), false);
 });
 
-test("the permission mode defaults to ask and persists skip", async () => {
+const credentialOf = (userId) => ({ id: "d", userId, token: "t" });
+
+test("new sites are not asked about by default; a choice persists", async () => {
   const local = memoryArea();
-  assert.equal(await readPermissionMode(local), "ask");
-  await setPermissionMode(local, "skip");
+  assert.equal(await readPermissionMode(local), "skip");
+  await saveCredential(local, credentialOf("user-1"));
   assert.equal(await readPermissionMode(local), "skip");
   await setPermissionMode(local, "ask");
   assert.equal(await readPermissionMode(local), "ask");
+  await setPermissionMode(local, "skip");
+  assert.equal(await readPermissionMode(local), "skip");
 });
 
-test("pairing a different account also resets the mode to ask", async () => {
+test("a browser connected when asking was the default keeps asking", async () => {
   const local = memoryArea();
-  await setPermissionMode(local, "skip");
-  // First pairing records the account and keeps the chosen mode.
+  // As the earlier version left it: connected, with no mode recorded.
+  await local.set({ browserCredential: credentialOf("user-1") });
+  assert.equal(await readPermissionMode(local), "ask");
+  // Connecting it again while connected does not change that.
+  await saveCredential(local, credentialOf("user-1"));
+  assert.equal(await readPermissionMode(local), "ask");
+});
+
+test("a choice to be asked outlives a disconnect and an account switch", async () => {
+  const local = memoryArea();
   await reconcilePairedUser(local, "user-1");
-  assert.equal(await readPermissionMode(local), "skip");
-  // Switching accounts resets to ask.
+  await saveCredential(local, credentialOf("user-1"));
+  await setPermissionMode(local, "ask");
+  await clearCredential(local);
+  assert.equal(await readPermissionMode(local), "ask");
   await reconcilePairedUser(local, "user-2");
+  await saveCredential(local, credentialOf("user-2"));
+  assert.equal(await readPermissionMode(local), "ask");
+});
+
+test("an unreadable mode asks", async () => {
+  const local = memoryArea();
+  await local.set({ browserPermissionMode: "other" });
   assert.equal(await readPermissionMode(local), "ask");
 });
 
