@@ -1215,9 +1215,12 @@ test("answered and expired requests are pruned after a week, rarely and never wh
   assert.ok(stale.id);
 
   // Rate limit: the sweep prunes at most once per few minutes per process.
-  approvals.resetNetworkPruneClock();
-  const t0 = new Date();
+  // The clock is shared with the gateway loops of sockets earlier tests left
+  // open, so nothing may be awaited between the reset and the sweep: a loop tick
+  // in that gap would take the prune slot. The sweep takes it synchronously.
   await old(8, "expired");
+  const t0 = new Date();
+  approvals.resetNetworkPruneClock();
   await approvals.deliverNetworkDecisions(w.h.id, () => true, { now: t0 });
   assert.equal((await requests(w.h.id)).length, 2, "first sweep prunes");
   await old(8, "expired");
