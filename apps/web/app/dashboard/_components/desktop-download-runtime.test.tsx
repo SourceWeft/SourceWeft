@@ -39,7 +39,26 @@ test("says where a saved file went and reports a failed one", async () => {
   expect(mocks.stop).toHaveBeenCalled();
 });
 
-test("stays quiet in a browser and in the secondary windows", async () => {
+test("the preview window repeats the main window's message without native events", async () => {
+  await mountWithIntl(<DesktopDownloadRuntime />);
+  const finished = mocks.onFinished.mock.calls[0]![0];
+  window.history.replaceState(null, "", "/dashboard/preview-window?id=1");
+  await mountWithIntl(<DesktopDownloadRuntime />);
+  expect(mocks.onFinished).toHaveBeenCalledTimes(1);
+
+  finished({ name: "page.html", success: true });
+  // Once in the main window, once in the preview window.
+  await vi.waitFor(() =>
+    expect(mocks.toast.success.mock.calls).toEqual([
+      ["Saved page.html to your Downloads folder"],
+      ["Saved page.html to your Downloads folder"],
+    ]),
+  );
+  finished({ name: "deck.pptx", success: false });
+  await vi.waitFor(() => expect(mocks.toast.error).toHaveBeenCalledTimes(2));
+});
+
+test("stays quiet in a browser and in the Hub window", async () => {
   mocks.available.mockReturnValue(false);
   await mountWithIntl(<DesktopDownloadRuntime />);
   mocks.available.mockReturnValue(true);
