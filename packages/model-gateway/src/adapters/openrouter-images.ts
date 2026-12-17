@@ -18,17 +18,13 @@ function isGeminiImageModel(modelId: string | undefined) {
   return modelId?.trim().toLowerCase().startsWith("google/gemini-") === true;
 }
 
-function resolveOpenRouterModalities(modelId: string | undefined) {
-  return isGeminiImageModel(modelId) ? ["image", "text"] : ["image"];
-}
-
-function mapQualityToOpenRouterImageSize(
+function mapQualityToOpenRouterResolution(
   quality: ImageQuality | undefined,
   input: { supportsLowResolution: boolean },
 ) {
   switch (quality) {
     case "low":
-      return input.supportsLowResolution ? "0.5K" : undefined;
+      return input.supportsLowResolution ? "512" : undefined;
     case "standard":
       return "1K";
     case "higher":
@@ -40,34 +36,38 @@ function mapQualityToOpenRouterImageSize(
   }
 }
 
-function buildOpenRouterImageConfig(
+function buildOpenRouterSizingFields(
   input: Parameters<ImageGenerationTransport["execute"]>[0],
 ) {
   const { payload, target } = input;
-  const imageConfig: Record<string, unknown> = {};
+  const fields: Record<string, unknown> = {};
   if (payload.aspectRatio && payload.aspectRatio !== "auto") {
-    imageConfig.aspect_ratio = payload.aspectRatio;
+    fields.aspect_ratio = payload.aspectRatio;
   }
+  // Other models may reject a resolution tier they do not list with a 400.
   if (isGeminiImageModel(target.providerModel)) {
-    const imageSize = mapQualityToOpenRouterImageSize(payload.quality, {
+    const resolution = mapQualityToOpenRouterResolution(payload.quality, {
       supportsLowResolution: isGemini31FlashImagePreview(target.providerModel),
     });
-    if (imageSize) {
-      imageConfig.image_size = imageSize;
+    if (resolution) {
+      fields.resolution = resolution;
     }
   }
-  return Object.keys(imageConfig).length > 0 ? imageConfig : undefined;
+  return fields;
 }
 
+/**
+ * OpenRouter's Images API. Every image model OpenRouter lists accepts it,
+ * while `/chat/completions` refuses the image-only ones with a 404.
+ */
 export class OpenRouterImageGenerationTransport
   implements ImageGenerationTransport
 {
   readonly kind = "openrouter" as const;
 
   async execute(input: Parameters<ImageGenerationTransport["execute"]>[0]) {
-    const imageConfig = buildOpenRouterImageConfig(input);
     const response = await input.fetch(
-      `${input.target.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+      `${input.target.baseUrl.replace(/\/+$/, "")}/images`,
       {
         method: "POST",
         headers: {
@@ -77,14 +77,8 @@ export class OpenRouterImageGenerationTransport
         },
         body: JSON.stringify({
           model: input.target.providerModel,
-          messages: [
-            {
-              role: "user",
-              content: applyImageStylePrompt(input.payload),
-            },
-          ],
-          modalities: resolveOpenRouterModalities(input.target.providerModel),
-          ...(imageConfig ? { image_config: imageConfig } : {}),
+          prompt: applyImageStylePrompt(input.payload),
+          ...buildOpenRouterSizingFields(input),
           ...(input.payload.extraBody ?? {}),
         }),
         signal: input.options?.signal,

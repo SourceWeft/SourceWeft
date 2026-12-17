@@ -80,7 +80,7 @@
       "mocha>diff": "8.0.3",
       "handlebars": "4.7.10",
       "follow-redirects": "^1.16.2",
-      "vite": "^8.2.4",
+      "vite": "^8.3.7",
       "node-forge": "^1.4.4",
       "minimatch": "^11.0.8",
       "mocha>glob": "^14.0.6",

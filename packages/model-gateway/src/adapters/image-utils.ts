@@ -426,12 +426,24 @@ function imageFromRecord(
     return null;
   }
 
+  const width = normalizeDimension(
+    record.width ?? imageUrl?.width ?? image?.width,
+  );
+  const height = normalizeDimension(
+    record.height ?? imageUrl?.height ?? image?.height,
+  );
+  const measured =
+    b64Json && (width === undefined || height === undefined)
+      ? readImageDimensions(Buffer.from(b64Json, "base64"))
+      : undefined;
+
   return compactImage({
     url,
     b64Json,
     mimeType:
       normalizeMimeType(record.mime_type) ??
       normalizeMimeType(record.mimeType) ??
+      normalizeMimeType(record.media_type) ??
       normalizeMimeType(imageUrl?.mime_type) ??
       normalizeMimeType(image?.mime_type),
     revisedPrompt:
@@ -440,10 +452,8 @@ function imageFromRecord(
         : typeof record.revisedPrompt === "string"
           ? record.revisedPrompt
           : undefined,
-    width: normalizeDimension(record.width ?? imageUrl?.width ?? image?.width),
-    height: normalizeDimension(
-      record.height ?? imageUrl?.height ?? image?.height,
-    ),
+    width: measured?.width ?? width,
+    height: measured?.height ?? height,
   });
 }
 

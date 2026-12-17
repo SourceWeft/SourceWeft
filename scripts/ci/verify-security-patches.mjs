@@ -46,7 +46,10 @@ for (const app of [backend, web]) {
   verifyVersion(app, "@vitest/coverage-v8", "4.1.12");
   const vitest = createRequire(app.resolve("vitest/package.json"));
   verifyVersion(vitest, "@vitest/mocker", "4.1.12");
-  verifyVersion(vitest, "vite", "8.3.5");
+  // GHSA-p4f5-76q4-ffq7: the vulnerable virtual modules live in Rolldown, so
+  // the patched Vite is only safe together with Rolldown 1.2.17 or later.
+  verifyVersion(vitest, "vite", "8.3.7");
+  verifyVersion(createRequire(vitest.resolve("vite")), "rolldown", "1.2.19");
 }
 verifyVersion(backend, "hono", "4.13.16");
 verifyVersion(backend, "@hono/node-server", "2.1.6");

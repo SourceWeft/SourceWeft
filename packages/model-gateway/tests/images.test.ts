@@ -162,13 +162,7 @@ test("images.generate preserves OpenRouter provider cost from usage", async () =
     fetch: async () =>
       createJsonResponse({
         model: "google/gemini-3.1-flash-image-preview",
-        choices: [
-          {
-            message: {
-              images: [{ url: "https://cdn.example.com/image.png" }],
-            },
-          },
-        ],
+        data: [{ url: "https://cdn.example.com/image.png" }],
         usage: {
           prompt_tokens: 200,
           completion_tokens: 1120,
@@ -217,4 +211,148 @@ test("images.generate preserves OpenRouter provider cost from usage", async () =
     result.observation?.provenance.inlineCost,
     "provider:openrouter.usage.cost",
   );
+});
+
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+const openRouterProvider = {
+  kind: "openrouter",
+  baseUrl: "https://openrouter.ai/api/v1",
+  apiKey: "openrouter-key",
+} as const;
+
+test("openrouter images use the Images API and keep the image's type and size", async () => {
+  const requests: Array<{ url: string; body: unknown }> = [];
+  const gateway = createModelGateway({
+    fetch: async (url, init) => {
+      requests.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return createJsonResponse({
+        data: [{ b64_json: ONE_PIXEL_PNG, media_type: "image/png" }],
+        usage: { prompt_tokens: 0, completion_tokens: 4175, cost: 0.0184 },
+      });
+    },
+    providers: { openrouter: openRouterProvider },
+    modelRoutes: {
+      "image-default": {
+        strategy: "priority",
+        targets: [
+          {
+            provider: "openrouter",
+            model: "qwen/qwen-image-2.1-turbo",
+            priority: 1,
+          },
+        ],
+      },
+    },
+  });
+
+  const result = await gateway.images.generate({
+    model: "image-default",
+    prompt: "draw a tea shop",
+    aspectRatio: "16:9",
+    quality: "higher",
+  });
+
+  assert.deepEqual(requests, [
+    {
+      url: "https://openrouter.ai/api/v1/images",
+      body: {
+        model: "qwen/qwen-image-2.1-turbo",
+        prompt: "draw a tea shop",
+        aspect_ratio: "16:9",
+      },
+    },
+  ]);
+  assert.deepEqual(result.images, [
+    { b64Json: ONE_PIXEL_PNG, mimeType: "image/png", width: 1, height: 1 },
+  ]);
+  assert.equal(result.observation?.cost?.effectiveUsd, 0.0184);
+});
+
+test("openrouter Gemini images send quality as a resolution tier", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const gateway = createModelGateway({
+    fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return createJsonResponse({ data: [{ b64_json: ONE_PIXEL_PNG }] });
+    },
+    providers: { openrouter: openRouterProvider },
+    modelRoutes: {
+      "image-default": {
+        strategy: "priority",
+        targets: [
+          {
+            provider: "openrouter",
+            model: "google/gemini-3.1-flash-image-preview",
+            priority: 1,
+          },
+        ],
+      },
+    },
+  });
+
+  for (const quality of ["auto", "low", "higher"] as const) {
+    await gateway.images.generate({
+      model: "image-default",
+      prompt: "draw a tea shop",
+      aspectRatio: "auto",
+      quality,
+    });
+  }
+
+  assert.deepEqual(
+    bodies.map((body) => [body.resolution, body.aspect_ratio]),
+    [
+      [undefined, undefined],
+      ["512", undefined],
+      ["2K", undefined],
+    ],
+  );
+});
+
+test("an image profile falls back to an image-only openrouter model", async () => {
+  const urls: string[] = [];
+  const gateway = createModelGateway({
+    fetch: async (url) => {
+      urls.push(String(url));
+      return String(url).includes("primary.example.com")
+        ? new Response(JSON.stringify({ error: { message: "top up" } }), {
+            status: 402,
+          })
+        : createJsonResponse({ data: [{ b64_json: ONE_PIXEL_PNG }] });
+    },
+    providers: {
+      primary: {
+        kind: "openai-compatible",
+        baseUrl: "https://primary.example.com/v1",
+        apiKey: "primary-key",
+      },
+      openrouter: openRouterProvider,
+    },
+    modelRoutes: {
+      "image-default": {
+        strategy: "priority",
+        targets: [
+          { provider: "primary", model: "image-model", priority: 1 },
+          {
+            provider: "openrouter",
+            model: "qwen/qwen-image-2.1-turbo",
+            priority: 2,
+          },
+        ],
+      },
+    },
+  });
+
+  const result = await gateway.images.generate({
+    model: "image-default",
+    prompt: "draw a tea shop",
+  });
+
+  assert.equal(result.providerModel, "qwen/qwen-image-2.1-turbo");
+  assert.deepEqual(urls, [
+    "https://primary.example.com/v1/images/generations",
+    "https://openrouter.ai/api/v1/images",
+  ]);
 });
