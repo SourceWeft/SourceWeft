@@ -70,7 +70,8 @@ function isObjectRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function resolveFilesystemPath(input: Record<string, unknown> | undefined) {
-  for (const key of ["path", "file_path", "filePath"]) {
+  // The server redacts a skill read's `path` and sends `skillPath` instead.
+  for (const key of ["path", "file_path", "filePath", "skillPath"]) {
     const value = input?.[key];
     if (typeof value !== "string") {
       continue;
@@ -161,6 +162,38 @@ function getSkillBundleFileName(
   return relative;
 }
 
+/** The skill a read belongs to and the file it opened inside that skill. */
+export function getSkillInstructionSource(toolCall: ToolCallRecord) {
+  const name = getSkillInstructionDisplayName(toolCall.input);
+  if (!name) return null;
+  const slug = getRecordValue(toolCall.input, "skillSlug");
+  return {
+    file:
+      getSkillBundleFileName(toolCall.input) ??
+      getSkillInstructionReadFileLabel(toolCall),
+    name,
+    slug: typeof slug === "string" && slug.trim() ? slug.trim() : name,
+  };
+}
+
+/** Titles for the sandbox and file tools, which have no registry name. */
+function getFileToolTitle(toolName: string, t: Translate) {
+  switch (toolName) {
+    case "read_file":
+      return t("toolRow.readFile");
+    case "ls":
+      return t("toolRow.listFiles");
+    case "glob":
+      return t("toolRow.findFiles");
+    case "grep":
+      return t("toolRow.searchFiles");
+    case "execute":
+      return t("sandbox.runCommand");
+    default:
+      return null;
+  }
+}
+
 export function getAssistantToolTitle(
   toolCall: ToolCallRecord,
   t: Translate,
@@ -212,6 +245,7 @@ export function getAssistantToolTitle(
   const title =
     getToolApprovalDisplayLabel(toolCall, confirmationResolution, t) ??
     getConnectorToolDisplayLabel(toolCall, t) ??
+    getFileToolTitle(toolCall.tool, t) ??
     getToolDisplayName(toolCall.tool);
 
   return title

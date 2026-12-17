@@ -60,6 +60,7 @@ import {
   resolveSandboxToolUiState,
 } from "./sandbox-tool-result-display";
 import type { SandboxToolOperationTimelineItem } from "./sandbox-tool-result-display";
+import { getCommandLine } from "./tool-rows";
 import { getToolConfirmationOutput } from "./tool-confirmation-state";
 import type {
   ThinkingStepRecord,
@@ -330,6 +331,7 @@ function SandboxExecuteCard({
     return null;
   }
 
+  const commandLine = getCommandLine(view.command);
   const duration = isToolStatusUnexecuted(statusKey)
     ? null
     : formatDuration(toolCall.latencyMs);
@@ -375,9 +377,19 @@ function SandboxExecuteCard({
           />
         </span>
         <span className={ASSISTANT_ACTIVITY_LABEL_CLASS}>
-          <span className="truncate text-[13px] text-foreground/80">
-            {t("sandbox.runCommand")}
-          </span>
+          {commandLine ? (
+            <span
+              className="truncate font-mono text-[12px] text-foreground/80"
+              title={view.command}
+            >
+              <span className="sr-only">{t("sandbox.runCommand")} </span>
+              {commandLine}
+            </span>
+          ) : (
+            <span className="truncate text-[13px] text-foreground/80">
+              {t("sandbox.runCommand")}
+            </span>
+          )}
           {duration ? (
             <span className="shrink-0 text-muted-foreground/60 text-xs">
               <span aria-hidden="true">· </span>
@@ -410,7 +422,7 @@ function SandboxExecuteCard({
             view.command.includes("\n") ? (
               // Multi-line command (rare, e.g. a heredoc): keep a code block, but
               // drop the redundant "command" header — the card title already
-              // says "Run command".
+              // shows its first line.
               <CodeBlock
                 className="[&_pre]:max-h-72 [&_pre]:overflow-auto"
                 code={view.command}

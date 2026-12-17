@@ -2571,6 +2571,15 @@
         "noVisibleContent": "(no visible content)"
       }
     },
+    "toolRow": {
+      "separator": ", ",
+      "readSkill": "Read {skill} skill",
+      "readFile": "Read file",
+      "readFiles": "Read files",
+      "listFiles": "List files",
+      "findFiles": "Find files",
+      "searchFiles": "Search files"
+    },
     "toolGroup": {
       "chatSearch": "searched past chats",
       "chatRead": "read a past chat",

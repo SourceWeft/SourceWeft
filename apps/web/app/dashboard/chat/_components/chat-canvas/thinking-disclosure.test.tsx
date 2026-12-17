@@ -222,6 +222,8 @@ test("manual collapse survives regrouping, group growth, and resumed output", as
     renderBlocks: [...current.renderBlocks!, toolBlock("b")],
   };
   await renderVersion(grouped);
+  assert.equal(toolGroupButton().getAttribute("aria-expanded"), "false");
+  await act(async () => toolGroupButton().click());
   assert.equal(reasoningRow().getAttribute("aria-expanded"), "false");
   await act(async () => toolGroupButton().click());
   const grown = {

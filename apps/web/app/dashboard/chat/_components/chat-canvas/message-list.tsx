@@ -106,6 +106,7 @@ import {
 import {
   partitionWorkflowBlocksBySubagent,
   subagentDisplayName,
+  type WorkflowBlockEntry,
 } from "./subagent-grouping";
 import {
   getDelegateChipTitle,
@@ -117,6 +118,7 @@ import { WorkflowToolGroup } from "./workflow-tool-group";
 import {
   groupWorkflowToolRuns,
   isGroupableToolCall,
+  type WorkflowToolGroupItem,
 } from "./workflow-tool-groups";
 import { formatCompactDuration } from "./duration-format";
 import "../artifact-render-host";
@@ -605,6 +607,8 @@ function AssistantMessageBody({
 
   function renderWorkflowBlockAsActivity(input: {
     block: AssistantWorkflowBlock;
+    /** Details of a grouped call stay folded, so each call keeps to one row. */
+    isGrouped?: boolean;
     isRunning: boolean;
   }) {
     const { block } = input;
@@ -642,6 +646,7 @@ function AssistantMessageBody({
         <div>
           <AssistantToolCard
             artifactStatuses={mergedArtifactStatuses}
+            defaultOpen={input.isGrouped ? false : undefined}
             onWorkfileClick={onWorkfileClick}
             resolvedConfirmations={resolvedConfirmations}
             toolCall={toolCall}
@@ -682,6 +687,34 @@ function AssistantMessageBody({
     }
 
     return null;
+  }
+
+  function isGroupableEntry(entry: WorkflowBlockEntry) {
+    const toolCall = resolveWorkflowToolCall(entry.block);
+    return Boolean(
+      toolCall && isGroupableToolCall(toolCall, resolvedConfirmations),
+    );
+  }
+
+  function renderToolGroup(
+    item: WorkflowToolGroupItem,
+    isBlockRunning: (blockIndex: number) => boolean,
+  ) {
+    return (
+      <WorkflowToolGroup
+        entries={item.entries}
+        isRunning={item.entries.some((entry) => isBlockRunning(entry.index))}
+        key={item.key}
+        renderEntry={(entry) =>
+          renderWorkflowBlockAsActivity({
+            block: entry.block,
+            isGrouped: true,
+            isRunning: isBlockRunning(entry.index),
+          })
+        }
+        resolveToolCall={(entry) => resolveWorkflowToolCall(entry.block)}
+      />
+    );
   }
 
   function renderTerminalBlock(block: AssistantTerminalBlock) {
@@ -775,36 +808,13 @@ function AssistantMessageBody({
                   resolveWorkflowBlockProducer,
                   resolveWorkflowDelegate,
                 ),
-                (entry) => {
-                  const toolCall = resolveWorkflowToolCall(entry.block);
-                  return Boolean(
-                    toolCall &&
-                    isGroupableToolCall(toolCall, resolvedConfirmations),
-                  );
-                },
+                isGroupableEntry,
               ).map((item) => {
                 const isBlockRunning = (blockIndex: number) =>
                   runningWorkflowBlockId !== undefined &&
                   segment.blocks[blockIndex]?.id === runningWorkflowBlockId;
                 if (item.kind === "tool-group") {
-                  return (
-                    <WorkflowToolGroup
-                      entries={item.entries}
-                      isRunning={item.entries.some((entry) =>
-                        isBlockRunning(entry.index),
-                      )}
-                      key={item.key}
-                      renderEntry={(entry) =>
-                        renderWorkflowBlockAsActivity({
-                          block: entry.block,
-                          isRunning: isBlockRunning(entry.index),
-                        })
-                      }
-                      resolveToolCall={(entry) =>
-                        resolveWorkflowToolCall(entry.block)
-                      }
-                    />
-                  );
+                  return renderToolGroup(item, isBlockRunning);
                 }
                 if (item.kind === "delegate" || item.kind === "agent-group") {
                   const taskBlock =
@@ -899,14 +909,25 @@ function AssistantMessageBody({
                               </div>
                             </section>
                           ) : null}
-                          {item.entries.map((entry) => (
-                            <div key={entry.block.id}>
-                              {renderWorkflowBlockAsActivity({
-                                block: entry.block,
-                                isRunning: isBlockRunning(entry.index),
-                              })}
-                            </div>
-                          ))}
+                          {groupWorkflowToolRuns(
+                            item.entries.map((entry) => ({
+                              kind: "block" as const,
+                              ...entry,
+                            })),
+                            isGroupableEntry,
+                          ).map((step) => {
+                            if (step.kind === "tool-group") {
+                              return renderToolGroup(step, isBlockRunning);
+                            }
+                            return step.kind === "block" ? (
+                              <div key={step.block.id}>
+                                {renderWorkflowBlockAsActivity({
+                                  block: step.block,
+                                  isRunning: isBlockRunning(step.index),
+                                })}
+                              </div>
+                            ) : null;
+                          })}
                           {item.entries.length === 0 && isRunning ? (
                             <p className="pl-1 text-[13px] text-muted-foreground/75 leading-5">
                               {t("common.working")}
