@@ -3,7 +3,7 @@ import { redactUrlQuery } from "./redact-url";
 import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "./stream";
 import {
   CURRENT_PAGE_WANT_KINDS,
-  PAGE_READ_STATUSES,
+  PAGE_READ_FAILURE_STATUSES,
   type PageReadKind,
 } from "./on-screen";
 
@@ -158,19 +158,39 @@ export const pageReadMessageSchema = z.strictObject({
 });
 export type PageReadMessage = z.infer<typeof pageReadMessageSchema>;
 
+/**
+ * `kind` matches the same two values `captureMessageSchema` already uses for a
+ * text capture (`"page" | "selection"`) -- Task 6's upload endpoint and
+ * `formatPageResult` (`@sourceweft/on-screen-context`) both key off it.
+ */
 const pageReadResultPageSchema = z.strictObject({
   url: z.string().max(4096),
   title: z.string().max(200),
   text: z.string().max(CHAT_WEB_PAGE_MAX_TOTAL_CHARS),
+  kind: z.enum(["page", "selection"]),
   truncated: z.boolean(),
 });
 
-/** `pages` is present only when `status` is `"ok"`. */
-export const pageReadResultMessageSchema = z.strictObject({
+const pageReadResultHead = {
   type: z.literal(PAGE_READ_RESULT),
   version: z.literal(1),
   id: z.string().min(1).max(100),
-  status: z.enum(PAGE_READ_STATUSES),
-  pages: z.array(pageReadResultPageSchema).max(3).optional(),
-});
+};
+
+/**
+ * `pages` is required, and 1-3 entries, only on the `"ok"` branch -- a
+ * `declined`/`blocked`/other failure result carries no `pages` field at all,
+ * not an empty or absent-but-allowed one.
+ */
+export const pageReadResultMessageSchema = z.union([
+  z.strictObject({
+    ...pageReadResultHead,
+    status: z.literal("ok"),
+    pages: z.array(pageReadResultPageSchema).min(1).max(3),
+  }),
+  z.strictObject({
+    ...pageReadResultHead,
+    status: z.enum(PAGE_READ_FAILURE_STATUSES),
+  }),
+]);
 export type PageReadResultMessage = z.infer<typeof pageReadResultMessageSchema>;

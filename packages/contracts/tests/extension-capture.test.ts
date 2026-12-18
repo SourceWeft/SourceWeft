@@ -86,7 +86,7 @@ test("pageReadMessageSchema: unknown version or want must not parse", () => {
   );
 });
 
-test("pageReadResultMessageSchema accepts a status with no pages, and ok with pages", () => {
+test("pageReadResultMessageSchema accepts a failure status with no pages, and ok with pages", () => {
   assert.equal(
     pageReadResultMessageSchema.safeParse({
       type: "sourceweft:page-read-result",
@@ -103,7 +103,13 @@ test("pageReadResultMessageSchema accepts a status with no pages, and ok with pa
       id: "req_1",
       status: "ok",
       pages: [
-        { url: "https://example.com", title: "A", text: "body", truncated: false },
+        {
+          url: "https://example.com",
+          title: "A",
+          text: "body",
+          kind: "page",
+          truncated: false,
+        },
       ],
     }).success,
     true,
@@ -114,6 +120,90 @@ test("pageReadResultMessageSchema accepts a status with no pages, and ok with pa
       version: 1,
       id: "req_1",
       status: "not_a_real_status",
+    }).success,
+    false,
+  );
+});
+
+test("pages are allowed only on the ok branch", () => {
+  const okPage = {
+    url: "https://example.com",
+    title: "A",
+    text: "body",
+    kind: "page",
+    truncated: false,
+  };
+  // declined (or any other failure status) + pages must not parse.
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "declined",
+      pages: [okPage],
+    }).success,
+    false,
+  );
+  // ok with no pages, or an empty pages array, must not parse either.
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "ok",
+    }).success,
+    false,
+  );
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "ok",
+      pages: [],
+    }).success,
+    false,
+  );
+});
+
+test("each result page carries kind: page or selection", () => {
+  const base2 = {
+    type: "sourceweft:page-read-result",
+    version: 1,
+    id: "req_1",
+    status: "ok",
+  };
+  for (const kind of ["page", "selection"]) {
+    assert.equal(
+      pageReadResultMessageSchema.safeParse({
+        ...base2,
+        pages: [
+          { url: "https://example.com", title: "A", text: "body", kind, truncated: false },
+        ],
+      }).success,
+      true,
+      kind,
+    );
+  }
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      ...base2,
+      pages: [
+        {
+          url: "https://example.com",
+          title: "A",
+          text: "body",
+          kind: "screenshot",
+          truncated: false,
+        },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      ...base2,
+      pages: [{ url: "https://example.com", title: "A", text: "body", truncated: false }],
     }).success,
     false,
   );

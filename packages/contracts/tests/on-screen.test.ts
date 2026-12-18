@@ -4,6 +4,7 @@ import {
   CURRENT_PAGE_FINISH_REASON,
   CURRENT_PAGE_RESULT_TYPE,
   CURRENT_PAGE_WANT_KINDS,
+  PAGE_READ_FAILURE_STATUSES,
   PAGE_READ_KINDS,
   PAGE_READ_STATUSES,
   READ_CURRENT_PAGE_TOOL_NAME,
@@ -149,8 +150,25 @@ test("currentPageResumeSchema accepts an ok resume with a captureId", () => {
   assert.deepEqual(parsed, { status: "ok", captureId: "cap_1" });
 });
 
+test("PAGE_READ_FAILURE_STATUSES is exactly PAGE_READ_STATUSES minus ok", () => {
+  assert.deepEqual(PAGE_READ_FAILURE_STATUSES, [
+    "declined",
+    "blocked",
+    "unsupported",
+    "no_text",
+    "page_changed",
+    "page_not_visible",
+    "too_large",
+    "failed",
+  ]);
+  assert.deepEqual(
+    ["ok", ...PAGE_READ_FAILURE_STATUSES],
+    PAGE_READ_STATUSES,
+  );
+});
+
 test("a failed resume cannot carry a captureId", () => {
-  for (const status of PAGE_READ_STATUSES.filter((s) => s !== "ok")) {
+  for (const status of PAGE_READ_FAILURE_STATUSES) {
     assert.equal(
       currentPageResumeSchema.safeParse({ status, captureId: "cap_1" })
         .success,

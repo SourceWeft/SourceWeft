@@ -133,21 +133,14 @@ export const PAGE_READ_STATUSES = [
 export type PageReadStatus = (typeof PAGE_READ_STATUSES)[number];
 
 /**
- * `PAGE_READ_STATUSES` minus `"ok"`, spelled out rather than filtered so the
- * literal type stays a usable zod enum. Kept in sync by
- * `packages/contracts/tests/on-screen.test.ts`, which checks the two lists
- * against each other.
+ * `PAGE_READ_STATUSES` minus `"ok"` -- the status codes a failed resume, a
+ * failed `page-read-result` extension message, or `formatPageFailure` may
+ * carry. Derived once, here, from `PAGE_READ_STATUSES` itself (rather than
+ * spelled out again) so nothing downstream keeps its own copy of the list.
  */
-const CURRENT_PAGE_FAILURE_STATUSES = [
-  "declined",
-  "blocked",
-  "unsupported",
-  "no_text",
-  "page_changed",
-  "page_not_visible",
-  "too_large",
-  "failed",
-] as const;
+export const PAGE_READ_FAILURE_STATUSES = PAGE_READ_STATUSES.filter(
+  (status): status is Exclude<PageReadStatus, "ok"> => status !== "ok",
+);
 
 /**
  * The resume payload for a `current_page_request` interrupt. Only the `"ok"`
@@ -161,7 +154,7 @@ export const currentPageResumeSchema = z.union([
     interruptId: z.string().min(1).optional(),
   }),
   z.strictObject({
-    status: z.enum(CURRENT_PAGE_FAILURE_STATUSES),
+    status: z.enum(PAGE_READ_FAILURE_STATUSES),
     interruptId: z.string().min(1).optional(),
   }),
 ]);

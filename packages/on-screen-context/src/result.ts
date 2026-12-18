@@ -1,17 +1,20 @@
 import {
   CURRENT_PAGE_RESULT_TYPE,
+  PAGE_READ_FAILURE_STATUSES,
   type CurrentPageWant,
-  type PageReadStatus,
 } from "@sourceweft/contracts/on-screen";
 import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "@sourceweft/contracts/stream";
 
-/** One page's content as read back from the extension, before the per-turn
- * character budget is applied. */
+/**
+ * One page's content as read back from the extension, before the per-turn
+ * character budget is applied. `kind` matches `captureMessageSchema`'s own
+ * two text kinds (`page`/`selection`, in `packages/contracts/src/extension-capture.ts`).
+ */
 export type PageResultPage = {
   url: string;
   title: string;
   text: string;
-  kind: string;
+  kind: "page" | "selection";
   truncated: boolean;
 };
 
@@ -37,23 +40,46 @@ function escapeText(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+type BudgetedPage = {
+  kind: PageResultPage["kind"];
+  truncated: boolean;
+  /** Escaped attribute values -- never written anywhere else unescaped. */
+  url: string;
+  title: string;
+  /** Already escaped and already budgeted: the exact text that goes inside
+   * the `<current_page>` element, nothing more done to it after this. */
+  escapedText: string;
+};
+
 /**
- * Spends the shared `CHAT_WEB_PAGE_MAX_TOTAL_CHARS` budget across however many
- * pages were read, in the order given -- the same sequential-allocation rule
- * the plan uses once several tabs can be read at once (PR 5). A page that did
- * not fully fit, or that the extension already marked truncated, comes back
- * with `truncated: true`.
+ * Escapes each page's text first, then spends the shared
+ * `CHAT_WEB_PAGE_MAX_TOTAL_CHARS` budget across however many pages were read,
+ * in the order given -- the same sequential-allocation rule the plan uses once
+ * several tabs can be read at once (PR 5).
+ *
+ * The budget is spent on the *escaped* length, not the raw one: escaping can
+ * grow a character (`<` becomes `&lt;`, four characters), and the limit is
+ * about what the model actually receives, not what the page originally
+ * contained. A page that did not fully fit after escaping, or that the
+ * extension already marked truncated, comes back with `truncated: true`.
  */
-function allocateCharBudget(
+function allocateEscapedCharBudget(
   pages: readonly PageResultPage[],
   totalBudget: number,
-): PageResultPage[] {
+): BudgetedPage[] {
   let remaining = totalBudget;
   return pages.map((page) => {
-    const allowed = Math.max(0, Math.min(remaining, page.text.length));
-    const truncated = page.truncated || allowed < page.text.length;
+    const escaped = escapeText(page.text);
+    const allowed = Math.max(0, Math.min(remaining, escaped.length));
+    const truncated = page.truncated || allowed < escaped.length;
     remaining -= allowed;
-    return { ...page, text: page.text.slice(0, allowed), truncated };
+    return {
+      kind: page.kind,
+      truncated,
+      url: escapeAttribute(page.url),
+      title: escapeAttribute(page.title),
+      escapedText: escaped.slice(0, allowed),
+    };
   });
 }
 
@@ -62,24 +88,28 @@ function allocateCharBudget(
  * `{"type":"current_page_result"`, so the backend's output-normalizer (Task 6)
  * can read it back structurally without re-parsing prose.
  *
- * Each page's text still rides inside a `<current_page>` element, escaped the
- * same way `<web_page>` is escaped. That element is what protects the model's
+ * Each page's text rides inside a `<current_page>` element, escaped the same
+ * way `<web_page>` is escaped. That element is what protects the model's
  * reading of this text, not the JSON: JSON's own escaping only keeps the
  * `text` field a valid JSON string, it does not stop a literal
- * `</current_page>` inside the page's own text from appearing to close the
- * element early once the model reads the content as text. Escaping `<` and `>`
- * in the page's text, title and url before they go anywhere near the tag is
- * what actually prevents that, and is why a literal `</current_page>` in page
- * text must come back as `&lt;/current_page&gt;` here.
+ * `</current_page>` inside the page's own text, title or url from appearing to
+ * close the element early (or open a fake one) once the model reads the
+ * content as text. Escaping `<` and `>` in all three before they go anywhere
+ * near the tag is what actually prevents that.
+ *
+ * The url and title are carried *only* as the element's escaped attributes --
+ * deliberately not duplicated anywhere else in the JSON. A plain
+ * `pages[].url`/`pages[].title` field would sit outside the escaped element
+ * and reach the model's reading of this text completely unescaped (JSON does
+ * not escape `<`/`>`), which is exactly the forgery this function exists to
+ * rule out.
  */
 export function formatPageResult(pages: readonly PageResultPage[]): string {
-  const budgeted = allocateCharBudget(pages, CHAT_WEB_PAGE_MAX_TOTAL_CHARS);
+  const budgeted = allocateEscapedCharBudget(pages, CHAT_WEB_PAGE_MAX_TOTAL_CHARS);
   const resultPages = budgeted.map((page) => ({
-    url: page.url,
-    title: page.title,
     kind: page.kind,
     truncated: page.truncated,
-    text: `<current_page url='${escapeAttribute(page.url)}' title='${escapeAttribute(page.title)}' kind='${escapeAttribute(page.kind)}' truncated='${page.truncated}'>${escapeText(page.text)}</current_page>`,
+    text: `<current_page url='${page.url}' title='${page.title}' kind='${escapeAttribute(page.kind)}' truncated='${page.truncated}'>${page.escapedText}</current_page>`,
   }));
   return JSON.stringify({
     type: CURRENT_PAGE_RESULT_TYPE,
@@ -88,12 +118,19 @@ export function formatPageResult(pages: readonly PageResultPage[]): string {
   });
 }
 
+type PageReadFailureStatus = (typeof PAGE_READ_FAILURE_STATUSES)[number];
+
 /**
  * One short, status-specific sentence -- never a retry, and never another
  * method: the model decides what, if anything, to do next, rather than this
  * function nudging it toward one path automatically.
+ *
+ * Keyed by `PAGE_READ_FAILURE_STATUSES` (imported, not re-spelled): `satisfies`
+ * still forces this object to have exactly those keys, so adding or removing a
+ * status in `packages/contracts/src/on-screen.ts` fails this file's build
+ * until a sentence is added or removed here too.
  */
-const FAILURE_SUGGESTIONS: Record<Exclude<PageReadStatus, "ok">, string> = {
+const FAILURE_SUGGESTIONS = {
   declined: "The user declined to share this page.",
   blocked: "This site is on the block list and cannot be read.",
   unsupported: "This kind of page cannot be read with this tool.",
@@ -102,11 +139,9 @@ const FAILURE_SUGGESTIONS: Record<Exclude<PageReadStatus, "ok">, string> = {
   page_not_visible: "The tab was not visible when the read was attempted.",
   too_large: "The page is larger than the read limit.",
   failed: "The page could not be read.",
-};
+} satisfies Record<PageReadFailureStatus, string>;
 
-export function formatPageFailure(
-  status: Exclude<PageReadStatus, "ok">,
-): string {
+export function formatPageFailure(status: PageReadFailureStatus): string {
   return `read_current_page: ${status}. ${FAILURE_SUGGESTIONS[status]}`;
 }
 
