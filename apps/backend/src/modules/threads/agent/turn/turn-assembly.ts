@@ -674,9 +674,9 @@ export interface RuntimePromptContextInput {
   prepared: PreparedThreadTurn;
   toolCollection: ToolCollection;
   sandboxRuntime: AgentSandboxRuntimeForTurn | null;
-  /** This turn's browser facts, resolved once by the caller
-   * ({@link resolveBrowserTurnForPreparedTurn}); resolved here when absent. */
-  browserTurn?: BrowserTurn;
+  /** This turn's browser facts, resolved once per turn by the caller with
+   * {@link resolveBrowserTurnForPreparedTurn} and shared with the assembly. */
+  browserTurn: BrowserTurn;
 }
 
 export interface RuntimePromptContext {
@@ -694,7 +694,7 @@ export interface RuntimePromptContext {
  */
 async function onScreenPromptInputForTurn(input: {
   prepared: PreparedThreadTurn;
-  browserTurn: () => Promise<BrowserTurn>;
+  browserTurn: BrowserTurn;
   visibleSources: VirtualFsSource[];
   selectedSourcesOmitted: number;
 }): Promise<OnScreenPromptInput | null> {
@@ -735,7 +735,7 @@ async function onScreenPromptInputForTurn(input: {
         }
       : null,
     sidePanel: sidePanel
-      ? sidePanelPromptContext(prepared, await input.browserTurn())
+      ? sidePanelPromptContext(prepared, input.browserTurn)
       : null,
   };
 }
@@ -885,9 +885,7 @@ export async function buildRuntimePromptContext(
     userMemories,
     onScreen: await onScreenPromptInputForTurn({
       prepared,
-      browserTurn: async () =>
-        input.browserTurn ??
-        (await resolveBrowserTurnForPreparedTurn(prepared)),
+      browserTurn: input.browserTurn,
       visibleSources,
       selectedSourcesOmitted,
     }),
@@ -957,9 +955,9 @@ export interface ThreadAgentAssemblyInput {
   abortSignal?: AbortSignal;
   /** Reads the turn's billing scope so the credit-cap middleware can check it. */
   getBillingScope?: () => BillingScope | undefined;
-  /** This turn's browser facts, resolved once by the caller
-   * ({@link resolveBrowserTurnForPreparedTurn}); resolved here when absent. */
-  browserTurn?: BrowserTurn;
+  /** This turn's browser facts, resolved once per turn by the caller with
+   * {@link resolveBrowserTurnForPreparedTurn} and shared with the assembly. */
+  browserTurn: BrowserTurn;
 }
 
 export interface ThreadAgentAssembly {
@@ -1449,8 +1447,7 @@ export async function buildThreadAgentAssembly(
   // them off every sub-agent. `isBrowserTurn` is wider than `boundDeviceId`: it
   // also fires when the chat has used a browser before, which gates the outward
   // tools even on a scheduled or shared follow-up.
-  const browserTurn =
-    input.browserTurn ?? (await resolveBrowserTurnForPreparedTurn(prepared));
+  const { browserTurn } = input;
   const browserSupportsImageInput = chatProfileSupportsImageInput(prepared);
   const browserTools = browserTurn.boundDeviceId
     ? createBrowserAgentTools({

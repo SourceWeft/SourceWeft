@@ -372,9 +372,8 @@ export function privateToolScrubScopeForTurn(input: {
 /**
  * The model-request choke point for private-tool privacy. It scrubs the history
  * before the model — and the summarizer, which reads the same `request.messages`
- * — sees it, along the two independent axes resolved by
- * {@link privateToolScrubScopeForTurn}. When neither axis applies it does
- * nothing. It never writes the checkpoint, so a later eligible turn still has
+ * — sees it, along the three independent axes resolved by
+ * {@link privateToolScrubScopeForTurn}. When no axis applies it does nothing. It never writes the checkpoint, so a later eligible turn still has
  * the real text. `browserBound` and `currentPageVisible` default to false so a
  * caller that never binds a browser or reads the side panel's page (every
  * sub-agent) still scrubs that page text from its model.

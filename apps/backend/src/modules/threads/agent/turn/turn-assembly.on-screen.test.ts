@@ -1,6 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { buildVirtualSourceTree } from "@sourceweft/builtin-vfs";
 import { createPreparedThreadTurn } from "../../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../../test/browser-turn";
+import type { BrowserTurn } from "../../../browser/turn";
 
 const mocks = vi.hoisted(() => ({
   listVirtualFsSources: vi.fn(),
@@ -69,6 +71,9 @@ async function promptFor(
   return start === -1 ? "" : prompt.slice(start);
 }
 
+/** The turn's browser facts the runner resolved once and passes in. */
+let browserTurn: BrowserTurn = createBrowserTurn({ eligible: true });
+
 async function fullPromptFor(
   onScreen: ReturnType<typeof createPreparedThreadTurn>["onScreen"],
   sourceIds: string[],
@@ -82,11 +87,13 @@ async function fullPromptFor(
     }),
     toolCollection,
     sandboxRuntime: null,
+    browserTurn,
   });
   return runtimePrompt;
 }
 
 beforeEach(() => {
+  browserTurn = createBrowserTurn({ eligible: true });
   mocks.listVirtualFsSources.mockReset().mockResolvedValue([]);
   mocks.resolveBrowserTurn.mockReset().mockResolvedValue({
     boundDeviceId: null,
@@ -217,7 +224,7 @@ test("the side panel offers the browser picker only where this chat has one and 
   expect(available).toContain("Browser for this chat");
   expect(available).not.toContain(ownTabs);
 
-  mocks.resolveBrowserTurn.mockResolvedValue({
+  browserTurn = createBrowserTurn({
     boundDeviceId: "device",
     isBrowserTurn: true,
     eligible: true,
@@ -227,11 +234,7 @@ test("the side panel offers the browser picker only where this chat has one and 
   expect(selected).toContain(ownTabs);
 
   // A shared or someone else's chat: the picker is hidden there.
-  mocks.resolveBrowserTurn.mockResolvedValue({
-    boundDeviceId: null,
-    isBrowserTurn: false,
-    eligible: false,
-  });
+  browserTurn = createBrowserTurn();
   const ineligible = await promptFor({ viewing: null, sidePanel });
   expect(ineligible).not.toContain("Browser for this chat");
   expect(ineligible).not.toContain(ownTabs);

@@ -421,6 +421,11 @@ describe("isPrivateAttendedTopLevelChat", () => {
       { replaceTools: true },
       { hasShareLink: true },
       { thread: { ...baseThread, parentThreadId: "root-1" } },
+      { thread: { ...baseThread, visibility: "workspace" as const } },
+      { thread: { ...baseThread, origin: "scheduled" as ThreadOrigin } },
+      {
+        thread: { ...baseThread, origin: "assistant_router" as ThreadOrigin },
+      },
     ]) {
       const input = { ...chat, ...override };
       expect(

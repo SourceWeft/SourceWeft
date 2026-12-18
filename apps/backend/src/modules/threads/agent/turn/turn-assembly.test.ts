@@ -22,6 +22,7 @@ import {
   SYNTHETIC_SANDBOX_PROVIDER_ID,
 } from "../../../../test/synthetic-capability";
 import { createPreparedThreadTurn } from "../../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../../test/browser-turn";
 import {
   buildAgentBackend,
   buildRuntimePromptContext,
@@ -306,6 +307,7 @@ async function promptFor(prepared: PreparedThreadTurn) {
     prepared,
     toolCollection: emptyToolCollection,
     sandboxRuntime,
+    browserTurn: createBrowserTurn(),
   });
   return { sandboxRuntime, prompt: promptContext.runtimePrompt };
 }

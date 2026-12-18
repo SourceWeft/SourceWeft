@@ -94,6 +94,35 @@ test("a browser tool span carries the neutral browser marker, not the page text"
   );
 });
 
+test("a read_current_page span carries the neutral current-page marker, whatever the result shape", () => {
+  const SENTINEL = "SENTINEL-span-current-page";
+  const input = { want: "text", reason: `quote ${SENTINEL}` };
+  const outputs: unknown[] = [
+    JSON.stringify({
+      type: "current_page_result",
+      pages: [{ kind: "page", text: SENTINEL }],
+    }),
+    { type: "current_page_result", pages: [{ text: SENTINEL }] },
+    // A screenshot comes back as content blocks, not a marked JSON string.
+    [
+      { type: "text", text: SENTINEL },
+      {
+        type: "image_url",
+        image_url: { url: `data:image/png;base64,${SENTINEL}` },
+      },
+    ],
+    `read_current_page: declined. ${SENTINEL}`,
+  ];
+  assert.deepEqual(observabilityToolPayload("read_current_page", input), {
+    redacted: "current_page",
+  });
+  for (const output of outputs) {
+    assert.deepEqual(observabilityToolPayload("read_current_page", output), {
+      redacted: "current_page",
+    });
+  }
+});
+
 test("a non-private tool's span payload is passed through untouched", () => {
   const payload = { query: "invoice", pages: 3 };
   assert.equal(observabilityToolPayload("search_sources", payload), payload);

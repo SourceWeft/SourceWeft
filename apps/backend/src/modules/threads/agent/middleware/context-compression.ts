@@ -37,6 +37,8 @@ import {
   BROWSER_TOOL_NAMES,
   CHAT_HISTORY_RESULT_MARKER,
   CHAT_HISTORY_TOOL_NAMES,
+  CURRENT_PAGE_RESULT_MARKER,
+  CURRENT_PAGE_TOOL_NAMES,
 } from "../../private-tool-redaction";
 import { scrubPrivateToolHistory } from "./history-sanitizer";
 import {
@@ -46,16 +48,25 @@ import {
 
 /**
  * The summarizer only ever sees the chat-history tools (`chat_search` /
- * `chat_read`) and the browser tools (`browser_*`) scrubbed, so neither other
- * private chats' text nor page text from the person's own browser can be baked
- * into a checkpoint summary — not even on an eligible turn, where the main model
+ * `chat_read`), the browser tools (`browser_*`) and `read_current_page`
+ * scrubbed, so neither other private chats' text nor page text from the
+ * person's own browser or the page beside the side panel can be baked into a
+ * checkpoint summary — not even on an eligible turn, where the main model
  * legitimately keeps that text in its own input. Memory is deliberately left
  * untouched here: its own eligibility gate governs whether it reaches the
  * summarizer.
  */
 const SUMMARY_PRIVATE_SCRUB_SCOPE = {
-  toolNames: new Set([...CHAT_HISTORY_TOOL_NAMES, ...BROWSER_TOOL_NAMES]),
-  resultMarkers: new Set([CHAT_HISTORY_RESULT_MARKER, BROWSER_RESULT_MARKER]),
+  toolNames: new Set([
+    ...CHAT_HISTORY_TOOL_NAMES,
+    ...BROWSER_TOOL_NAMES,
+    ...CURRENT_PAGE_TOOL_NAMES,
+  ]),
+  resultMarkers: new Set([
+    CHAT_HISTORY_RESULT_MARKER,
+    BROWSER_RESULT_MARKER,
+    CURRENT_PAGE_RESULT_MARKER,
+  ]),
 } as const;
 
 const DEFAULT_CONTEXT_LENGTH = config.chat.agent.defaultContextLength;
