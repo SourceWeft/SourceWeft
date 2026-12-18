@@ -217,3 +217,14 @@ test("web pages survive a reload and hydration, with and without images", async 
     expect(restored.webPages).toEqual(webPages);
   }
 });
+
+test("what was on screen survives a reload and hydration", async () => {
+  const onScreen = { viewing: { kind: "artifact" as const, id: "a1" } };
+  const first = await loadPendingTurnModule();
+  first.writePendingThreadTurnFallback("thread", { ...pendingTurn, onScreen });
+  const second = await loadPendingTurnModule();
+  const restored = await second.hydratePendingThreadTurn(
+    second.readPendingThreadTurn("thread")!,
+  );
+  expect(restored.onScreen).toEqual(onScreen);
+});

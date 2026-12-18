@@ -311,8 +311,9 @@ export type AgentToolGroundedArtifactServices = {
   /**
    * The document sources this turn is about: the ones the user @mentioned when
    * there are any, otherwise the thread's selection, with folders expanded to
-   * the documents in them. The model never sees source ids, so a tool that
-   * works on "the selected sources" asks the host for them.
+   * the documents in them. The source open in preview is used only when nothing
+   * is selected. The model never sees source ids, so a tool that works on "the
+   * selected sources" asks the host for them.
    */
   readonly listTurnSourceIds: () => Promise<readonly string[]>;
   readonly requestGeneration: (input: {

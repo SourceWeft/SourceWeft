@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { onScreenSchema, type OnScreen } from "@sourceweft/contracts/on-screen";
 import { test, vi } from "vitest";
 import type {
   ModelItem,
@@ -316,4 +317,58 @@ test("an edit that removed every web page says so", () => {
     webPages: [],
   });
   assert.deepEqual(body.webPages, []);
+});
+
+const onScreen: OnScreen = {
+  viewing: { kind: "artifact", id: "artifact-1" },
+  sidePanel: { version: 1, canRead: ["text"] },
+};
+
+function bodyWithOnScreen(
+  overrides: Partial<Parameters<typeof buildStreamingThreadRequestBody>[0]>,
+) {
+  return buildStreamingThreadRequestBody({
+    catalogKindEnabled: {},
+    content: "Add a column to this",
+    durableRunKey: "sourceweft-web-run:on-screen",
+    mode: "send",
+    onScreen,
+    searchEnabled: false,
+    selectedByokModels: {},
+    selectedModels,
+    streamWithSelectedLlm: false,
+    thinkingSettings,
+    ...overrides,
+  });
+}
+
+test("a new or edited message carries what is on screen", () => {
+  for (const mode of ["send", "edit"] as const) {
+    const body = bodyWithOnScreen({ mode });
+    assert.deepEqual(body.onScreen, onScreen);
+    assert.deepEqual(
+      onScreenSchema.parse(JSON.parse(JSON.stringify(body.onScreen))),
+      onScreen,
+    );
+  }
+});
+
+test("a refresh carries only the side panel", () => {
+  assert.deepEqual(bodyWithOnScreen({ mode: "refresh" }).onScreen, {
+    sidePanel: onScreen.sidePanel,
+  });
+  assert.equal(
+    "onScreen" in
+      bodyWithOnScreen({
+        mode: "refresh",
+        onScreen: { viewing: onScreen.viewing },
+      }),
+    false,
+  );
+});
+
+test("a resume and an attach carry nothing that is on screen", () => {
+  assert.equal("onScreen" in bodyWithOnScreen({ mode: "resume" }), false);
+  assert.equal("onScreen" in bodyWithOnScreen({ attachOnly: true }), false);
+  assert.equal("onScreen" in bodyWithOnScreen({ onScreen: undefined }), false);
 });

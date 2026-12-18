@@ -12,7 +12,7 @@ import {
 import { useDashboardChatState } from "../../_components/dashboard-chat-state";
 import { contentClient } from "../../../../lib/sdk";
 import { toast } from "sonner";
-import { useChatHubContext } from "./chat-hub-context";
+import { isHubSlotVisible, useChatHubContext } from "./chat-hub-context";
 import { isEmbedMode } from "../../../../lib/thread-embed-params";
 import { SubagentPanel } from "../[threadId]/_thread/subagent-panel";
 import { useWorkspaceLayout } from "../../_components/dashboard-workspace-layout";
@@ -259,13 +259,12 @@ function ChatHubScaffold({
     );
   }
 
-  // A sub-agent panel takes the right-hand slot even while the hub is hidden;
-  // otherwise the slot follows the hub toggle and the desktop hub host.
-  const slotVisible =
-    canDockHub &&
-    context?.desktop.mode !== "detached" &&
-    context?.desktop.inlineVisible !== false &&
-    (sourcesVisible || Boolean(context?.registration.subagentPanel));
+  const slotVisible = isHubSlotVisible({
+    canDockHub,
+    desktop: context?.desktop,
+    sourcesVisible,
+    subagentPanelOpen: Boolean(context?.registration.subagentPanel),
+  });
 
   return (
     <>

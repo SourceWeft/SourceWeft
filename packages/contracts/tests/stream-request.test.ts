@@ -138,3 +138,30 @@ test("web pages must come from http or https", () => {
     );
   }
 });
+
+test("onScreen accepts a viewing reference, a side panel, or neither", () => {
+  assert.equal(
+    streamThreadRequestSchema.safeParse({
+      onScreen: { viewing: { kind: "source", id: "src_1" } },
+    }).success,
+    true,
+  );
+  assert.equal(
+    streamThreadRequestSchema.safeParse({
+      onScreen: { sidePanel: { version: 1, canRead: ["text"] } },
+    }).success,
+    true,
+  );
+  assert.equal(streamThreadRequestSchema.safeParse({}).success, true);
+});
+
+test("onScreen rejects a title or url smuggled onto the side panel", () => {
+  assert.equal(
+    streamThreadRequestSchema.safeParse({
+      onScreen: {
+        sidePanel: { version: 1, canRead: [], title: "Product Hunt" },
+      },
+    }).success,
+    false,
+  );
+});

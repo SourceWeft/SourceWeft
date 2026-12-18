@@ -185,6 +185,7 @@ export type StartThreadTurnInput = {
   command?: StreamThreadEventInput["command"];
   invocation?: StreamThreadEventInput["invocation"];
   timezone?: string;
+  onScreen?: StreamThreadEventInput["onScreen"];
   idempotencyKey: string;
   llm?: StreamThreadEventInput["llm"];
   image?: StreamThreadEventInput["image"];
@@ -1394,6 +1395,7 @@ class ContentThreadService {
       command: input.command,
       invocation: input.invocation,
       timezone: input.timezone,
+      onScreen: input.onScreen,
       idempotencyKey: input.idempotencyKey,
       llm: input.llm,
       image: input.image,

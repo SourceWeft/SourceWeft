@@ -93,6 +93,7 @@ async function prepareCommandTurn(
     userMessage: { id: "message-1", metadata: null },
     runTraceId: "turn-trace-1",
     sourceIds: [...sourceIds],
+    sourceScope: { effectiveSourceIds: [...sourceIds] },
     effectiveMentionedSourceIds: [],
     effectiveTools,
     enabledSkills: [],

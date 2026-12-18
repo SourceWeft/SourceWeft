@@ -182,6 +182,114 @@ test("resume restores the original turn options snapshot", async () => {
   });
 });
 
+const ORIGINAL_ON_SCREEN = {
+  viewing: { kind: "artifact" as const, id: "artifact-original" },
+  sidePanel: { version: 1 as const, canRead: ["text" as const] },
+};
+const REQUEST_ON_SCREEN = {
+  viewing: { kind: "source" as const, id: "source-request" },
+  sidePanel: { version: 1 as const, canRead: [] },
+};
+
+function setOnScreenTurn(
+  onScreen: unknown = ORIGINAL_ON_SCREEN,
+  assistantMetadata: Record<string, unknown> = {
+    userMessageId: "user-1",
+    agentCheckpoint: {
+      resume: { threadId: "agent-thread-1", checkpointId: "checkpoint-1" },
+    },
+  },
+) {
+  setThreadMessages([
+    message("user", {
+      id: "user-1",
+      metadata: onScreen ? { onScreen } : {},
+    }),
+    message("assistant", { id: "assistant-1", metadata: assistantMetadata }),
+  ]);
+}
+
+const ON_SCREEN_SCOPE = {
+  workspaceId: "workspace-1",
+  threadId: "thread-1",
+  userId: "user-1",
+};
+
+test("resume keeps the original on-screen facts", async () => {
+  setOnScreenTurn();
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.deepEqual(input.onScreen, ORIGINAL_ON_SCREEN);
+});
+
+test("resume ignores a request's on-screen facts when the original had none", async () => {
+  setOnScreenTurn(null);
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.equal(input.onScreen, undefined);
+});
+
+test("a refresh keeps the original preview and takes the side panel from the request", async () => {
+  setOnScreenTurn();
+  const input = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.deepEqual(input.onScreen, {
+    viewing: ORIGINAL_ON_SCREEN.viewing,
+    sidePanel: REQUEST_ON_SCREEN.sidePanel,
+  });
+});
+
+test("a refresh outside the panel drops the side panel facts", async () => {
+  setOnScreenTurn();
+  const input = await resolveRefreshThreadStreamInput(ON_SCREEN_SCOPE);
+  assert.deepEqual(input.onScreen, { viewing: ORIGINAL_ON_SCREEN.viewing });
+});
+
+test("a refresh by another member leaves out the preview they did not open", async () => {
+  setOnScreenTurn();
+  const outside = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+  });
+  assert.equal(outside.onScreen, undefined);
+
+  setOnScreenTurn();
+  const inPanel = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.deepEqual(inPanel.onScreen, {
+    sidePanel: REQUEST_ON_SCREEN.sidePanel,
+  });
+});
+
+test("edit uses the new request's on-screen facts, and none when it sends none", async () => {
+  setOnScreenTurn();
+  const sent = await resolveEditThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    content: "edited",
+    onScreen: REQUEST_ON_SCREEN,
+  });
+  assert.deepEqual(sent.onScreen, REQUEST_ON_SCREEN);
+
+  const absent = await resolveEditThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    content: "edited",
+  });
+  assert.equal(absent.onScreen, undefined);
+});
+
 test("edit keeps request skillIds when request tools are present", async () => {
   setThreadMessages([
     message("user", {

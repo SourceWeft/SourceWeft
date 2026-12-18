@@ -9,6 +9,7 @@ import { sanitizeClientErrorMessage } from "../../_components/chat-canvas/client
 import { useCallback } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import { type ToolApprovalResume } from "@sourceweft/sdk";
 import type { ByokModelSelection } from "../../_components/byok-state";
 import {
@@ -92,6 +93,8 @@ export type ThreadStreamActionInput = {
   images?: ChatSendInput["images"];
   webPages?: ChatSendInput["webPages"];
   webPagesKey?: ChatSendInput["webPagesKey"];
+  /** What the person had on screen when they pressed send. */
+  onScreen?: OnScreen;
   command?: ChatSendInput["command"];
   invocation?: ChatSendInput["invocation"];
   userMessageId?: string | null;
@@ -818,6 +821,7 @@ export function useThreadStreamAction({
           getStreamingAssistantMessageId: () => streamingAssistantMessageId,
           images: input.images,
           webPages: input.webPages,
+          onScreen: input.onScreen,
           assistantMessageId: input.assistantMessageId,
           isCompletedArtifactToolCall,
           isCompletedWorkfileWriteToolCall,

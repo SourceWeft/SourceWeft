@@ -160,6 +160,7 @@ import {
   resolveCapabilitySkillRuntimeWorkflow,
 } from "./capability-command-workflows";
 import { resolveSelectedSkillRuntimeContract } from "./active-skill-runtime";
+import { resolveViewing } from "../../on-screen-context/viewing";
 import { normalizeInvokedSkillIds } from "./invoked-skills";
 import { toObjectRecord } from "../../../shared/records";
 
@@ -1473,9 +1474,21 @@ export async function prepareThreadTurn(
     workspaceId: workspace.id,
     selectedSourceIds,
   });
-  const sourceIds = sourceScope.effectiveSourceIds;
+  const selectedScopeSourceIds = sourceScope.effectiveSourceIds;
+  const viewing = await resolveViewing({
+    workspaceId: workspace.id,
+    userId: input.userId,
+    threadId: thread.id,
+    viewing: input.onScreen?.viewing,
+  });
+  // The open source is readable this turn on top of the selection. It is not
+  // a selection: nothing below stores it as one, and it narrows nothing.
+  const sourceIds = dedupeSourceIds([
+    ...selectedScopeSourceIds,
+    ...(viewing?.sourceId ? [viewing.sourceId] : []),
+  ]);
   const mentionedSourceIds = selectedSourceAnchors(
-    sourceIds,
+    selectedScopeSourceIds,
     requestedMentionedSourceIds,
   );
   const mentionedSourceScope = await resolveSourceTreeScope({
@@ -1484,7 +1497,7 @@ export async function prepareThreadTurn(
     selectedSourceIds: mentionedSourceIds,
   });
   const effectiveMentionedSourceIds = selectedSourceAnchors(
-    sourceIds,
+    selectedScopeSourceIds,
     mentionedSourceScope.effectiveSourceIds,
   );
   const markerToolCommand = lastToolCommandMarker(parsedPrompt.markers);
@@ -1899,7 +1912,8 @@ export async function prepareThreadTurn(
             }
           : {}),
         sourceIds: selectedSourceIds,
-        effectiveSourceIds: sourceIds,
+        effectiveSourceIds: selectedScopeSourceIds,
+        ...(input.onScreen ? { onScreen: input.onScreen } : {}),
         skillIds: selectedSkillIds,
         ...(invokedSkillIds.length > 0 ? { invokedSkillIds } : {}),
         ...(resolvedCommand
@@ -2093,6 +2107,9 @@ export async function prepareThreadTurn(
     runtimeTools,
     turnState: preflight.turnState,
     timezone,
+    onScreen: input.onScreen
+      ? { viewing, sidePanel: input.onScreen.sidePanel ?? null }
+      : null,
     userMessage: userMessageWithTraceId,
     runTraceId,
     createdUserMessage,
