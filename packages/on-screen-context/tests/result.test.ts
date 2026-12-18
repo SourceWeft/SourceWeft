@@ -82,7 +82,7 @@ test("a malicious title or url cannot forge a current_page element either", () =
     assert.equal(open, 1, result);
     assert.equal(close, 1, result);
     assert.ok(!result.includes('"</current_page>'), result);
-    assert.ok(!result.includes('<current_page title'), result);
+    assert.ok(!result.includes("<current_page title"), result);
   }
 });
 
@@ -153,7 +153,10 @@ test("formatPageFailure returns the status and a short suggestion, no retry word
   for (const status of PAGE_READ_FAILURE_STATUSES) {
     const message = formatPageFailure(status);
     assert.ok(message.includes(status), status);
-    assert.doesNotMatch(message, /try again|retry|instead|another (tool|method)/i);
+    assert.doesNotMatch(
+      message,
+      /try again|retry|instead|another (tool|method)/i,
+    );
   }
 });
 

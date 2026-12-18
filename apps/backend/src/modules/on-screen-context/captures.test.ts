@@ -10,10 +10,13 @@ import {
   hasCaptures,
   loadCapture,
   saveCapture,
+  takeCapture,
 } from "./captures";
 
 const owner = { workspaceId: "ws-1", threadId: "thread-1", userId: "user-1" };
 const body = (text: string) => Buffer.from(JSON.stringify({ text }));
+const segment = (toolCallId: string) =>
+  Buffer.from(toolCallId).toString("base64url");
 
 beforeEach(() => {
   store.objects.clear();
@@ -28,25 +31,50 @@ describe("captures", () => {
       contentType: "application/json",
     });
     expect([...store.objects.keys()]).toEqual([
-      `workspaces/ws-1/on-screen/thread-1/user-1/call_1/${captureId}`,
+      `workspaces/ws-1/on-screen/thread-1/user-1/${segment("call_1")}/${captureId}`,
     ]);
     const loaded = await loadCapture({
       ...owner,
+      toolCallId: "call_1",
       captureId,
       maxBytes: 1_000,
     });
     expect(loaded?.body.toString()).toBe(body("hello").toString());
     expect(loaded?.contentType).toBe("application/json");
-    expect(
-      (
-        await loadCapture({
-          ...owner,
-          toolCallId: "call_1",
-          captureId,
-          maxBytes: 1_000,
-        })
-      )?.body.toString(),
-    ).toBe(body("hello").toString());
+  });
+
+  it("a call id with any characters is stored under its own folder", async () => {
+    for (const toolCallId of ["call|1/../x", "a/b", "../x", "x".repeat(200)]) {
+      const { captureId } = await saveCapture({
+        ...owner,
+        toolCallId,
+        body: body(toolCallId),
+        contentType: "application/json",
+      });
+      const key = [...store.objects.keys()].find((k) => k.endsWith(captureId));
+      expect(key).toBe(
+        `workspaces/ws-1/on-screen/thread-1/user-1/${segment(toolCallId)}/${captureId}`,
+      );
+      expect(
+        (
+          await loadCapture({ ...owner, toolCallId, captureId, maxBytes: 999 })
+        )?.body.toString(),
+      ).toBe(body(toolCallId).toString());
+    }
+  });
+
+  it("taking a capture reads it once", async () => {
+    const { captureId } = await saveCapture({
+      ...owner,
+      toolCallId: "call_1",
+      body: body("once"),
+      contentType: "application/json",
+    });
+    const take = () =>
+      takeCapture({ ...owner, toolCallId: "call_1", captureId, maxBytes: 999 });
+    expect((await take())?.body.toString()).toBe(body("once").toString());
+    expect(await take()).toBeNull();
+    expect(store.objects.size).toBe(0);
   });
 
   it("a second save for the same call replaces the first", async () => {
@@ -65,7 +93,12 @@ describe("captures", () => {
     expect(second.captureId).not.toBe(first.captureId);
     expect(store.objects.size).toBe(1);
     expect(
-      await loadCapture({ ...owner, captureId: first.captureId, maxBytes: 99 }),
+      await loadCapture({
+        ...owner,
+        toolCallId: "call_1",
+        captureId: first.captureId,
+        maxBytes: 99,
+      }),
     ).toBeNull();
   });
 
@@ -80,6 +113,7 @@ describe("captures", () => {
       await loadCapture({
         ...owner,
         userId: "user-2",
+        toolCallId: "call_1",
         captureId,
         maxBytes: 1_000,
       }),
@@ -88,6 +122,7 @@ describe("captures", () => {
       await loadCapture({
         ...owner,
         threadId: "thread-2",
+        toolCallId: "call_1",
         captureId,
         maxBytes: 1_000,
       }),
@@ -102,8 +137,8 @@ describe("captures", () => {
     ).toBeNull();
   });
 
-  it("refuses ids that could leave their own folder", async () => {
-    for (const toolCallId of ["../x", "a/b", "", "x".repeat(300)]) {
+  it("refuses ids it cannot place, and reads unsafe capture ids as absent", async () => {
+    for (const toolCallId of ["", "x".repeat(201)]) {
       await expect(
         saveCapture({
           ...owner,
@@ -114,7 +149,12 @@ describe("captures", () => {
       ).rejects.toThrow();
     }
     expect(
-      await loadCapture({ ...owner, captureId: "../x", maxBytes: 9 }),
+      await loadCapture({
+        ...owner,
+        toolCallId: "call_1",
+        captureId: "../x",
+        maxBytes: 9,
+      }),
     ).toBeNull();
     expect(store.objects.size).toBe(0);
   });

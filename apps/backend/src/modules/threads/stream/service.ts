@@ -1311,8 +1311,8 @@ class ContentThreadStreamService {
         assistantMessage: {
           ...assistantMessage,
           metadata: withoutServerOnlyMessageMetadata(
-        clientReasoningMetadata(assistantMessage.metadata),
-      ),
+            clientReasoningMetadata(assistantMessage.metadata),
+          ),
         },
         billing,
         retrieval: {

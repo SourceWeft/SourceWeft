@@ -5,11 +5,28 @@ import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import { createIsolatedTestDatabase } from "../../test/isolated-database";
 
 const store = vi.hoisted(() => ({ objects: new Map<string, Buffer>() }));
-vi.mock("../sources/storage", async (original) => ({
-  ...(await original<typeof import("../sources/storage")>()),
-  ...(await import("../../test/fake-content-storage")).fakeContentStorage(
-    store,
-  ),
+const hooks = vi.hoisted(() => ({
+  beforeUpload: null as null | (() => Promise<void>),
+}));
+vi.mock("../sources/storage", async (original) => {
+  const fake = (
+    await import("../../test/fake-content-storage")
+  ).fakeContentStorage(store);
+  return {
+    ...(await original<typeof import("../sources/storage")>()),
+    ...fake,
+    uploadArtifactObject: async (
+      input: Parameters<typeof fake.uploadArtifactObject>[0],
+    ) => {
+      await hooks.beforeUpload?.();
+      return fake.uploadArtifactObject(input);
+    },
+  };
+});
+const enqueue = vi.hoisted(() => vi.fn());
+vi.mock("../content/queue", async (original) => ({
+  ...(await original<typeof import("../content/queue")>()),
+  enqueueThreadChatRunJob: enqueue,
 }));
 
 let schema: typeof import("@sourceweft/db");
@@ -18,6 +35,7 @@ let runsRepo: typeof import("../threads/durable/repository");
 let captures: typeof import("./captures");
 let durableRunner: typeof import("../threads/durable/runner");
 let threadService: typeof import("../threads/service");
+let runService: typeof import("../threads/durable/service");
 let isolated:
   Awaited<ReturnType<typeof createIsolatedTestDatabase>> | undefined;
 const originalDatabaseUrl = process.env.DATABASE_URL;
@@ -56,10 +74,16 @@ beforeAll(async () => {
   captures = await import("./captures");
   durableRunner = await import("../threads/durable/runner");
   threadService = await import("../threads/service");
+  runService = await import("../threads/durable/service");
 }, 120_000);
 
 beforeEach(async () => {
   store.objects.clear();
+  hooks.beforeUpload = null;
+  enqueue.mockReset();
+  enqueue.mockImplementation(async (payload: { runId: string }) => ({
+    id: `job-${payload.runId}`,
+  }));
   [teamId, workspaceId, threadId, owner, member] = [
     randomUUID(),
     randomUUID(),
@@ -169,6 +193,7 @@ test("another user cannot upload or load a capture", async () => {
       workspaceId,
       threadId,
       userId: member,
+      toolCallId: "call-page",
       captureId,
       maxBytes: 1_000_000,
     }),
@@ -251,4 +276,71 @@ test("captures are gone after the run ends and after the chat is deleted", async
     userId: owner,
   });
   assert.equal(store.objects.size, 0);
+});
+
+test("an upload that arrives after the turn stopped waiting is not kept", async () => {
+  // The turn ends (End, or its run finished) while the upload is in flight.
+  hooks.beforeUpload = async () => {
+    hooks.beforeUpload = null;
+    await messagesRepo.updateMessageMetadataRecord({
+      teamId,
+      workspaceId,
+      threadId,
+      messageId: assistantMessageId,
+      metadata: {
+        isCancelled: true,
+        toolCalls: [
+          {
+            id: "call-page",
+            tool: "read_current_page",
+            output: {
+              type: "current_page_result",
+              status: "declined",
+              pages: [],
+            },
+            status: "completed",
+          },
+        ],
+      },
+    });
+  };
+  await assert.rejects(upload(), { statusCode: 409 });
+  assert.equal(store.objects.size, 0);
+});
+
+test("run request records hold no page text", async () => {
+  const SENTINEL = "SENTINEL_run_request_page_text";
+  const { captureId } = await captures.uploadCaptureForWaitingCall({
+    workspaceId,
+    threadId,
+    userId: owner,
+    toolCallId: "call-page",
+    pages: [{ ...PAGES[0]!, text: `Top: ${SENTINEL}` }],
+  });
+  const { run } = await runService.durableChatRunService.getOrCreateRun({
+    workspaceId,
+    threadId,
+    userId: owner,
+    idempotencyKey: randomUUID(),
+    mode: "resume",
+    request: {
+      workspaceId,
+      threadId,
+      userId: owner,
+      assistantMessageId,
+      toolApprovalResume: {
+        decisions: [],
+        currentPage: { status: "ok", captureId, interruptId: "int_1" },
+      },
+    },
+  });
+  const [row] = await schema.db
+    .select()
+    .from(schema.chatThreadRuns)
+    .where(eq(schema.chatThreadRuns.id, run.id));
+  assert.ok(row);
+  const stored = JSON.stringify(row.requestJson);
+  assert.ok(stored.includes(captureId), "the run request names the capture");
+  assert.ok(!stored.includes(SENTINEL), "the run request holds no page text");
+  assert.ok(!JSON.stringify(row).includes(SENTINEL));
 });

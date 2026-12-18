@@ -107,7 +107,10 @@ function allocateEscapedCharBudget(
  * rule out.
  */
 export function formatPageResult(pages: readonly PageResultPage[]): string {
-  const budgeted = allocateEscapedCharBudget(pages, CHAT_WEB_PAGE_MAX_TOTAL_CHARS);
+  const budgeted = allocateEscapedCharBudget(
+    pages,
+    CHAT_WEB_PAGE_MAX_TOTAL_CHARS,
+  );
   const resultPages = budgeted.map((page) => ({
     kind: page.kind,
     truncated: page.truncated,

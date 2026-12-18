@@ -20,7 +20,8 @@ import { resolveThreadTurnContext } from "../threads/turn/context";
  * `captureId`, never the text, so page content stays out of the run's request
  * record and the paused checkpoint; the tool loads it after it resumes.
  *
- * Keys: `workspaces/{ws}/on-screen/{threadId}/{userId}/{toolCallId}/{captureId}`.
+ * Keys: `workspaces/{ws}/on-screen/{threadId}/{userId}/{toolCallId}/{captureId}`,
+ * the tool call id base64url-encoded.
  */
 export type CaptureOwner = {
   workspaceId: string;
@@ -54,8 +55,16 @@ function scopePrefix(scope: CaptureScope): string {
     : `${thread}${segment(scope.userId, "user")}/`;
 }
 
+/**
+ * The call's folder. A tool call id is the model provider's, so any
+ * character may appear in it: it is encoded (base64url) rather than refused,
+ * and the key stays one the server built.
+ */
 function callPrefix(owner: CaptureOwner, toolCallId: string): string {
-  return `${scopePrefix(owner)}${segment(toolCallId, "tool call")}/`;
+  if (toolCallId.length < 1 || toolCallId.length > 200) {
+    throw new ContentError(400, "INVALID_CAPTURE", "Invalid tool call");
+  }
+  return `${scopePrefix(owner)}${Buffer.from(toolCallId).toString("base64url")}/`;
 }
 
 /** Stores one capture for one call, replacing what that call had before. */
@@ -77,37 +86,27 @@ export async function saveCapture(
   return { captureId };
 }
 
+type CaptureRef = CaptureOwner & {
+  toolCallId: string;
+  captureId: string;
+  maxBytes: number;
+};
+
 /**
- * Loads a capture the owner stored. With `toolCallId` it must belong to that
- * call; without it, the owner's own folder is searched. Anything else --
- * another person's, another chat's, an id that could leave its folder --
- * reads as absent.
+ * Loads a capture the owner stored for this call. Anything else -- another
+ * person's, another chat's, another call's, an id that could leave its
+ * folder -- reads as absent.
  */
 export async function loadCapture(
-  input: CaptureOwner & {
-    captureId: string;
-    maxBytes: number;
-    toolCallId?: string;
-  },
+  input: CaptureRef,
 ): Promise<{ body: Buffer; contentType: string } | null> {
-  if (
-    !isSafeSegment(input.captureId) ||
-    (input.toolCallId !== undefined && !isSafeSegment(input.toolCallId))
-  ) {
+  if (!isSafeSegment(input.captureId)) return null;
+  let key: string;
+  try {
+    key = `${callPrefix(input, input.toolCallId)}${input.captureId}`;
+  } catch {
     return null;
   }
-  let key: string | undefined;
-  if (input.toolCallId !== undefined) {
-    key = `${callPrefix(input, input.toolCallId)}${input.captureId}`;
-  } else {
-    const owned = scopePrefix(input);
-    const keys = await listArtifactObjectKeysByPrefix({ prefix: owned });
-    key = keys.find((candidate) => {
-      const rest = candidate.slice(owned.length).split("/");
-      return rest.length === 2 && rest[1] === input.captureId;
-    });
-  }
-  if (!key) return null;
   const object = await downloadArtifactObjectWithMetadata({
     key,
     maxBytes: input.maxBytes,
@@ -115,6 +114,22 @@ export async function loadCapture(
   return object
     ? { body: Buffer.from(object.body), contentType: object.contentType }
     : null;
+}
+
+/**
+ * Loads a capture and deletes the call's captures: a capture is read once.
+ * The same resume sent twice, or a retried run, then finds nothing. If the
+ * delete fails the read fails too, rather than leave a second read possible.
+ */
+export async function takeCapture(
+  input: CaptureRef,
+): Promise<{ body: Buffer; contentType: string } | null> {
+  const capture = await loadCapture(input);
+  if (!capture) return null;
+  await deleteArtifactObjectsByPrefix({
+    prefix: callPrefix(input, input.toolCallId),
+  });
+  return capture;
 }
 
 /** Deletes one person's captures in a chat, or the whole chat's. */
@@ -156,17 +171,45 @@ function isWaitingPageRead(
 export async function uploadCaptureForWaitingCall(
   input: CaptureOwner & CurrentPageCaptureUpload,
 ): Promise<{ captureId: string }> {
-  const { workspace, thread, latestAssistantMessage } =
-    await resolveThreadTurnContext(input);
-  if (thread.createdBy !== input.userId) {
-    throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
-  }
   const notWaiting = () =>
     new ContentError(
       409,
       "CURRENT_PAGE_NOT_WAITING",
       "This chat is not waiting for the page",
     );
+  const first = await waitingCallScope(input);
+  if (!first) throw notWaiting();
+  const stored = await saveCapture({
+    ...first,
+    toolCallId: input.toolCallId,
+    body: Buffer.from(JSON.stringify(input.pages)),
+    contentType: CAPTURE_CONTENT_TYPE,
+  });
+  // The turn may have ended (End, or its run finished and cleaned up) while
+  // the page was being stored: then nothing will read or delete it, so it is
+  // not kept.
+  if (!(await waitingCallScope(input))) {
+    await deleteArtifactObjectsByPrefix({
+      prefix: callPrefix(first, input.toolCallId),
+    });
+    throw notWaiting();
+  }
+  return stored;
+}
+
+/**
+ * Where the capture goes, if `toolCallId` is a page read this person's chat
+ * is parked on right now; null if it is not waiting (or a run is going).
+ * Not the chat's own person: 404, as for a chat they cannot see.
+ */
+async function waitingCallScope(
+  input: CaptureOwner & { toolCallId: string },
+): Promise<CaptureOwner | null> {
+  const { workspace, thread, latestAssistantMessage } =
+    await resolveThreadTurnContext(input);
+  if (thread.createdBy !== input.userId) {
+    throw new ContentError(404, "THREAD_NOT_FOUND", "Thread not found");
+  }
   if (
     !latestAssistantMessage ||
     !isWaitingPageRead(
@@ -174,20 +217,17 @@ export async function uploadCaptureForWaitingCall(
       input.toolCallId,
     )
   ) {
-    throw notWaiting();
+    return null;
   }
   const active = await findActiveChatThreadRun({
     teamId: workspace.organizationId,
     workspaceId: workspace.id,
     threadId: thread.id,
   });
-  if (active) throw notWaiting();
-  return saveCapture({
+  if (active) return null;
+  return {
     workspaceId: workspace.id,
     threadId: thread.id,
     userId: input.userId,
-    toolCallId: input.toolCallId,
-    body: Buffer.from(JSON.stringify(input.pages)),
-    contentType: CAPTURE_CONTENT_TYPE,
-  });
+  };
 }

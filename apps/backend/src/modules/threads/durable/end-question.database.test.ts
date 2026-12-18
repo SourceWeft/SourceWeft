@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import { createIsolatedTestDatabase } from "../../../test/isolated-database";
+
+const store = vi.hoisted(() => ({ objects: new Map<string, Buffer>() }));
+vi.mock("../../sources/storage", async (original) => ({
+  ...(await original<typeof import("../../sources/storage")>()),
+  ...(await import("../../../test/fake-content-storage")).fakeContentStorage(
+    store,
+  ),
+}));
 
 let schema: typeof import("@sourceweft/db");
 let repository: typeof import("./repository");
 let messagesRepo: typeof import("../message-repository");
 let endQuestion: typeof import("./end-question");
+let captures: typeof import("../../on-screen-context/captures");
 let isolated:
   Awaited<ReturnType<typeof createIsolatedTestDatabase>> | undefined;
 const originalDatabaseUrl = process.env.DATABASE_URL;
@@ -40,6 +49,7 @@ beforeAll(async () => {
   repository = await import("./repository");
   messagesRepo = await import("../message-repository");
   endQuestion = await import("./end-question");
+  captures = await import("../../on-screen-context/captures");
 }, 120_000);
 
 beforeEach(async () => {
@@ -216,10 +226,22 @@ test("ending the turn marks the request declined", async () => {
       ],
     },
   });
+  // The side panel had uploaded the page before the person pressed End.
+  store.objects.clear();
+  await captures.saveCapture({
+    workspaceId,
+    threadId,
+    userId: owner,
+    toolCallId: "call-page",
+    body: Buffer.from("[]"),
+    contentType: "application/json",
+  });
+  assert.equal(store.objects.size, 1);
 
   assert.deepEqual(await endQuestion.endPendingQuestions(input()), {
     ended: true,
   });
+  assert.equal(store.objects.size, 0, "End deletes what was uploaded");
 
   const message = await messagesRepo.findMessageRecord({
     teamId,

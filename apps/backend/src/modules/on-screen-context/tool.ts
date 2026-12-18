@@ -1,7 +1,6 @@
 import { interrupt } from "@langchain/langgraph";
 import {
   AIMessage,
-  HumanMessage,
   ToolMessage,
   type BaseMessage,
 } from "@langchain/core/messages";
@@ -24,9 +23,10 @@ import {
   type ReadCurrentPageInput,
 } from "@sourceweft/on-screen-context";
 import { logger } from "../../shared/logger";
+import { isUserRequestMessage } from "../threads/agent/middleware/pinned-skill-message";
 import {
   CAPTURE_MAX_BYTES,
-  loadCapture as loadStoredCapture,
+  takeCapture as takeStoredCapture,
   type CaptureOwner,
 } from "./captures";
 
@@ -63,43 +63,55 @@ const capturedPagesSchema = currentPageCaptureUploadSchema.shape.pages;
 const RESULT_PREFIX = `{"type":"${CURRENT_PAGE_RESULT_TYPE}"`;
 
 /**
- * Successful reads of `want` so far in this turn: the tool results since the
- * person's last message whose call asked for the same thing and that carried
- * page content. Read from the graph state, so it holds across the pause and
- * the rebuilt assembly that resumes it.
+ * Reads of `want` this turn that count against its limit, as seen by the call
+ * `toolCallId`. The turn starts at the person's last message (pinned skill
+ * instructions are not one). Every earlier `read_current_page` call for the
+ * same kind counts -- in an earlier step or earlier in the same step, finished
+ * or not -- unless its result is a failure, which gives the read back. So two
+ * calls in one model step cannot both read: the later one sees the earlier.
+ * Read from the graph state, so it holds across the pause and the rebuilt
+ * assembly that resumes it.
  */
-function successfulReadsThisTurn(
+export function readsUsedThisTurn(
   messages: readonly BaseMessage[],
   want: CurrentPageWant,
+  toolCallId: string,
 ): number {
   let start = 0;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (HumanMessage.isInstance(messages[index])) {
+    if (isUserRequestMessage(messages[index])) {
       start = index + 1;
       break;
     }
   }
   const turn = messages.slice(start);
-  const wantByCallId = new Map<string, unknown>();
+  const results = new Map<string, string>();
+  for (const message of turn) {
+    if (
+      ToolMessage.isInstance(message) &&
+      message.name === READ_CURRENT_PAGE_TOOL_NAME
+    ) {
+      results.set(
+        message.tool_call_id,
+        typeof message.content === "string" ? message.content : "",
+      );
+    }
+  }
+  let used = 0;
   for (const message of turn) {
     if (!AIMessage.isInstance(message)) continue;
     for (const call of message.tool_calls ?? []) {
-      if (call.name === READ_CURRENT_PAGE_TOOL_NAME && call.id) {
-        wantByCallId.set(call.id, (call.args as { want?: unknown }).want);
-      }
+      if (call.name !== READ_CURRENT_PAGE_TOOL_NAME) continue;
+      if (call.id === toolCallId) return used;
+      if ((call.args as { want?: unknown }).want !== want) continue;
+      const result = call.id ? results.get(call.id) : undefined;
+      if (result === undefined || result.startsWith(RESULT_PREFIX)) used += 1;
     }
   }
-  return turn.filter(
-    (message) =>
-      ToolMessage.isInstance(message) &&
-      message.name === READ_CURRENT_PAGE_TOOL_NAME &&
-      typeof message.content === "string" &&
-      message.content.startsWith(RESULT_PREFIX) &&
-      wantByCallId.get(message.tool_call_id) === want,
-  ).length;
+  return used;
 }
 
-type LoadCapture = typeof loadStoredCapture;
+type TakeCapture = typeof takeStoredCapture;
 
 /**
  * The backend of `read_current_page` (#793 PR 2). Nothing with a side effect
@@ -114,9 +126,10 @@ export function createReadCurrentPageTool(input: {
   wants: readonly CurrentPageWant[];
   /** Marks the chat as having had page content in it (#810 outward gate). */
   markUsed: () => Promise<void>;
-  loadCapture?: LoadCapture;
+  /** Reads the uploaded capture once (see `takeCapture`). */
+  takeCapture?: TakeCapture;
 }) {
-  const loadCapture = input.loadCapture ?? loadStoredCapture;
+  const takeCapture = input.takeCapture ?? takeStoredCapture;
   const finish = (
     status: string,
     want: CurrentPageWant,
@@ -136,7 +149,10 @@ export function createReadCurrentPageTool(input: {
       const messages =
         (runtime.state as { messages?: BaseMessage[] } | undefined)?.messages ??
         [];
-      if (remainingReads(want, successfulReadsThisTurn(messages, want)) === 0) {
+      if (
+        remainingReads(want, readsUsedThisTurn(messages, want, toolCallId)) ===
+        0
+      ) {
         return finish("already_read", want, 0, formatReadLimitReached(want));
       }
 
@@ -158,7 +174,7 @@ export function createReadCurrentPageTool(input: {
 
       let pages: PageResultPage[] | null = null;
       try {
-        const capture = await loadCapture({
+        const capture = await takeCapture({
           ...input.owner,
           toolCallId,
           captureId: resumed.data.captureId,

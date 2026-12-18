@@ -1,4 +1,5 @@
 import { isAgentQuestionRequest } from "@sourceweft/contracts";
+import { deleteCaptures } from "../../on-screen-context/captures";
 import {
   CURRENT_PAGE_RESULT_TYPE,
   currentPageRequestSchema,
@@ -137,6 +138,16 @@ export async function endPendingQuestions(input: {
     threadId: input.threadId,
     messageId: message.id,
     metadata,
+  });
+  // A page the side panel uploaded for this turn will never be read now.
+  await deleteCaptures({
+    workspaceId: workspace.id,
+    threadId: input.threadId,
+  }).catch((error) => {
+    logger.warn("Failed to delete page captures of an ended turn", {
+      threadId: input.threadId,
+      error: error instanceof Error ? error.message : String(error),
+    });
   });
   void publishThreadEvent({
     threadId: input.threadId,
