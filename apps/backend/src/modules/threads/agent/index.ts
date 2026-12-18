@@ -41,6 +41,9 @@ import type { BillingScope } from "../../../shared/model-gateway/billing/scope";
 type DeepAgentBackend = NonNullable<
   Parameters<typeof createDeepAgent>[0]
 >["backend"];
+type DeepAgentCheckpointer = NonNullable<
+  NonNullable<Parameters<typeof createDeepAgent>[0]>["checkpointer"]
+>;
 
 export interface CreateThreadAgentParams {
   /** The model alias to use (e.g., "chat-default") */
@@ -111,6 +114,11 @@ export interface CreateThreadAgentParams {
    * agent cannot be created with a model that settles against no billing scope.
    */
   model: BaseLanguageModel;
+  /**
+   * The checkpointer to persist with. Omitted: the chat's PostgreSQL saver.
+   * Only an evaluation that records the model request passes its own.
+   */
+  checkpointer?: DeepAgentCheckpointer;
 }
 
 /**
@@ -125,7 +133,7 @@ export interface CreateThreadAgentParams {
 export async function createThreadAgent(
   params: CreateThreadAgentParams,
 ): Promise<ReturnType<typeof createDeepAgent>> {
-  const checkpointer = await getChatCheckpointer();
+  const checkpointer = params.checkpointer ?? (await getChatCheckpointer());
 
   const modelAlias = params.modelAlias || config.chat.defaultModelAlias;
   const backend = params.backend ?? new StateBackend();

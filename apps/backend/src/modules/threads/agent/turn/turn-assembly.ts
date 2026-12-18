@@ -744,12 +744,18 @@ export interface RuntimePromptContext {
  * otherwise the tools' own full listing is read. A source in neither is
  * described without a path.
  */
-async function onScreenPromptInputForTurn(input: {
-  prepared: PreparedThreadTurn;
-  browserTurn: BrowserTurn;
-  visibleSources: VirtualFsSource[];
-  selectedSourcesOmitted: number;
-}): Promise<OnScreenPromptInput | null> {
+export async function onScreenPromptInputForTurn(
+  input: {
+    prepared: PreparedThreadTurn;
+    browserTurn: BrowserTurn;
+    visibleSources: VirtualFsSource[];
+    selectedSourcesOmitted: number;
+  },
+  // The on-screen evaluation (`scripts/eval-on-screen.ts`) lists fake sources.
+  deps: { listVirtualFsSources: typeof listVirtualFsSources } = {
+    listVirtualFsSources,
+  },
+): Promise<OnScreenPromptInput | null> {
   const { prepared } = input;
   if (!prepared.onScreen) return null;
   const { viewing, sidePanel } = prepared.onScreen;
@@ -763,17 +769,19 @@ async function onScreenPromptInputForTurn(input: {
     const listed =
       isSelected && input.selectedSourcesOmitted === 0
         ? input.visibleSources
-        : await listVirtualFsSources({
-            teamId: prepared.workspace.organizationId,
-            workspaceId: prepared.workspace.id,
-            sourceIds: prepared.sourceIds,
-          }).catch((error) => {
-            logger.warn("Failed to find the open source's path", {
-              kind: viewing.context.kind,
-              errorName: error instanceof Error ? error.name : typeof error,
+        : await deps
+            .listVirtualFsSources({
+              teamId: prepared.workspace.organizationId,
+              workspaceId: prepared.workspace.id,
+              sourceIds: prepared.sourceIds,
+            })
+            .catch((error) => {
+              logger.warn("Failed to find the open source's path", {
+                kind: viewing.context.kind,
+                errorName: error instanceof Error ? error.name : typeof error,
+              });
+              return [] as VirtualFsSource[];
             });
-            return [] as VirtualFsSource[];
-          });
     const source = listed.find((item) => item.sourceId === viewing.sourceId);
     path = source?.filePath ?? source?.readmePath ?? undefined;
   }
