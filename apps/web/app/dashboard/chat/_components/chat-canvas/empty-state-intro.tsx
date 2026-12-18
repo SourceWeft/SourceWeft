@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { PageReadKind } from "@sourceweft/contracts/on-screen";
 
 /**
  * The empty chat's heading and description. The loading skeleton renders it
@@ -39,7 +40,27 @@ export const STARTER_SUGGESTION_KEYS = {
     "emptyState.suggestions.whatChanged",
     "emptyState.suggestions.strongestEvidence",
   ],
+  // A new chat in a side panel that can read the page beside it (#793).
+  sidePanel: [
+    "emptyState.suggestions.pageSummarize",
+    "emptyState.suggestions.pageKeyPoints",
+    "emptyState.suggestions.pageAttention",
+  ],
 } as const;
+
+/**
+ * Which suggestions to offer. Questions about the page only where the side
+ * panel can read its text; the web app and the 0.2.2 extension keep the rest.
+ */
+export function starterSuggestionKeys(input: {
+  hasSelectedSources: boolean;
+  canRead: readonly PageReadKind[];
+}) {
+  if (input.canRead.includes("text")) return STARTER_SUGGESTION_KEYS.sidePanel;
+  return input.hasSelectedSources
+    ? STARTER_SUGGESTION_KEYS.withSources
+    : STARTER_SUGGESTION_KEYS.withoutSources;
+}
 
 /**
  * Whether the new-chat canvas is still on its way. The draft context can be

@@ -11,12 +11,17 @@ import { StarterSuggestions } from "./starter-suggestions";
 
 afterEach(unmountAll);
 
-async function show(hasSelectedSources: boolean, disabled = false) {
+async function show(
+  hasSelectedSources: boolean,
+  disabled = false,
+  canRead: readonly "text"[] = [],
+) {
   const onAddSource = vi.fn();
   const onSelect = vi.fn();
   const { container } = await mountWithIntl(
     <StarterSuggestions
       addSourceDisabled={disabled}
+      canRead={canRead}
       hasSelectedSources={hasSelectedSources}
       onAddSource={onAddSource}
       onSelect={onSelect}
@@ -64,4 +69,15 @@ it("offers the source questions once a source is selected", async () => {
 it("cannot add a source before there is a workspace", async () => {
   await show(false, true);
   expect(buttons("Add source")[0]?.disabled).toBe(true);
+});
+
+it("offers questions about the page in a side panel that reads it", async () => {
+  const { labels } = await show(false, false, ["text"]);
+
+  expect(labels).toEqual([
+    "Add source",
+    "Summarize this page",
+    "List the key points on the page",
+    "What on this page deserves attention",
+  ]);
 });

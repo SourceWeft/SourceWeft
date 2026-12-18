@@ -14,6 +14,7 @@ import {
   getLiveToolConfirmationItemsForRun,
   getPendingToolConfirmationItems,
   getToolConfirmationItemsForRun,
+  getPendingCurrentPageItems,
   getPendingUserQuestionItems as getPendingUserQuestionItemsForTurn,
   getVisibleToolConfirmationItems,
   hasLiveToolConfirmationSignalForRun,
@@ -1391,5 +1392,83 @@ test("End ends a parked question on the server, but stops a run that is still ac
       items: [{ ...item, threadRunId: null }],
     }),
     null,
+  );
+});
+
+function createPageRequestVersion(
+  id: string,
+  input: { toolCallId?: string; isCancelled?: boolean } = {},
+): MessageVersion {
+  const toolCallId = input.toolCallId ?? "call_page";
+  return {
+    id,
+    content: "",
+    finishReason: "current_page_requested",
+    ...(input.isCancelled ? { isCancelled: true } : {}),
+    threadRun: { id: "run-p", idempotencyKey: "key-p", status: "completed" },
+    toolCalls: [
+      {
+        id: toolCallId,
+        tool: "read_current_page",
+        status: "approval_requested",
+        latencyMs: null,
+        error: null,
+        input: { want: "text", reason: "To see the list" },
+        output: {
+          type: "current_page_request",
+          schemaVersion: 1,
+          id: `page:int-1:${toolCallId}`,
+          toolCallId,
+          interruptId: "int-1",
+          want: "text",
+          reason: "To see the list",
+        },
+      },
+    ],
+  };
+}
+
+test("a page read waiting on the last assistant turn surfaces with its run key", () => {
+  const items = getPendingCurrentPageItems({
+    messageGroups: questionGroup(createPageRequestVersion("assistant-p")),
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.request.toolCallId, "call_page");
+  assert.equal(items[0]?.runKey, "key-p");
+  assert.equal(items[0]?.threadRunId, "run-p");
+  assert.equal(items[0]?.assistantMessageId, "assistant-p");
+});
+
+test("only the last assistant turn's page read is offered", () => {
+  const older = createPageRequestVersion("assistant-old");
+  const newer: MessageVersion = {
+    id: "assistant-new",
+    content: "done",
+    finishReason: "stop",
+    toolCalls: [],
+  };
+  const groups = [
+    { id: "user:1", role: "user" as const, versions: [] },
+    { id: "assistant:old", role: "assistant" as const, versions: [older] },
+    { id: "user:2", role: "user" as const, versions: [] },
+    { id: "assistant:new", role: "assistant" as const, versions: [newer] },
+  ] as never;
+  assert.equal(getPendingCurrentPageItems({ messageGroups: groups }).length, 0);
+});
+
+test("a stopped turn offers no page read, and a page read is not a question", () => {
+  assert.equal(
+    getPendingCurrentPageItems({
+      messageGroups: questionGroup(
+        createPageRequestVersion("assistant-p", { isCancelled: true }),
+      ),
+    }).length,
+    0,
+  );
+  assert.equal(
+    getPendingUserQuestionItemsForTurn({
+      messageGroups: questionGroup(createPageRequestVersion("assistant-p")),
+    }).length,
+    0,
   );
 });

@@ -2353,7 +2353,10 @@
         "summarize": "Summarize the selected sources",
         "compareClaims": "Compare the main claims across these documents",
         "whatChanged": "What changed between these reports?",
-        "strongestEvidence": "List the strongest supporting evidence"
+        "strongestEvidence": "List the strongest supporting evidence",
+        "pageSummarize": "Summarize this page",
+        "pageKeyPoints": "List the key points on the page",
+        "pageAttention": "What on this page deserves attention"
       }
     },
     "composer": {
@@ -2875,6 +2878,32 @@
       "sending": "Sending...",
       "forbidden": "Only workspace admins can allow a host for the whole workspace. You can still allow it once.",
       "failed": "Could not send your answer. Try again."
+    },
+    "currentPage": {
+      "needsPage": "The assistant wants to read the page you have open",
+      "read": "Read page",
+      "reading": "Reading…",
+      "skip": "Skip",
+      "openInSidePanel": "To let it read the page, open this chat in the SourceWeft side panel in Chrome.",
+      "updateExtension": "This version of the extension can't read the page for the assistant. Update the extension, or skip.",
+      "noAnswer": "The side panel didn't answer. Read the page again, or skip.",
+      "row": {
+        "reading": "Reading the page beside the panel",
+        "read": "Read {site}",
+        "readPage": "Read the page beside the panel",
+        "notRead": "Not read: {reason}"
+      },
+      "reason": {
+        "declined": "you declined",
+        "blocked": "this site is not allowed",
+        "unsupported": "this page can't be read",
+        "no_text": "the page has no text",
+        "page_changed": "the page changed",
+        "page_not_visible": "the page wasn't visible",
+        "too_large": "the page is too large",
+        "failed": "something went wrong",
+        "alreadyRead": "already read this turn"
+      }
     }
   },
   "dashboardChatFiles": {

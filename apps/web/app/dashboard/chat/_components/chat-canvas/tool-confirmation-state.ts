@@ -6,6 +6,12 @@ import {
   type ToolConfirmationRequest,
   type ToolApprovalResume,
 } from "@sourceweft/contracts";
+import {
+  READ_CURRENT_PAGE_TOOL_NAME,
+  currentPageRequestSchema,
+  type CurrentPageRequest,
+} from "@sourceweft/contracts/on-screen";
+import type { CurrentPageItem } from "./current-page-request";
 import type {
   AssistantVersionIndexEntry,
   ToolConfirmationInterventionSignal,
@@ -158,6 +164,22 @@ export function getUserQuestionOutput(
   return parsedQuestion.success ? parsedQuestion.data : null;
 }
 
+/**
+ * Detects a waiting `read_current_page` request on a tool call (#793). Null once
+ * it is answered: the output is then the stored result.
+ */
+export function getCurrentPageRequestOutput(
+  toolCall: Pick<ToolCallRecord, "tool" | "output">,
+): CurrentPageRequest | null {
+  if (toolCall.tool !== READ_CURRENT_PAGE_TOOL_NAME) {
+    return null;
+  }
+  const parsed = currentPageRequestSchema.safeParse(
+    parseJsonOutput(toolCall.output),
+  );
+  return parsed.success ? parsed.data : null;
+}
+
 function getPendingUserQuestionItemsForVersion(
   version: MessageVersion,
 ): UserQuestionItem[] {
@@ -225,6 +247,46 @@ export function getPendingUserQuestionItems(input: {
       continue;
     }
     return getPendingUserQuestionItemsForVersion(version);
+  }
+  return [];
+}
+
+/**
+ * The page reads waiting on the last assistant turn, read the same way as
+ * {@link getPendingUserQuestionItems} and for the same reasons: the message is
+ * the only durable record, and an older turn has been moved past.
+ */
+export function getPendingCurrentPageItems(input: {
+  activeVersionByGroup?: Record<string, number>;
+  messageGroups: VersionedMessageGroup[];
+}): CurrentPageItem[] {
+  for (let index = input.messageGroups.length - 1; index >= 0; index -= 1) {
+    const group = input.messageGroups[index];
+    if (!group || group.role !== "assistant" || group.versions.length === 0) {
+      continue;
+    }
+    const version = getSelectedMessageVersion({
+      activeVersionByGroup: input.activeVersionByGroup,
+      group,
+      messageGroups: input.messageGroups,
+    });
+    if (!version || isCancelledMessageVersion(version)) {
+      return [];
+    }
+    return (version.toolCalls ?? []).flatMap((toolCall) => {
+      const request = getCurrentPageRequestOutput(toolCall);
+      return request
+        ? [
+            {
+              request,
+              assistantMessageId: version.id,
+              threadRunId: getThreadRunId(version),
+              runKey: version.threadRun?.idempotencyKey ?? null,
+              toolCall,
+            },
+          ]
+        : [];
+    });
   }
   return [];
 }

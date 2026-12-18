@@ -72,6 +72,10 @@ import {
   isChatHistoryToolCard,
 } from "./chat-history-tool-card";
 import { BrowserToolCard, isBrowserToolCard } from "./browser-tool-card";
+import {
+  CurrentPageToolCard,
+  isCurrentPageToolCard,
+} from "./current-page-tool-card";
 import type {
   ThinkingStepRecord,
   ToolCallRecord,
@@ -273,6 +277,9 @@ export function AssistantToolCard(props: AssistantToolCardProps) {
   }
   if (isBrowserToolCard(props.toolCall.tool)) {
     return <BrowserToolCard toolCall={props.toolCall} />;
+  }
+  if (isCurrentPageToolCard(props.toolCall.tool)) {
+    return <CurrentPageToolCard toolCall={props.toolCall} />;
   }
   if (isUserQuestionTool(props.toolCall.tool)) {
     return <UserQuestionToolCard {...props} />;

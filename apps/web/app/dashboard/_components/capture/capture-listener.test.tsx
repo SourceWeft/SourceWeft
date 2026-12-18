@@ -6,6 +6,11 @@ import {
   setPendingWebPages,
 } from "@/lib/pending-web-pages";
 import { getBrowserHost } from "@/lib/browser-host";
+import {
+  getPageReadKinds,
+  pinCurrentPage,
+  requestPageRead,
+} from "@/lib/on-screen";
 import { flush, mountWithIntl, unmountAll } from "@/test/react";
 import { Composer } from "../../chat/_components/chat-canvas/composer";
 import { CaptureListener } from "./capture-listener";
@@ -227,4 +232,61 @@ test("a malformed or foreign browser state is not taken", async () => {
   await deliver(browserState, { origin: "https://evil.example" });
   await deliver(browserState, { source: null });
   expect(getBrowserHost()).toBeNull();
+});
+
+const pageMessages = () =>
+  post.mock.calls
+    .map(([message]) => message as { type: string })
+    .filter((message) => message.type.startsWith("sourceweft:page-"));
+
+test("an extension that announces nothing (0.2.2) gets no page messages", async () => {
+  await mountBoth(false);
+  await deliver({ type: "sourceweft:capture-host", version: 1 });
+  expect(getPageReadKinds()).toEqual([]);
+  expect(pinCurrentPage()).toBeNull();
+  await expect(
+    requestPageRead({ pinId: "p", want: "text" }),
+  ).resolves.toBeNull();
+  expect(pageMessages()).toEqual([]);
+});
+
+test("an extension that reads pages is sent pins and reads, and its answers come back", async () => {
+  const { listener } = await mountBoth(false);
+  await deliver({
+    type: "sourceweft:capture-host",
+    version: 1,
+    pageRead: ["text", "hologram"],
+  });
+  expect(getPageReadKinds()).toEqual(["text"]);
+  const pinId = pinCurrentPage();
+  const answer = requestPageRead({ pinId: pinId!, want: "text" });
+  const [pin, read] = pageMessages() as Array<Record<string, unknown>>;
+  expect(pin).toEqual({ type: "sourceweft:page-pin", version: 1, pinId });
+  expect(read).toEqual({
+    type: "sourceweft:page-read",
+    version: 1,
+    id: expect.any(String),
+    pinId,
+    want: "text",
+  });
+  // From anyone else it is not taken.
+  await deliver(
+    {
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: read!.id,
+      status: "declined",
+    },
+    { origin: "https://evil.example" },
+  );
+  await deliver({
+    type: "sourceweft:page-read-result",
+    version: 1,
+    id: read!.id,
+    status: "blocked",
+  });
+  await expect(answer).resolves.toMatchObject({ status: "blocked" });
+  await listener.unmount();
+  expect(getPageReadKinds()).toEqual([]);
+  expect(pinCurrentPage()).toBeNull();
 });

@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
-import { isNewChatCanvasPending } from "./empty-state-intro";
+import {
+  isNewChatCanvasPending,
+  STARTER_SUGGESTION_KEYS,
+  starterSuggestionKeys,
+} from "./empty-state-intro";
 
 const base = {
   workspaceId: "w1",
@@ -33,4 +37,23 @@ it("stops waiting on an error or when hydration found no workspace", () => {
     }),
   ).toBe(false);
   expect(isNewChatCanvasPending({ ...base, workspaceId: null })).toBe(false);
+});
+
+it("suggestions stay the same in 0.2.2 and in the web app", () => {
+  for (const canRead of [[], ["screenshot"]] as const) {
+    expect(starterSuggestionKeys({ hasSelectedSources: false, canRead })).toBe(
+      STARTER_SUGGESTION_KEYS.withoutSources,
+    );
+    expect(starterSuggestionKeys({ hasSelectedSources: true, canRead })).toBe(
+      STARTER_SUGGESTION_KEYS.withSources,
+    );
+  }
+});
+
+it("a side panel that reads page text offers questions about the page", () => {
+  for (const hasSelectedSources of [false, true]) {
+    expect(
+      starterSuggestionKeys({ hasSelectedSources, canRead: ["text"] }),
+    ).toBe(STARTER_SUGGESTION_KEYS.sidePanel);
+  }
 });

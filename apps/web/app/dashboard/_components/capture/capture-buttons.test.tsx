@@ -90,3 +90,14 @@ test("the buttons go when the listener does", async () => {
   });
   expect(button(view.container, "Read page")).toBeUndefined();
 });
+
+test("the buttons show their text, not only an icon", async () => {
+  const { view } = await mountBoth();
+  await hostSays();
+  for (const name of ["Read page", "Screenshot"]) {
+    const label = [
+      ...button(view.container, name)!.querySelectorAll("span"),
+    ].find((span) => span.textContent === name);
+    expect(label?.className ?? "").not.toContain("sr-only");
+  }
+});

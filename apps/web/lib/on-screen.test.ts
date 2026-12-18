@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
-import { onScreenForSend, setPageReadKinds } from "./on-screen";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  noteRunSentHere,
+  onScreenForSend,
+  pinForRun,
+  receivePageReadResult,
+  requestPageRead,
+  resetPageReadStateForTests,
+  runsSentHere,
+  setPageReadHost,
+  setPageReadKinds,
+} from "./on-screen";
 
 const EXTENSION = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 
@@ -14,8 +24,19 @@ function setAncestors(ancestors: string[] | undefined) {
 
 afterEach(() => {
   setAncestors(undefined);
-  setPageReadKinds(null);
+  resetPageReadStateForTests();
+  vi.useRealTimers();
 });
+
+function fakeHost() {
+  const pins: string[] = [];
+  const reads: Array<{ id: string; pinId: string; want: string }> = [];
+  setPageReadHost({
+    pin: (pinId) => pins.push(pinId),
+    read: (message) => reads.push(message),
+  });
+  return { pins, reads };
+}
 
 describe("what is open in preview", () => {
   it("sends the kind and id of each preview", () => {
@@ -96,5 +117,107 @@ describe("the extension's side panel", () => {
     expect(onScreenForSend({ panelVisible: false })).toBeUndefined();
     setAncestors(["https://web.example"]);
     expect(onScreenForSend({ panelVisible: false })).toBeUndefined();
+  });
+});
+
+describe("what the extension says it can read", () => {
+  it("drops kinds this build does not know", () => {
+    setAncestors([EXTENSION]);
+    setPageReadKinds(["text", "hologram", "text", 7]);
+    expect(onScreenForSend({ panelVisible: false })).toEqual({
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+  });
+});
+
+describe("pinning the page when send is pressed", () => {
+  it("pins the page and remembers it for the run the send starts", () => {
+    setAncestors([EXTENSION]);
+    setPageReadKinds(["text"]);
+    const { pins } = fakeHost();
+    const onScreen = onScreenForSend({ panelVisible: false });
+    expect(pins).toHaveLength(1);
+    expect(runsSentHere().has("run-1")).toBe(false);
+    noteRunSentHere("run-1", { onScreen });
+    expect(runsSentHere().has("run-1")).toBe(true);
+    expect(pinForRun("run-1")).toBe(pins[0]);
+  });
+
+  it("keeps the pin when the run is resumed from this page", () => {
+    setAncestors([EXTENSION]);
+    setPageReadKinds(["text"]);
+    const { pins } = fakeHost();
+    noteRunSentHere("run-1", {
+      onScreen: onScreenForSend({ panelVisible: false }),
+    });
+    noteRunSentHere("run-2", { resumedRunKey: "run-1" });
+    expect(pinForRun("run-2")).toBe(pins[0]);
+  });
+
+  it("sends nothing new to an extension that announced nothing (0.2.2)", () => {
+    setAncestors([EXTENSION]);
+    const onScreen = onScreenForSend({ panelVisible: false });
+    noteRunSentHere("run-1", { onScreen });
+    expect(runsSentHere().size).toBe(0);
+  });
+
+  it("does not count a run whose send was not pinned here", () => {
+    noteRunSentHere("run-1", {
+      onScreen: { viewing: { kind: "artifact", id: "a" } },
+    });
+    noteRunSentHere("run-2", { resumedRunKey: "run-x" });
+    expect(runsSentHere().size).toBe(0);
+  });
+});
+
+describe("asking the extension to read", () => {
+  it("resolves with the answer to its own request", async () => {
+    const { reads } = fakeHost();
+    const answer = requestPageRead({ pinId: "pin-1", want: "text" });
+    expect(reads).toEqual([
+      { id: expect.any(String), pinId: "pin-1", want: "text" },
+    ]);
+    receivePageReadResult({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: reads[0]!.id,
+      status: "declined",
+    });
+    await expect(answer).resolves.toMatchObject({ status: "declined" });
+  });
+
+  it("ignores a stale result for another request id", async () => {
+    vi.useFakeTimers();
+    const { reads } = fakeHost();
+    const answer = requestPageRead({
+      pinId: "pin-1",
+      want: "text",
+      timeoutMs: 1000,
+    });
+    receivePageReadResult({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "someone-else",
+      status: "declined",
+    });
+    expect(reads).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    await expect(answer).resolves.toBeNull();
+  });
+
+  it("gives up without an answer, and has no host to ask outside the panel", async () => {
+    vi.useFakeTimers();
+    fakeHost();
+    const answer = requestPageRead({
+      pinId: "pin-1",
+      want: "text",
+      timeoutMs: 50,
+    });
+    vi.advanceTimersByTime(50);
+    await expect(answer).resolves.toBeNull();
+    setPageReadHost(null);
+    await expect(
+      requestPageRead({ pinId: "pin-1", want: "text" }),
+    ).resolves.toBeNull();
   });
 });

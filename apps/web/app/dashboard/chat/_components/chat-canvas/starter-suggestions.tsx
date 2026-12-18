@@ -2,24 +2,26 @@ import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Suggestion } from "@sourceweft/ui-web/components/ai-elements/suggestion";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
-import { STARTER_SUGGESTION_KEYS } from "./empty-state-intro";
+import type { PageReadKind } from "@sourceweft/contracts/on-screen";
+import { starterSuggestionKeys } from "./empty-state-intro";
 
 /** What an empty chat offers to start with. */
 export function StarterSuggestions({
   addSourceDisabled = false,
+  canRead = [],
   hasSelectedSources,
   onAddSource,
   onSelect,
 }: {
   addSourceDisabled?: boolean;
+  /** What the side panel can read of the page beside it; [] elsewhere. */
+  canRead?: readonly PageReadKind[];
   hasSelectedSources: boolean;
   onAddSource: () => void;
   onSelect: (content: string) => void;
 }) {
   const t = useTranslations("dashboardChatCanvas");
-  const keys = hasSelectedSources
-    ? STARTER_SUGGESTION_KEYS.withSources
-    : STARTER_SUGGESTION_KEYS.withoutSources;
+  const keys = starterSuggestionKeys({ hasSelectedSources, canRead });
   return (
     <>
       {hasSelectedSources ? null : (
