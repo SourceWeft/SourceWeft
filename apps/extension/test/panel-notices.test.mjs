@@ -25,6 +25,11 @@ for (const name of [
   "lib/capture-request",
   "lib/delivery",
   "lib/guards",
+  "entrypoints/sidepanel/page-read",
+  "lib/page-read",
+  "lib/site-policy",
+  "lib/blocked-sites",
+  "lib/control-state",
 ]) {
   const source = readFileSync(
     new URL(`../${name}.ts`, import.meta.url),
@@ -48,7 +53,10 @@ const elements = new Map();
 const element = () => ({
   hidden: false,
   textContent: "",
-  replaceChildren() {},
+  children: [],
+  replaceChildren(...children) {
+    this.children = children;
+  },
   focus() {},
 });
 const byId = (id) => {
@@ -129,4 +137,83 @@ test("the bar stays inert until both overlays are gone", async () => {
     syncPanelBar();
     assert.equal(byId("panel-bar").inert, !(ask && status));
   }
+});
+
+test("the panel says it can read the page's text", async () => {
+  const posted = [];
+  const capture = setUpCapture({ post: (message) => posted.push(message) });
+  await settle();
+  capture.onWebEvent({ type: "listening", listening: true });
+  assert.deepEqual(posted, [
+    { type: "sourceweft:capture-host", version: 1, pageRead: ["text"] },
+  ]);
+});
+
+test("consent 1: the agent's read asks the new consent, a no is declined, the buttons still work", async () => {
+  byId("ask").hidden = true;
+  byId("status").hidden = true;
+  const posted = [];
+  const capture = setUpCapture({ post: (message) => posted.push(message) });
+  await settle();
+
+  capture.onWebEvent({ type: "page-pin", pinId: "pin-1" });
+  capture.onWebEvent({
+    type: "page-read",
+    id: "r1",
+    pinId: "pin-1",
+    want: "text",
+  });
+  await settle();
+  await settle();
+  assert.equal(byId("ask").hidden, false);
+  assert.deepEqual(
+    byId("ask-text").children.map((paragraph) => paragraph.textContent),
+    ["consentAgent", "consentKept", "consentWhere", "consentVisible"],
+  );
+  byId("ask-decline").onclick();
+  await settle();
+  await settle();
+  assert.deepEqual(posted, [
+    {
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "r1",
+      status: "declined",
+    },
+  ]);
+
+  // The manual button is not held back by the refused new consent: it goes
+  // straight to the question about the site.
+  capture.onWebEvent({ type: "request", action: "read" });
+  await settle();
+  await settle();
+  assert.equal(byId("ask").hidden, false);
+  assert.deepEqual(
+    byId("ask-text").children.map((paragraph) => paragraph.textContent),
+    ["siteAsk"],
+  );
+  byId("ask-decline").onclick();
+  await settle();
+});
+
+test("a read with a pin this panel never took is page_changed", async () => {
+  const posted = [];
+  const capture = setUpCapture({ post: (message) => posted.push(message) });
+  await settle();
+  capture.onWebEvent({
+    type: "page-read",
+    id: "r2",
+    pinId: "elsewhere",
+    want: "text",
+  });
+  await settle();
+  await settle();
+  assert.deepEqual(posted, [
+    {
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "r2",
+      status: "page_changed",
+    },
+  ]);
 });

@@ -26,8 +26,11 @@
   "menuSaveLink": {
     "message": "Save link as source"
   },
-  "consentWhat": {
-    "message": "SourceWeft reads a page only when you ask: its text or your selection, its address, or a screenshot of what you see."
+  "consentAgent": {
+    "message": "When you ask something and the answer needs the page beside this panel, SourceWeft reads its text, what it shows, its PDF or its address. You are asked before the first read on each site; to read other tabs, you tick each one yourself."
+  },
+  "consentKept": {
+    "message": "Sites you allowed before stay allowed."
   },
   "consentWhere": {
     "message": "What you capture is sent to SourceWeft, and to the model provider that answers your chat."

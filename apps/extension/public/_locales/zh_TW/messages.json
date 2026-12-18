@@ -26,8 +26,11 @@
   "menuSaveLink": {
     "message": "將連結儲存為來源"
   },
-  "consentWhat": {
-    "message": "只有在你操作時，SourceWeft 才會讀取網頁：內文或選取的文字、網址，或目前可見畫面的截圖。"
+  "consentAgent": {
+    "message": "你提問時，如果回答需要旁邊的網頁，SourceWeft 會讀取它的文字、畫面、PDF 或網址。每個網站第一次讀取前都會先問你；讀取其他分頁時，由你逐一勾選。"
+  },
+  "consentKept": {
+    "message": "之前允許過的網站仍然有效。"
   },
   "consentWhere": {
     "message": "擷取的內容會傳送給 SourceWeft，以及為你的對話產生回答的模型服務供應商。"
