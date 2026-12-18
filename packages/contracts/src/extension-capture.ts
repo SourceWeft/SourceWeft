@@ -194,3 +194,20 @@ export const pageReadResultMessageSchema = z.union([
   }),
 ]);
 export type PageReadResultMessage = z.infer<typeof pageReadResultMessageSchema>;
+
+/**
+ * The web app's upload of what the extension read for a waiting
+ * `read_current_page` call (#793 PR 2):
+ * `POST /v1/workspaces/:workspaceId/threads/:threadId/on-screen-captures`,
+ * answered with `{ captureId }`. The pages are exactly an `"ok"`
+ * `page-read-result`'s, so the app forwards them unchanged; the resume that
+ * follows carries only the returned `captureId`, never the text.
+ */
+export const currentPageCaptureUploadSchema = z.strictObject({
+  toolCallId: z.string().min(1).max(200),
+  pages: z.array(pageReadResultPageSchema).min(1).max(3),
+});
+export type CurrentPageCaptureUpload = z.infer<
+  typeof currentPageCaptureUploadSchema
+>;
+export type CurrentPageCaptureUploadResponse = { captureId: string };

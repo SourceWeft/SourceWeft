@@ -63,7 +63,10 @@ for (const type of ["table", "html"]) {
     assert.match(block, /without asking which one/);
     assert.match(block, /only its title and type/);
     assert.match(block, /read it with a tool that takes this id before/);
-    assert.match(block, /this id as republishArtifactId/);
+    // Video presentations take `edit.artifactId`, others
+    // `republishArtifactId`: no field is named.
+    assert.match(block, /publish an edit as a new version of this id/);
+    assert.doesNotMatch(block, /republishArtifactId|edit\.artifactId/);
     assert.match(block, /no available tool can read or edit this type, say so/);
     assert.match(block, /do not guess from the title/);
     assert.match(block, /silently generate a new one/);
@@ -93,7 +96,7 @@ test("an unfinished artifact: its status, and no way to read or edit it", () => 
   assert.match(block, /not ready, so it cannot be read or edited/);
   assert.match(block, /without asking which one/);
   assert.match(block, /silently generate a new one/);
-  assert.doesNotMatch(block, /republishArtifactId|with a tool that takes/);
+  assert.doesNotMatch(block, /new version of this id|with a tool that takes/);
 });
 
 test("an open file is read at its path, with nothing about artifacts", () => {
@@ -110,7 +113,7 @@ test("an open file is read at its path, with nothing about artifacts", () => {
   );
   assert.match(block, /without asking which one/);
   assert.match(block, /Read it at "\/files\/plan\.md" before/);
-  assert.doesNotMatch(block, /republishArtifactId|under \/kb/);
+  assert.doesNotMatch(block, /new version of this id|under \/kb/);
 });
 
 test("viewing a source names its path under /kb, without forbidding /kb", () => {

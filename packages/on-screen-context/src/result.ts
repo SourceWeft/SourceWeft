@@ -2,8 +2,10 @@ import {
   CURRENT_PAGE_RESULT_TYPE,
   PAGE_READ_FAILURE_STATUSES,
   type CurrentPageWant,
+  type PageReadStatus,
 } from "@sourceweft/contracts/on-screen";
 import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "@sourceweft/contracts/stream";
+import { redactUrlQuery } from "@sourceweft/contracts";
 
 /**
  * One page's content as read back from the extension, before the per-turn
@@ -156,4 +158,92 @@ const PER_TURN_READ_LIMITS: Record<CurrentPageWant, number> = {
  * succeeded. Never negative. */
 export function remainingReads(want: CurrentPageWant, used: number): number {
   return Math.max(0, PER_TURN_READ_LIMITS[want] - used);
+}
+
+/**
+ * What the model gets for a read beyond the per-turn limit. Not a status
+ * code: nothing was attempted, the page was simply read already this turn.
+ */
+export function formatReadLimitReached(want: CurrentPageWant): string {
+  return `read_current_page: already read. The page's ${want} was already read in this turn; use that result.`;
+}
+
+/** The record of a read kept with the conversation: never the page text. */
+export type PageReadSummary = {
+  type: typeof CURRENT_PAGE_RESULT_TYPE;
+  status: PageReadStatus;
+  /** Set when the read was refused because this turn already had one. */
+  alreadyRead?: true;
+  pages: Array<{ title: string; url: string; chars: number }>;
+};
+
+function decodeAttribute(value: string): string {
+  return value
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+const FAILURE_PREFIX = /^read_current_page: ([a-z_]+|already read)\./;
+const OPENING_TAG = /^<current_page url='([^']*)' title='([^']*)'[^>]*>/;
+const CLOSING_TAG = "</current_page>";
+
+/**
+ * Reads a `read_current_page` result (`formatPageResult`, `formatPageFailure`
+ * or `formatReadLimitReached`) back into what the conversation keeps: each
+ * page's title, its url without query or fragment, and how many characters
+ * the model received. Returns null for anything else.
+ */
+export function summarizePageReadOutput(text: string): PageReadSummary | null {
+  const trimmed = text.trim();
+  const failure = FAILURE_PREFIX.exec(trimmed);
+  if (failure) {
+    const status = failure[1];
+    if (status === "already read") {
+      return {
+        type: CURRENT_PAGE_RESULT_TYPE,
+        status: "failed",
+        alreadyRead: true,
+        pages: [],
+      };
+    }
+    return (PAGE_READ_FAILURE_STATUSES as readonly string[]).includes(
+      status ?? "",
+    )
+      ? {
+          type: CURRENT_PAGE_RESULT_TYPE,
+          status: status as PageReadStatus,
+          pages: [],
+        }
+      : null;
+  }
+  if (!trimmed.startsWith(`{"type":"${CURRENT_PAGE_RESULT_TYPE}"`)) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  const pages = (parsed as { pages?: unknown }).pages;
+  if (!Array.isArray(pages)) return null;
+  return {
+    type: CURRENT_PAGE_RESULT_TYPE,
+    status: "ok",
+    pages: pages.flatMap((page) => {
+      const element = (page as { text?: unknown })?.text;
+      if (typeof element !== "string") return [];
+      const tag = OPENING_TAG.exec(element);
+      if (!tag || !element.endsWith(CLOSING_TAG)) return [];
+      return [
+        {
+          title: decodeAttribute(tag[2] ?? ""),
+          url: redactUrlQuery(decodeAttribute(tag[1] ?? "")),
+          chars: element.length - tag[0].length - CLOSING_TAG.length,
+        },
+      ];
+    }),
+  };
 }

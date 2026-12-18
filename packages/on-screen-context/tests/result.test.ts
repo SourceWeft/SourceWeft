@@ -5,7 +5,9 @@ import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "@sourceweft/contracts/stream";
 import {
   formatPageFailure,
   formatPageResult,
+  formatReadLimitReached,
   remainingReads,
+  summarizePageReadOutput,
   type PageResultPage,
 } from "../src/result";
 
@@ -164,4 +166,54 @@ test("remainingReads enforces the per-turn limits: text 1, screenshot 2, tabs 1"
   assert.equal(remainingReads("screenshot", 2), 0);
   assert.equal(remainingReads("tabs", 0), 1);
   assert.equal(remainingReads("tabs", 1), 0);
+});
+
+test("formatReadLimitReached says it was already read this turn, and offers no retry", () => {
+  const text = formatReadLimitReached("text");
+  assert.match(text, /^read_current_page: already read\./);
+  assert.match(text, /already read in this turn/);
+  assert.doesNotMatch(text, /try again|retry/i);
+});
+
+test("summarizePageReadOutput keeps titles, query-less urls and sizes, never text", () => {
+  const result = formatPageResult([
+    page({
+      url: "https://example.com/a?token=secret#frag",
+      title: "It's <b>",
+      text: "UNIQUE_PAGE_TEXT & more",
+    }),
+    page({ url: "https://example.org/b", title: "B", text: "second" }),
+  ]);
+  const summary = summarizePageReadOutput(result);
+  assert.deepEqual(summary, {
+    type: "current_page_result",
+    status: "ok",
+    pages: [
+      {
+        title: "It's <b>",
+        url: "https://example.com/a",
+        chars: "UNIQUE_PAGE_TEXT &amp; more".length,
+      },
+      { title: "B", url: "https://example.org/b", chars: "second".length },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(summary), /UNIQUE_PAGE_TEXT|secret/);
+});
+
+test("summarizePageReadOutput reads a failure status and an already-read note", () => {
+  for (const status of PAGE_READ_FAILURE_STATUSES) {
+    assert.deepEqual(summarizePageReadOutput(formatPageFailure(status)), {
+      type: "current_page_result",
+      status,
+      pages: [],
+    });
+  }
+  assert.deepEqual(summarizePageReadOutput(formatReadLimitReached("text")), {
+    type: "current_page_result",
+    status: "failed",
+    alreadyRead: true,
+    pages: [],
+  });
+  assert.equal(summarizePageReadOutput("something else"), null);
+  assert.equal(summarizePageReadOutput('{"type":"other"}'), null);
 });

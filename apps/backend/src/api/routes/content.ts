@@ -19,6 +19,7 @@ import {
   registerMcpRoutes,
 } from "./content/mcp";
 import { registerNotificationRoutes } from "./content/notifications";
+import { registerOnScreenCaptureRoutes } from "./content/on-screen-captures";
 import { registerSourceRoutes } from "./content/sources";
 import { registerSourceResearchRoutes } from "./content/source-research";
 import { registerSkillRoutes } from "./content/skills";
@@ -55,6 +56,7 @@ export function registerContentRoutes(app: Hono) {
   registerSkillSubmissionRoutes(workspaceRoutes);
   registerSkillClaimRoutes(workspaceRoutes);
   registerThreadRoutes(workspaceRoutes);
+  registerOnScreenCaptureRoutes(workspaceRoutes);
   registerWorkingFileRoutes(workspaceRoutes);
   registerSourceSelectionRoutes(workspaceRoutes);
   registerStudyStateRoutes(workspaceRoutes);

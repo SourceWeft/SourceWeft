@@ -20,6 +20,18 @@ export const readCurrentPageInputSchema = z.strictObject({
 export type ReadCurrentPageInput = z.infer<typeof readCurrentPageInputSchema>;
 
 /**
+ * What the model is told about `read_current_page`. It names no url, tab or
+ * title -- the tool takes none -- and promises no retry: a failure comes back
+ * as a status and the model decides what to do next.
+ */
+export const READ_CURRENT_PAGE_TOOL_DESCRIPTION = `Read the web page open beside the browser extension's side panel, where the user is asking from. Takes no url, tab or title: it reads whatever page the user's question was sent beside.
+
+want: "text" for the page text (a selection, if the user selected text), "tabs" for the tabs the user ticks in the side panel, "screenshot" for an image of the visible part. Ask only for what this turn allows (listed in <side_panel>).
+reason: one short sentence shown to the user, saying why you need the page.
+
+The user may decline, or the page may not be readable: you then get a status and a short note instead of content. Do not call it again for the same thing in this turn.`;
+
+/**
  * Registered like the read-only browser tools (#810, `browserAgentTool` in
  * `packages/agent-tool-registry/src/registry.ts`): bound per turn by the
  * backend with no runtime instance here, `root_only` so no sub-agent ever

@@ -91,10 +91,12 @@ function viewingGuidance(viewing: ViewingContext): string[] {
       `${thisMeans} It is not ready, so it cannot be read or edited now: say so, and do not guess from the title or silently generate a new one.`,
     ];
   }
-  // No tool names: which ones are bound differs by turn, and several types
-  // (tables, study material) have none that takes their id.
+  // No tool or field names: which tools are bound differs by turn, several
+  // types (tables, study material) have none that takes their id, and the
+  // ones that do name the id differently (`republishArtifactId`, a video
+  // presentation's `edit.artifactId`).
   return [
-    `${thisMeans} From here you know only its title and type: read it with a tool that takes this id before answering about it or changing it, and publish an edit with this id as republishArtifactId.`,
+    `${thisMeans} From here you know only its title and type: read it with a tool that takes this id before answering about it or changing it, and publish an edit as a new version of this id.`,
     "If no available tool can read or edit this type, say so plainly; do not guess from the title or silently generate a new one.",
   ];
 }

@@ -208,3 +208,36 @@ test("each result page carries kind: page or selection", () => {
     false,
   );
 });
+
+test("a capture upload takes a toolCallId and 1-3 read pages, nothing else", async () => {
+  const { currentPageCaptureUploadSchema } = await import(
+    "../src/extension-capture"
+  );
+  const page = {
+    url: "https://example.com/a",
+    title: "A",
+    text: "hello",
+    kind: "page",
+    truncated: false,
+  };
+  assert.equal(
+    currentPageCaptureUploadSchema.safeParse({
+      toolCallId: "call_1",
+      pages: [page],
+    }).success,
+    true,
+  );
+  for (const bad of [
+    { toolCallId: "call_1", pages: [] },
+    { toolCallId: "call_1", pages: [page, page, page, page] },
+    { toolCallId: "", pages: [page] },
+    { toolCallId: "call_1", pages: [page], status: "ok" },
+    { toolCallId: "call_1", pages: [{ ...page, image: "data:" }] },
+  ]) {
+    assert.equal(
+      currentPageCaptureUploadSchema.safeParse(bad).success,
+      false,
+      JSON.stringify(bad).slice(0, 80),
+    );
+  }
+});

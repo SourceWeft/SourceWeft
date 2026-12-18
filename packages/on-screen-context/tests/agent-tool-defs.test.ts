@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  READ_CURRENT_PAGE_TOOL_DESCRIPTION,
   onScreenContextAgentToolDefs,
   readCurrentPageAgentTool,
   readCurrentPageInputSchema,
@@ -64,4 +65,10 @@ test("registered as a backend-bound, off-by-default, root_only browser tool", ()
       readCurrentPageAgentTool.executionTimeoutMs <= 10 * 60 * 1000,
   );
   assert.deepEqual(onScreenContextAgentToolDefs, [readCurrentPageAgentTool]);
+});
+
+test("the tool description names no url, tab or title input and promises no retry", () => {
+  assert.match(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /side panel/);
+  assert.match(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /no url/i);
+  assert.doesNotMatch(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /retry|try again/i);
 });
