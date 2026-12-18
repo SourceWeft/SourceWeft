@@ -5,6 +5,7 @@ import { createPreparedThreadTurn } from "../../../../test/prepared-turn";
 const mocks = vi.hoisted(() => ({
   listVirtualFsSources: vi.fn(),
   resolveBrowserTurn: vi.fn(),
+  markBrowserUsed: vi.fn(),
 }));
 vi.mock("../../../memory", () => ({ loadRuntimeMemories: async () => [] }));
 vi.mock("../database-vfs-store", async (original) => ({
@@ -14,10 +15,12 @@ vi.mock("../database-vfs-store", async (original) => ({
 vi.mock("../../../browser/turn", async (original) => ({
   ...(await original<typeof import("../../../browser/turn")>()),
   resolveBrowserTurn: mocks.resolveBrowserTurn,
+  markBrowserUsed: mocks.markBrowserUsed,
 }));
 
 import {
   buildRuntimePromptContext,
+  resolveBrowserTurnForPreparedTurn,
   type ToolCollection,
 } from "./turn-assembly";
 
@@ -90,6 +93,7 @@ beforeEach(() => {
     isBrowserTurn: false,
     eligible: true,
   });
+  mocks.markBrowserUsed.mockReset().mockResolvedValue(undefined);
 });
 
 test("an open source gets the path the file tools list it under, folder included", async () => {
@@ -248,4 +252,65 @@ test("without a side panel the prompt does not mention one, and the preview stay
 
 test("nothing on screen adds nothing to the prompt", async () => {
   expect(await promptFor(null)).toBe("");
+});
+
+test("a browser turn resolved once for the turn is used as given, not read again", async () => {
+  const { runtimePrompt } = await buildRuntimePromptContext({
+    prepared: createPreparedThreadTurn({
+      onScreen: { viewing: null, sidePanel },
+    }),
+    toolCollection,
+    sandboxRuntime: null,
+    browserTurn: {
+      boundDeviceId: "device",
+      isBrowserTurn: true,
+      eligible: true,
+    },
+  });
+  expect(mocks.resolveBrowserTurn).not.toHaveBeenCalled();
+  expect(runtimePrompt).toContain("see only this chat's own tabs");
+});
+
+test("the prompt never offers read_current_page while the tool is not bound", async () => {
+  // Eligible chat, a side panel that reads text: the tool still is not bound
+  // this turn, so the prompt must not claim it.
+  const prompt = await promptFor({
+    viewing: null,
+    sidePanel: { version: 1, canRead: ["text", "screenshot", "tabs"] },
+  });
+  expect(prompt).not.toContain("read_current_page");
+  expect(prompt).toContain("that you cannot read this turn");
+});
+
+test("a page-read resume marks the chat before the browser turn is resolved", async () => {
+  const order: string[] = [];
+  mocks.markBrowserUsed.mockImplementation(async () => {
+    order.push("mark");
+  });
+  mocks.resolveBrowserTurn.mockImplementation(async () => {
+    order.push("resolve");
+    return { boundDeviceId: null, isBrowserTurn: true, eligible: true };
+  });
+  const prepared = createPreparedThreadTurn({
+    toolApprovalResume: {
+      decisions: [],
+      currentPage: { status: "ok", captureId: "cap-1" },
+    },
+  });
+  await resolveBrowserTurnForPreparedTurn(prepared);
+  expect(order).toEqual(["mark", "resolve"]);
+  expect(mocks.markBrowserUsed).toHaveBeenCalledWith(prepared.thread.id);
+});
+
+test("a declined page read does not mark the chat", async () => {
+  await resolveBrowserTurnForPreparedTurn(
+    createPreparedThreadTurn({
+      toolApprovalResume: {
+        decisions: [],
+        currentPage: { status: "declined" },
+      },
+    }),
+  );
+  expect(mocks.markBrowserUsed).not.toHaveBeenCalled();
+  expect(mocks.resolveBrowserTurn).toHaveBeenCalledTimes(1);
 });

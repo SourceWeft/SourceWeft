@@ -154,6 +154,37 @@ type BrowserTurnState = {
 };
 
 /**
+ * Whether this person may use their own browser's content in this chat this
+ * turn: they started the chat and are the one acting, someone is present, the
+ * chat is private with no share link, top-level (not a sub-agent chat), an
+ * ordinary chat (not scheduled, not host-owned), and its tools are not replaced
+ * by a host. One rule for the browser tools (#810) and for reading the page
+ * beside the side panel (#793), so the two can never drift apart.
+ */
+export function isPrivateAttendedTopLevelChat(input: {
+  userId: string;
+  thread: Pick<
+    BrowserTurnThread,
+    "createdBy" | "visibility" | "parentThreadId" | "origin"
+  >;
+  unattended: boolean;
+  replaceTools: boolean;
+  hasShareLink: boolean;
+}): boolean {
+  const { thread } = input;
+  return (
+    !input.unattended &&
+    !input.replaceTools &&
+    thread.createdBy === input.userId &&
+    thread.visibility === "private" &&
+    !input.hasShareLink &&
+    thread.parentThreadId === null &&
+    thread.origin !== "scheduled" &&
+    !isHostOwnedThreadOrigin(thread.origin)
+  );
+}
+
+/**
  * The pure binding/gating decision, given the loaded state. Separated from the
  * DB read so the whole eligibility matrix is testable without a database.
  */
@@ -169,7 +200,7 @@ export function computeBrowserTurn(
   if (!state) {
     return { boundDeviceId: null, isBrowserTurn: false, eligible: false };
   }
-  const { userId, thread } = input;
+  const { userId } = input;
 
   // The outward gate fires when THIS chat, or (for a sub-agent child chat) its
   // root chat, has a browser selected or used. A share link does NOT turn this
@@ -183,15 +214,10 @@ export function computeBrowserTurn(
   // origin must be an ordinary chat, and nobody-present / replace-tools turns
   // never bind. A child chat never binds (parentThreadId check), so the browser
   // tools stay root-only even when the root chat drives one.
-  const eligible =
-    !input.unattended &&
-    !input.replaceTools &&
-    thread.createdBy === userId &&
-    thread.visibility === "private" &&
-    !state.hasShareLink &&
-    thread.parentThreadId === null &&
-    thread.origin !== "scheduled" &&
-    !isHostOwnedThreadOrigin(thread.origin);
+  const eligible = isPrivateAttendedTopLevelChat({
+    ...input,
+    hasShareLink: state.hasShareLink,
+  });
 
   const boundDeviceId =
     eligible &&

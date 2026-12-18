@@ -13,6 +13,8 @@ import {
   BROWSER_TOOL_NAMES,
   CHAT_HISTORY_RESULT_MARKER,
   CHAT_HISTORY_TOOL_NAMES,
+  CURRENT_PAGE_RESULT_MARKER,
+  CURRENT_PAGE_TOOL_NAMES,
   isPrivateToolName,
   MEMORY_RESULT_MARKER,
   MEMORY_TOOL_NAMES,
@@ -98,13 +100,14 @@ export function sanitizeMessagesForHistory(messages: unknown) {
 // ---------------------------------------------------------------------------
 // Private-tool history scrubbing
 //
-// Three tool families carry text that belongs to the creator alone: the memory
+// Four tool families carry text that belongs to the creator alone: the memory
 // tools (`memory_save` / `memory_forget`) echo the creator's long-term memory,
 // the chat-history tools (`chat_search` / `chat_read`) return text from the
-// creator's OTHER private chats, and the browser tools (`browser_*`) return
-// page text and screenshots from the creator's own browser (Issue #810).
+// creator's OTHER private chats, the browser tools (`browser_*`) return page
+// text and screenshots from the creator's own browser (Issue #810), and
+// `read_current_page` returns the page beside the side panel (Issue #793).
 //
-// These scrub along TWO independent axes, because the two reasons differ:
+// These scrub along THREE independent axes, because the reasons differ:
 //
 //   - Memory and chat-history are scrubbed whenever the turn is not
 //     memory-eligible (a shared or workspace thread, another member, memory
@@ -116,6 +119,12 @@ export function sanitizeMessagesForHistory(messages: unknown) {
 //     legitimately drives it and must keep the page it just read, even on a
 //     memory-off turn — otherwise it would act blind on content it fetched
 //     seconds ago (Issue #810, finding C1).
+//   - `read_current_page` is scrubbed unless the page is still visible to this
+//     turn: the creator's own attended, private, unshared, top-level chat
+//     (`currentPageVisible`). It does NOT follow "this turn is in the side
+//     panel" or "a browser is bound": a later turn from the web app in the
+//     same private chat still sees the page read earlier, while a shared or
+//     workspace chat, another member, a scheduled run or a sub-agent does not.
 //
 // Because the axes are independent, a memory-off turn that is driving a browser
 // keeps the page content while still hiding memory and other chats. For a
@@ -331,13 +340,15 @@ export function scrubPrivateToolHistory(
  * Which private tools this turn must scrub from the model request, as a scope,
  * or null when there is nothing to scrub. Memory and chat-history are scrubbed
  * unless the turn is memory-eligible; the browser tools are scrubbed unless a
- * browser is bound this turn. The two conditions are independent (see the block
- * comment above), so the resulting scope is their union — when both apply it
+ * browser is bound this turn; `read_current_page` is scrubbed unless the page
+ * is still visible to this turn. The conditions are independent (see the block
+ * comment above), so the resulting scope is their union — when all apply it
  * covers every private tool, exactly as the old default scope did.
  */
 export function privateToolScrubScopeForTurn(input: {
   memoryEligible: boolean;
   browserBound: boolean;
+  currentPageVisible: boolean;
 }): PrivateToolScrubScope | null {
   const toolNames = new Set<string>();
   const resultMarkers = new Set<string>();
@@ -351,6 +362,10 @@ export function privateToolScrubScopeForTurn(input: {
     for (const name of BROWSER_TOOL_NAMES) toolNames.add(name);
     resultMarkers.add(BROWSER_RESULT_MARKER);
   }
+  if (!input.currentPageVisible) {
+    for (const name of CURRENT_PAGE_TOOL_NAMES) toolNames.add(name);
+    resultMarkers.add(CURRENT_PAGE_RESULT_MARKER);
+  }
   return toolNames.size > 0 ? { toolNames, resultMarkers } : null;
 }
 
@@ -360,12 +375,14 @@ export function privateToolScrubScopeForTurn(input: {
  * — sees it, along the two independent axes resolved by
  * {@link privateToolScrubScopeForTurn}. When neither axis applies it does
  * nothing. It never writes the checkpoint, so a later eligible turn still has
- * the real text. `browserBound` defaults to false so a caller that never binds a
- * browser (every sub-agent) still scrubs browser page text from its model.
+ * the real text. `browserBound` and `currentPageVisible` default to false so a
+ * caller that never binds a browser or reads the side panel's page (every
+ * sub-agent) still scrubs that page text from its model.
  */
 export function createSourceWeftPrivateToolHistoryScrubMiddleware(input: {
   memoryEligible: boolean;
   browserBound?: boolean;
+  currentPageVisible?: boolean;
 }) {
   return createMiddleware({
     name: "SourceWeftPrivateToolHistoryScrub",
@@ -373,6 +390,7 @@ export function createSourceWeftPrivateToolHistoryScrubMiddleware(input: {
       const scope = privateToolScrubScopeForTurn({
         memoryEligible: input.memoryEligible,
         browserBound: input.browserBound === true,
+        currentPageVisible: input.currentPageVisible === true,
       });
       if (!scope) return handler(request);
       const scrubbed = scrubPrivateToolHistory(request.messages, scope);

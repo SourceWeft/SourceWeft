@@ -411,3 +411,92 @@ test("an ineligible turn's model and summarizer input carry no private text", as
   const readResult = seen[4] as ToolMessage;
   assert.equal(readAi.tool_calls?.[0]?.id, readResult.tool_call_id);
 });
+
+// read_current_page (#793) scrubs on its own axis, `currentPageVisible`, which
+// follows "the creator's attended, private, top-level chat", NOT "this turn is
+// in the side panel" and NOT "a browser is bound".
+const PAGE_SENTINEL = "SENTINEL-current-page-text";
+
+function currentPageHistory(): BaseMessage[] {
+  return [
+    new HumanMessage("what does this page say?"),
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        {
+          id: "call-page",
+          name: "read_current_page",
+          args: { want: "text", reason: `read ${PAGE_SENTINEL}` },
+          type: "tool_call",
+        },
+      ],
+    }),
+    new ToolMessage({
+      content: JSON.stringify({
+        type: "current_page_result",
+        truncated: false,
+        pages: [{ kind: "page", truncated: false, text: PAGE_SENTINEL }],
+      }),
+      tool_call_id: "call-page",
+      name: "read_current_page",
+    }),
+    new HumanMessage("and later, from the web app: summarize it again"),
+  ];
+}
+
+async function modelSees(input: {
+  memoryEligible: boolean;
+  browserBound?: boolean;
+  currentPageVisible?: boolean;
+}): Promise<BaseMessage[]> {
+  let seen: BaseMessage[] = [];
+  await wrapModelCallHook(
+    createSourceWeftPrivateToolHistoryScrubMiddleware(input),
+  )({ messages: currentPageHistory() }, (request) => {
+    seen = request.messages;
+    return {};
+  });
+  return seen;
+}
+
+test("a later web turn still sees page text", async () => {
+  // The creator follows up from the web app: no side panel, no browser bound,
+  // but the chat is still theirs, private, attended and top-level.
+  const seen = await modelSees({
+    memoryEligible: true,
+    browserBound: false,
+    currentPageVisible: true,
+  });
+  assert.ok(JSON.stringify(seen).includes(PAGE_SENTINEL));
+});
+
+test("a shared turn does not", async () => {
+  const seen = await modelSees({
+    memoryEligible: false,
+    browserBound: false,
+    currentPageVisible: false,
+  });
+  assert.equal(JSON.stringify(seen).includes(PAGE_SENTINEL), false);
+  assert.deepEqual(JSON.parse((seen[2] as ToolMessage).content as string), {
+    type: "current_page_result",
+    redacted: true,
+  });
+  // The call/result pair survives so the provider still sees a valid pair.
+  assert.equal((seen[1] as AIMessage).tool_calls?.[0]?.id, "call-page");
+  assert.equal((seen[2] as ToolMessage).tool_call_id, "call-page");
+});
+
+test("page text is hidden unless the caller says it may be seen (sub-agents)", async () => {
+  // Sub-agent stacks pass only memoryEligible: false; the default fails closed.
+  const seen = await modelSees({ memoryEligible: true, browserBound: true });
+  assert.equal(JSON.stringify(seen).includes(PAGE_SENTINEL), false);
+});
+
+test("a bound browser does not by itself make page text visible", async () => {
+  const seen = await modelSees({
+    memoryEligible: true,
+    browserBound: true,
+    currentPageVisible: false,
+  });
+  assert.equal(JSON.stringify(seen).includes(PAGE_SENTINEL), false);
+});

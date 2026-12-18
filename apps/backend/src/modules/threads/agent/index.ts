@@ -88,6 +88,11 @@ export interface CreateThreadAgentParams {
    * keeps the page it is driving, independent of memory eligibility.
    */
   browserBound?: boolean;
+  /**
+   * Whether `read_current_page` text stays in the model request (Issue #793):
+   * the creator's attended, private, unshared, top-level chat. Default false.
+   */
+  currentPageVisible?: boolean;
   /** False binds no `write_todos` tool (a Router). Default true. */
   todoList?: boolean;
   /** False leaves the chat base prompt out; see `buildRuntimeSystemPrompt`. */
@@ -143,6 +148,7 @@ export async function createThreadAgent(
     askUser: !params.unattended,
     memoryEligible: params.memoryEligible,
     browserBound: params.browserBound,
+    currentPageVisible: params.currentPageVisible,
     todoList: params.todoList,
     extraMiddleware: params.extraMiddleware,
     filesystemMounts,

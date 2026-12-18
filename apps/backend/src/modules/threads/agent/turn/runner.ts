@@ -78,6 +78,7 @@ import { buildMcpUnavailableStep } from "./mcp-unavailable-step";
 import {
   buildToolCollection,
   buildRuntimePromptContext,
+  resolveBrowserTurnForPreparedTurn,
   buildFilesystemBackend,
   buildSandboxRuntimeForPreparedTurn,
   buildThreadAgentAssembly,
@@ -206,10 +207,15 @@ export async function* invokeDeepAgentTurn(input: {
         ),
       };
     }
+    // Resolved once for the prompt and the tool assembly. A resumed run that
+    // just read the side panel's page marks the chat first, so this turn's
+    // outward sends already need approval (Issue #793).
+    const browserTurn = await resolveBrowserTurnForPreparedTurn(input.prepared);
     const runtimePromptContext = await buildRuntimePromptContext({
       prepared: input.prepared,
       toolCollection,
       sandboxRuntime,
+      browserTurn,
     });
 
     // The scope spans the whole turn: agent creation, the initial stream, every
@@ -236,6 +242,7 @@ export async function* invokeDeepAgentTurn(input: {
       model: billedModel,
       abortSignal: input.abortSignal,
       getBillingScope: () => runtime.billingScope ?? undefined,
+      browserTurn,
     });
     const {
       agent: assembledAgent,
