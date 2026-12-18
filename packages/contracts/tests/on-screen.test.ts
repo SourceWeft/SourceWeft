@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PAGE_READ_KINDS, onScreenSchema } from "../src/on-screen";
+import {
+  CURRENT_PAGE_FINISH_REASON,
+  CURRENT_PAGE_RESULT_TYPE,
+  CURRENT_PAGE_WANT_KINDS,
+  PAGE_READ_KINDS,
+  PAGE_READ_STATUSES,
+  READ_CURRENT_PAGE_TOOL_NAME,
+  currentPageRequestSchema,
+  currentPageResumeSchema,
+  onScreenSchema,
+} from "../src/on-screen";
 
 test("parses a viewing reference by id alone", () => {
   const parsed = onScreenSchema.parse({
@@ -73,4 +83,91 @@ test("PAGE_READ_KINDS lists exactly the five read capabilities", () => {
     "youtube",
     "tabs",
   ]);
+});
+
+test("the read_current_page protocol constants are stable", () => {
+  assert.equal(READ_CURRENT_PAGE_TOOL_NAME, "read_current_page");
+  assert.equal(CURRENT_PAGE_RESULT_TYPE, "current_page_result");
+  assert.equal(CURRENT_PAGE_FINISH_REASON, "current_page_requested");
+  assert.deepEqual(CURRENT_PAGE_WANT_KINDS, ["text", "screenshot", "tabs"]);
+});
+
+test("PAGE_READ_STATUSES lists exactly the nine status codes", () => {
+  assert.deepEqual(PAGE_READ_STATUSES, [
+    "ok",
+    "declined",
+    "blocked",
+    "unsupported",
+    "no_text",
+    "page_changed",
+    "page_not_visible",
+    "too_large",
+    "failed",
+  ]);
+});
+
+test("currentPageRequestSchema takes a want and a reason, no url or title", () => {
+  const parsed = currentPageRequestSchema.parse({
+    type: "current_page_request",
+    schemaVersion: 1,
+    id: "req_1",
+    toolCallId: "call_1",
+    want: "text",
+    reason: "the user asked about this page",
+  });
+  assert.equal(parsed.want, "text");
+  assert.equal(
+    currentPageRequestSchema.safeParse({
+      type: "current_page_request",
+      schemaVersion: 1,
+      id: "req_1",
+      toolCallId: "call_1",
+      want: "text",
+      reason: "ok",
+      url: "https://example.com",
+    }).success,
+    false,
+  );
+  assert.equal(
+    currentPageRequestSchema.safeParse({
+      type: "current_page_request",
+      schemaVersion: 1,
+      id: "req_1",
+      toolCallId: "call_1",
+      want: "pdf",
+      reason: "ok",
+    }).success,
+    false,
+  );
+});
+
+test("currentPageResumeSchema accepts an ok resume with a captureId", () => {
+  const parsed = currentPageResumeSchema.parse({
+    status: "ok",
+    captureId: "cap_1",
+  });
+  assert.deepEqual(parsed, { status: "ok", captureId: "cap_1" });
+});
+
+test("a failed resume cannot carry a captureId", () => {
+  for (const status of PAGE_READ_STATUSES.filter((s) => s !== "ok")) {
+    assert.equal(
+      currentPageResumeSchema.safeParse({ status, captureId: "cap_1" })
+        .success,
+      false,
+      status,
+    );
+    assert.equal(
+      currentPageResumeSchema.safeParse({ status }).success,
+      true,
+      status,
+    );
+  }
+});
+
+test("currentPageResumeSchema rejects an ok resume without a captureId", () => {
+  assert.equal(
+    currentPageResumeSchema.safeParse({ status: "ok" }).success,
+    false,
+  );
 });

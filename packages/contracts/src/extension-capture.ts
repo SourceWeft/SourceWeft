@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { redactUrlQuery } from "./redact-url";
 import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "./stream";
+import {
+  CURRENT_PAGE_WANT_KINDS,
+  PAGE_READ_STATUSES,
+  type PageReadKind,
+} from "./on-screen";
 
 /**
  * Messages between the browser extension's side panel and the web app it
@@ -64,7 +69,16 @@ export type CaptureListenMessage = {
 };
 
 /** The extension saying it takes capture requests. */
-export type CaptureHostMessage = { type: typeof CAPTURE_HOST; version: 1 };
+export type CaptureHostMessage = {
+  type: typeof CAPTURE_HOST;
+  version: 1;
+  /**
+   * The read kinds this extension version can actually perform for
+   * `read_current_page` (#793 PR 2). This PR's value is always `["text"]`;
+   * absent on an extension too old to read the panel's page at all.
+   */
+  pageRead?: PageReadKind[];
+};
 
 export type CaptureRequestMessage = {
   type: typeof CAPTURE_REQUEST;
@@ -113,3 +127,50 @@ export type BrowserConnectMessage = {
   type: typeof BROWSER_CONNECT;
   version: 1;
 };
+
+/**
+ * Reading the page beside the panel that a question was asked about (#793 PR
+ * 2). The web app pins the tab that was frontmost when the person pressed
+ * send, then -- only if the agent actually calls `read_current_page` -- tells
+ * the extension to read that pinned tab. Neither message carries a url or
+ * title: the same boundary `read_current_page`'s own tool input keeps (see
+ * `readCurrentPageInputSchema` in `@sourceweft/on-screen-context`).
+ */
+export const PAGE_PIN = "sourceweft:page-pin";
+export const PAGE_READ = "sourceweft:page-read";
+export const PAGE_READ_RESULT = "sourceweft:page-read-result";
+
+/** Sent the moment the person presses send, before any agent turn exists. */
+export const pagePinMessageSchema = z.strictObject({
+  type: z.literal(PAGE_PIN),
+  version: z.literal(1),
+  pinId: z.string().min(1).max(100),
+});
+export type PagePinMessage = z.infer<typeof pagePinMessageSchema>;
+
+/** Asks the extension to read the tab pinned under `pinId`. */
+export const pageReadMessageSchema = z.strictObject({
+  type: z.literal(PAGE_READ),
+  version: z.literal(1),
+  id: z.string().min(1).max(100),
+  pinId: z.string().min(1).max(100),
+  want: z.enum(CURRENT_PAGE_WANT_KINDS),
+});
+export type PageReadMessage = z.infer<typeof pageReadMessageSchema>;
+
+const pageReadResultPageSchema = z.strictObject({
+  url: z.string().max(4096),
+  title: z.string().max(200),
+  text: z.string().max(CHAT_WEB_PAGE_MAX_TOTAL_CHARS),
+  truncated: z.boolean(),
+});
+
+/** `pages` is present only when `status` is `"ok"`. */
+export const pageReadResultMessageSchema = z.strictObject({
+  type: z.literal(PAGE_READ_RESULT),
+  version: z.literal(1),
+  id: z.string().min(1).max(100),
+  status: z.enum(PAGE_READ_STATUSES),
+  pages: z.array(pageReadResultPageSchema).max(3).optional(),
+});
+export type PageReadResultMessage = z.infer<typeof pageReadResultMessageSchema>;

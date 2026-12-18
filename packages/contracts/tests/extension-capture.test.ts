@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureMessageSchema } from "../src/extension-capture";
+import {
+  captureMessageSchema,
+  pagePinMessageSchema,
+  pageReadMessageSchema,
+  pageReadResultMessageSchema,
+} from "../src/extension-capture";
 
 const base = {
   type: "sourceweft:capture",
@@ -36,4 +41,80 @@ test("captureMessageSchema refuses what the app must not take", () => {
     { ...base, kind: "link", text: "no" },
   ])
     assert.equal(accepts(wrong), false, JSON.stringify(wrong).slice(0, 120));
+});
+
+test("pagePinMessageSchema takes only a pinId", () => {
+  assert.equal(
+    pagePinMessageSchema.safeParse({
+      type: "sourceweft:page-pin",
+      version: 1,
+      pinId: "pin_1",
+    }).success,
+    true,
+  );
+  assert.equal(
+    pagePinMessageSchema.safeParse({
+      type: "sourceweft:page-pin",
+      version: 1,
+      pinId: "pin_1",
+      url: "https://example.com",
+    }).success,
+    false,
+  );
+});
+
+test("pageReadMessageSchema: unknown version or want must not parse", () => {
+  const base = {
+    type: "sourceweft:page-read",
+    version: 1,
+    id: "req_1",
+    pinId: "pin_1",
+    want: "text",
+  };
+  assert.equal(pageReadMessageSchema.safeParse(base).success, true);
+  assert.equal(
+    pageReadMessageSchema.safeParse({ ...base, version: 2 }).success,
+    false,
+  );
+  assert.equal(
+    pageReadMessageSchema.safeParse({ ...base, want: "pdf" }).success,
+    false,
+  );
+  assert.equal(
+    pageReadMessageSchema.safeParse({ ...base, want: "video" }).success,
+    false,
+  );
+});
+
+test("pageReadResultMessageSchema accepts a status with no pages, and ok with pages", () => {
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "declined",
+    }).success,
+    true,
+  );
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "ok",
+      pages: [
+        { url: "https://example.com", title: "A", text: "body", truncated: false },
+      ],
+    }).success,
+    true,
+  );
+  assert.equal(
+    pageReadResultMessageSchema.safeParse({
+      type: "sourceweft:page-read-result",
+      version: 1,
+      id: "req_1",
+      status: "not_a_real_status",
+    }).success,
+    false,
+  );
 });

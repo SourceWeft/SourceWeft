@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENT_PAGE_FINISH_REASON } from "./on-screen";
 
 /**
  * Proactive `askUser` question requests.
@@ -21,6 +22,11 @@ import { z } from "zod";
  * — the question renderer, the run-lifecycle state and the message render state
  * each hard-coded only the confirmation reason, and a parked question therefore
  * read as a completed turn with no question to answer.
+ *
+ * `CURRENT_PAGE_FINISH_REASON` (#793 PR 2, `read_current_page`'s own interrupt)
+ * joins the same set for the same reason: a turn parked on the side panel
+ * reading a page is no more finished than one parked on a question or a tool
+ * confirmation.
  */
 export const USER_QUESTION_FINISH_REASON = "user_question_requested";
 export const TOOL_CONFIRMATION_FINISH_REASON = "tool_confirmation_requested";
@@ -31,7 +37,8 @@ export function isUserPausedFinishReason(
 ): boolean {
   return (
     finishReason === USER_QUESTION_FINISH_REASON ||
-    finishReason === TOOL_CONFIRMATION_FINISH_REASON
+    finishReason === TOOL_CONFIRMATION_FINISH_REASON ||
+    finishReason === CURRENT_PAGE_FINISH_REASON
   );
 }
 
