@@ -900,3 +900,50 @@ describe("from runner.test.ts", () => {
     ]);
   });
 });
+
+test("a read_current_page result is kept as status, titles, query-less urls and sizes", () => {
+  const content = JSON.stringify({
+    type: "current_page_result",
+    truncated: false,
+    pages: [
+      {
+        kind: "page",
+        truncated: false,
+        text: "<current_page url='https://example.com/p?q=1' title='Example' kind='page' truncated='false'>PRIVATE BODY</current_page>",
+      },
+    ],
+  });
+  for (const output of [
+    content,
+    { content },
+    { lc_kwargs: { content, name: "read_current_page" } },
+  ]) {
+    assert.deepEqual(
+      normalizeToolOutputForObservability("read_current_page", output, {}),
+      {
+        type: "current_page_result",
+        status: "ok",
+        pages: [
+          {
+            title: "Example",
+            url: "https://example.com/p",
+            chars: "PRIVATE BODY".length,
+          },
+        ],
+      },
+    );
+  }
+  assert.deepEqual(
+    normalizeToolOutputForObservability(
+      "read_current_page",
+      "read_current_page: declined. The user declined to share this page.",
+      {},
+    ),
+    { type: "current_page_result", status: "declined", pages: [] },
+  );
+  // Never the raw output, whatever it is.
+  assert.deepEqual(
+    normalizeToolOutputForObservability("read_current_page", "garbage", {}),
+    { type: "current_page_result", status: "failed", pages: [] },
+  );
+});

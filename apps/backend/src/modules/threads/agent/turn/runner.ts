@@ -29,6 +29,10 @@ import {
   captureAgentStepFailureCheckpoint,
 } from "./step-stop-outcome";
 import { handleAskUserStreamChunk } from "./ask-user-stream-handler";
+import {
+  handleCurrentPageStreamChunk,
+  payloadHasCurrentPageInterrupt,
+} from "./current-page-stream-handler";
 import { payloadHasAskUserInterrupt } from "../middleware/ask-user";
 import {
   handleHitlStreamChunk,
@@ -535,7 +539,24 @@ export async function* invokeDeepAgentTurn(input: {
         // A question interrupt (askUser calling `interrupt()`) has no
         // actionRequests/reviewConfigs, so the approval handler would treat it as
         // "continue" and strand the checkpoint. Route it first.
-        if (payloadHasAskUserInterrupt(interruptPayload)) {
+        if (payloadHasCurrentPageInterrupt(interruptPayload)) {
+          // read_current_page waiting for the page beside the side panel: the
+          // same kind of pause as a question, with its own request (#793).
+          const pageResult = yield* handleCurrentPageStreamChunk({
+            agent,
+            beforeInputCheckpoint,
+            finalCheckpoint,
+            payload: interruptPayload,
+            runConfig,
+            runtime,
+            threadId: input.prepared.thread.id,
+            userId: input.prepared.userId,
+            workspaceId: input.prepared.workspace.id,
+          });
+          if (pageResult.kind === "done") {
+            return;
+          }
+        } else if (payloadHasAskUserInterrupt(interruptPayload)) {
           const askUserResult = yield* handleAskUserStreamChunk({
             agent,
             beforeInputCheckpoint,

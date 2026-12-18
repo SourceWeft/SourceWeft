@@ -1,4 +1,8 @@
 import { isAgentQuestionRequest } from "@sourceweft/contracts";
+import {
+  CURRENT_PAGE_RESULT_TYPE,
+  currentPageRequestSchema,
+} from "@sourceweft/contracts/on-screen";
 import { ContentError } from "../../content/errors";
 import { requireContentWorkspace } from "../../workspace/guards";
 import { logger } from "../../../shared/logger";
@@ -16,7 +20,8 @@ import {
 
 /**
  * Rewrite a parked turn's pending `askUser` calls into their unanswered
- * transcript. Returns null when the turn has no pending question.
+ * transcript, and its pending page reads into `declined`. Returns null when
+ * the turn has nothing pending.
  */
 export function endPendingQuestionsInMetadata(
   metadata: Record<string, unknown>,
@@ -28,6 +33,20 @@ export function endPendingQuestionsInMetadata(
       call && typeof call === "object" && !Array.isArray(call)
         ? (call as Record<string, unknown>)
         : null;
+    if (record && currentPageRequestSchema.safeParse(record.output).success) {
+      // A page that was never read: recorded as declined (#793).
+      ended = true;
+      return {
+        ...record,
+        status: "completed",
+        error: null,
+        output: {
+          type: CURRENT_PAGE_RESULT_TYPE,
+          status: "declined",
+          pages: [],
+        },
+      };
+    }
     if (!record || !isAgentQuestionRequest(record.output)) {
       return call;
     }

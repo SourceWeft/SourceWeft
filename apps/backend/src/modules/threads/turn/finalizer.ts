@@ -271,6 +271,7 @@ export async function finalizeThreadTurn(input: FinalizeThreadTurnInput) {
     modelAlias: prepared.modelAlias,
     profileAlias: prepared.profileAlias,
     agentMode: prepared.agentMode,
+    ...onScreenAssistantMetadata(prepared),
     agentCheckpoint: input.agentCheckpoint ?? {
       beforeInput: null,
       beforeAssistant: null,
@@ -385,7 +386,27 @@ function serializeToolCallForMessage(
   };
 }
 
+/**
+ * What this generation had on screen and whether it could read the page
+ * beside the side panel (Issue #793). Kept on its assistant message, where a
+ * resume reads them back: a refresh may have changed them since the question,
+ * so the user message's copy can be stale. Server-side only; the client view
+ * drops both (`withoutServerOnlyMessageMetadata`).
+ */
+function onScreenAssistantMetadata(
+  prepared: Pick<
+    FinalizeThreadTurnInput["prepared"],
+    "onScreenRequest" | "pageReadBinding"
+  >,
+) {
+  return {
+    onScreen: prepared.onScreenRequest ?? undefined,
+    currentPageRead: prepared.pageReadBinding ?? { bound: false, wants: [] },
+  };
+}
+
 export const testExports = {
+  onScreenAssistantMetadata,
   serializeToolCallForMessage,
   appendAssistantContinuationContent,
   preserveAssistantMetadataForContinuation,

@@ -745,6 +745,13 @@ export function commandResumeFromToolApprovalResume(
       ? { [resume.askUser.interruptId]: answer }
       : answer;
   }
+  // A page read resumes the bare `interrupt()` inside read_current_page the
+  // same way: its status and, on success, the captureId of the uploaded page,
+  // never the page itself (#793).
+  if (resume.currentPage) {
+    const { interruptId, ...answer } = resume.currentPage;
+    return interruptId ? { [interruptId]: answer } : answer;
+  }
   const interruptId = resume.sourceweft?.hitlInterruptId;
   const commandResume = { decisions: resume.decisions };
   return interruptId ? { [interruptId]: commandResume } : commandResume;

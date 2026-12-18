@@ -1,4 +1,6 @@
 import { fileReferenceSchema, MAX_PINNED_THREADS } from "@sourceweft/contracts";
+import { logger } from "../../shared/logger";
+import { deleteCaptures } from "../on-screen-context/captures";
 import { targetKey } from "../devices/access";
 import { validateThreadExecutionTarget } from "../devices/service";
 import type { ThreadExecutionTarget } from "@sourceweft/contracts";
@@ -802,6 +804,16 @@ class ContentThreadService {
     // The snapshot row goes with the thread (FK cascade); the link itself is
     // revoked so the token stops resolving rather than dangling.
     await revokeShareLink({ targetType: "thread", targetId: input.threadId });
+    // Pages uploaded for a page read that never resumed go with the chat.
+    await deleteCaptures({
+      workspaceId: workspace.id,
+      threadId: input.threadId,
+    }).catch((error) => {
+      logger.warn("Failed to delete page captures with the chat", {
+        threadId: input.threadId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
 
     return {
       deleted: true as const,

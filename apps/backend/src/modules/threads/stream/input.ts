@@ -4,7 +4,10 @@ import type { OnScreen, ToolApprovalResume } from "@sourceweft/contracts";
 import { isAgentToolDomain } from "@sourceweft/agent-tool-registry";
 import { stableJsonStringify } from "../../connectors/json-compare";
 import { ContentError } from "../../content/errors";
-import { onScreenFromMessage } from "../../on-screen-context/message";
+import {
+  onScreenFromMessage,
+  pageReadBindingFromMessage,
+} from "../../on-screen-context/message";
 import { dedupeSourceIds } from "../../sources/source-ids";
 import {
   collapseSupersededMessages,
@@ -495,6 +498,30 @@ function refreshedOnScreen(
     : undefined;
 }
 
+/**
+ * A resume continues one generation, so it takes the on-screen facts that
+ * generation used (its assistant message): a refresh may have come from
+ * another side panel, and the question's own copy is then stale. Messages
+ * from before that was recorded fall back to the question's. The preview was
+ * the sender's own, so someone else resuming the turn does not get it.
+ */
+function resumedOnScreen(input: {
+  userMessage: { metadata?: unknown; createdBy: string | null };
+  assistantMessage: { metadata?: unknown };
+  userId: string;
+}): OnScreen | undefined {
+  const stored =
+    onScreenFromMessage(input.assistantMessage.metadata) ??
+    onScreenFromMessage(input.userMessage.metadata);
+  if (!stored) return undefined;
+  const viewing =
+    input.userMessage.createdBy === input.userId ? stored.viewing : undefined;
+  const { sidePanel } = stored;
+  return viewing || sidePanel
+    ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
+    : undefined;
+}
+
 export async function resolveRefreshThreadStreamInput(
   input: RefreshThreadInput,
 ): Promise<StreamThreadEventInput> {
@@ -593,7 +620,8 @@ export async function resolveResumeThreadStreamInput(
   // End on a waiting question records it unanswered and stops the turn; a
   // late answer (another tab, a stale panel) must not revive it.
   if (
-    input.toolApprovalResume?.askUser &&
+    (input.toolApprovalResume?.askUser ||
+      input.toolApprovalResume?.currentPage) &&
     toObjectRecord(latestAssistantMessage.metadata)?.isCancelled === true
   ) {
     throw new ContentError(
@@ -656,7 +684,14 @@ export async function resolveResumeThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
-    onScreen: onScreenFromMessage(latestUserMessage.metadata) ?? undefined,
+    onScreen: resumedOnScreen({
+      userMessage: latestUserMessage,
+      assistantMessage: latestAssistantMessage,
+      userId: input.userId,
+    }),
+    recordedPageRead: pageReadBindingFromMessage(
+      latestAssistantMessage.metadata,
+    ),
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,

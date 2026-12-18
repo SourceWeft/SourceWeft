@@ -154,17 +154,21 @@ describe("pageReadEligibility", () => {
  */
 function resumedTurn(
   currentPage: Parameters<typeof markPageReadBeforeResume>[0]["resume"],
+  options: { captureStored?: boolean } = {},
 ) {
   let usedAt: Date | null = null;
   const markBrowserUsed = vi.fn(async () => {
     usedAt ??= new Date();
   });
+  // The server's own record: a capture uploaded for this chat's waiting call.
+  const hasCaptures = vi.fn(async () => options.captureStored === true);
   return {
     markBrowserUsed,
+    hasCaptures,
     async run() {
       await markPageReadBeforeResume(
-        { threadId: "thread-1", resume: currentPage },
-        { markBrowserUsed },
+        { workspaceId: "ws-1", threadId: "thread-1", resume: currentPage },
+        { markBrowserUsed, hasCaptures },
       );
       const turn = computeBrowserTurn(
         {
@@ -212,14 +216,37 @@ describe("markPageReadBeforeResume", () => {
     expect(turn.markBrowserUsed).not.toHaveBeenCalled();
   });
 
+  it("a capture uploaded and then declined still needs approval", async () => {
+    // The client's claim is not the record: page text reached the server.
+    const turn = resumedTurn(
+      { decisions: [], currentPage: { status: "declined" } },
+      { captureStored: true },
+    );
+    expect(await turn.run()).toEqual(new Set(["web_search"]));
+    expect(turn.hasCaptures).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      threadId: "thread-1",
+    });
+  });
+
+  it("claiming ok without a capture only makes the chat stricter", async () => {
+    const turn = resumedTurn(
+      { decisions: [], currentPage: { status: "ok", captureId: "forged" } },
+      { captureStored: false },
+    );
+    expect(await turn.run()).toEqual(new Set(["web_search"]));
+  });
+
   it("does nothing for a turn that is not a page-read resume", async () => {
     for (const resume of [
       null,
       { decisions: [{ type: "approve" as const }] },
     ]) {
-      const turn = resumedTurn(resume);
+      const turn = resumedTurn(resume, { captureStored: true });
       expect(await turn.run()).toEqual(new Set());
       expect(turn.markBrowserUsed).not.toHaveBeenCalled();
+      // A plain approval does not look in storage at all.
+      expect(turn.hasCaptures).not.toHaveBeenCalled();
     }
   });
 
@@ -227,6 +254,7 @@ describe("markPageReadBeforeResume", () => {
     await expect(
       markPageReadBeforeResume(
         {
+          workspaceId: "ws-1",
           threadId: "thread-1",
           resume: {
             decisions: [],
@@ -237,6 +265,7 @@ describe("markPageReadBeforeResume", () => {
           markBrowserUsed: async () => {
             throw new Error("db down");
           },
+          hasCaptures: async () => false,
         },
       ),
     ).rejects.toThrow("db down");

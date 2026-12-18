@@ -198,3 +198,23 @@ test("a turn with nothing on screen stores no on-screen facts", async () => {
   expect(prepared.onScreen).toBeNull();
   expect("onScreen" in prepared.userMessage.metadata).toBe(false);
 });
+
+test("the turn keeps the on-screen facts that took effect, for its assistant message", async () => {
+  state.resolveViewing.mockResolvedValue(openSource);
+  const resolved = await prepareThreadTurn({ ...request, onScreen });
+  expect(resolved.onScreenRequest).toEqual(onScreen);
+
+  state.resolveViewing.mockResolvedValue(null);
+  const unresolved = await prepareThreadTurn({ ...request, onScreen });
+  // A preview that did not resolve did not take effect.
+  expect(unresolved.onScreenRequest).toEqual({ sidePanel: onScreen.sidePanel });
+
+  expect((await prepareThreadTurn(request)).onScreenRequest).toBeNull();
+});
+
+test("a resume carries the page-read binding it was paused with", async () => {
+  const recordedPageRead = { bound: true, wants: ["text" as const] };
+  const prepared = await prepareThreadTurn({ ...request, recordedPageRead });
+  expect(prepared.recordedPageRead).toEqual(recordedPageRead);
+  expect((await prepareThreadTurn(request)).recordedPageRead).toBeNull();
+});

@@ -5,6 +5,7 @@ import {
 } from "@sourceweft/contracts/on-screen";
 import type { ToolApprovalResume } from "@sourceweft/contracts";
 import { markBrowserUsed } from "../browser/turn";
+import { hasCaptures } from "./captures";
 
 export type PageReadEligibility = {
   /** Whether `read_current_page` may be bound for the main agent this turn. */
@@ -45,19 +46,40 @@ export function pageReadEligibility(input: {
  * and fetch, connectors, MCP, model-provider calls, memory writes — need the
  * person's approval each time (design 5.5). Called for a resumed run BEFORE
  * the browser turn is resolved, so the gate applies to the very turn that
- * reads the page. Only a successful read marks the chat; a declined or failed
- * one brought no page content in.
+ * reads the page.
  *
- * Not best-effort: if the mark cannot be written the turn fails rather than
- * continue with page text and ungated outward tools.
+ * Decided by the server's own record, not the client's word: once page text
+ * was uploaded for this chat it is marked, whatever status the resume then
+ * claims (an upload followed by "declined" still marks it). A claimed "ok"
+ * marks it too -- with no capture the tool reads nothing, so that only makes
+ * the chat stricter. Storage is consulted only for a page-read resume.
+ *
+ * Not best-effort: if the mark (or the lookup) fails, the turn fails rather
+ * than continue with page text and ungated outward tools.
  */
 export async function markPageReadBeforeResume(
-  input: { threadId: string; resume: ToolApprovalResume | null | undefined },
-  deps: { markBrowserUsed: (threadId: string) => Promise<void> } = {
-    markBrowserUsed,
+  input: {
+    workspaceId: string;
+    threadId: string;
+    resume: ToolApprovalResume | null | undefined;
   },
+  deps: {
+    markBrowserUsed: (threadId: string) => Promise<void>;
+    hasCaptures: (scope: {
+      workspaceId: string;
+      threadId: string;
+    }) => Promise<boolean>;
+  } = { markBrowserUsed, hasCaptures },
 ): Promise<boolean> {
-  if (input.resume?.currentPage?.status !== "ok") return false;
+  const currentPage = input.resume?.currentPage;
+  if (!currentPage) return false;
+  const pageArrived =
+    currentPage.status === "ok" ||
+    (await deps.hasCaptures({
+      workspaceId: input.workspaceId,
+      threadId: input.threadId,
+    }));
+  if (!pageArrived) return false;
   await deps.markBrowserUsed(input.threadId);
   return true;
 }

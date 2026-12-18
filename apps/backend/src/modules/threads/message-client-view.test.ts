@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { MessageRecord } from "../content/types";
 import { expandToolCallOutputsFromClient } from "@sourceweft/contracts";
-import { projectThreadMessageForClient } from "./message-client-view";
+import {
+  withoutServerOnlyMessageMetadata,
+  projectThreadMessageForClient,
+} from "./message-client-view";
 
 const mcpDisplay = { serverName: "Notion", toolName: "search" };
 
@@ -521,4 +524,31 @@ test("what the sender had on screen is never sent to a client, its own or anothe
     );
     assert.deepEqual(view.metadata, { sourceIds: ["source-1"] });
   }
+});
+
+test("what a generation had on screen, and whether it could read the page, stay on the server", () => {
+  for (const options of [undefined, { redactPrivateTools: true }]) {
+    const view = projectThreadMessageForClient(
+      message("assistant", {
+        finishReason: "current_page_requested",
+        onScreen: {
+          viewing: { kind: "artifact", id: "private-artifact" },
+          sidePanel: { version: 1, canRead: ["text"] },
+        },
+        currentPageRead: { bound: true, wants: ["text"] },
+      }),
+      options,
+    );
+    assert.equal("onScreen" in view.metadata, false);
+    assert.equal("currentPageRead" in view.metadata, false);
+    assert.equal(view.metadata.finishReason, "current_page_requested");
+  }
+  assert.deepEqual(
+    withoutServerOnlyMessageMetadata({
+      a: 1,
+      onScreen: {},
+      currentPageRead: {},
+    }),
+    { a: 1 },
+  );
 });

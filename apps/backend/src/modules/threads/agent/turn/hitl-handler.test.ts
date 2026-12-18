@@ -408,3 +408,20 @@ test("approval resume silence requires reject decision and existing assistant me
     false,
   );
 });
+
+test("a page-read resume carries only its status and captureId, keyed by interrupt id", () => {
+  assert.deepEqual(
+    commandResumeFromToolApprovalResume({
+      decisions: [],
+      currentPage: { status: "ok", captureId: "cap_1", interruptId: "int_1" },
+    }),
+    { int_1: { status: "ok", captureId: "cap_1" } },
+  );
+  assert.deepEqual(
+    commandResumeFromToolApprovalResume({
+      decisions: [],
+      currentPage: { status: "declined" },
+    }),
+    { status: "declined" },
+  );
+});

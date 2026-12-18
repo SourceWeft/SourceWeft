@@ -2137,14 +2137,17 @@ test("a sandbox-heavy run stores each sandbox operation once and reads every tim
   assert.deepEqual(expanded.toolCalls, stored.metadata.toolCalls);
   assert.equal("toolCallOperationPool" in expanded, false);
   // Apart from what the view drops or projects (see message-client-view.ts;
-  // the client sanitizer drops `reasoningWrite`), every metadata field is
-  // the stored one.
+  // the client sanitizer drops `reasoningWrite`, and the server-only
+  // on-screen fields stay on the server), every metadata field is the
+  // stored one.
   const projectedKeys = new Set(["traceParts", "reasoningSegments"]);
   const droppedKeys = new Set([
     "meteredLlmCalls",
     "reasoning",
     "reasoningWrite",
     "traceEvents",
+    "onScreen",
+    "currentPageRead",
   ]);
   for (const key of Object.keys(stored.metadata)) {
     if (droppedKeys.has(key) || projectedKeys.has(key)) continue;

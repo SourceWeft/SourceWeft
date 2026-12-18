@@ -48,6 +48,8 @@ import {
   pageReadEligibility,
   type PageReadEligibility,
 } from "../../../on-screen-context/eligibility";
+import { createReadCurrentPageTool } from "../../../on-screen-context/tool";
+import { READ_CURRENT_PAGE_TOOL_NAME } from "@sourceweft/contracts/on-screen";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -192,6 +194,7 @@ export async function resolveBrowserTurnForPreparedTurn(
   prepared: PreparedThreadTurn,
 ): Promise<BrowserTurn> {
   await markPageReadBeforeResume({
+    workspaceId: prepared.workspace.id,
     threadId: prepared.thread.id,
     resume: prepared.toolApprovalResume,
   });
@@ -211,32 +214,81 @@ function chatProfileSupportsImageInput(prepared: PreparedThreadTurn): boolean {
 }
 
 /**
- * Whether `read_current_page` is actually bound this turn, and what it may ask
- * for. Eligibility alone is not enough: the prompt must never offer a tool the
- * model does not have.
- *
- * HOOK FOR #793 TASK 6: the tool's backend (pause, capture upload, resume) is
- * not built yet, so nothing is bound and the prompt says the page cannot be
- * read. Task 6 returns `eligibility` here and binds the tool on the root agent
- * wherever the result is `bound`.
+ * What `read_current_page` can return so far. A screenshot joins with its
+ * image result (#793 Task 10); until then it is never offered.
  */
-function currentPageReadBoundThisTurn(
-  _eligibility: PageReadEligibility,
-): PageReadEligibility {
-  return { bound: false, wants: [] };
+const CURRENT_PAGE_TOOL_WANTS: ReadonlySet<string> = new Set(["text", "tabs"]);
+
+/** The tool survives the same filters every bound tool goes through. */
+function currentPageToolPassesTurnFilters(prepared: PreparedThreadTurn) {
+  const probe = [{ name: READ_CURRENT_PAGE_TOOL_NAME }];
+  return (
+    filterToolsForPersona(
+      prepared.persona ?? null,
+      filterCommandPolicyTools(prepared, filterAllowedTools(prepared, probe)),
+    ).length === 1
+  );
 }
 
-function currentPageReadForTurn(
+/**
+ * Whether `read_current_page` is actually bound this turn, and what it may ask
+ * for. The prompt and the tool assembly both ask this, so the prompt never
+ * offers a tool the model does not have.
+ *
+ * A resume binds what the paused generation recorded (its assistant message,
+ * `currentPageRead`): the paused call must find its tool again, asking for the
+ * same kinds, even if the model changed since. It is still bound only while the
+ * chat qualifies now: a chat shared or made visible during the pause does not
+ * get the page read.
+ */
+export function currentPageReadForTurn(
   prepared: PreparedThreadTurn,
   browserTurn: BrowserTurn,
 ): PageReadEligibility {
-  return currentPageReadBoundThisTurn(
-    pageReadEligibility({
-      onScreen: prepared.onScreen ?? null,
-      privateAttendedTopLevel: browserTurn.eligible,
-      supportsImageInput: chatProfileSupportsImageInput(prepared),
-    }),
+  const NOT_BOUND: PageReadEligibility = { bound: false, wants: [] };
+  if (!currentPageToolPassesTurnFilters(prepared)) return NOT_BOUND;
+  if (prepared.agentMode === "replay") {
+    const recorded = prepared.recordedPageRead;
+    return recorded?.bound && browserTurn.eligible && recorded.wants.length > 0
+      ? { bound: true, wants: [...recorded.wants] }
+      : NOT_BOUND;
+  }
+  const eligibility = pageReadEligibility({
+    onScreen: prepared.onScreen ?? null,
+    privateAttendedTopLevel: browserTurn.eligible,
+    supportsImageInput: chatProfileSupportsImageInput(prepared),
+  });
+  const wants = eligibility.wants.filter((want) =>
+    CURRENT_PAGE_TOOL_WANTS.has(want),
   );
+  return eligibility.bound && wants.length > 0
+    ? { bound: true, wants }
+    : NOT_BOUND;
+}
+
+/**
+ * `read_current_page` for the main agent, or nothing. `root_only` in the
+ * registry keeps it off every sub-agent. Records the binding on the turn, for
+ * the finalizer to store on the assistant message.
+ */
+export function currentPageReadToolsForTurn(
+  prepared: PreparedThreadTurn,
+  browserTurn: BrowserTurn,
+) {
+  const binding = currentPageReadForTurn(prepared, browserTurn);
+  prepared.pageReadBinding = binding;
+  if (!binding.bound) return [];
+  return [
+    createReadCurrentPageTool({
+      owner: {
+        workspaceId: prepared.workspace.id,
+        threadId: prepared.thread.id,
+        userId: prepared.userId,
+      },
+      wants: binding.wants,
+      markUsed: () => markBrowserUsed(prepared.thread.id),
+    }),
+  ];
 }
 
 /**
@@ -1472,6 +1524,7 @@ export async function buildThreadAgentAssembly(
       ...filterAllowedTools(prepared, skillTools),
       ...filterAllowedTools(prepared, memoryTools),
       ...filterAllowedTools(prepared, browserTools),
+      ...currentPageReadToolsForTurn(prepared, browserTurn),
       ...connectorActionTools,
       ...mcpTools,
       ...(sandboxRuntime?.tools ?? []),

@@ -2,7 +2,10 @@ import { ContentError } from "../../content/errors";
 import { clientReasoningMetadata } from "../turn/reasoning-state";
 import { requireContentWorkspace } from "../../workspace/guards";
 import { canViewThread } from "../../workspace/content-visibility";
-import { projectThreadMessageForClient } from "../message-client-view";
+import {
+  projectThreadMessageForClient,
+  withoutServerOnlyMessageMetadata,
+} from "../message-client-view";
 import { findMessageRecord } from "../message-repository";
 import { findThreadRecord } from "../thread/repository";
 import type { MessageRecord, ThreadRecord } from "../../content/types";
@@ -114,7 +117,9 @@ export async function getRunResult(run: ChatThreadRunRecord) {
     userMessage: projectThreadMessageForClient(userMessage as MessageRecord),
     assistantMessage: {
       ...assistantMessage,
-      metadata: clientReasoningMetadata(assistantMessage.metadata),
+      metadata: withoutServerOnlyMessageMetadata(
+        clientReasoningMetadata(assistantMessage.metadata),
+      ),
     } as MessageRecord,
     billing: snapshot.billing ?? buildEmptyBilling(run.teamId),
     retrieval: normalizeRetrievalSnapshot(readSnapshotRetrieval(snapshot)) ?? {

@@ -184,3 +184,55 @@ test("a question cannot be ended while a run is active on the thread", async () 
     code: "CHAT_RUN_ALREADY_ACTIVE",
   });
 });
+
+test("ending the turn marks the request declined", async () => {
+  const request = {
+    type: "current_page_request",
+    schemaVersion: 1,
+    id: "page:int_1:call-page",
+    toolCallId: "call-page",
+    interruptId: "int_1",
+    want: "text",
+    reason: "to summarize it",
+  };
+  await messagesRepo.updateMessageMetadataRecord({
+    teamId,
+    workspaceId,
+    threadId,
+    messageId: assistantMessageId,
+    metadata: {
+      finishReason: "current_page_requested",
+      toolCalls: [
+        {
+          id: "call-page",
+          tool: "read_current_page",
+          input: { want: "text", reason: "to summarize it" },
+          output: request,
+          status: "approval_requested",
+          latencyMs: 0,
+          error: null,
+          sequence: 1,
+        },
+      ],
+    },
+  });
+
+  assert.deepEqual(await endQuestion.endPendingQuestions(input()), {
+    ended: true,
+  });
+
+  const message = await messagesRepo.findMessageRecord({
+    teamId,
+    workspaceId,
+    messageId: assistantMessageId,
+  });
+  const metadata = message!.metadata as Record<string, unknown>;
+  assert.equal(metadata.isCancelled, true);
+  const [call] = metadata.toolCalls as Array<Record<string, unknown>>;
+  assert.equal(call?.status, "completed");
+  assert.deepEqual(call?.output, {
+    type: "current_page_result",
+    status: "declined",
+    pages: [],
+  });
+});
