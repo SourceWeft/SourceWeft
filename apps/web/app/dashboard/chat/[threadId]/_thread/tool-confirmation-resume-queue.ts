@@ -9,6 +9,8 @@ export type ToolConfirmationResumeRequest = {
   assistantMessageId: string;
   resolvedConfirmationIds: string[];
   toolApprovalResume: ToolApprovalResume;
+  /** Called when the resume does not go through. Not part of its key. */
+  onFailed?: (error: unknown) => void;
 };
 
 export type ToolConfirmationResumeQueueState = {
@@ -145,5 +147,6 @@ export function buildToolConfirmationResumeStreamInput(
     durableRunKey: getToolConfirmationResumeDurableRunKey(input),
     resolvedConfirmationIds: input.resolvedConfirmationIds,
     toolApprovalResume: input.toolApprovalResume,
+    ...(input.onFailed ? { onFailed: input.onFailed } : {}),
   };
 }

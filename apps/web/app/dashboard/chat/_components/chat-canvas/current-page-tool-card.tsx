@@ -23,7 +23,7 @@ export function isCurrentPageToolCard(toolName: string) {
 export type CurrentPageCardDisplay =
   | { state: "reading" }
   | { state: "read"; site: string | null }
-  // Another member's view: only that the page beside the panel was read.
+  // Another member's view: nothing about whether, or what, it read.
   | { state: "redacted" }
   | {
       state: "not_read";
@@ -97,9 +97,11 @@ export function CurrentPageToolCard({
         ? t("currentPage.row.notRead", {
             reason: t(`currentPage.reason.${display.reason}`),
           })
-        : display.state === "read" && display.site
-          ? t("currentPage.row.read", { site: display.site })
-          : t("currentPage.row.readPage");
+        : display.state === "redacted"
+          ? t("currentPage.row.redacted")
+          : display.site
+            ? t("currentPage.row.read", { site: display.site })
+            : t("currentPage.row.readPage");
 
   return (
     <div className="group text-muted-foreground">

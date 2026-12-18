@@ -2356,7 +2356,7 @@
         "strongestEvidence": "List the strongest supporting evidence",
         "pageSummarize": "Summarize this page",
         "pageKeyPoints": "List the key points on the page",
-        "pageAttention": "What on this page deserves attention"
+        "pageAttention": "What on this page deserves attention?"
       }
     },
     "composer": {
@@ -2891,7 +2891,8 @@
         "reading": "Reading the page beside the panel",
         "read": "Read {site}",
         "readPage": "Read the page beside the panel",
-        "notRead": "Not read: {reason}"
+        "notRead": "Not read: {reason}",
+        "redacted": "Page beside the panel (details hidden)"
       },
       "reason": {
         "declined": "you declined",

@@ -2347,7 +2347,7 @@
         "strongestEvidence": "列出最有力的支持性证据",
         "pageSummarize": "总结这个网页",
         "pageKeyPoints": "列出页面上的要点",
-        "pageAttention": "这个页面值得关注什么"
+        "pageAttention": "这个页面值得关注什么？"
       }
     },
     "composer": {
@@ -2882,7 +2882,8 @@
         "reading": "正在读取旁边的网页",
         "read": "已读取 {site}",
         "readPage": "已读取旁边的网页",
-        "notRead": "没有读取：{reason}"
+        "notRead": "没有读取：{reason}",
+        "redacted": "旁边的网页（详情已隐藏）"
       },
       "reason": {
         "declined": "你拒绝了",

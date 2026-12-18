@@ -319,6 +319,8 @@ export function ChatCanvas({
     assistantMessageId: string;
     resolvedConfirmationIds: string[];
     toolApprovalResume: ToolApprovalResume;
+    /** Called when the resume does not go through. */
+    onFailed?: (error: unknown) => void;
   }) => void;
   /** Stores what the side panel read for a waiting page read (#793). */
   onUploadCurrentPage?: (
@@ -1089,12 +1091,13 @@ export function ChatCanvas({
               toast.error(message);
             });
           }}
-          onResume={({ item, resume }) =>
+          onResume={({ item, resume, onFailed }) =>
             onResumeToolConfirmation({
               approvalThreadRunId: item.threadRunId,
               assistantMessageId: item.assistantMessageId,
               resolvedConfirmationIds: [item.request.id],
               toolApprovalResume: resume,
+              onFailed,
             })
           }
           onUpload={onUploadCurrentPage}

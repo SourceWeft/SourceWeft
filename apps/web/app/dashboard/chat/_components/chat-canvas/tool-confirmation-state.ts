@@ -169,9 +169,12 @@ export function getUserQuestionOutput(
  * it is answered: the output is then the stored result.
  */
 export function getCurrentPageRequestOutput(
-  toolCall: Pick<ToolCallRecord, "tool" | "output">,
+  toolCall: Pick<ToolCallRecord, "tool" | "output" | "status">,
 ): CurrentPageRequest | null {
-  if (toolCall.tool !== READ_CURRENT_PAGE_TOOL_NAME) {
+  if (
+    toolCall.tool !== READ_CURRENT_PAGE_TOOL_NAME ||
+    toolCall.status !== "approval_requested"
+  ) {
     return null;
   }
   const parsed = currentPageRequestSchema.safeParse(

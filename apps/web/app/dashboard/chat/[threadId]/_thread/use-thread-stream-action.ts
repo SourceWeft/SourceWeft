@@ -124,6 +124,8 @@ export type ThreadStreamActionInput = {
   baseMessages?: ChatMessageItem[];
   resolvedConfirmationIds?: string[];
   toolApprovalResume?: ToolApprovalResume | null;
+  /** Called when the request fails for good (not a recoverable attach). */
+  onFailed?: (error: unknown) => void;
 };
 
 type UseThreadStreamActionInput = {
@@ -1151,6 +1153,7 @@ export function useThreadStreamAction({
           }, 0);
         }
 
+        input.onFailed?.(error);
         if (isRunAlreadyActive && input.onRunAlreadyActive) {
           input.onRunAlreadyActive();
         } else if (!suppressErrorToast) {

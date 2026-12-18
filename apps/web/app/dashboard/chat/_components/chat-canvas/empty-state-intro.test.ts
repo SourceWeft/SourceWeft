@@ -57,3 +57,14 @@ it("a side panel that reads page text offers questions about the page", () => {
     ).toBe(STARTER_SUGGESTION_KEYS.sidePanel);
   }
 });
+
+it("the page questions end like the other question suggestions", async () => {
+  const zhCN = (await import("@/messages/zh-CN.json")).default;
+  const en = (await import("@/messages/en.json")).default;
+  expect(en.dashboardChatCanvas.emptyState.suggestions.pageAttention).toMatch(
+    /\?$/,
+  );
+  expect(zhCN.dashboardChatCanvas.emptyState.suggestions.pageAttention).toMatch(
+    /？$/,
+  );
+});

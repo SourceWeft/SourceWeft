@@ -19,6 +19,7 @@ import {
   requestPageRead,
   runsSentHere,
 } from "../../../../../lib/on-screen";
+import { toObjectRecord } from "../../../../../lib/records";
 import {
   readCurrentPage,
   shouldReadAutomatically,
@@ -27,7 +28,7 @@ import {
 } from "./current-page-request";
 
 /** `auto`: reading by itself, no card; `reading`: reading from the card. */
-type Phase = "auto" | "reading" | "sent" | "no_answer";
+type Phase = "auto" | "reading" | "sent" | "no_answer" | "failed";
 
 // Per tool call, for the life of the page: a read outlives a remount of the
 // panel, and its end (a card after no answer) must still show.
@@ -75,9 +76,11 @@ export function CurrentPagePanel({
   items: CurrentPageItem[];
   /** The server no longer waits on the request: reload instead of resuming. */
   onNotWaiting: () => void;
+  /** `onFailed` is called if the resume itself does not go through. */
   onResume: (input: {
     item: CurrentPageItem;
     resume: ToolApprovalResume;
+    onFailed: (error: unknown) => void;
   }) => void;
   onUpload: (
     capture: CurrentPageCaptureUpload,
@@ -93,6 +96,23 @@ export function CurrentPagePanel({
   // Kept in refs so a re-render with new callbacks does not read again.
   const latest = useRef({ onNotWaiting, onResume, onUpload, answerTimeoutMs });
   latest.current = { onNotWaiting, onResume, onUpload, answerTimeoutMs };
+
+  const resume = useCallback(
+    (item: CurrentPageItem, answer: ToolApprovalResume) => {
+      setPhase(item.request.toolCallId, "sent");
+      latest.current.onResume({
+        item,
+        resume: answer,
+        // A resume that did not go through brings the card back, so the
+        // person can try again or skip. An ended turn has nothing to resume.
+        onFailed: (error) => {
+          if (toObjectRecord(error)?.code === "USER_QUESTION_ENDED") return;
+          setPhase(item.request.toolCallId, "failed");
+        },
+      });
+    },
+    [],
+  );
 
   const read = useCallback(
     async (item: CurrentPageItem, pinId: string, fromCard: boolean) => {
@@ -117,9 +137,9 @@ export function CurrentPagePanel({
         latest.current.onNotWaiting();
         return;
       }
-      latest.current.onResume({ item, resume: outcome.resume });
+      resume(item, outcome.resume);
     },
-    [],
+    [resume],
   );
 
   const item = items[0];
@@ -135,7 +155,9 @@ export function CurrentPagePanel({
   useEffect(() => {
     if (!item || !auto) return;
     const pinId = pinForRun(item.runKey);
-    if (!pinId) return;
+    // StrictMode runs this twice with the same closure: the first run marks
+    // the call, so the second must not read again.
+    if (!pinId || pageRequestsHandled().has(item.request.toolCallId)) return;
     // Marked before anything is awaited, so no re-render or remount reads
     // the same call twice.
     markPageRequestHandled(item.request.toolCallId);
@@ -187,10 +209,7 @@ export function CurrentPagePanel({
           <Button
             className="h-8 px-3 text-sm"
             disabled={reading}
-            onClick={() => {
-              setPhase(item.request.toolCallId, "sent");
-              latest.current.onResume({ item, resume: skipCurrentPage(item) });
-            }}
+            onClick={() => resume(item, skipCurrentPage(item))}
             type="button"
             variant="ghost"
           >
@@ -203,7 +222,11 @@ export function CurrentPagePanel({
               onClick={() => {
                 // The page in front now: the person chose it by pressing.
                 const pinId = pinCurrentPage();
-                if (!pinId) return;
+                if (!pinId) {
+                  // No way to reach the side panel any more.
+                  setPhase(item.request.toolCallId, "no_answer");
+                  return;
+                }
                 markPageRequestHandled(item.request.toolCallId);
                 void read(item, pinId, true);
               }}

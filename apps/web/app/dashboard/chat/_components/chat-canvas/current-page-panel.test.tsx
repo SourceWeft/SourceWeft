@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, StrictMode } from "react";
 import {
   button,
   buttons,
   click,
   flush,
+  mount,
   mountWithIntl,
   unmountAll,
   withIntl,
@@ -132,13 +134,15 @@ it("the same request is handled once across re-renders", async () => {
   });
   await flush(5);
   expect(onUpload).toHaveBeenCalledOnce();
-  expect(onResume).toHaveBeenCalledExactlyOnceWith({
-    item,
-    resume: {
-      decisions: [],
-      currentPage: { status: "ok", captureId: "cap-1", interruptId: "int-1" },
-    },
-  });
+  expect(onResume).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      item,
+      resume: {
+        decisions: [],
+        currentPage: { status: "ok", captureId: "cap-1", interruptId: "int-1" },
+      },
+    }),
+  );
 });
 
 it("a reload offers the card instead", async () => {
@@ -165,13 +169,15 @@ it("reads the page in front when the card's button is pressed", async () => {
     status: "declined",
   });
   await flush(5);
-  expect(onResume).toHaveBeenCalledExactlyOnceWith({
-    item,
-    resume: {
-      decisions: [],
-      currentPage: { status: "declined", interruptId: "int-1" },
-    },
-  });
+  expect(onResume).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      item,
+      resume: {
+        decisions: [],
+        currentPage: { status: "declined", interruptId: "int-1" },
+      },
+    }),
+  );
 });
 
 it("skip resumes as declined", async () => {
@@ -179,13 +185,15 @@ it("skip resumes as declined", async () => {
   const { container } = await mountWithIntl(panel({ onResume }));
   await click(button("Skip"));
   expect(reads).toHaveLength(0);
-  expect(onResume).toHaveBeenCalledExactlyOnceWith({
-    item,
-    resume: {
-      decisions: [],
-      currentPage: { status: "declined", interruptId: "int-1" },
-    },
-  });
+  expect(onResume).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      item,
+      resume: {
+        decisions: [],
+        currentPage: { status: "declined", interruptId: "int-1" },
+      },
+    }),
+  );
   expect(buttons("Skip", container)).toHaveLength(0);
 });
 
@@ -211,13 +219,15 @@ it("an upload failure resumes as failed", async () => {
     ],
   });
   await flush(5);
-  expect(onResume).toHaveBeenCalledExactlyOnceWith({
-    item,
-    resume: {
-      decisions: [],
-      currentPage: { status: "failed", interruptId: "int-1" },
-    },
-  });
+  expect(onResume).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      item,
+      resume: {
+        decisions: [],
+        currentPage: { status: "failed", interruptId: "int-1" },
+      },
+    }),
+  );
 });
 
 it("shows the card when the side panel does not answer", async () => {
@@ -247,5 +257,70 @@ it("outside the side panel offers only Skip, and says where to read it", async (
 it("an extension that cannot read pages offers only Skip", async () => {
   const { container } = await mountWithIntl(panel({ canRead: [] }));
   expect(buttons("Read page", container)).toHaveLength(0);
+  expect(buttons("Skip", container)).toHaveLength(1);
+});
+
+it("reads once under StrictMode, which runs effects twice", async () => {
+  sendHere();
+  const onResume = vi.fn();
+  const onUpload = vi.fn().mockResolvedValue({ captureId: "cap-1" });
+  // StrictMode at the root, as in Next's App Router: effects run twice.
+  await mount(
+    <StrictMode>{withIntl(panel({ onResume, onUpload }))}</StrictMode>,
+  );
+  expect(reads).toHaveLength(1);
+  receivePageReadResult({
+    type: "sourceweft:page-read-result",
+    version: 1,
+    id: reads[0]!.id,
+    status: "ok",
+    pages: [
+      {
+        kind: "page",
+        url: "https://a.b/",
+        title: "A",
+        text: "t",
+        truncated: false,
+      },
+    ],
+  });
+  await flush(5);
+  expect(onUpload).toHaveBeenCalledOnce();
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it("brings the card back when the resume fails, so it can be tried again", async () => {
+  const onResume = vi.fn();
+  const { container } = await mountWithIntl(panel({ onResume }));
+  await click(button("Skip"));
+  expect(buttons("Skip", container)).toHaveLength(0);
+  const { onFailed } = onResume.mock.calls[0]![0] as {
+    onFailed: (error: unknown) => void;
+  };
+  await act(async () => onFailed(new Error("network")));
+  expect(buttons("Skip", container)).toHaveLength(1);
+  expect(buttons("Read page", container)).toHaveLength(1);
+});
+
+it("keeps the card away when the turn was ended", async () => {
+  const onResume = vi.fn();
+  const { container } = await mountWithIntl(panel({ onResume }));
+  await click(button("Skip"));
+  const { onFailed } = onResume.mock.calls[0]![0] as {
+    onFailed: (error: unknown) => void;
+  };
+  await act(async () =>
+    onFailed(
+      Object.assign(new Error("ended"), { code: "USER_QUESTION_ENDED" }),
+    ),
+  );
+  expect(buttons("Skip", container)).toHaveLength(0);
+});
+
+it("says so when Read page cannot reach the side panel", async () => {
+  setPageReadHost(null);
+  const { container } = await mountWithIntl(panel());
+  await click(button("Read page"));
+  expect(container.textContent).toContain("The side panel didn't answer");
   expect(buttons("Skip", container)).toHaveLength(1);
 });

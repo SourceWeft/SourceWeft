@@ -84,12 +84,12 @@ it("says why the page was not read", async () => {
   ).toContain("Not read: already read this turn");
 });
 
-it("shows another member only that the page beside the panel was read", async () => {
-  expect(
-    await text(
-      call("completed", { type: "current_page_result", redacted: true }),
-    ),
-  ).toBe("Read the page beside the panel");
+it("tells another member nothing about whether the page was read", async () => {
+  for (const status of ["completed", "approval_requested"] as const) {
+    expect(
+      await text(call(status, { type: "current_page_result", redacted: true })),
+    ).toBe("Page beside the panel (details hidden)");
+  }
 });
 
 it("is the card the tool list uses for read_current_page", async () => {

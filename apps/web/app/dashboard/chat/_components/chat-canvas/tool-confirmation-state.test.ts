@@ -1472,3 +1472,16 @@ test("a stopped turn offers no page read, and a page read is not a question", ()
     0,
   );
 });
+
+test("a page request whose call is no longer waiting is not offered", () => {
+  const version = createPageRequestVersion("assistant-p");
+  version.toolCalls = version.toolCalls!.map((call) => ({
+    ...call,
+    status: "completed" as const,
+  }));
+  assert.equal(
+    getPendingCurrentPageItems({ messageGroups: questionGroup(version) })
+      .length,
+    0,
+  );
+});

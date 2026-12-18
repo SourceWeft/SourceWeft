@@ -504,3 +504,32 @@ test("a message pins the page when send is pressed, a queued one too", async () 
   expect(keys.map((key) => pinForRun(key))).toEqual(pins);
   expect([...runsSentHere()]).toEqual(keys);
 });
+
+test("a resume the server refuses reports back to whoever asked for it", async () => {
+  await mountPage();
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        // The API's error body: { code, message } at the top level.
+        JSON.stringify({ code: "USER_QUESTION_ENDED", message: "ended" }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+  );
+  const onFailed = vi.fn();
+  await act(async () =>
+    controller.handleResumeToolConfirmation({
+      approvalThreadRunId: "run-1",
+      assistantMessageId: "answer-1",
+      resolvedConfirmationIds: ["page:int-1:call-1"],
+      toolApprovalResume: {
+        decisions: [],
+        currentPage: { status: "declined", interruptId: "int-1" },
+      },
+      onFailed,
+    }),
+  );
+  expect(onFailed).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ code: "USER_QUESTION_ENDED" }),
+  );
+});

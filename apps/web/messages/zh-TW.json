@@ -2356,7 +2356,7 @@
         "strongestEvidence": "列出最有力的支持性證據",
         "pageSummarize": "總結這個網頁",
         "pageKeyPoints": "列出頁面上的要點",
-        "pageAttention": "這個頁面值得關注什麼"
+        "pageAttention": "這個頁面值得關注什麼？"
       }
     },
     "composer": {
@@ -2891,7 +2891,8 @@
         "reading": "正在讀取旁邊的網頁",
         "read": "已讀取 {site}",
         "readPage": "已讀取旁邊的網頁",
-        "notRead": "沒有讀取：{reason}"
+        "notRead": "沒有讀取：{reason}",
+        "redacted": "旁邊的網頁（詳細資訊已隱藏）"
       },
       "reason": {
         "declined": "你拒絕了",

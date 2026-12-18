@@ -78,6 +78,6 @@ it("offers questions about the page in a side panel that reads it", async () => 
     "Add source",
     "Summarize this page",
     "List the key points on the page",
-    "What on this page deserves attention",
+    "What on this page deserves attention?",
   ]);
 });
