@@ -4,6 +4,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_apple_sign_in::init())
+        .plugin(tauri_plugin_store_purchases::init())
         .plugin(tauri_plugin_google_auth::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -83,9 +84,32 @@ struct DeepLinkPayload {
 }
 
 /// The bridge the page finds on `window`. It names the platform so the page knows at once,
-/// without a round trip, which app it runs in: the iOS app, for one, may not sell anything.
+/// without a round trip, which app it runs in, and what this build can do.
 fn mobile_bridge_script() -> String {
-    MOBILE_BRIDGE_SCRIPT.replace("__SOURCEWEFT_PLATFORM__", std::env::consts::OS)
+    MOBILE_BRIDGE_SCRIPT
+        .replace("__SOURCEWEFT_PLATFORM__", std::env::consts::OS)
+        .replace(
+            "__SOURCEWEFT_CAPABILITIES__",
+            &bridge_capabilities(std::env::consts::OS),
+        )
+}
+
+/// What the page may ask of this build, as a JavaScript array. `storePurchases` means the
+/// App Store purchase commands exist: the iOS app sells Pro only through them, and builds
+/// without it sell nothing.
+fn bridge_capabilities(os: &str) -> String {
+    let mut capabilities = vec!["deepLink", "externalUrl", "hostInfo"];
+    if os == "ios" {
+        capabilities.push("storePurchases");
+    }
+    format!(
+        "[{}]",
+        capabilities
+            .iter()
+            .map(|name| format!("\"{name}\""))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
 }
 
 const MOBILE_BRIDGE_SCRIPT: &str = r#"
@@ -118,7 +142,7 @@ const MOBILE_BRIDGE_SCRIPT: &str = r#"
   const nativeBridge = Object.freeze({
     kind: "mobile",
     platform: "__SOURCEWEFT_PLATFORM__",
-    capabilities: ["deepLink", "externalUrl", "hostInfo"],
+    capabilities: __SOURCEWEFT_CAPABILITIES__,
     invoke,
     listen,
   });
@@ -894,6 +918,19 @@ mod tests {
         let script = mobile_bridge_script();
         assert!(script.contains(&format!(r#"platform: "{}","#, std::env::consts::OS)));
         assert!(!script.contains("__SOURCEWEFT_PLATFORM__"));
+        assert!(!script.contains("__SOURCEWEFT_CAPABILITIES__"));
+    }
+
+    #[test]
+    fn only_the_ios_app_offers_app_store_purchases() {
+        assert_eq!(
+            bridge_capabilities("ios"),
+            r#"["deepLink", "externalUrl", "hostInfo", "storePurchases"]"#
+        );
+        assert_eq!(
+            bridge_capabilities("android"),
+            r#"["deepLink", "externalUrl", "hostInfo"]"#
+        );
     }
 
     #[test]

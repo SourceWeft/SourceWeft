@@ -1,0 +1,10 @@
+[default]
+description = "Allows the page to show, buy, restore and manage App Store subscriptions"
+permissions = [
+  "allow-products",
+  "allow-purchase",
+  "allow-unfinished",
+  "allow-finish",
+  "allow-restore",
+  "allow-manage-subscriptions",
+]
