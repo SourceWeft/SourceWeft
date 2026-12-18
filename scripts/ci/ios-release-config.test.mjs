@@ -235,6 +235,20 @@ test("Sign in with Apple is permitted to the page and entitled in the app", () =
   );
 });
 
+test("App Store purchases are permitted to the page", () => {
+  for (const name of ["main.json", "production-web.json"])
+    assert(
+      json(resolve(tauri, "capabilities", name)).permissions.includes(
+        "store-purchases:default",
+      ),
+      name,
+    );
+  assert.match(
+    read(resolve(tauri, "Cargo.toml")),
+    /^tauri-plugin-store-purchases = \{ path = "plugins\/store-purchases" \}$/m,
+  );
+});
+
 // The Tauri CLI (2.11.4) applies CI signing by editing these settings, and its
 // project editor has two faults this layout works around:
 // - of the settings it has to add, only the first lands inside the build

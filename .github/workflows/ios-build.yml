@@ -67,6 +67,11 @@ jobs:
           key: ios-sim-${{ runner.os }}-1.94.1-${{ hashFiles('apps/mobile/src-tauri/Cargo.lock') }}
       - run: pnpm install --frozen-lockfile
       - run: cargo fetch --locked --manifest-path apps/mobile/src-tauri/Cargo.toml
+      - name: Test the app's Rust code and the App Store purchases plugin
+        run: |
+          cargo test --locked --lib --manifest-path apps/mobile/src-tauri/Cargo.toml
+          # Not a member of the app's workspace, so it is tested on its own.
+          cargo test --manifest-path apps/mobile/src-tauri/plugins/store-purchases/Cargo.toml
       - name: Build the simulator app without signing
         run: pnpm --filter @sourceweft/mobile exec tauri ios build --target aarch64-sim --debug --ci
       - name: Verify the built app bundle
