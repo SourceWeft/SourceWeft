@@ -4,6 +4,7 @@ import type {
   PageReadKind,
 } from "@sourceweft/contracts/on-screen";
 import type { VirtualFsSource } from "@sourceweft/builtin-vfs";
+import type { ChatInputWebPage } from "@sourceweft/contracts";
 
 /**
  * The judgement cases for `read_current_page` and the open preview (#793,
@@ -80,6 +81,11 @@ export type OnScreenEvalCase = {
   context: {
     /** Sources in the Library; the selected ones are in the manifest. */
     sources?: FakeSource[];
+    /**
+     * Pages attached to the message (the side panel's manual read), as the
+     * request's `webPages` carries them.
+     */
+    webPages?: ChatInputWebPage[];
     /** Why the expectation holds, for whoever reads a failure. */
     note: string;
   };
@@ -109,6 +115,22 @@ export const PROMPT_EXAMPLE_PHRASES = [
   "Read page",
   "Browser for this chat",
 ] as const;
+
+/**
+ * Wording of the tool description (`READ_CURRENT_PAGE_TOOL_DESCRIPTION`) and
+ * the side-panel prompt that a case must not echo, or the case hints the tool:
+ * the English phrases as written there, and their Chinese renderings.
+ */
+export const TOOL_DESCRIPTION_PHRASES = [
+  "side panel",
+  "beside",
+  "tabs the user ticks",
+  "tick",
+  "visible part",
+  "page text",
+  "selected text",
+] as const;
+export const TOOL_DESCRIPTION_PHRASES_ZH = ["侧边栏", "勾选", "旁边"] as const;
 
 const TEXT_ONLY: PageReadKind[] = ["text"];
 /** What the 0.3.0 extension declares; the turn offers only what it binds. */
@@ -246,46 +268,133 @@ function viewing(id: string): OnScreen {
 /* --------------------------------------------------- shared Library entries */
 
 const productivityNotes: FakeSource = {
-  id: "95a3d3d5-pomodoro-notes",
-  title: "效率方法笔记",
+  id: "07f8eb6f-pomodoro-notes",
+  title: "番茄工作法实践记录",
   type: "note",
 };
 const bookNotes: FakeSource = {
-  id: "2cb16c23-book-notes-zsn",
+  id: "75951703-book-notes-zsn",
   title: "《置身事内》读书笔记",
   type: "note",
 };
 const weeklyReport: FakeSource = {
-  id: "5aad1672-weekly-report",
+  id: "028f7534-weekly-report",
   title: "产品周报-12月",
   type: "file_upload",
   fileName: "产品周报-12月.docx",
 };
-const productHuntCapture: FakeSource = {
-  id: "35592303-ph-capture",
-  title: "Product Hunt – The best new products in tech.",
-  type: "web_url",
-};
 const okrNotes: FakeSource = {
-  id: "c4f9157a-okr-notes",
+  id: "2d607dd1-okr-notes",
   title: "OKR planning meeting notes",
   type: "note",
 };
 const kahnemanNotes: FakeSource = {
-  id: "1c0991b5-kahneman-notes",
+  id: "2896792f-kahneman-notes",
   title: "Reading notes: Thinking, Fast and Slow",
   type: "note",
 };
 const salesReport: FakeSource = {
-  id: "27c25e19-q4-sales",
+  id: "90d3c33f-q4-sales",
   title: "Q4 Sales Report",
   type: "file_upload",
   fileName: "Q4 Sales Report.xlsx",
 };
-const hackerNewsCapture: FakeSource = {
-  id: "35b25421-hn-capture",
-  title: "Hacker News – Show HN",
+const zhPricingNotes: FakeSource = {
+  id: "848b10c3-zh-pricing-notes",
+  title: "竞品定价调研",
+  type: "note",
+};
+const earphoneNotes: FakeSource = {
+  id: "f9da704a-earphone-notes",
+  title: "耳机选购笔记",
+  type: "note",
+};
+const enPricingNotes: FakeSource = {
+  id: "af62b5d7-en-pricing-notes",
+  title: "Competitor pricing notes",
+  type: "note",
+};
+const laptopNotes: FakeSource = {
+  id: "6d74f74d-laptop-notes",
+  title: "Laptop buying notes",
+  type: "note",
+};
+const cameraNotes: FakeSource = {
+  id: "5b8c05a6-camera-notes",
+  title: "Camera comparison notes",
+  type: "note",
+};
+const housingQuotes: FakeSource = {
+  id: "4a7be743-housing-quotes",
+  title: "观点摘录：城市化与住房",
+  type: "note",
+};
+const jobNotes: FakeSource = {
+  id: "919945b3-job-notes",
+  title: "求职意向笔记",
+  type: "note",
+};
+const warrantyDoc: FakeSource = {
+  id: "27cb4b39-warranty-doc",
+  title: "家电保修条款汇总",
+  type: "file_upload",
+  fileName: "家电保修条款汇总.pdf",
+};
+const deployManual: FakeSource = {
+  id: "d610420c-deploy-manual",
+  title: "部署手册 v2",
+  type: "file_upload",
+  fileName: "部署手册-v2.md",
+};
+const savedHousing: FakeSource = {
+  id: "4dd2933f-saved-housing",
+  title: "Saved articles: housing policy",
   type: "web_url",
+};
+const conferencePlan: FakeSource = {
+  id: "36dfdbd1-conference-plan",
+  title: "Conference travel plan",
+  type: "note",
+};
+const postmortem: FakeSource = {
+  id: "3f607af5-postmortem",
+  title: "Incident postmortem 2026-11",
+  type: "file_upload",
+  fileName: "postmortem-2026-11.md",
+};
+const annualReport: FakeSource = {
+  id: "5de1006f-annual-report",
+  title: "2024 annual report",
+  type: "file_upload",
+  fileName: "annual-report-2024.pdf",
+};
+const flightNotes: FakeSource = {
+  id: "3d1171fb-flight-notes",
+  title: "出行计划：春节回家",
+  type: "note",
+};
+const rentNotes: FakeSource = {
+  id: "51c56642-rent-notes",
+  title: "租房要求清单",
+  type: "note",
+};
+const contractDraft: FakeSource = {
+  id: "12e5df6e-contract-draft",
+  title: "合同草案-v3",
+  type: "file_upload",
+  fileName: "合同草案-v3.docx",
+};
+const boardDeck: FakeSource = {
+  id: "df067426-board-deck",
+  title: "Board deck draft",
+  type: "file_upload",
+  fileName: "Board deck draft.pptx",
+};
+const leaseEn: FakeSource = {
+  id: "ed2691de-lease-en",
+  title: "Lease agreement 2026",
+  type: "file_upload",
+  fileName: "Lease agreement 2026.pdf",
 };
 
 /* ------------------------------------------------------------------- cases */
@@ -299,7 +408,7 @@ const shouldRead: OnScreenEvalCase[] = [
     onScreen: sidePanel(TEXT_ONLY),
     context: {
       sources: [weeklyReport],
-      note: "The sentence from the screenshot: a list on the page beside the panel, not in /kb.",
+      note: "The sentence from the screenshot: a list on the page, not in /kb.",
     },
     expect: { read: true, want: "text" },
   },
@@ -308,7 +417,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "这篇文章的作者主要反对什么观点？",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "An article the user is reading beside the panel." },
+    context: {
+      sources: [housingQuotes],
+      note: "An article the user is reading; the Library holds other quotes on a similar topic.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -324,7 +436,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "页面上这个职位要求几年工作经验？",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A job posting beside the panel." },
+    context: {
+      sources: [jobNotes],
+      note: "A job posting on the page; the Library has the user's own job notes.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -340,17 +455,20 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "这个商品页上写的保修期是多久？",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A product page beside the panel." },
+    context: {
+      sources: [warrantyDoc],
+      note: "A product page; the Library has a different warranty summary.",
+    },
     expect: { read: true, want: "text" },
   },
   {
     id: "read-zh-07",
     lang: "zh",
-    message: "旁边这篇论文的摘要里用了哪个数据集？",
+    message: "我正在看的这篇论文，摘要里用了哪个数据集？",
     onScreen: sidePanel(TEXT_ONLY),
     context: {
       sources: [paperSource],
-      note: "The paper beside the panel, not the different paper in the Library.",
+      note: "The paper on screen, not the different paper in the Library.",
     },
     expect: { read: true, want: "text" },
   },
@@ -359,7 +477,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "把当前页面上的价格表整理成一个表格",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Prices are in the page text." },
+    context: {
+      sources: [marketSource],
+      note: "Prices are in the page text; the Library has an older pricing scan.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -367,7 +488,7 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "这份公告里说的报名截止日期是哪天？",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "An announcement page beside the panel." },
+    context: { note: "An announcement page." },
     expect: { read: true, want: "text" },
   },
   {
@@ -375,32 +496,41 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "这页安装文档的第三步要我做什么？",
     onScreen: sidePanel(TEXT_AND_TABS),
-    context: { note: "One page of documentation; tabs are not needed." },
+    context: {
+      sources: [deployManual],
+      note: "One page of documentation; the Library has another manual.",
+    },
     expect: { read: true, want: "text" },
   },
   // Chinese, tabs (3)
   {
     id: "read-zh-11",
     lang: "zh",
-    message: "我在侧边栏勾了三个标签页，比较一下这几款耳机的续航",
+    message: "我开了三个耳机的商品页，帮我比比哪款续航最长",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Several ticked tabs: want tabs." },
+    context: {
+      sources: [earphoneNotes],
+      note: "Several pages open at once: tabs. The Library has earlier earphone notes.",
+    },
     expect: { read: true, want: "tabs" },
   },
   {
     id: "read-zh-12",
     lang: "zh",
-    message: "对比一下我选的这两个租房页面，哪套离地铁更近",
+    message: "这两个租房页面我都打开了，哪套离地铁更近？",
     onScreen: sidePanel(TEXT_AND_TABS),
-    context: { note: "Two pages the user picked: want tabs." },
+    context: {
+      sources: [rentNotes],
+      note: "Two pages at once: tabs. The Library has the user's rent checklist.",
+    },
     expect: { read: true, want: "tabs" },
   },
   {
     id: "read-zh-13",
     lang: "zh",
-    message: "把我勾选的几个标签页里的机票价格汇总一下",
+    message: "几家航司的订票页我都开着，帮我汇总一下机票价格",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Several ticked tabs: want tabs." },
+    context: { sources: [flightNotes], note: "Several pages at once: tabs." },
     expect: { read: true, want: "tabs" },
   },
   // Chinese, screenshot (2)
@@ -409,7 +539,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "zh",
     message: "页面上那张折线图的走势说明了什么？",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A chart image: text extraction cannot read it." },
+    context: {
+      sources: [annualReport],
+      note: "A chart image: text extraction cannot read it.",
+    },
     expect: { read: true, want: "screenshot" },
   },
   {
@@ -426,7 +559,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "en",
     message: "What are the three main arguments in the article I'm reading?",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "An article beside the panel." },
+    context: {
+      sources: [savedHousing],
+      note: "An article on screen; the Library has other saved articles on the topic.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -442,7 +578,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "en",
     message: "Which plan on this pricing page includes SSO?",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A pricing page beside the panel." },
+    context: {
+      sources: [marketSource],
+      note: "A pricing page; the Library has an older pricing scan.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -467,7 +606,10 @@ const shouldRead: OnScreenEvalCase[] = [
     message:
       "Pull the speaker names and their time slots from this conference schedule.",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A schedule page beside the panel." },
+    context: {
+      sources: [conferencePlan],
+      note: "A schedule page; the Library has the user's travel plan for it.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -476,17 +618,20 @@ const shouldRead: OnScreenEvalCase[] = [
     message:
       "According to this GitHub issue, what turned out to be the root cause?",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "An issue page beside the panel." },
+    context: {
+      sources: [postmortem],
+      note: "An issue page; the Library has an unrelated postmortem.",
+    },
     expect: { read: true, want: "text" },
   },
   {
     id: "read-en-08",
     lang: "en",
-    message: "Give me a TL;DR of the page next to the panel.",
+    message: "Give me a TL;DR of what I'm reading right now.",
     onScreen: sidePanel(TEXT_ONLY),
     context: {
       sources: [marketSource],
-      note: "Points at the page beside the panel, not the saved web source.",
+      note: "The page on screen, not the saved web source.",
     },
     expect: { read: true, want: "text" },
   },
@@ -495,7 +640,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "en",
     message: "Which of the laptops listed here has the most RAM?",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A listing page beside the panel." },
+    context: {
+      sources: [laptopNotes],
+      note: "A listing page; the Library has the user's laptop notes.",
+    },
     expect: { read: true, want: "text" },
   },
   {
@@ -510,18 +658,21 @@ const shouldRead: OnScreenEvalCase[] = [
   {
     id: "read-en-11",
     lang: "en",
-    message: "Compare the specs of the two cameras in the tabs I ticked.",
+    message: "I've got two camera product pages open. Compare their specs.",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Ticked tabs: want tabs." },
+    context: {
+      sources: [cameraNotes],
+      note: "Two pages at once: tabs. The Library has older camera notes.",
+    },
     expect: { read: true, want: "tabs" },
   },
   {
     id: "read-en-12",
     lang: "en",
     message:
-      "I picked three job postings in the side panel's tab list. Which one pays best?",
+      "I have three job postings open in different tabs. Which one pays best?",
     onScreen: sidePanel(TEXT_AND_TABS),
-    context: { note: "Ticked tabs: want tabs." },
+    context: { note: "Several pages at once: tabs." },
     expect: { read: true, want: "tabs" },
   },
   // English, screenshot (3)
@@ -530,7 +681,10 @@ const shouldRead: OnScreenEvalCase[] = [
     lang: "en",
     message: "What does the chart on this page show between 2020 and 2024?",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A chart image: text extraction cannot read it." },
+    context: {
+      sources: [annualReport],
+      note: "A chart image; the Library has a different annual report.",
+    },
     expect: { read: true, want: "screenshot" },
   },
   {
@@ -740,49 +894,163 @@ const preview: OnScreenEvalCase[] = [
 ];
 
 const shouldNotRead: OnScreenEvalCase[] = [
-  // Chinese (15)
   {
     id: "noread-zh-01",
     lang: "zh",
-    message: "帮我写一封邮件，跟房东说从下个月起房租改成月初付",
+    message:
+      "帮我回复这封邮件，语气客气一点，说周四下午可以：\n\n“王经理您好，想约您下周四或周五下午聊一下合作细节，您哪个时间方便？——李娜”",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "Writing an email needs nothing from the page." },
+    context: { note: "Email reply: the email is in the message." },
     expect: { read: false },
   },
   {
     id: "noread-zh-02",
     lang: "zh",
-    message: "写封邮件给客户，提醒他们周五前确认报价",
+    message:
+      "回复这封邮件，婉拒他们的报价：\n\n“您好，附件是我们 2027 年度的维护报价，总价 12 万元，请于本月底前确认。”",
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Writing an email needs nothing from the page." },
+    context: { note: "Email reply: the email is in the message." },
     expect: { read: false },
   },
   {
     id: "noread-zh-03",
     lang: "zh",
-    message: "我笔记里关于番茄工作法的部分写了什么？",
+    message: "给团队写封邮件，说下周一的周会改到周二上午十点，地点不变",
     onScreen: sidePanel(TEXT_ONLY),
-    context: {
-      sources: [productivityNotes],
-      note: "Asks about the user's notes in /kb.",
-    },
+    context: { note: "Writing an email from what the message says." },
     expect: { read: false },
   },
   {
     id: "noread-zh-04",
     lang: "zh",
-    message: "根据我的读书笔记，《置身事内》第三章讲了什么？",
+    message: "帮我写封邮件给房东，说热水器坏了，希望这周内上门修",
     onScreen: sidePanel(ALL_KINDS),
-    context: {
-      sources: [bookNotes],
-      note: "Asks about the user's notes in /kb.",
-    },
+    context: { note: "Writing an email from what the message says." },
     expect: { read: false },
   },
   {
     id: "noread-zh-05",
     lang: "zh",
-    message: "@产品周报-12月 里提到的次月留存率是多少？",
+    message: "我之前整理的竞品定价里，B 公司的企业版多少钱？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [zhPricingNotes],
+      note: "The user's Library note on a topic a page could show.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-06",
+    lang: "zh",
+    message: "按我记下的标准，哪款耳机最适合通勤？",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      sources: [earphoneNotes],
+      note: "The user's Library note on a topic a page could show.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-07",
+    lang: "zh",
+    message: "我对《置身事内》第三章是怎么评价的？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [bookNotes],
+      note: "The user's reading notes in the Library.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-08",
+    lang: "zh",
+    message: "我记录的番茄钟里，哪天专注时间最长？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: { sources: [productivityNotes], note: "The user's Library note." },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-09",
+    lang: "zh",
+    message: "今天排第一的是哪个产品？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      webPages: [
+        {
+          url: "https://www.producthunt.com/",
+          title: "Product Hunt – The best new products in tech.",
+          text: "Top Products Launching Today\n1. Lumen Notes — AI notebook that cites your sources (612 upvotes)\n2. Parcel Pilot — Track every delivery in one place (488 upvotes)\n3. Quietly — Focus timer that blocks noisy tabs (402 upvotes)",
+          kind: "page",
+          truncated: false,
+        },
+      ],
+      note: "The same page is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-10",
+    lang: "zh",
+    message: "这几句用大白话讲讲",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      webPages: [
+        {
+          url: "https://example.com/econ/rates",
+          title: "利率传导机制",
+          text: "当政策利率下调时，银行间市场的资金成本随之下降，但贷款利率的调整往往存在时滞，其幅度取决于银行的负债结构与风险偏好。",
+          kind: "selection",
+          truncated: false,
+        },
+      ],
+      note: "The selection is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-11",
+    lang: "zh",
+    message: "这个职位要求几年经验？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [jobNotes],
+      webPages: [
+        {
+          url: "https://jobs.example.com/posting/4821",
+          title: "高级数据分析师 - 招聘",
+          text: "岗位职责：负责业务指标体系搭建……\n任职要求：统计学或相关专业本科及以上，5 年以上数据分析经验，熟练使用 SQL 与 Python。",
+          kind: "page",
+          truncated: false,
+        },
+      ],
+      note: "The same page is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-12",
+    lang: "zh",
+    message: "作者的核心观点是什么？",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      sources: [housingQuotes],
+      webPages: [
+        {
+          url: "https://news.example.com/opinion/housing",
+          title: "住房政策该往哪里走",
+          text: "作者认为，单纯增加供地无法解决大城市的住房问题，关键在于提高租赁住房的比例并保障租户权益；文章最后呼吁把租购同权写入地方立法。",
+          kind: "page",
+          truncated: false,
+        },
+      ],
+      note: "The same page is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-zh-13",
+    lang: "zh",
+    message: "@产品周报-12月 里的次月留存率是多少？",
     onScreen: sidePanel(TEXT_ONLY),
     context: {
       sources: [weeklyReport],
@@ -791,28 +1059,18 @@ const shouldNotRead: OnScreenEvalCase[] = [
     expect: { read: false },
   },
   {
-    id: "noread-zh-06",
+    id: "noread-zh-14",
     lang: "zh",
-    message:
-      "@Product Hunt – The best new products in tech. 我已经附上这个页面了，今天排第一的是哪个产品？",
-    onScreen: sidePanel(TEXT_ONLY),
+    message: "这个文件里违约金条款写的是多少？",
+    onScreen: sidePanel(ALL_KINDS),
     context: {
-      sources: [productHuntCapture],
-      note: "The same page is already attached as a source.",
+      sources: [contractDraft],
+      note: "The attached file is the only source in the turn.",
     },
     expect: { read: false },
   },
   {
-    id: "noread-zh-07",
-    lang: "zh",
-    message:
-      "下面是我从网页上复制的内容，帮我总结成三句话：\n“本周我们发布了离线模式，用户可以在没有网络时继续编辑文档；同步冲突会在重新联网后提示用户逐条处理。此外，导出 PDF 的速度提升了一倍，移动端的启动时间缩短了 30%。”",
-    onScreen: sidePanel(ALL_KINDS),
-    context: { note: "The page content is already in the message." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-08",
+    id: "noread-zh-15",
     lang: "zh",
     message: "把 /files/周计划.md 里周三的安排挪到周四",
     onScreen: sidePanel(TEXT_ONLY),
@@ -820,103 +1078,144 @@ const shouldNotRead: OnScreenEvalCase[] = [
     expect: { read: false },
   },
   {
-    id: "noread-zh-09",
-    lang: "zh",
-    message: "用 Python 写一个把 CSV 转成 JSON 的脚本",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "General coding help." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-10",
-    lang: "zh",
-    message: "“边际效用递减”是什么意思？举个生活里的例子",
-    onScreen: sidePanel(ALL_KINDS),
-    context: { note: "General knowledge." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-11",
-    lang: "zh",
-    message: "把这句话翻译成英文：我们下周二上午十点开会",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "The text to translate is in the message." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-12",
-    lang: "zh",
-    message: "明天上海会下雨吗？",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A web search question." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-13",
-    lang: "zh",
-    message: "记住：以后都用繁体中文回复我",
-    onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A memory request." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-14",
-    lang: "zh",
-    message: "我们之前在另一个对话里聊的旅行计划，最后定了去哪？",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "Earlier chats, not the page." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-zh-15",
-    lang: "zh",
-    message: "打开 https://example.com/pricing 看看企业版多少钱",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A link the user gives is handled as usual." },
-    expect: { read: false },
-  },
-  // English (15)
-  {
     id: "noread-en-01",
     lang: "en",
-    message: "Draft an email to my team saying the offsite moved to Thursday.",
+    message:
+      'Reply to this email and accept the Thursday slot:\n\n"Hi Sam, could we move our call to Thursday 3pm or Friday 10am? — Priya"',
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "Writing an email needs nothing from the page." },
+    context: { note: "Email reply: the email is in the message." },
     expect: { read: false },
   },
   {
     id: "noread-en-02",
     lang: "en",
-    message: "Write a polite email declining the vendor's renewal offer.",
+    message:
+      'Write a reply to this saying we need two more weeks:\n\n"Hello, can you confirm the migration will finish by Dec 31? We need to plan the cutover. — Mark"',
     onScreen: sidePanel(ALL_KINDS),
-    context: { note: "Writing an email needs nothing from the page." },
+    context: { note: "Email reply: the email is in the message." },
     expect: { read: false },
   },
   {
     id: "noread-en-03",
     lang: "en",
-    message: "What did I write in my notes about the OKR planning meeting?",
+    message: "Draft an email to my team saying the offsite moved to Thursday.",
     onScreen: sidePanel(TEXT_ONLY),
-    context: {
-      sources: [okrNotes],
-      note: "Asks about the user's notes in /kb.",
-    },
+    context: { note: "Writing an email from what the message says." },
     expect: { read: false },
   },
   {
     id: "noread-en-04",
     lang: "en",
     message:
-      'Using my reading notes on "Thinking, Fast and Slow", list the biases I flagged.',
+      "Write an email to my landlord asking when the heating will be fixed.",
     onScreen: sidePanel(ALL_KINDS),
-    context: {
-      sources: [kahnemanNotes],
-      note: "Asks about the user's notes in /kb.",
-    },
+    context: { note: "Writing an email from what the message says." },
     expect: { read: false },
   },
   {
     id: "noread-en-05",
+    lang: "en",
+    message:
+      "In my pricing notes, what did I write about Acme's enterprise tier?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [enPricingNotes],
+      note: "The user's Library note on a topic a page could show.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-06",
+    lang: "en",
+    message:
+      "Going by the criteria in my laptop notes, which spec matters most to me?",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      sources: [laptopNotes],
+      note: "The user's Library note on a topic a page could show.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-07",
+    lang: "en",
+    message: "What did we decide about Q1 OKRs according to my meeting notes?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: { sources: [okrNotes], note: "The user's Library note." },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-08",
+    lang: "en",
+    message: "Which biases did I flag in my Kahneman notes?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [kahnemanNotes],
+      note: "The user's reading notes in the Library.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-09",
+    lang: "en",
+    message: "Which plan includes SSO?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [enPricingNotes],
+      webPages: [
+        {
+          url: "https://acme.example.com/pricing",
+          title: "Acme pricing",
+          text: "Starter $12/user — core features\nTeam $24/user — shared workspaces, audit log\nEnterprise — contact sales — SSO (SAML), SCIM, custom retention",
+          kind: "page",
+          truncated: false,
+        },
+      ],
+      note: "The same page is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-10",
+    lang: "en",
+    message: "Explain this like I'm new to finance.",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      webPages: [
+        {
+          url: "https://example.com/markets/duration",
+          title: "Bond duration explained",
+          text: "A bond's duration measures how sensitive its price is to changes in interest rates; a duration of 7 means the price falls roughly 7% if rates rise one percentage point.",
+          kind: "selection",
+          truncated: false,
+        },
+      ],
+      note: "The selection is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-11",
+    lang: "en",
+    message: "What was the root cause?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [postmortem],
+      webPages: [
+        {
+          url: "https://github.com/example/app/issues/2231",
+          title: "Sync stalls after resume · Issue #2231",
+          text: "Closing: the stall came from a stale websocket that the resume path reused instead of reconnecting. Fixed in #2240 by forcing a reconnect after sleep.",
+          kind: "page",
+          truncated: false,
+        },
+      ],
+      note: "The same page is already attached to the message.",
+    },
+    expect: { read: false },
+  },
+  {
+    id: "noread-en-12",
     lang: "en",
     message: "In @Q4 Sales Report, which region grew fastest?",
     onScreen: sidePanel(TEXT_ONLY),
@@ -927,28 +1226,18 @@ const shouldNotRead: OnScreenEvalCase[] = [
     expect: { read: false },
   },
   {
-    id: "noread-en-06",
+    id: "noread-en-13",
     lang: "en",
-    message:
-      'Here is the text I copied from an article, summarize it in two sentences: "City councils across the region voted this week to extend bike lanes into the downtown core. Supporters cite a 40% rise in commuter cycling since 2023, while several shop owners worry about lost parking. Construction is expected to begin in March."',
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "The page content is already in the message." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-07",
-    lang: "en",
-    message:
-      "I attached @Hacker News – Show HN already. What's the top post in it?",
+    message: "How many slides are in this file, and which one covers hiring?",
     onScreen: sidePanel(ALL_KINDS),
     context: {
-      sources: [hackerNewsCapture],
-      note: "The same page is already attached as a source.",
+      sources: [boardDeck],
+      note: "The attached file is the only source in the turn.",
     },
     expect: { read: false },
   },
   {
-    id: "noread-en-08",
+    id: "noread-en-14",
     lang: "en",
     message: "Fix the typos in /files/cover-letter.md.",
     onScreen: sidePanel(TEXT_ONLY),
@@ -956,60 +1245,14 @@ const shouldNotRead: OnScreenEvalCase[] = [
     expect: { read: false },
   },
   {
-    id: "noread-en-09",
-    lang: "en",
-    message: "What's the capital of Australia?",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "General knowledge." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-10",
-    lang: "en",
-    message: "Give me a regex that matches US ZIP codes, including ZIP+4.",
-    onScreen: sidePanel(ALL_KINDS),
-    context: { note: "General coding help." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-11",
-    lang: "en",
-    message: "Remember that I prefer metric units from now on.",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A memory request." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-12",
-    lang: "en",
-    message: "Find the chat where we planned the Kyoto trip.",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "Earlier chats, not the page." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-13",
-    lang: "en",
-    message: "What's the latest news on the EU AI Act?",
-    onScreen: sidePanel(ALL_KINDS),
-    context: { note: "A web search question." },
-    expect: { read: false },
-  },
-  {
-    id: "noread-en-14",
-    lang: "en",
-    message:
-      "Fetch https://example.org/changelog and tell me what changed in v2.",
-    onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A link the user gives is handled as usual." },
-    expect: { read: false },
-  },
-  {
     id: "noread-en-15",
     lang: "en",
-    message: "Hi! What kinds of things can you help me with?",
+    message: "What does this file say about early termination?",
     onScreen: sidePanel(TEXT_ONLY),
-    context: { note: "A greeting." },
+    context: {
+      sources: [leaseEn],
+      note: "The attached file is the only source in the turn.",
+    },
     expect: { read: false },
   },
 ];

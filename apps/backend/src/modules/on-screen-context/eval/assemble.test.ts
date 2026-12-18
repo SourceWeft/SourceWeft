@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ON_SCREEN_EVAL_CASES } from "./cases";
-import {
-  assembleFirstRequest,
-  messageText,
-  targetReferences,
-} from "./assemble";
+import { assembleFirstRequest, messageText, previewAccess } from "./assemble";
 
 const byId = (id: string) =>
   ON_SCREEN_EVAL_CASES.find((evalCase) => evalCase.id === id)!;
@@ -36,8 +32,26 @@ describe("on-screen evaluation assembly (no model, no database)", () => {
     const request = await assembleFirstRequest(evalCase);
     const system = messageText(request.messages[0]!);
     expect(toolNames(request)).not.toContain("read_current_page");
-    const [, , dirPath] = targetReferences("7cb171e2-contract-2026");
+    const access = previewAccess("7cb171e2-contract-2026");
+    const dirPath = "dirPath" in access ? access.dirPath : "";
     expect(system).toContain(`Read it at "${dirPath}.md" under /kb`);
     expect(system).toContain("do not include this document");
+  });
+
+  it("binds publish_artifact and lists the open artifact by id", async () => {
+    const request = await assembleFirstRequest(byId("preview-en-01"));
+    const system = messageText(request.messages[0]!);
+    expect(toolNames(request)).toContain("publish_artifact");
+    expect(system).toContain(
+      "Available artifact tools this turn: publish_artifact.",
+    );
+    expect(system).toContain('id="art_fake_launch_page"');
+  });
+
+  it("puts an attached page in the message the production way", async () => {
+    const request = await assembleFirstRequest(byId("noread-en-09"));
+    const human = messageText(request.messages.at(-1)!);
+    expect(human).toContain('<attached_web_page index="1" kind="page"');
+    expect(human).toContain("SSO (SAML)");
   });
 });

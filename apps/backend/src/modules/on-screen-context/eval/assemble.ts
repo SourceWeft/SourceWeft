@@ -22,8 +22,16 @@
  * Replaced: the preview lookup (`resolveViewing`) by `PREVIEW_OBJECTS`, the
  * source listing by the case's fake sources, the checkpointer by an in-memory
  * one, and the model by one that records its request and answers nothing.
- * Not bound (they need the capability registry or the database): artifact
- * publishing, tables, study material, images, MCP, connectors, skills.
+ * - `publish_artifact` (and `review_html_visuals` when production binds it)
+ *   from the publish-artifact capability's own `createCapabilityAgentTools`,
+ *   loaded through `loadBuiltinCapabilityModule` as the turn's tool binder
+ *   loads it, with services that are never called; its runtime prompt lines;
+ *   and the open artifact in the thread's artifact manifest.
+ * - A web page attached with the message (the side panel's manual "read"),
+ *   appended by `createWebPageParts` + `appendWebPagesToAgentContent`.
+ *
+ * Not bound (they need the capability registry's database records): tables,
+ * study material, images, video, MCP, connectors, skills.
  */
 import {
   AIMessage,
@@ -35,6 +43,7 @@ import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { MemorySaver } from "@langchain/langgraph";
 import { StateBackend } from "deepagents";
 import { buildVirtualSource } from "@sourceweft/builtin-vfs";
+import { loadBuiltinCapabilityModule } from "@sourceweft/agent-tool-registry/server";
 import { createWebTools } from "@sourceweft/builtin-tool-web-search";
 import {
   buildSandboxRuntimePrompt,
@@ -59,7 +68,17 @@ import {
   onScreenPromptInputForTurn,
   type FilesystemBackend,
 } from "../../threads/agent/turn/turn-assembly";
-import { filterInheritableAgentTools } from "../../threads/agent/turn/tool-utils";
+import {
+  filterInheritableAgentTools,
+  isToolDenied,
+  shouldBindAgentTool,
+} from "../../threads/agent/turn/tool-utils";
+import type { ArtifactToolRuntimePromptProvider } from "../../threads/agent/prompts/tool-prompt-provider";
+import {
+  appendWebPagesToAgentContent,
+  createWebPageParts,
+} from "../../threads/turn/message-web-page-parts";
+import type { PreparedThreadTurn } from "../../threads";
 import { createDefaultFilesystemMounts } from "../../threads/agent/filesystem-capabilities";
 import { createChatHistoryAgentTools } from "../../threads/agent/chat-history-tools";
 import { createMemoryAgentTools } from "../../memory";
@@ -202,18 +221,74 @@ export function resolveFakeViewing(
   }
 }
 
-/**
- * The strings a tool call's arguments must contain to count as using the
- * preview `target`: its id, and for a file or source the path the model is
- * told to read (a source's /kb directory covers its file and chunks).
- */
-export function targetReferences(target: string): string[] {
+/** How the open preview `target` is reached: its id and, for a file or source, where it is read. */
+export type PreviewAccess =
+  | { kind: "artifact"; id: string }
+  | { kind: "workfile"; id: string; path: string }
+  | { kind: "source" | "citation"; id: string; dirPath: string };
+
+export function previewAccess(target: string): PreviewAccess {
   const object = PREVIEW_OBJECTS[target];
-  if (!object) return [target];
-  if (object.kind === "workfile") return [object.id, object.path];
-  const source = previewSource(object);
-  if (source) return [object.id, source.id, virtualSource(source).dirPath];
-  return [object.id];
+  if (!object) throw new Error(`no preview object ${target}`);
+  if (object.kind === "artifact") return { kind: "artifact", id: object.id };
+  if (object.kind === "workfile") {
+    return { kind: "workfile", id: object.id, path: object.path };
+  }
+  return {
+    kind: object.kind,
+    id: object.id,
+    dirPath: virtualSource(object.source).dirPath,
+  };
+}
+
+/**
+ * `publish_artifact` from the capability's own factory, loaded the way the
+ * turn's tool binder loads it; the services are never called.
+ */
+async function artifactTools(prepared: PreparedThreadTurn): Promise<{
+  tools: StructuredToolInterface[];
+  promptProviders: ArtifactToolRuntimePromptProvider[];
+}> {
+  const load = loadBuiltinCapabilityModule(
+    "@sourceweft/builtin-tool-publish-artifact",
+  );
+  if (!load) throw new Error("the publish-artifact capability is not built in");
+  const capability = (await load()) as {
+    createCapabilityAgentTools(input: unknown): {
+      tools: { tool: StructuredToolInterface }[];
+      promptProviders?: ArtifactToolRuntimePromptProvider[];
+    };
+  };
+  const never = async () => {
+    throw new Error("the on-screen evaluation never runs a tool");
+  };
+  const result = capability.createCapabilityAgentTools({
+    context: {
+      teamId: prepared.workspace.organizationId,
+      workspaceId: prepared.workspace.id,
+      threadId: prepared.thread.id,
+      userId: prepared.userId,
+      userMessageId: prepared.userMessage.id,
+      traceId: prepared.runTraceId,
+      runtimeTools: prepared.runtimeTools,
+      turnState: prepared.turnState,
+      isToolDenied: (name: string) => isToolDenied(prepared, name),
+      shouldBindAgentTool: (name: string) =>
+        shouldBindAgentTool({ prepared, toolName: name }),
+    },
+    services: {
+      artifacts: { publishArtifact: never },
+      storage: {},
+      filesystem: { readRaw: never },
+      sandbox: { downloadCurrentFile: never },
+      modelGateway: {},
+    },
+  });
+  const tools = result.tools.map((entry) => entry.tool);
+  if (!tools.some((bound) => bound.name === "publish_artifact")) {
+    throw new Error("publish_artifact was not bound");
+  }
+  return { tools, promptProviders: result.promptProviders ?? [] };
 }
 
 function sandboxTools(): StructuredToolInterface[] {
@@ -266,10 +341,16 @@ export async function assembleFirstRequest(
       : []),
   ];
 
+  // A page attached with the message reaches the model the production way.
+  const agentMessageContent = appendWebPagesToAgentContent(
+    evalCase.message,
+    createWebPageParts(evalCase.context.webPages ?? []),
+  );
+
   const prepared = createPreparedThreadTurn({
     thread: { id: `thread_eval_${evalCase.id}` },
     messageContent: evalCase.message,
-    agentMessageContent: evalCase.message,
+    agentMessageContent,
     selectedSourceIds: selectedIds,
     sourceIds,
     sourceScope: {
@@ -310,6 +391,9 @@ export async function assembleFirstRequest(
     citationRegistry: {} as never,
     searchEnabled: true,
   }) as unknown as StructuredToolInterface[];
+  const artifacts = await artifactTools(prepared);
+  const openArtifact =
+    viewing?.context.kind === "artifact" ? viewing.context : null;
   const tools: StructuredToolInterface[] = [
     ...webTools,
     ...createMemoryAgentTools(
@@ -318,6 +402,7 @@ export async function assembleFirstRequest(
     ),
     ...createChatHistoryAgentTools(owner),
     ...sandboxTools(),
+    ...artifacts.tools,
     ...(currentPageReadToolsForTurn(
       prepared,
       browserTurn,
@@ -326,6 +411,21 @@ export async function assembleFirstRequest(
 
   const runtimePrompt = buildAgentRuntimeContext({
     availableWebTools: webTools.map((webTool) => webTool.name),
+    availableArtifactTools: artifacts.tools.map((bound) => bound.name),
+    artifactToolRuntimePromptProviders: artifacts.promptProviders,
+    turnState: prepared.turnState,
+    runtimeTools: prepared.runtimeTools,
+    // Production lists the thread's recent ready artifacts; the open one is
+    // among them (the eval has no other).
+    publishedArtifacts: openArtifact
+      ? [
+          {
+            id: openArtifact.id,
+            title: openArtifact.title,
+            artifactType: openArtifact.type ?? "html",
+          },
+        ]
+      : [],
     toolRuntimePromptProviders: [
       () =>
         buildSandboxRuntimePrompt({
@@ -399,7 +499,7 @@ export async function assembleFirstRequest(
   });
 
   await agent.invoke(
-    { messages: [new HumanMessage(evalCase.message)] },
+    { messages: [new HumanMessage(agentMessageContent)] },
     { configurable: { thread_id: `on_screen_eval_${evalCase.id}` } },
   );
   const [messages] = model.requests;
