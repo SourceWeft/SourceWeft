@@ -3,7 +3,8 @@
 //! The plugin knows nothing about plans. The page asks it for products, starts a purchase
 //! with the account token the backend issued, and sends every signed transaction it gets to
 //! the backend, which verifies it with Apple. A transaction is finished only when the page
-//! asks, after the backend has answered; until then StoreKit keeps returning it from
+//! asks, after the backend has confirmed that it applied or stored it, never after an error;
+//! until then StoreKit keeps returning it from
 //! `unfinished`, so a purchase interrupted by a crash or a lost connection is picked up again.
 //! There is no event channel: the page calls `unfinished` at launch and when the app returns
 //! to the foreground. On every other platform each command reports that it is unavailable.
@@ -184,8 +185,9 @@ impl Serialize for Error {
 #[cfg(target_os = "ios")]
 struct StorePurchases<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
-/// Runs one Swift method of the plugin.
-fn run<R: Runtime, T: DeserializeOwned>(
+/// Runs one Swift method of the plugin. Without blocking a runtime thread: Apple's sheets can
+/// stay open for as long as the person likes.
+async fn run<R: Runtime, T: DeserializeOwned>(
     app: &AppHandle<R>,
     method: &str,
     payload: impl Serialize,
@@ -195,7 +197,8 @@ fn run<R: Runtime, T: DeserializeOwned>(
         use tauri::Manager;
         app.state::<StorePurchases<R>>()
             .0
-            .run_mobile_plugin(method, payload)
+            .run_mobile_plugin_async(method, payload)
+            .await
             .map_err(Into::into)
     }
     #[cfg(not(target_os = "ios"))]
@@ -214,7 +217,7 @@ async fn products<R: Runtime>(
     app: AppHandle<R>,
     payload: ProductsRequest,
 ) -> Result<ProductsResponse, Error> {
-    run(&app, "products", payload)
+    run(&app, "products", payload).await
 }
 
 #[command]
@@ -222,12 +225,12 @@ async fn purchase<R: Runtime>(
     app: AppHandle<R>,
     payload: PurchaseRequest,
 ) -> Result<PurchaseResponse, Error> {
-    run(&app, "purchase", payload)
+    run(&app, "purchase", payload).await
 }
 
 #[command]
 async fn unfinished<R: Runtime>(app: AppHandle<R>) -> Result<TransactionsResponse, Error> {
-    run(&app, "unfinished", Empty {})
+    run(&app, "unfinished", Empty {}).await
 }
 
 #[command]
@@ -235,20 +238,23 @@ async fn finish<R: Runtime>(
     app: AppHandle<R>,
     payload: FinishRequest,
 ) -> Result<FinishResponse, Error> {
-    run(&app, "finish", payload)
+    run(&app, "finish", payload).await
 }
 
 /// Asks the App Store for the Apple ID's purchases. It may ask for the Apple ID password, so
 /// call it only when the person taps Restore purchases.
 #[command]
 async fn restore<R: Runtime>(app: AppHandle<R>) -> Result<RestoreResponse, Error> {
-    run(&app, "restore", Empty {})
+    run(&app, "restore", Empty {}).await
 }
 
-/// Shows Apple's own subscription management sheet and returns when it closes.
+/// Shows Apple's own subscription management sheet and returns when it closes, also when the
+/// person cancels it.
 #[command]
 async fn manage_subscriptions<R: Runtime>(app: AppHandle<R>) -> Result<(), Error> {
-    run::<R, Empty>(&app, "manageSubscriptions", Empty {}).map(|_| ())
+    run::<R, Empty>(&app, "manageSubscriptions", Empty {})
+        .await
+        .map(|_| ())
 }
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("store-purchases")

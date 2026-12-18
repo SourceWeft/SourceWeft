@@ -336,7 +336,8 @@ must check for it: an older build without it sells nothing, as described above.
 | `manage_subscriptions` | Apple's subscription sheet |
 
 The page sends every signed transaction to the server and finishes it only once
-the server has answered. Until then StoreKit keeps it, so a purchase cut short by
+the server confirms that it applied or stored it, never after an error. Until
+then StoreKit keeps it, so a purchase cut short by
 a crash or a lost connection comes back from `unfinished`. There are no native
 events: call `unfinished` at launch and whenever the app returns to the
 foreground.

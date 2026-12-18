@@ -176,7 +176,11 @@ class StorePurchasesPlugin: Plugin {
       guard let scene = self?.manager.viewController?.view.window?.windowScene else {
         throw StoreFailure(message: "The app has no window to show this in", code: "unavailable")
       }
-      try await AppStore.showManageSubscriptions(in: scene)
+      do {
+        try await AppStore.showManageSubscriptions(in: scene)
+      } catch StoreKitError.userCancelled {
+        // Closing Apple's sheet or its password prompt is not a failure.
+      }
       return Closed()
     }
   }
