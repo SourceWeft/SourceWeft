@@ -5,13 +5,16 @@ import { resolveAgentToolHostInvocationSignal } from "@sourceweft/contracts/agen
 import { tool } from "langchain";
 import { afterEach, test, vi } from "vitest";
 import { z } from "zod";
+import { STALE_ACTIVE_RUN_TIMEOUT_MS } from "../../durable";
 import {
   AGENT_TOOL_EXECUTION_TIMEOUT_CODE,
+  AGENT_TOOL_TERMINATION_GRACE_MS,
   AGENT_TOOL_TERMINATION_UNKNOWN_CODE,
   AgentToolExecutionTimeoutError,
   AgentToolTerminationUnknownError,
   createSourceWeftToolExecutionTimeoutMiddleware,
   isAgentToolExecutionTimeoutReason,
+  SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS,
 } from "./tool-execution-timeout";
 import { currentSourceWeftToolInvocationSignal } from "./tool-call-context";
 
@@ -197,6 +200,80 @@ test("uses the 120s default for an undeclared tool and exposes a stable timeout 
     assert.equal(error.toolName, "test_tool");
     assert.equal(error, observedReason);
     assert.ok(isAgentToolExecutionTimeoutReason(error));
+    return true;
+  });
+});
+
+/** Runs a handler that only settles on abort, under the production resolver. */
+function invokeUntilAborted(toolName: string) {
+  const middleware = createSourceWeftToolExecutionTimeoutMiddleware({
+    terminationGraceMs: 1_000,
+  });
+  const observed: { reason?: unknown } = {};
+  const invocation = wrapToolCallHook(middleware)(
+    request({ toolName }),
+    async (next) => {
+      const signal = next.runtime.signal as AbortSignal;
+      await new Promise<void>((resolve) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            observed.reason = signal.reason;
+            resolve();
+          },
+          { once: true },
+        );
+      });
+      return result();
+    },
+  );
+  void invocation.catch(() => undefined);
+  return { invocation, observed };
+}
+
+test("a sub-agent delegation outlives the 120s default and is bounded by its own limit", async () => {
+  vi.useFakeTimers();
+  // deepagents' `task` runs a whole sub-agent, not one quick call (Issue #891).
+  const { invocation, observed } = invokeUntilAborted("task");
+
+  await flushMicrotasks();
+  await vi.advanceTimersByTimeAsync(120_000);
+  assert.equal(observed.reason, undefined);
+  await vi.advanceTimersByTimeAsync(
+    SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS - 120_000 - 1,
+  );
+  assert.equal(observed.reason, undefined);
+  await vi.advanceTimersByTimeAsync(1);
+
+  await assert.rejects(invocation, (error: unknown) => {
+    assert.ok(error instanceof AgentToolExecutionTimeoutError);
+    assert.equal(error.timeoutMs, SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS);
+    assert.equal(error.toolName, "task");
+    assert.equal(error, observed.reason);
+    return true;
+  });
+});
+
+test("a hung sub-agent delegation fails before the whole run is declared stale", () => {
+  assert.ok(
+    SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS + AGENT_TOOL_TERMINATION_GRACE_MS <
+      STALE_ACTIVE_RUN_TIMEOUT_MS,
+  );
+});
+
+test("another tool without a registry entry keeps the 120s default", async () => {
+  vi.useFakeTimers();
+  const { invocation, observed } = invokeUntilAborted("read_file");
+
+  await flushMicrotasks();
+  await vi.advanceTimersByTimeAsync(119_999);
+  assert.equal(observed.reason, undefined);
+  await vi.advanceTimersByTimeAsync(1);
+
+  await assert.rejects(invocation, (error: unknown) => {
+    assert.ok(error instanceof AgentToolExecutionTimeoutError);
+    assert.equal(error.timeoutMs, 120_000);
+    assert.equal(error.toolName, "read_file");
     return true;
   });
 });
