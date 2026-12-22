@@ -44,6 +44,7 @@ import {
   transportLabel,
 } from "../../../../lib/mcp-labels";
 import { mcpTemplateDescription } from "../../../../lib/mcp-template-description";
+import { shortSeoText } from "../../../../lib/seo-description";
 import { slugify } from "../../../../lib/slug";
 import { mcpToolParameters } from "../../../../lib/mcp-tool-parameters";
 
@@ -93,7 +94,7 @@ export function mcpCategoryLabel(
 }
 
 // Kept importable from here; they live in client-safe modules.
-export { mcpPath, runtimeLabel, transportLabel };
+export { mcpPath, runtimeLabel, shortSeoText, transportLabel };
 
 export function slugifyAnchor(value: string) {
   return slugify(value);
@@ -250,14 +251,6 @@ export function formatDate(value?: string | null) {
     month: "short",
     year: "numeric",
   }).format(new Date(value));
-}
-
-export function shortSeoText(value: string, maxLength = 180) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 export function mcpDetailSeoDescription(input: {

@@ -1443,6 +1443,15 @@ describe("public MCP detail page related servers", () => {
     expect(navLabels(html)).toContain("related");
   });
 
+  it("does not split an emoji at the 80-unit related summary boundary", async () => {
+    withCategory();
+    const prefix = "a".repeat(78);
+    market.listPublicMcp.mockResolvedValue({
+      items: [candidate("a/db", "Postgres MCP Server", `${prefix}🚀BC`)],
+    });
+    const html = await render();
+    expect(html).toContain(`${prefix}…</span>`);
+  });
 
   it("asks the market only for servers whose pages stay in search (#745)", async () => {
     withCategory();
