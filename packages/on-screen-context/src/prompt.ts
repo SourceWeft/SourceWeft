@@ -69,15 +69,23 @@ const SIDE_PANEL_NOT_IN_KB =
 
 /**
  * When to call `read_current_page`, and when not to. Grounded in Clark's
- * common ground: a bare deictic ("this", "here") resolves to the situation
- * both parties can see -- the page beside the panel -- not to a similarly
- * titled /kb source the user never named. Kept general: no example question,
- * so the judgement evaluation does not test its own examples.
+ * common ground: a bare deictic ("this", "here") resolves to what both
+ * parties can see -- the page beside the panel -- not to a similarly titled
+ * /kb source the user never named. When a preview is open in the web app as
+ * well, that preview is the nearer shared object (`viewingGuidance`), so it
+ * wins unless the user clearly means the web page. Kept general: no example
+ * question, so the judgement evaluation does not test its own examples.
  */
-const SIDE_PANEL_WHEN_TO_READ = [
-  'When the user points at something in front of them ("this", "these" or "here") and the conversation holds no clearer referent, they mean this page: call read_current_page first. A /kb source with a similar title does not change that, since the user did not name it; consult /kb afterwards if you still need it.',
-  "Do not read the page when the message already holds what you need (text to reply to or rewrite, the facts to write from, an attached page or selection), when the user names a /kb source, file or attachment, or when they ask about their own saved material.",
-];
+function sidePanelWhenToRead(previewOpen: boolean): string[] {
+  const kbNote =
+    "A /kb source with a similar title does not change that, since the user did not name it; consult /kb afterwards if you still need it.";
+  return [
+    previewOpen
+      ? `An item is also open in preview (<viewing_now>): a pointing word refers to it first. Call read_current_page first only when the user clearly means the web page rather than that item. ${kbNote}`
+      : `When the user points at something in front of them ("this", "these" or "here", in any language) and the conversation holds no clearer referent, they mean this page: call read_current_page first. ${kbNote}`,
+    "Do not read the page when the message already holds all you need (text to reply to or rewrite, the facts to write from, an attached page or selection), or when the question is only about a /kb source, file or attachment the user names, or about their own saved material. If they also point at something in front of them that the message does not hold, read the page as well.",
+  ];
+}
 
 /** What "this" means for an open item, and how to act on it truthfully. */
 function viewingGuidance(viewing: ViewingContext): string[] {
@@ -192,7 +200,7 @@ export function buildOnScreenPrompt(input: OnScreenPromptInput): string[] {
         ? [
             "The user is in the browser extension's side panel, beside a web page.",
             SIDE_PANEL_NOT_IN_KB,
-            ...SIDE_PANEL_WHEN_TO_READ,
+            ...sidePanelWhenToRead(viewing !== null),
             `It takes no url or tab choice. This turn it can read: ${readCapabilityList(sidePanel.canRead)}.`,
           ]
         : [

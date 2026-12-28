@@ -29,7 +29,7 @@ export const READ_CURRENT_PAGE_TOOL_DESCRIPTION = `Read the web page open beside
 want: "text" for the page text (a selection, if the user selected text), "tabs" for the tabs the user ticks in the side panel, "screenshot" for an image of the visible part. Ask only for what this turn allows (listed in <side_panel>).
 reason: one short sentence shown to the user, saying why you need the page.
 
-Call it first when the user points at what is in front of them and the conversation holds no clearer referent; a /kb source with a similar title is not this page. Do not call it when the message already holds what you need, or when the user names a /kb source, file or attachment.
+Call it first when the user points at what is in front of them (in any language) and there is no clearer referent in the conversation or open in the web app's preview; a /kb source with a similar title is not this page. Do not call it when the message already holds all you need, or when the question is only about a /kb source, file or attachment the user names, or about their own saved material; if they also point at something in front of them that the message does not hold, read the page as well.
 
 The user may decline, or the page may not be readable: you then get a status and a short note instead of content. Do not call it again for the same thing in this turn.`;
 

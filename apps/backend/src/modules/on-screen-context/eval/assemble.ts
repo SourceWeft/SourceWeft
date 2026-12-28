@@ -29,6 +29,9 @@
  *   and the open artifact in the thread's artifact manifest.
  * - A web page attached with the message (the side panel's manual "read"),
  *   appended by `createWebPageParts` + `appendWebPagesToAgentContent`.
+ * - A held-out case's earlier turns (`context.history`), sent as plain
+ *   user/assistant messages before the message, in place of the thread
+ *   history production loads from its checkpoint.
  *
  * Not bound (they need the capability registry's database records): tables,
  * study material, images, video, MCP, connectors, skills.
@@ -498,8 +501,13 @@ export async function assembleFirstRequest(
     checkpointer: new MemorySaver(),
   });
 
+  const history = (evalCase.context.history ?? []).map((turn) =>
+    turn.role === "user"
+      ? new HumanMessage(turn.text)
+      : new AIMessage(turn.text),
+  );
   await agent.invoke(
-    { messages: [new HumanMessage(agentMessageContent)] },
+    { messages: [...history, new HumanMessage(agentMessageContent)] },
     { configurable: { thread_id: `on_screen_eval_${evalCase.id}` } },
   );
   const [messages] = model.requests;

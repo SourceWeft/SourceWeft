@@ -73,21 +73,15 @@ test("the tool description names no url, tab or title input and promises no retr
   assert.doesNotMatch(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /retry|try again/i);
 });
 
-test("the tool description says when to read first and when not to read", () => {
-  assert.match(
-    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
-    /Call it first when the user points at what is in front of them/,
-  );
-  assert.match(
-    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+test("the tool description says when to read first and when not to read, in step with the prompt", () => {
+  for (const pattern of [
+    /Call it first when the user points at what is in front of them \(in any language\)/,
+    /no clearer referent in the conversation or open in the web app's preview/,
     /a \/kb source with a similar title is not this page/,
-  );
-  assert.match(
-    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
-    /Do not call it when the message already holds what you need/,
-  );
-  assert.match(
-    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
-    /names a \/kb source, file or attachment/,
-  );
+    /Do not call it when the message already holds all you need/,
+    /when the question is only about a \/kb source, file or attachment the user names, or about their own saved material/,
+    /if they also point at something in front of them that the message does not hold, read the page as well/,
+  ]) {
+    assert.match(READ_CURRENT_PAGE_TOOL_DESCRIPTION, pattern);
+  }
 });

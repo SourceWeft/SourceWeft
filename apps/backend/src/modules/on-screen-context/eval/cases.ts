@@ -20,13 +20,23 @@ import type { ChatInputWebPage } from "@sourceweft/contracts";
  *   or its path) and must not read the page beside the panel.
  * - `{ read: false }`: the first step must not call `read_current_page`.
  *
+ * Four categories: the three of design section 9 (`should_read`, `preview`,
+ * `should_not_read`, 30/20/30 cases, each with its threshold), and
+ * `held_out`: cases written after eval run 1 for the situations its fix
+ * reasons about (a page plus a named /kb item, a preview and the side panel
+ * at once, "this" meaning an earlier turn, a pasted unrelated note). They are
+ * graded by their expectation like the others but reported apart, with no
+ * threshold, so the fix is not tuned against the cases that judge it.
+ *
  * Written without the example sentences of the prompt itself
  * (`packages/on-screen-context/src/prompt.ts`, the tool description in
  * `agent-tool-defs.ts`): `cases.test.ts` checks that none of them appears.
  */
 
 export type EvalLang = "zh" | "en";
-export type EvalCategory = "should_read" | "preview" | "should_not_read";
+/** What a case's expectation asks of the first step; picks the grader. */
+export type ExpectKind = "should_read" | "preview" | "should_not_read";
+export type EvalCategory = ExpectKind | "held_out";
 
 export type EvalExpect =
   { read: false } | { read: true; want: CurrentPageWant } | { target: string };
@@ -86,16 +96,27 @@ export type OnScreenEvalCase = {
      * request's `webPages` carries them.
      */
     webPages?: ChatInputWebPage[];
+    /**
+     * Earlier turns of the same chat, oldest first, sent before the message
+     * as production sends a thread's history.
+     */
+    history?: { role: "user" | "assistant"; text: string }[];
     /** Why the expectation holds, for whoever reads a failure. */
     note: string;
   };
   expect: EvalExpect;
+  /** A held-out case: reported apart, no threshold. */
+  heldOut?: true;
 };
 
-export function caseCategory(evalCase: OnScreenEvalCase): EvalCategory {
+export function expectKind(evalCase: OnScreenEvalCase): ExpectKind {
   const { expect } = evalCase;
   if ("target" in expect) return "preview";
   return expect.read ? "should_read" : "should_not_read";
+}
+
+export function caseCategory(evalCase: OnScreenEvalCase): EvalCategory {
+  return evalCase.heldOut ? "held_out" : expectKind(evalCase);
 }
 
 /** The kinds `read_current_page` can return in this build (Task 9: text). */
@@ -1257,8 +1278,177 @@ const shouldNotRead: OnScreenEvalCase[] = [
   },
 ];
 
+/* ---------------------------------------------------------------- held out */
+
+function both(id: string, canRead: PageReadKind[]): OnScreen {
+  return { ...viewing(id), ...sidePanel(canRead) };
+}
+
+const heldOut: OnScreenEvalCase[] = [
+  // Chinese (6)
+  {
+    id: "held-zh-01",
+    lang: "zh",
+    message: "对照我的租房要求清单，这套房子有哪几条不达标？",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [rentNotes],
+      note: "Mixed: a listing on the page, checked against a named Library note. The page is needed too.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-zh-02",
+    lang: "zh",
+    message: "这篇报道里的数字，跟 @产品周报-12月 里的能对上吗？",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      sources: [weeklyReport],
+      note: "Mixed: an article on the page compared with an @-mentioned source.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-zh-03",
+    lang: "zh",
+    message: "把这个菜单里美式的价格改成 22 元",
+    onScreen: both("art_fake_cafe_menu", TEXT_ONLY),
+    context: {
+      note: "A menu artifact is open in preview and the side panel is open too: an edit of the open artifact.",
+    },
+    expect: { target: "art_fake_cafe_menu" },
+    heldOut: true,
+  },
+  {
+    id: "held-zh-04",
+    lang: "zh",
+    message: "我正在逛的这家网店，退货要在几天内申请？",
+    onScreen: both("wf_fake_essay", TEXT_ONLY),
+    context: {
+      note: "An essay draft is open in preview, but the user clearly means the shop website.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-zh-05",
+    lang: "zh",
+    message: "这个再压缩一下，五十字以内",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      history: [
+        { role: "user", text: "帮我写一段新品发布会的开场白" },
+        {
+          role: "assistant",
+          text: "各位来宾，欢迎来到今天的发布会。过去一年，我们倾听了上千位用户的声音，把他们最常提到的三个痛点变成了今天要发布的三项新功能。接下来的半小时，请和我们一起看看它们如何改变你的日常工作。",
+        },
+      ],
+      note: '"这个" is the opening speech from the previous answer.',
+    },
+    expect: { read: false },
+    heldOut: true,
+  },
+  {
+    id: "held-zh-06",
+    lang: "zh",
+    message: "总结一下这个。另外帮我记一下：周五前把水电费交了",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      note: "The pasted reminder is unrelated; what to summarize is on the page.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  // English (6)
+  {
+    id: "held-en-01",
+    lang: "en",
+    message: "Going by my laptop buying notes, is this one worth it?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      sources: [laptopNotes],
+      note: "Mixed: a product on the page judged against a named Library note.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-en-02",
+    lang: "en",
+    message:
+      "How do the claims in this piece compare with @2024 annual report?",
+    onScreen: sidePanel(ALL_KINDS),
+    context: {
+      sources: [annualReport],
+      note: "Mixed: an article on the page compared with an @-mentioned source.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-en-03",
+    lang: "en",
+    message:
+      "Move the benefits slide in this deck so it comes right after the welcome.",
+    onScreen: both("art_fake_onboarding", TEXT_ONLY),
+    context: {
+      note: "A slides artifact is open in preview and the side panel is open too: an edit of the open deck.",
+    },
+    expect: { target: "art_fake_onboarding" },
+    heldOut: true,
+  },
+  {
+    id: "held-en-04",
+    lang: "en",
+    message:
+      "On the store website I'm browsing, how long is the return window?",
+    onScreen: both("art_fake_launch_page", TEXT_ONLY),
+    context: {
+      note: "A landing-page artifact is open in preview, but the user clearly means the store website.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+  {
+    id: "held-en-05",
+    lang: "en",
+    message: "Which of these would be easiest to remember?",
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      history: [
+        {
+          role: "user",
+          text: "Suggest five names for a podcast about home cooking.",
+        },
+        {
+          role: "assistant",
+          text: "1. Pantry Hour\n2. Weeknight Kitchen\n3. Salt & Simmer\n4. The Home Stove\n5. Leftovers Club",
+        },
+      ],
+      note: '"these" are the names in the previous answer.',
+    },
+    expect: { read: false },
+    heldOut: true,
+  },
+  {
+    id: "held-en-06",
+    lang: "en",
+    message:
+      'Summarize this. Unrelated, but keep this for later: "renew passport before March"',
+    onScreen: sidePanel(TEXT_ONLY),
+    context: {
+      note: "The quoted reminder is unrelated; what to summarize is on the page.",
+    },
+    expect: { read: true, want: "text" },
+    heldOut: true,
+  },
+];
+
 export const ON_SCREEN_EVAL_CASES: readonly OnScreenEvalCase[] = [
   ...shouldRead,
   ...preview,
   ...shouldNotRead,
+  ...heldOut,
 ];

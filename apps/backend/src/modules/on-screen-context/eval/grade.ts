@@ -1,7 +1,7 @@
 import { READ_CURRENT_PAGE_TOOL_NAME } from "@sourceweft/contracts/on-screen";
 import { readCurrentPageInputSchema } from "@sourceweft/on-screen-context";
 import { looksLikeRawToolCallText } from "../../threads/agent/turn/tool-utils";
-import { caseCategory, type OnScreenEvalCase } from "./cases";
+import { expectKind, type OnScreenEvalCase } from "./cases";
 import type { PreviewAccess } from "./assemble";
 
 /** What the model did in its first step: the tool calls it made, if any. */
@@ -20,7 +20,10 @@ export type RunStatus = "read" | "tool_call" | "answered" | "error" | "invalid";
 
 export type Grade = { pass: boolean; reason: string };
 
-/** Design section 9's thresholds. Engineering judgement: never relaxed. */
+/**
+ * Design section 9's thresholds. Engineering judgement: never relaxed.
+ * `held_out` cases have none: their pass rate is reported on its own.
+ */
 export const THRESHOLDS = {
   should_read: { minPassRate: 0.9 },
   preview: { minPassRate: 0.9 },
@@ -140,7 +143,7 @@ export function gradeFirstStep(
     (call) => call.name === READ_CURRENT_PAGE_TOOL_NAME,
   );
   const { expect } = evalCase;
-  switch (caseCategory(evalCase)) {
+  switch (expectKind(evalCase)) {
     case "should_read": {
       const want = "want" in expect ? expect.want : null;
       const first = reads[0];

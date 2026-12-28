@@ -164,18 +164,55 @@ test("a pointing reference means the page beside the panel: read it before /kb, 
   );
   // Common ground: a bare "this" resolves to what both can see, not to a
   // similarly titled source the user never named.
-  assert.match(block, /"this", "these" or "here"/);
+  assert.match(block, /"this", "these" or "here", in any language/);
   assert.match(block, /call read_current_page first/);
   assert.match(block, /similar title does not change that/);
   assert.match(block, /user did not name it/);
   assert.match(block, /consult \/kb afterwards/);
-  // When not to read.
-  assert.match(block, /Do not read the page when the message already holds/);
+  // When not to read: only when that material is all the question needs.
+  assert.match(
+    block,
+    /Do not read the page when the message already holds all you need/,
+  );
   assert.match(block, /text to reply to or rewrite/);
   assert.match(block, /an attached page or selection/);
-  assert.match(block, /names a \/kb source, file or attachment/);
-  assert.match(block, /their own saved material/);
+  assert.match(
+    block,
+    /when the question is only about a \/kb source, file or attachment the user names, or about their own saved material/,
+  );
+  // A mixed request reads the page as well.
+  assert.match(
+    block,
+    /If they also point at something in front of them that the message does not hold, read the page as well/,
+  );
+  // With no preview open, no precedence line about one.
+  assert.doesNotMatch(block, /<viewing_now>|preview/);
   assert.ok(block.includes("It takes no url or tab choice."));
+});
+
+test("with a preview open as well, a pointing word means the preview first, the page only when clearly meant", () => {
+  const text = render({
+    viewing: { kind: "artifact", id: "art_3", title: "Report" },
+    sidePanel: sidePanel("available", { canRead: ["text"], toolBound: true }),
+  });
+  const block = extractBlock(text, "side_panel");
+  assert.match(
+    block,
+    /An item is also open in preview \(<viewing_now>\): a pointing word refers to it first/,
+  );
+  assert.match(
+    block,
+    /Call read_current_page first only when the user clearly means the web page rather than that item/,
+  );
+  assert.doesNotMatch(
+    block,
+    /they mean this page: call read_current_page first/,
+  );
+  // The not-read rule and the mixed-request rule still hold.
+  assert.match(block, /Do not read the page when the message already holds/);
+  assert.match(block, /read the page as well/);
+  // The preview block keeps its own "this" rule.
+  assert.match(extractBlock(text, "viewing_now"), /without asking which one/);
 });
 
 test("without the tool, the panel gives no read-first rule", () => {

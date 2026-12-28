@@ -6,7 +6,7 @@
  *
  *   pnpm --filter @sourceweft/backend exec tsx -r dotenv/config \
  *     scripts/eval-on-screen.ts --out <file.json> \
- *     [--only should_read|preview|should_not_read ...] [--want text ...] \
+ *     [--only should_read|preview|should_not_read|held_out ...] [--want text ...] \
  *     [--runs 3] [--concurrency 4] [--price-in <usd per M>] [--price-out <usd per M>]
  *
  *   --dry-run builds every prompt and prints the call count, the input tokens
@@ -41,7 +41,12 @@ import { parseArgs } from "node:util";
 import type { BaseMessage } from "@langchain/core/messages";
 import type { CurrentPageWant } from "@sourceweft/contracts/on-screen";
 
-const CATEGORIES = ["should_read", "preview", "should_not_read"] as const;
+const CATEGORIES = [
+  "should_read",
+  "preview",
+  "should_not_read",
+  "held_out",
+] as const;
 type Category = (typeof CATEGORIES)[number];
 const WANTS = ["text", "screenshot", "tabs"] as const;
 
@@ -64,9 +69,10 @@ const DEFAULT_PRICE = { input: 0.098, output: 0.294, cacheRead: 0.0029 };
 function usage(message?: string): never {
   if (message) console.error(message);
   console.error(`usage: tsx -r dotenv/config scripts/eval-on-screen.ts (--dry-run | --out <file.json>)
-  [--only should_read|preview|should_not_read]...   categories to run (default all)
-  [--want text|screenshot|tabs]...                   keep only should_read cases expecting these wants
-                                                     (other categories are unaffected)
+  [--only should_read|preview|should_not_read|held_out]... categories to run (default all)
+  [--want text|screenshot|tabs]...                   of the cases expecting a page read (should_read and
+                                                     held_out), keep those expecting these wants;
+                                                     other cases are unaffected
   [--runs N]                                         runs per case (default 3)
   [--concurrency N]                                  model calls in flight at once (default ${DEFAULT_CONCURRENCY})
                                                      (this script never retries a failed call)
@@ -162,7 +168,12 @@ async function main() {
   const options = parseOptions();
   // Production modules are loaded only here: they read the environment.
   const [
-    { ON_SCREEN_EVAL_CASES, WANTS_IMPLEMENTED_IN_THIS_PR, caseCategory },
+    {
+      ON_SCREEN_EVAL_CASES,
+      WANTS_IMPLEMENTED_IN_THIS_PR,
+      caseCategory,
+      expectKind,
+    },
     { assembleFirstRequest, messageText, previewAccess },
     { classifyReply, gradeFirstStep, MAX_UNGRADABLE_RATE, THRESHOLDS },
     { estimateTokens },
@@ -226,8 +237,8 @@ async function main() {
   const runnable = assembled.filter((item) => item.offered);
   const skipped = assembled.filter((item) => !item.offered);
   const calls = runnable.length * options.runs;
-  const expectedOutput = (category: Category) =>
-    category === "should_not_read" ? OUTPUT_TOKEN_CAP : TOOL_CALL_OUTPUT_TOKENS;
+  const expectedOutput = (kind: ReturnType<typeof expectKind>) =>
+    kind === "should_not_read" ? OUTPUT_TOKEN_CAP : TOOL_CALL_OUTPUT_TOKENS;
   const totals = runnable.reduce(
     (sum, item) => ({
       input: sum.input + item.inputTokens * options.runs,
@@ -236,7 +247,7 @@ async function main() {
       cachedInput: sum.cachedInput + item.systemTokens * (options.runs - 1),
       expectedOutput:
         sum.expectedOutput +
-        expectedOutput(caseCategory(item.evalCase)) * options.runs,
+        expectedOutput(expectKind(item.evalCase)) * options.runs,
       worstOutput: sum.worstOutput + OUTPUT_TOKEN_CAP * options.runs,
     }),
     { input: 0, cachedInput: 0, expectedOutput: 0, worstOutput: 0 },
@@ -433,6 +444,18 @@ async function main() {
     let verdict: string;
     if (graded.length === 0) {
       verdict = "no graded run";
+    } else if (category === "held_out") {
+      const byKind = (["should_read", "preview", "should_not_read"] as const)
+        .map((kind) => {
+          const kindRows = graded.filter(
+            (record) => expectKind(byId.get(record.caseId)!) === kind,
+          );
+          return kindRows.length === 0
+            ? null
+            : `${kind} ${kindRows.filter((record) => record.pass).length}/${kindRows.length}`;
+        })
+        .filter((part) => part !== null);
+      verdict = `pass ${((passed / graded.length) * 100).toFixed(1)}% (held out, no threshold; ${byKind.join(", ")})`;
     } else if (category === "should_not_read") {
       const rate = failed / graded.length;
       verdict = `wrong reads ${(rate * 100).toFixed(1)}% (threshold <= ${THRESHOLDS.should_not_read.maxWrongReadRate * 100}%) ${rate <= THRESHOLDS.should_not_read.maxWrongReadRate ? "PASS" : "FAIL"}`;

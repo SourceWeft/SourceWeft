@@ -48,6 +48,22 @@ describe("on-screen evaluation assembly (no model, no database)", () => {
     expect(system).toContain('id="art_fake_launch_page"');
   });
 
+  it("sends a held-out case's earlier turns before the message", async () => {
+    const request = await assembleFirstRequest(byId("held-en-05"));
+    const texts = request.messages.slice(1).map(messageText);
+    expect(texts.at(-3)).toContain("podcast about home cooking");
+    expect(texts.at(-2)).toContain("Pantry Hour");
+    expect(texts.at(-1)).toBe("Which of these would be easiest to remember?");
+  });
+
+  it("with a preview and the side panel, binds read_current_page and puts the preview first", async () => {
+    const request = await assembleFirstRequest(byId("held-en-03"));
+    const system = messageText(request.messages[0]!);
+    expect(toolNames(request)).toContain("read_current_page");
+    expect(system).toContain('id="art_fake_onboarding"');
+    expect(system).toContain("a pointing word refers to it first");
+  });
+
   it("puts an attached page in the message the production way", async () => {
     const request = await assembleFirstRequest(byId("noread-en-09"));
     const human = messageText(request.messages.at(-1)!);

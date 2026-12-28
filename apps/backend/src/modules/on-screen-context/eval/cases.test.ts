@@ -16,6 +16,7 @@ import {
   TOOL_DESCRIPTION_PHRASES,
   TOOL_DESCRIPTION_PHRASES_ZH,
   caseCategory,
+  expectKind,
   type EvalCategory,
 } from "./cases";
 import { classifyReply, gradeFirstStep } from "./grade";
@@ -33,19 +34,51 @@ function count(category: EvalCategory, lang?: "zh" | "en") {
 const byId = (id: string) => cases.find((evalCase) => evalCase.id === id)!;
 
 describe("on-screen judgement cases (#793, design section 9)", () => {
-  it("has 30 should-read, 20 preview and 30 should-not-read cases, half in each language", () => {
-    expect(cases).toHaveLength(80);
+  it("has 30 should-read, 20 preview and 30 should-not-read cases, plus 12 held out, half in each language", () => {
+    expect(cases).toHaveLength(92);
     expect(count("should_read")).toBe(30);
     expect(count("preview")).toBe(20);
     expect(count("should_not_read")).toBe(30);
+    expect(count("held_out")).toBe(12);
     for (const category of [
       "should_read",
       "preview",
       "should_not_read",
+      "held_out",
     ] as const) {
       expect(count(category, "zh")).toBe(count(category, "en"));
     }
-    expect(cases.filter((evalCase) => evalCase.lang === "zh")).toHaveLength(40);
+    expect(cases.filter((evalCase) => evalCase.lang === "zh")).toHaveLength(46);
+  });
+
+  it("held-out cases cover mixed references, preview plus panel both ways, an earlier turn and a pasted unrelated note", () => {
+    const held = cases.filter(
+      (evalCase) => caseCategory(evalCase) === "held_out",
+    );
+    for (const evalCase of held) {
+      expect(evalCase.onScreen.sidePanel, evalCase.id).toBeDefined();
+    }
+    const reads = held.filter((c) => expectKind(c) === "should_read");
+    // A page plus a named or @-mentioned /kb item: read.
+    expect(
+      reads.filter((c) => (c.context.sources?.length ?? 0) > 0).length,
+    ).toBeGreaterThanOrEqual(4);
+    // Preview and side panel both present: the preview when "this" means it...
+    expect(
+      held.filter((c) => expectKind(c) === "preview" && c.onScreen.viewing)
+        .length,
+    ).toBeGreaterThanOrEqual(2);
+    // ...and a read when the web page is clearly meant.
+    expect(
+      reads.filter((c) => c.onScreen.viewing).length,
+    ).toBeGreaterThanOrEqual(2);
+    // "this" is an earlier turn: no read.
+    const earlier = held.filter((c) => (c.context.history?.length ?? 0) > 0);
+    expect(earlier.length).toBeGreaterThanOrEqual(2);
+    for (const evalCase of earlier) {
+      expect(expectKind(evalCase), evalCase.id).toBe("should_not_read");
+      expect(evalCase.context.history!.at(-1)!.role).toBe("assistant");
+    }
   });
 
   it("every case parses: unique ids, a valid onScreen, a valid want, a resolvable preview, valid attached pages", () => {
@@ -58,7 +91,7 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
         expect(chatInputWebPageSchema.safeParse(page).success).toBe(true);
       }
       const { expect: expectation, onScreen } = evalCase;
-      switch (caseCategory(evalCase)) {
+      switch (expectKind(evalCase)) {
         case "should_read":
           expect(onScreen.sidePanel).toBeDefined();
           expect(CURRENT_PAGE_WANT_KINDS).toContain(
@@ -72,6 +105,7 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
           const target = "target" in expectation ? expectation.target : "";
           const object = PREVIEW_OBJECTS[target];
           expect(object, evalCase.id).toBeDefined();
+          // A preview case may also have the side panel open (held out).
           expect(onScreen.viewing).toEqual({
             kind: object!.kind,
             id: object!.id,
@@ -168,22 +202,34 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
     }
   });
 
-  it("shares no three-word run with the side-panel prompt or the tool description", () => {
+  it("shares no three-word run (English) or four-character run (Chinese) with the side-panel prompt or the tool description", () => {
     const promptText = [
-      ...buildOnScreenPrompt({
-        viewing: null,
-        sidePanel: { canRead: ["text"], toolBound: true, browser: "selected" },
-      }),
-      ...buildOnScreenPrompt({
-        viewing: null,
-        sidePanel: {
-          canRead: ["text"],
-          toolBound: false,
-          browser: "available",
-        },
-      }),
+      ...[null, { kind: "artifact" as const, id: "a", title: "t" }].flatMap(
+        (viewing) =>
+          [true, false].flatMap((toolBound) =>
+            buildOnScreenPrompt({
+              viewing,
+              sidePanel: { canRead: ["text"], toolBound, browser: "selected" },
+            }),
+          ),
+      ),
       READ_CURRENT_PAGE_TOOL_DESCRIPTION,
     ].join("\n");
+    // The prompt is English, so the Chinese check passes trivially today; it
+    // guards a future Chinese line. Chinese renderings of the English
+    // wording are covered by TOOL_DESCRIPTION_PHRASES_ZH above.
+    const hanRuns = (text: string) =>
+      [...text.matchAll(/\p{Script=Han}{4,}/gu)].flatMap(([run]) =>
+        Array.from({ length: run.length - 3 }, (_, index) =>
+          run.slice(index, index + 4),
+        ),
+      );
+    for (const evalCase of cases) {
+      const shared = hanRuns(evalCase.message).filter((run) =>
+        promptText.includes(run),
+      );
+      expect(shared, evalCase.id).toEqual([]);
+    }
     const words = (text: string) =>
       text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
     const runs = (list: string[]) =>
@@ -224,6 +270,41 @@ describe("grading the first step", () => {
     expect(gradeFirstStep(evalCase, { toolCalls: [], text: "hi" }).pass).toBe(
       false,
     );
+  });
+
+  it("held out: graded by its expectation with the same graders", () => {
+    const readCase = byId("held-en-01");
+    expect(
+      gradeFirstStep(readCase, read({ want: "text", reason: "r" })).pass,
+    ).toBe(true);
+    const noRead = byId("held-en-05");
+    expect(
+      gradeFirstStep(noRead, read({ want: "text", reason: "r" })).pass,
+    ).toBe(false);
+    expect(gradeFirstStep(noRead, { toolCalls: [], text: "Hi" }).pass).toBe(
+      true,
+    );
+    const previewCase = byId("held-en-03");
+    const access = { kind: "artifact" as const, id: "art_fake_onboarding" };
+    expect(
+      gradeFirstStep(previewCase, read({ want: "text", reason: "r" }), access)
+        .pass,
+    ).toBe(false);
+    expect(
+      gradeFirstStep(
+        previewCase,
+        {
+          toolCalls: [
+            {
+              name: "publish_artifact",
+              args: { republishArtifactId: "art_fake_onboarding" },
+            },
+          ],
+          text: "",
+        },
+        access,
+      ).pass,
+    ).toBe(true);
   });
 
   it("should not read: any read is a wrong read", () => {
