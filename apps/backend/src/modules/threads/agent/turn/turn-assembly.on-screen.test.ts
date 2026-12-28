@@ -230,7 +230,7 @@ test("the side panel offers the browser picker only where this chat has one and 
   const ownTabs = "see only this chat's own tabs";
   const available = await promptFor({ viewing: null, sidePanel });
   // This eligible chat reads the page beside the panel with its own tool.
-  expect(available).toContain("Call read_current_page");
+  expect(available).toContain("call read_current_page first");
   expect(available).toContain("Browser for this chat");
   expect(available).not.toContain(ownTabs);
 
@@ -302,7 +302,8 @@ test("the prompt offers read_current_page with what it can read when the tool is
     viewing: null,
     sidePanel: { version: 1, canRead: ["text", "tabs"] },
   });
-  expect(prompt).toContain("Call read_current_page");
+  expect(prompt).toContain("call read_current_page first");
+  expect(prompt).toContain("Do not read the page when");
   expect(prompt).toContain("This turn it can read: text, tabs.");
 });
 

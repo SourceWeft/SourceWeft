@@ -7,7 +7,7 @@
  *   pnpm --filter @sourceweft/backend exec tsx -r dotenv/config \
  *     scripts/eval-on-screen.ts --out <file.json> \
  *     [--only should_read|preview|should_not_read ...] [--want text ...] \
- *     [--runs 3] [--price-in <usd per M>] [--price-out <usd per M>]
+ *     [--runs 3] [--concurrency 4] [--price-in <usd per M>] [--price-out <usd per M>]
  *
  *   --dry-run builds every prompt and prints the call count, the input tokens
  *   of each call and the cost estimate. It makes no model call and needs no
@@ -49,7 +49,8 @@ const WANTS = ["text", "screenshot", "tabs"] as const;
 const OUTPUT_TOKEN_CAP = 512;
 /** Expected output of a first step that is a tool call (call + reason). */
 const TOOL_CALL_OUTPUT_TOKENS = 100;
-const CONCURRENCY = 4;
+/** Calls in flight at once; `--concurrency` overrides it. */
+const DEFAULT_CONCURRENCY = 4;
 /** A call still unanswered after this is an `error` run, not a hang. */
 const CALL_TIMEOUT_MS = 90_000;
 
@@ -67,6 +68,8 @@ function usage(message?: string): never {
   [--want text|screenshot|tabs]...                   keep only should_read cases expecting these wants
                                                      (other categories are unaffected)
   [--runs N]                                         runs per case (default 3)
+  [--concurrency N]                                  model calls in flight at once (default ${DEFAULT_CONCURRENCY})
+                                                     (this script never retries a failed call)
   [--price-in <usd per M>] [--price-out <usd per M>] override the default DeepInfra price`);
   process.exit(2);
 }
@@ -77,6 +80,7 @@ type Options = {
   only: Category[];
   wants: CurrentPageWant[];
   runs: number;
+  concurrency: number;
   price: { input: number; output: number; cacheRead: number };
   priceOverridden: boolean;
 };
@@ -89,6 +93,7 @@ function parseOptions(): Options {
       only: { type: "string", multiple: true },
       want: { type: "string", multiple: true },
       runs: { type: "string", default: "3" },
+      concurrency: { type: "string", default: String(DEFAULT_CONCURRENCY) },
       "price-in": { type: "string" },
       "price-out": { type: "string" },
     },
@@ -108,6 +113,10 @@ function parseOptions(): Options {
   });
   const runs = Number(values.runs);
   if (!Number.isSafeInteger(runs) || runs < 1) usage("--runs must be >= 1");
+  const concurrency = Number(values.concurrency);
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    usage("--concurrency must be >= 1");
+  }
   const price = (name: string, value: string | undefined, fallback: number) => {
     if (value === undefined) return fallback;
     const parsed = Number(value);
@@ -121,6 +130,7 @@ function parseOptions(): Options {
     only,
     wants,
     runs,
+    concurrency,
     price: {
       input: price("price-in", values["price-in"], DEFAULT_PRICE.input),
       output: price("price-out", values["price-out"], DEFAULT_PRICE.output),
@@ -265,7 +275,9 @@ async function main() {
   console.log(
     `should_read: ${shouldReadTested}/${totalShouldRead} cases tested, screenshot not tested`,
   );
-  console.log(`Runs per case: ${options.runs}; model calls: ${calls}`);
+  console.log(
+    `Runs per case: ${options.runs}; model calls: ${calls}; concurrency ${options.concurrency}`,
+  );
   if (inputs.length > 0) {
     console.log(
       `Input tokens per call: min ${Math.min(...inputs)}, max ${Math.max(...inputs)}, mean ${Math.round(inputs.reduce((a, b) => a + b, 0) / inputs.length)}`,
@@ -392,7 +404,9 @@ async function main() {
       process.stdout.write(".");
     }
   }
-  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  await Promise.all(
+    Array.from({ length: options.concurrency }, () => worker()),
+  );
   console.log("");
 
   const byId = new Map(
@@ -489,6 +503,7 @@ async function main() {
           only: options.only,
           wants: options.wants,
           runs: options.runs,
+          concurrency: options.concurrency,
         },
         wantsImplementedInThisPr: WANTS_IMPLEMENTED_IN_THIS_PR,
         skipped: skipped.map((item) => item.evalCase.id),

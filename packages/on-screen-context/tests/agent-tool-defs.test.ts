@@ -72,3 +72,22 @@ test("the tool description names no url, tab or title input and promises no retr
   assert.match(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /no url/i);
   assert.doesNotMatch(READ_CURRENT_PAGE_TOOL_DESCRIPTION, /retry|try again/i);
 });
+
+test("the tool description says when to read first and when not to read", () => {
+  assert.match(
+    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+    /Call it first when the user points at what is in front of them/,
+  );
+  assert.match(
+    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+    /a \/kb source with a similar title is not this page/,
+  );
+  assert.match(
+    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+    /Do not call it when the message already holds what you need/,
+  );
+  assert.match(
+    READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+    /names a \/kb source, file or attachment/,
+  );
+});

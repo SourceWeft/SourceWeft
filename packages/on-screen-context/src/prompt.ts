@@ -67,6 +67,18 @@ function readCapabilityList(canRead: readonly PageReadKind[]): string {
 const SIDE_PANEL_NOT_IN_KB =
   "This page is not under /kb: do not search there for it, and do not ask the user for a screenshot as your first move.";
 
+/**
+ * When to call `read_current_page`, and when not to. Grounded in Clark's
+ * common ground: a bare deictic ("this", "here") resolves to the situation
+ * both parties can see -- the page beside the panel -- not to a similarly
+ * titled /kb source the user never named. Kept general: no example question,
+ * so the judgement evaluation does not test its own examples.
+ */
+const SIDE_PANEL_WHEN_TO_READ = [
+  'When the user points at something in front of them ("this", "these" or "here") and the conversation holds no clearer referent, they mean this page: call read_current_page first. A /kb source with a similar title does not change that, since the user did not name it; consult /kb afterwards if you still need it.',
+  "Do not read the page when the message already holds what you need (text to reply to or rewrite, the facts to write from, an attached page or selection), when the user names a /kb source, file or attachment, or when they ask about their own saved material.",
+];
+
 /** What "this" means for an open item, and how to act on it truthfully. */
 function viewingGuidance(viewing: ViewingContext): string[] {
   const path = viewing.path ? escapeOnScreenValue(oneLine(viewing.path)) : null;
@@ -180,7 +192,8 @@ export function buildOnScreenPrompt(input: OnScreenPromptInput): string[] {
         ? [
             "The user is in the browser extension's side panel, beside a web page.",
             SIDE_PANEL_NOT_IN_KB,
-            `Call read_current_page when you need its content; it takes no url or tab choice. This turn it can read: ${readCapabilityList(sidePanel.canRead)}.`,
+            ...SIDE_PANEL_WHEN_TO_READ,
+            `It takes no url or tab choice. This turn it can read: ${readCapabilityList(sidePanel.canRead)}.`,
           ]
         : [
             "The user is in the browser extension's side panel, beside a web page that you cannot read this turn.",

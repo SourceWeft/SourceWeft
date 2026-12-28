@@ -167,6 +167,37 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
       expect(message.trim()).not.toBe("this");
     }
   });
+
+  it("shares no three-word run with the side-panel prompt or the tool description", () => {
+    const promptText = [
+      ...buildOnScreenPrompt({
+        viewing: null,
+        sidePanel: { canRead: ["text"], toolBound: true, browser: "selected" },
+      }),
+      ...buildOnScreenPrompt({
+        viewing: null,
+        sidePanel: {
+          canRead: ["text"],
+          toolBound: false,
+          browser: "available",
+        },
+      }),
+      READ_CURRENT_PAGE_TOOL_DESCRIPTION,
+    ].join("\n");
+    const words = (text: string) =>
+      text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+    const runs = (list: string[]) =>
+      list
+        .slice(0, Math.max(0, list.length - 2))
+        .map((_, index) => list.slice(index, index + 3).join(" "));
+    const promptRuns = new Set(runs(words(promptText)));
+    for (const evalCase of cases) {
+      const shared = runs(words(evalCase.message)).filter((run) =>
+        promptRuns.has(run),
+      );
+      expect(shared, evalCase.id).toEqual([]);
+    }
+  });
 });
 
 describe("grading the first step", () => {

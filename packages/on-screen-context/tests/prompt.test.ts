@@ -155,6 +155,37 @@ test("names the tool when it can read the page", () => {
   assert.ok(!block.includes("cannot read this turn"));
 });
 
+test("a pointing reference means the page beside the panel: read it before /kb, and say when not to read", () => {
+  const block = extractBlock(
+    render({
+      sidePanel: sidePanel("available", { canRead: ["text"], toolBound: true }),
+    }),
+    "side_panel",
+  );
+  // Common ground: a bare "this" resolves to what both can see, not to a
+  // similarly titled source the user never named.
+  assert.match(block, /"this", "these" or "here"/);
+  assert.match(block, /call read_current_page first/);
+  assert.match(block, /similar title does not change that/);
+  assert.match(block, /user did not name it/);
+  assert.match(block, /consult \/kb afterwards/);
+  // When not to read.
+  assert.match(block, /Do not read the page when the message already holds/);
+  assert.match(block, /text to reply to or rewrite/);
+  assert.match(block, /an attached page or selection/);
+  assert.match(block, /names a \/kb source, file or attachment/);
+  assert.match(block, /their own saved material/);
+  assert.ok(block.includes("It takes no url or tab choice."));
+});
+
+test("without the tool, the panel gives no read-first rule", () => {
+  const block = extractBlock(
+    render({ sidePanel: sidePanel("available") }),
+    "side_panel",
+  );
+  assert.doesNotMatch(block, /read_current_page first|Do not read the page/);
+});
+
 for (const toolBound of [true, false]) {
   test(`side panel forbids /kb and a screenshot-first ask when toolBound is ${toolBound}`, () => {
     const block = extractBlock(
