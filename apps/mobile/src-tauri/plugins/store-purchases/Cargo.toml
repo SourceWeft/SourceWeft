@@ -1,0 +1,19 @@
+[package]
+name = "tauri-plugin-store-purchases"
+version = "0.1.0"
+description = "App Store purchases (StoreKit 2) for the SourceWeft iOS app"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+links = "tauri-plugin-store-purchases"
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

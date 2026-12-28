@@ -114,6 +114,7 @@
     "@sourceweft/market-contracts": "workspace:*",
     "@sourceweft/market-sdk": "workspace:*",
     "@sourceweft/model-gateway": "workspace:*",
+    "@sourceweft/on-screen-context": "workspace:*",
     "@sourceweft/security-braces": "workspace:*",
     "@sourceweft/skill-format": "workspace:*",
     "@xmldom/xmldom": "0.8.15",

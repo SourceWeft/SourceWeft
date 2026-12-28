@@ -58,6 +58,10 @@ import {
   filesystemPermissionsForMounts,
 } from "../filesystem-capabilities";
 import { MountedAgentFilesystemBackend } from "@sourceweft/builtin-vfs";
+import type {
+  OnScreenPromptInput,
+  OnScreenSidePanelContext,
+} from "@sourceweft/on-screen-context";
 import {
   CompositeBackend,
   StateBackend,
@@ -615,6 +619,80 @@ export interface RuntimePromptContext {
   selectedSourcesOmitted: number;
 }
 
+/**
+ * What the person has open, ready for the prompt. An open source gets the /kb
+ * path the file tools list it under. The manifest has it only when the source
+ * is selected and nothing was omitted (an omitted folder changes the path);
+ * otherwise the tools' own full listing is read. A source in neither is
+ * described without a path.
+ */
+async function onScreenPromptInputForTurn(input: {
+  prepared: PreparedThreadTurn;
+  replaceTools: boolean;
+  visibleSources: VirtualFsSource[];
+  selectedSourcesOmitted: number;
+}): Promise<OnScreenPromptInput | null> {
+  const { prepared } = input;
+  if (!prepared.onScreen) return null;
+  const { viewing, sidePanel } = prepared.onScreen;
+
+  let path = viewing?.context.path;
+  let outsideSelection = false;
+  if (viewing?.sourceId) {
+    const selected = prepared.sourceScope.effectiveSourceIds;
+    const isSelected = selected.includes(viewing.sourceId);
+    outsideSelection = selected.length > 0 && !isSelected;
+    const listed =
+      isSelected && input.selectedSourcesOmitted === 0
+        ? input.visibleSources
+        : await listVirtualFsSources({
+            teamId: prepared.workspace.organizationId,
+            workspaceId: prepared.workspace.id,
+            sourceIds: prepared.sourceIds,
+          }).catch((error) => {
+            logger.warn("Failed to find the open source's path", {
+              kind: viewing.context.kind,
+              errorName: error instanceof Error ? error.name : typeof error,
+            });
+            return [] as VirtualFsSource[];
+          });
+    const source = listed.find((item) => item.sourceId === viewing.sourceId);
+    path = source?.filePath ?? source?.readmePath ?? undefined;
+  }
+
+  return {
+    viewing: viewing
+      ? {
+          ...viewing.context,
+          ...(path ? { path } : {}),
+          ...(outsideSelection ? { outsideSelection } : {}),
+        }
+      : null,
+    // No page-reading tool exists yet.
+    sidePanel: sidePanel
+      ? {
+          canRead: sidePanel.canRead,
+          toolBound: false,
+          browser: await browserForSidePanel(prepared, input.replaceTools),
+        }
+      : null,
+  };
+}
+
+async function browserForSidePanel(
+  prepared: PreparedThreadTurn,
+  replaceTools: boolean,
+): Promise<OnScreenSidePanelContext["browser"]> {
+  const { boundDeviceId, eligible } = await resolveBrowserTurn({
+    userId: prepared.userId,
+    thread: prepared.thread,
+    unattended: prepared.unattended === true,
+    replaceTools,
+  });
+  if (boundDeviceId !== null) return "selected";
+  return eligible ? "available" : "unavailable";
+}
+
 export async function buildRuntimePromptContext(
   input: RuntimePromptContextInput,
 ): Promise<RuntimePromptContext> {
@@ -627,18 +705,20 @@ export async function buildRuntimePromptContext(
     ? { webTools: [], artifactTools: [], mcpTools: [], promptProviders: [] }
     : toolCollection;
 
+  // The manifest is the selection; the on-screen block names the open source.
+  const selectedScopeSourceIds = prepared.sourceScope.effectiveSourceIds;
   const runtimeSourceReferences =
-    prepared.sourceIds.length > 0
+    selectedScopeSourceIds.length > 0
       ? await listVirtualFsSources({
           teamId: prepared.workspace.organizationId,
           workspaceId: prepared.workspace.id,
-          sourceIds: prepared.sourceIds,
+          sourceIds: selectedScopeSourceIds,
           limit: MAX_RUNTIME_SOURCE_REFERENCES + 1,
         }).catch((error) => {
           logger.warn("Failed to build selected source runtime manifest", {
             teamId: prepared.workspace.organizationId,
             workspaceId: prepared.workspace.id,
-            sourceCount: prepared.sourceIds.length,
+            sourceCount: selectedScopeSourceIds.length,
             error: error instanceof Error ? error.message : String(error),
           });
           return [] as VirtualFsSource[];
@@ -735,6 +815,12 @@ export async function buildRuntimePromptContext(
     selectedSourcesOmitted,
     publishedArtifacts,
     userMemories,
+    onScreen: await onScreenPromptInputForTurn({
+      prepared,
+      replaceTools,
+      visibleSources,
+      selectedSourcesOmitted,
+    }),
   });
 
   // A host-owned conversation's provider prompt says who is (not) present;

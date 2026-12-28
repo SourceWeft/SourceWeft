@@ -41,7 +41,7 @@ test("completed API result retains reasoning but excludes its internal fixed bas
   const run = {
     snapshotJson: {
       thread: { id: "thread" },
-      userMessage: { id: "user" },
+      userMessage: { id: "user", metadata: {} },
       assistantMessage: { id: "assistant", metadata },
     },
   } as unknown as Parameters<typeof getRunResult>[0];
@@ -50,6 +50,33 @@ test("completed API result retains reasoning but excludes its internal fixed bas
   assert.equal("reasoningWrite" in result.assistantMessage.metadata, false);
   assert.equal(metadata.reasoningWrite.base, "before");
 });
+
+test.each(["snapshot", "row"])(
+  "the run result leaves out what the sender had on screen (message from the %s)",
+  async (from) => {
+    const userMessage = {
+      id: "user",
+      role: "user",
+      metadata: {
+        sourceIds: ["source-1"],
+        onScreen: { viewing: { kind: "artifact", id: "private-artifact" } },
+      },
+    };
+    findMessageRecordMock.mockResolvedValue(null);
+    if (from === "row")
+      findMessageRecordMock.mockResolvedValueOnce(userMessage);
+    const run = {
+      userMessageId: "user",
+      snapshotJson: {
+        thread: { id: "thread" },
+        ...(from === "snapshot" ? { userMessage } : {}),
+        assistantMessage: { id: "assistant", metadata: {} },
+      },
+    } as unknown as Parameters<typeof getRunResult>[0];
+    const result = await getRunResult(run);
+    assert.deepEqual(result.userMessage.metadata, { sourceIds: ["source-1"] });
+  },
+);
 
 test("the run result reads the assistant message from its row, not the slim snapshot copy", async () => {
   const rowMetadata = {
@@ -70,7 +97,7 @@ test("the run result reads the assistant message from its row, not the slim snap
     assistantMessageId: "assistant",
     snapshotJson: {
       thread: { id: "thread" },
-      userMessage: { id: "user" },
+      userMessage: { id: "user", metadata: {} },
       assistantMessage: {
         id: "assistant",
         content: "partial",
@@ -116,7 +143,7 @@ test("the run result still reads retrieval from rows written before the single l
     assistantMessageId: "assistant",
     snapshotJson: {
       thread: { id: "thread" },
-      userMessage: { id: "user" },
+      userMessage: { id: "user", metadata: {} },
       citations: [{ id: "c1" }],
     },
   } as unknown as Parameters<typeof getRunResult>[0];

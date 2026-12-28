@@ -27,6 +27,33 @@ test("the skill catalog rule is present only when the catalog tools are bound", 
   assert.match(withCatalog, /Do NOT search for ordinary questions/);
 });
 
+test("the on-screen block is added after the turn's other context, only when something is open", () => {
+  assert.equal(
+    buildAgentRuntimeContext({ timezone: "UTC" }).includes("<on_screen>"),
+    false,
+  );
+
+  const prompt = buildAgentRuntimeContext({
+    timezone: "UTC",
+    availableWebTools: ["web_search"],
+    onScreen: {
+      viewing: {
+        kind: "artifact",
+        id: "artifact-1",
+        title: "Q3 table",
+        type: "table",
+      },
+      sidePanel: null,
+    },
+  });
+  assert.match(prompt, /kind="artifact" id="artifact-1" title="Q3 table"/);
+  assert.equal(prompt.includes("<side_panel>"), false);
+  assert.ok(
+    prompt.indexOf("<on_screen>") > prompt.indexOf("Available public web"),
+  );
+  assert.ok(prompt.endsWith("</on_screen>"));
+});
+
 describe("from runner.test.ts", () => {
   test("runtime prompt maps selected source mention labels to kb paths", () => {
     const prompt = buildAgentRuntimeContext({

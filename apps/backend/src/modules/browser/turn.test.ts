@@ -46,21 +46,21 @@ const boundState = state({
 
 describe("computeBrowserTurn eligibility", () => {
   it("no state (chat gone) binds nothing and is not a browser turn", () => {
-    expect(computeBrowserTurn(null, baseInput)).toEqual({
+    expect(computeBrowserTurn(null, baseInput)).toMatchObject({
       boundDeviceId: null,
       isBrowserTurn: false,
     });
   });
 
   it("no browser selected and never used: not bound, not a browser turn", () => {
-    expect(computeBrowserTurn(state(), baseInput)).toEqual({
+    expect(computeBrowserTurn(state(), baseInput)).toMatchObject({
       boundDeviceId: null,
       isBrowserTurn: false,
     });
   });
 
   it("creator's selected browser on a private top-level chat binds", () => {
-    expect(computeBrowserTurn(boundState, baseInput)).toEqual({
+    expect(computeBrowserTurn(boundState, baseInput)).toMatchObject({
       boundDeviceId: "device-1",
       isBrowserTurn: true,
     });
@@ -69,7 +69,7 @@ describe("computeBrowserTurn eligibility", () => {
   it("an unattended turn does not bind, but is still a browser turn", () => {
     expect(
       computeBrowserTurn(boundState, { ...baseInput, unattended: true }),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: true });
   });
 
   it("a replace-tools turn does not bind", () => {
@@ -128,13 +128,13 @@ describe("computeBrowserTurn eligibility", () => {
         state({ ...boundState, deviceRevoked: true, usedAt: new Date() }),
         baseInput,
       ),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: true });
   });
 
   it("a chat that used a browser before is a browser turn even with no binding", () => {
     expect(
       computeBrowserTurn(state({ usedAt: new Date() }), baseInput),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: true });
   });
 
   // I1: a chat with an active share link keeps its `private` visibility but must
@@ -143,7 +143,7 @@ describe("computeBrowserTurn eligibility", () => {
   it("an active share link does not bind, but stays a browser turn", () => {
     expect(
       computeBrowserTurn(state({ ...boundState, hasShareLink: true }), baseInput),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: true });
   });
 
   it("a shared chat that only selected a browser is still a browser turn", () => {
@@ -163,7 +163,7 @@ describe("computeBrowserTurn eligibility", () => {
         ...baseInput,
         thread: { ...baseThread, parentThreadId: "root-1" },
       }),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: true });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: true });
   });
 
   it("a child chat whose root never touched a browser is not a browser turn", () => {
@@ -172,7 +172,30 @@ describe("computeBrowserTurn eligibility", () => {
         ...baseInput,
         thread: { ...baseThread, parentThreadId: "root-1" },
       }),
-    ).toEqual({ boundDeviceId: null, isBrowserTurn: false });
+    ).toMatchObject({ boundDeviceId: null, isBrowserTurn: false });
+  });
+
+  // Eligible is "a browser may be chosen here": the side panel's prompt offers
+  // the picker by it, so it must not depend on one being chosen.
+  it("says whether this chat may have a browser, chosen or not", () => {
+    const eligible = (
+      input: Partial<typeof baseInput>,
+      chat: Partial<BrowserTurnState> = {},
+    ) => computeBrowserTurn(state(chat), { ...baseInput, ...input }).eligible;
+
+    expect(eligible({})).toBe(true);
+    expect(computeBrowserTurn(boundState, baseInput).eligible).toBe(true);
+    expect(eligible({ userId: "someone-else" })).toBe(false);
+    expect(eligible({}, { hasShareLink: true })).toBe(false);
+    expect(eligible({ unattended: true })).toBe(false);
+    expect(eligible({ replaceTools: true })).toBe(false);
+    expect(
+      eligible({ thread: { ...baseThread, parentThreadId: "root" } }),
+    ).toBe(false);
+    expect(eligible({ thread: { ...baseThread, origin: "scheduled" } })).toBe(
+      false,
+    );
+    expect(computeBrowserTurn(null, baseInput).eligible).toBe(false);
   });
 });
 

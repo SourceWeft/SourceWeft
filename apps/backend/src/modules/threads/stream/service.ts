@@ -6,6 +6,7 @@ import {
   invokeDeepAgentTurn,
   type DeepAgentTurnOutcome,
 } from "../agent/turn/runner";
+import { projectThreadMessageForClient } from "../message-client-view";
 import { createRunCancellationGate } from "../run-cancellation";
 import { agentSandboxService } from "../agent/sandbox-service/service";
 import type { AgentCitation } from "../agent/citation-registry";
@@ -366,7 +367,8 @@ class ContentThreadStreamService {
         mentionedSourceIds: prepared.mentionedSourceIds,
         effectiveMentionedSourceIds: prepared.effectiveMentionedSourceIds,
         sourceIds: prepared.selectedSourceIds,
-        effectiveSourceIds: prepared.sourceIds,
+        // The selection only: followers must not learn what is open in preview.
+        effectiveSourceIds: prepared.sourceScope.effectiveSourceIds,
         contentJson: prepared.userMessage.contentJson,
         ...(prepared.command
           ? {
@@ -1302,7 +1304,7 @@ class ContentThreadStreamService {
 
       return {
         thread: prepared.thread,
-        userMessage: prepared.userMessage,
+        userMessage: projectThreadMessageForClient(prepared.userMessage),
         assistantMessage: {
           ...assistantMessage,
           metadata: clientReasoningMetadata(assistantMessage.metadata),

@@ -107,6 +107,18 @@ test("initial checking loads history without consuming payload, then sends once 
   });
   expect(readPendingThreadTurn("first")).toBeNull();
 });
+test("the first message of a new chat carries what was on screen when it was sent", async () => {
+  const onScreen = { viewing: { kind: "artifact" as const, id: "a1" } };
+  setPendingThreadTurn("first", { ...turn, onScreen });
+  state.ready = true;
+  state.message = null;
+  send.mockResolvedValueOnce(undefined);
+  await render();
+  expect(send.mock.calls[0]![0].onScreen).toEqual(onScreen);
+  // The same message again, so the same preview.
+  await act(async () => result.retry());
+  expect(send.mock.calls[1]![0].onScreen).toEqual(onScreen);
+});
 test("unavailable preserves payload and requires explicit retry after reconnect", async () => {
   state.message = "Computer offline";
   await render();

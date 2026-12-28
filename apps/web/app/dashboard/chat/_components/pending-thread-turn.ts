@@ -1,6 +1,7 @@
 "use client";
 
 import { SOURCEWEFT_WEB_RUN_IDEMPOTENCY_PREFIX } from "@sourceweft/contracts";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import { readChatDraft, clearChatDraft } from "../../../../lib/chat-drafts";
 
 import type { ByokModelSelection } from "./byok-state";
@@ -26,6 +27,8 @@ export type PendingThreadTurn = {
   images?: ChatSendInput["images"];
   /** Kept here, not in the image draft: the retry sends what this turn holds. */
   webPages?: ChatSendInput["webPages"];
+  /** What was open on pressing send; the thread page opens without it. */
+  onScreen?: OnScreen;
   mentionedSourceIds?: string[];
   sourceIds: string[];
   skillIds?: string[];

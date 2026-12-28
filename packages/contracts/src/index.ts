@@ -58,3 +58,4 @@ export * from "./deployment-capabilities";
 
 export * from "./agent-run-stop";
 export * from "./mcp-unavailable";
+export * from "./on-screen";

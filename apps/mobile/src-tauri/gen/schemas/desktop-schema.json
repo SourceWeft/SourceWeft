@@ -2617,6 +2617,84 @@
           "type": "string",
           "const": "opener:deny-reveal-item-in-dir",
           "markdownDescription": "Denies the reveal_item_in_dir command without any pre-configured scope."
+        },
+        {
+          "description": "Allows the page to show, buy, restore and manage App Store subscriptions\n#### This default permission set includes:\n\n- `allow-products`\n- `allow-purchase`\n- `allow-unfinished`\n- `allow-finish`\n- `allow-restore`\n- `allow-manage-subscriptions`",
+          "type": "string",
+          "const": "store-purchases:default",
+          "markdownDescription": "Allows the page to show, buy, restore and manage App Store subscriptions\n#### This default permission set includes:\n\n- `allow-products`\n- `allow-purchase`\n- `allow-unfinished`\n- `allow-finish`\n- `allow-restore`\n- `allow-manage-subscriptions`"
+        },
+        {
+          "description": "Enables the finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-finish",
+          "markdownDescription": "Enables the finish command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the manage_subscriptions command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-manage-subscriptions",
+          "markdownDescription": "Enables the manage_subscriptions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the products command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-products",
+          "markdownDescription": "Enables the products command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-purchase",
+          "markdownDescription": "Enables the purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restore command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-restore",
+          "markdownDescription": "Enables the restore command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the unfinished command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:allow-unfinished",
+          "markdownDescription": "Enables the unfinished command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-finish",
+          "markdownDescription": "Denies the finish command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the manage_subscriptions command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-manage-subscriptions",
+          "markdownDescription": "Denies the manage_subscriptions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the products command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-products",
+          "markdownDescription": "Denies the products command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the purchase command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-purchase",
+          "markdownDescription": "Denies the purchase command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-restore",
+          "markdownDescription": "Denies the restore command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the unfinished command without any pre-configured scope.",
+          "type": "string",
+          "const": "store-purchases:deny-unfinished",
+          "markdownDescription": "Denies the unfinished command without any pre-configured scope."
         }
       ]
     },

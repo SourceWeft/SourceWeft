@@ -20,8 +20,8 @@ export type ProjectThreadMessageOptions = { redactPrivateTools?: boolean };
  * a read-time projection, so old rows shrink in the response immediately.
  *
  * Every message gets the client sanitizer (skill-instruction redaction, no
- * `reasoningWrite`). Assistant metadata additionally drops what no client
- * reads and what is a copy of another field:
+ * `reasoningWrite`) and loses `onScreen`. Assistant metadata additionally drops
+ * what no client reads and what is a copy of another field:
  *
  * - `meteredLlmCalls` (billing trace; `usage_ledgers` is the ledger),
  * - `reasoning` (continuation base and reasoning CAS; the UI renders the
@@ -40,7 +40,9 @@ export function projectThreadMessageForClient(
   message: MessageRecord,
   options: ProjectThreadMessageOptions = {},
 ): MessageRecord {
-  const metadata = sanitizeThreadMessageMetadataForClient(message.metadata);
+  // What the sender had open is theirs alone, and no client reads it.
+  const { onScreen: _onScreen, ...metadata } =
+    sanitizeThreadMessageMetadataForClient(message.metadata);
   if (message.role !== "assistant") {
     return { ...message, metadata };
   }

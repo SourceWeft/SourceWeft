@@ -20,6 +20,7 @@ import {
   capabilityOptionValueSchema,
 } from "./capabilities";
 import { messageSchema } from "./messages";
+import { onScreenSchema } from "./on-screen";
 import { redactUrlQuery } from "./redact-url";
 import { skillRuntimeConfigSelectionSchema } from "./skills";
 import { retrievalResponseSchema } from "./sources";
@@ -381,6 +382,9 @@ export const streamThreadRequestSchema = z.object({
   modelSettings: threadModelSettingsInputSchema.optional(),
   toolApprovalResume: toolApprovalResumeSchema.optional(),
   mcpInstallIds: z.array(z.string().trim().min(1).max(128)).max(10).optional(),
+  // What the user currently has open: a web-app preview, the extension's
+  // side panel, or both (Issue #793). Absent means neither is known.
+  onScreen: onScreenSchema.optional(),
 });
 
 export const refreshThreadRequestSchema = streamThreadRequestSchema

@@ -11,6 +11,21 @@ export function normalizeContentTitle(
 }
 
 /**
+ * A title or heading path as it goes into a system prompt: one line, and short
+ * enough that a pasted paragraph cannot crowd out the rest. Not escaped.
+ */
+export function promptTitle(value: string): string {
+  return (
+    value
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 160)
+      // Half of a two-unit character is not valid text.
+      .replace(/[\uD800-\uDBFF]$/, "")
+  );
+}
+
+/**
  * A search term as a literal inside a LIKE/ILIKE pattern. Unescaped, a `%` or
  * `_` someone typed is a wildcard — "100%" matched every skill — and a lone
  * `\` swallows the wildcard the caller appends. PostgreSQL's default LIKE
