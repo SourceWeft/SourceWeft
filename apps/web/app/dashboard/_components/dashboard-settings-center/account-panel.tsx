@@ -15,6 +15,7 @@ import {
   LOCALE_IDS,
   type Locale,
 } from "@sourceweft/i18n/locales";
+import { AppleDeletionNotice } from "../../../../lib/billing-edition/client";
 import { authClient } from "../../../../lib/auth-client";
 import {
   useUserSettings,
@@ -451,6 +452,7 @@ export function AccountPanel({
                 <p className="mt-0.5 text-[13px] text-muted-foreground">
                   {t("account.deleteAccountDescription")}
                 </p>
+                <AppleDeletionNotice />
               </div>
               <Button
                 className="h-11 w-full rounded-xl text-[15px]"
@@ -669,6 +671,7 @@ export function AccountPanel({
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {t("account.deleteAccountDescription")}
               </p>
+              <AppleDeletionNotice />
             </div>
             <Button
               className="shrink-0"

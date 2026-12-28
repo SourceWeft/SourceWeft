@@ -3,8 +3,10 @@
 import { Fragment } from "react";
 import { useDesktopSettings } from "./dashboard-settings-center/use-desktop-settings";
 
-import { useBillingAvailable } from "../../../lib/billing-edition/capabilities";
-import { usePurchasesAllowed } from "../../../lib/native-host";
+import {
+  useBillingAvailable,
+  useBillingTabAllowed,
+} from "../../../lib/billing-edition/capabilities";
 import {
   isSettingsTabAvailable,
   resolveSettingsTab,
@@ -286,11 +288,11 @@ export function SettingsCenterPanelSkeleton({
   activeTab?: SettingsCenterTab;
 }) {
   const billingAvailable = useBillingAvailable();
-  const purchasesAllowed = usePurchasesAllowed();
+  const billingTabAllowed = useBillingTabAllowed();
   const visibleTab = resolveSettingsTab(
     activeTab,
     billingAvailable,
-    purchasesAllowed,
+    billingTabAllowed,
   );
   if (visibleTab === "team") {
     return <TeamPanelSkeleton />;
@@ -319,7 +321,7 @@ export function DashboardSettingsCenterModalSkeleton({
   activeTab?: SettingsCenterTab;
 }) {
   const billingAvailable = useBillingAvailable();
-  const purchasesAllowed = usePurchasesAllowed();
+  const billingTabAllowed = useBillingTabAllowed();
   const { isDesktop, isLocalPc } = useDesktopSettings();
   const navItems: SettingsCenterTab[] = [
     "account",
@@ -361,7 +363,7 @@ export function DashboardSettingsCenterModalSkeleton({
                     isSettingsTabAvailable(
                       item,
                       billingAvailable,
-                      purchasesAllowed,
+                      billingTabAllowed,
                     ),
                   )
                   .map((item) => (
@@ -379,7 +381,7 @@ export function DashboardSettingsCenterModalSkeleton({
                             resolveSettingsTab(
                               activeTab,
                               billingAvailable,
-                              purchasesAllowed,
+                              billingTabAllowed,
                             ) && "bg-background shadow-sm",
                         )}
                         key={item}

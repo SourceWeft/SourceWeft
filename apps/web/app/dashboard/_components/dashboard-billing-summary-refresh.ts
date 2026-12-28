@@ -2,7 +2,7 @@ const DASHBOARD_BILLING_SUMMARY_REFRESH_EVENT =
   "sourceweft:billing-summary-refresh";
 
 export type DashboardBillingSummaryRefreshDetail = {
-  reason: "chat-turn-terminal";
+  reason: "chat-turn-terminal" | "plan-changed";
 };
 
 export function dispatchDashboardBillingSummaryRefresh(

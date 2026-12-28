@@ -16,8 +16,10 @@ import {
 } from "lucide-react";
 import { useDesktopSettings } from "./use-desktop-settings";
 import { LocalHostPanel } from "./local-host-panel";
-import { useBillingAvailable } from "../../../../lib/billing-edition/capabilities";
-import { usePurchasesAllowed } from "../../../../lib/native-host";
+import {
+  useBillingAvailable,
+  useBillingTabAllowed,
+} from "../../../../lib/billing-edition/capabilities";
 import {
   isSettingsTabAvailable,
   resolveSettingsTab,
@@ -105,14 +107,14 @@ export function DashboardSettingsCenterModal({
 }) {
   const t = useTranslations("dashboardSettings");
   const billingAvailable = useBillingAvailable();
-  const purchasesAllowed = usePurchasesAllowed();
+  const billingTabAllowed = useBillingTabAllowed();
   const [requestedTab, setActiveTab] =
     React.useState<SettingsCenterTab>(initialTab);
   const hasBrowsers = useHasBrowsers(open);
   const activeTab =
     requestedTab === "browsers" && !hasBrowsers
       ? "account"
-      : resolveSettingsTab(requestedTab, billingAvailable, purchasesAllowed);
+      : resolveSettingsTab(requestedTab, billingAvailable, billingTabAllowed);
   const [scope, setScope] = React.useState<BillingScope>(
     hasTeam ? "team" : "personal",
   );
@@ -186,7 +188,7 @@ export function DashboardSettingsCenterModal({
                       : isSettingsTabAvailable(
                           item.key,
                           billingAvailable,
-                          purchasesAllowed,
+                          billingTabAllowed,
                         ),
                   )
                   .map((item) => {

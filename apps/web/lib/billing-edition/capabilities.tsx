@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { DeploymentCapabilities } from "@sourceweft/contracts/deployment-capabilities";
 import { setAnalyticsCatalog } from "../analytics/events";
-import { usePurchasesAllowed } from "../native-host";
+import { usePurchaseChannel, usePurchasesAllowed } from "../native-host";
 import { deploymentClient } from "../sdk";
 import { withoutPurchases } from "./purchase-policy";
 
@@ -105,6 +105,21 @@ export function useDeploymentCapabilities() {
 export function useBillingAvailable() {
   const state = useDeploymentCapabilities();
   return state.status === "ready" && state.capabilities.billing.available;
+}
+
+/** What Apple sells here; null outside the iOS app or where it sells nothing. */
+export function useApplePurchaseOffer() {
+  const channel = usePurchaseChannel();
+  const { capabilities } = useDeploymentCapabilities();
+  return channel === "apple" && capabilities?.edition === "commercial"
+    ? (capabilities.billing.applePurchases ?? null)
+    : null;
+}
+
+/** Whether a plan can be bought or managed here, so the Billing tab is of use. */
+export function useBillingTabAllowed() {
+  const appleOffer = useApplePurchaseOffer();
+  return usePurchaseChannel() === "web" || appleOffer !== null;
 }
 
 export function useCheckoutAvailable() {

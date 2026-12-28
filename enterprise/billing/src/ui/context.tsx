@@ -19,9 +19,18 @@ import {
 import type { BillingClient } from "@sourceweft/sdk";
 import { formatNumber, isLocale, type Locale } from "@sourceweft/i18n";
 import { formatCopy, getBillingControls, getBillingCopy } from "../messages";
+import type { ApplePurchases } from "./apple-purchases";
 
 type Interval = "monthly" | "yearly";
 type Source = "landing" | "dashboard" | "settings";
+/** Pro as sold by the App Store. */
+export type AppleBillingOffer = {
+  productIds: Record<Interval, string>;
+  /** What Pro includes each month. */
+  credits: number;
+  pages: number;
+  purchases: ApplePurchases;
+};
 export type BillingUiHost = {
   locale?: string;
   authClient: {
@@ -35,6 +44,8 @@ export type BillingUiHost = {
   billingCheckoutEnabled: boolean;
   billingProvider?: string;
   billingTopupEnabled?: boolean;
+  /** Present in the iOS app, where only Apple may sell anything. */
+  appleOffer?: AppleBillingOffer;
   OrgSwitcher: ComponentType<{ className?: string }>;
   BillingPanelSkeleton: ComponentType;
   UsagePanelSkeleton: ComponentType;

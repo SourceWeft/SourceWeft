@@ -4,8 +4,10 @@ import { disconnectLocalHostSession } from "../../../lib/local-host-session";
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useBillingAvailable } from "../../../lib/billing-edition/capabilities";
-import { usePurchasesAllowed } from "../../../lib/native-host";
+import {
+  useBillingAvailable,
+  useBillingTabAllowed,
+} from "../../../lib/billing-edition/capabilities";
 import { isSettingsTabAvailable } from "../../../lib/billing-edition/visibility";
 import {
   Activity,
@@ -113,7 +115,7 @@ const rowClass =
 export function DashboardMobileMe() {
   const t = useTranslations("dashboardNav");
   const billingAvailable = useBillingAvailable();
-  const purchasesAllowed = usePurchasesAllowed();
+  const billingTabAllowed = useBillingTabAllowed();
   const user = useMobileMeUser();
   const { activeOrg, orgList } = useDashboardTeamSelector();
   const { mePanel, openMain, openObservability } = useDashboardMobileNav();
@@ -151,7 +153,7 @@ export function DashboardMobileMe() {
   }
 
   const available = (key: MobileMePanel) =>
-    isSettingsTabAvailable(key, billingAvailable, purchasesAllowed);
+    isSettingsTabAvailable(key, billingAvailable, billingTabAllowed);
   const drawerLabel = conversationsOpen
     ? t("sidebar.hideSidebar")
     : t("sidebar.showSidebar");
