@@ -323,6 +323,32 @@ test("a resume by the sender keeps the page title", async () => {
   assert.deepEqual(input.onScreen, TITLED_ON_SCREEN);
 });
 
+test("after another member refreshed, the sender's resume does not get that member's title", async () => {
+  // The generation's own record was written by a refresh whose runner is not
+  // stored; only the question's own title is known to be the sender's.
+  const REFRESHED_BY_OTHER = {
+    sidePanel: {
+      version: 1 as const,
+      canRead: ["text" as const],
+      page: { title: "Other member's page" },
+    },
+  };
+  for (const question of [TITLED_ON_SCREEN, ORIGINAL_ON_SCREEN]) {
+    setOnScreenTurn(question, {
+      ...CHECKPOINT_METADATA,
+      onScreen: REFRESHED_BY_OTHER,
+    });
+    const input = await resolveResumeThreadStreamInput({
+      ...ON_SCREEN_SCOPE,
+      assistantMessageId: "assistant-1",
+      toolApprovalResume: { decisions: [] },
+    });
+    assert.deepEqual(input.onScreen, {
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+  }
+});
+
 test("a refresh by another member sends their own side panel, never the sender's title", async () => {
   setOnScreenTurn(TITLED_ON_SCREEN);
   const theirs = await resolveRefreshThreadStreamInput({

@@ -505,22 +505,28 @@ function refreshedOnScreen(
  * another side panel, and the question's own copy is then stale. Messages
  * from before that was recorded fall back to the question's. The preview and
  * the title of the page beside the panel (design 5.8) were the sender's own,
- * so someone else resuming the turn gets neither; the rest of the side panel
- * stays, since the paused tool's binding depends on it.
+ * so someone else resuming the turn gets neither, and the sender gets only the
+ * title their question was sent with; the rest of the side panel stays, since
+ * the paused tool's binding depends on it.
  */
 function resumedOnScreen(input: {
   userMessage: { metadata?: unknown; createdBy: string | null };
   assistantMessage: { metadata?: unknown };
   userId: string;
 }): OnScreen | undefined {
-  const stored =
-    onScreenFromMessage(input.assistantMessage.metadata) ??
-    onScreenFromMessage(input.userMessage.metadata);
+  const asked = onScreenFromMessage(input.userMessage.metadata);
+  const stored = onScreenFromMessage(input.assistantMessage.metadata) ?? asked;
   if (!stored) return undefined;
   const isSender = input.userMessage.createdBy === input.userId;
   const viewing = isSender ? stored.viewing : undefined;
+  // Only the question's own title is known to be the sender's: a refresh may
+  // have rewritten the generation's record, and who ran it is not stored. So
+  // a title from there is kept only when it is the question's own.
+  const title = stored.sidePanel?.page?.title;
+  const keepTitle =
+    isSender && title !== undefined && title === asked?.sidePanel?.page?.title;
   const sidePanel =
-    stored.sidePanel && !isSender
+    stored.sidePanel && !keepTitle
       ? { version: stored.sidePanel.version, canRead: stored.sidePanel.canRead }
       : stored.sidePanel;
   return viewing || sidePanel
