@@ -4,6 +4,7 @@ import {
   type BaseMessage,
   type ToolMessage,
 } from "@langchain/core/messages";
+import type { StructuredToolInterface } from "@langchain/core/tools";
 import {
   StateBackend,
   createDeepAgent,
@@ -288,16 +289,15 @@ test("a read-only sub-agent is scoped to a Windows working directory", async () 
     workingDirectory: WINDOWS_ROOT,
     middleware: [],
   });
-  const tools = new Map(
-    (filesystem?.tools ?? []).map((entry) => [entry.name, entry]),
-  );
+  const readFile = (
+    (filesystem?.tools ?? []) as StructuredToolInterface[]
+  ).find((entry) => entry.name === "read_file");
+  assert.ok(readFile, "the read-only sub-agent has read_file");
   const read = async (path: string, id: string) => {
-    const message = (await tools
-      .get("read_file")
-      ?.invoke(
-        { type: "tool_call", name: "read_file", args: { file_path: path }, id },
-        { configurable: { thread_id: "read-only-child" } },
-      )) as ToolMessage;
+    const message = (await readFile.invoke(
+      { type: "tool_call", name: "read_file", args: { file_path: path }, id },
+      { configurable: { thread_id: "read-only-child" } },
+    )) as ToolMessage;
     return JSON.stringify(message.content);
   };
 
