@@ -1,4 +1,4 @@
-import { ModelGatewayError } from "@sourceweft/model-gateway";
+import { ModelGatewayError } from "../../../shared/model-gateway/errors";
 import { describe, expect, it } from "vitest";
 import {
   accountAttempts,
