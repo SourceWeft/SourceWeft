@@ -1,8 +1,17 @@
 diff --git a/dist/langsmith-CH6GPPud.js b/dist/langsmith-CH6GPPud.js
-index 8645fd9e0064b86d12ed3f0c66d8dc919ac5f8b7..710383758536a69eab85b494092ab384f083e0ee 100644
+index 8645fd9e0064b86d12ed3f0c66d8dc919ac5f8b7..975563cf801c0a5a2117af555ac01bd6de27d2af 100644
 --- a/dist/langsmith-CH6GPPud.js
 +++ b/dist/langsmith-CH6GPPud.js
-@@ -4759,7 +4759,7 @@ function createSubAgent(spec, options) {
+@@ -1682,6 +1682,8 @@ function validatePermissionPaths(permissions) {
+ */
+ function validatePath(raw) {
+ 	if (typeof raw !== "string" || raw.length === 0) throw new Error("path must be a non-empty string");
++	// SourceWeft: a Windows drive path (C:/Users/x) is checked as /C:/Users/x.
++	if (/^[A-Za-z]:\//.test(raw)) raw = `/${raw.charAt(0).toUpperCase()}${raw.slice(1)}`;
+ 	if (!raw.startsWith("/")) throw new Error(`path must be absolute: ${JSON.stringify(raw)}`);
+ 	const segments = raw.split("/").filter((s) => s.length > 0 && s !== ".");
+ 	if (segments.includes("..")) throw new Error(`path must not contain "..": ${JSON.stringify(raw)}`);
+@@ -4759,7 +4761,7 @@ function createSubAgent(spec, options) {
  	if (!spec.model) throw new Error(`SubAgent '${spec.name}' must specify 'model'`);
  	if (!spec.tools) throw new Error(`SubAgent '${spec.name}' must specify 'tools'`);
  	const middleware = [...spec.middleware ?? []];
@@ -11,7 +20,7 @@ index 8645fd9e0064b86d12ed3f0c66d8dc919ac5f8b7..710383758536a69eab85b494092ab384
  	if (!middleware.some((m) => m.name === "UnsupportedContentMiddleware")) middleware.push(createUnsupportedContentMiddleware());
  	const selectedResponseFormat = options?.responseFormat ?? spec.responseFormat;
  	return createAgent({
-@@ -4804,7 +4804,7 @@ function getSubagents(options) {
+@@ -4804,7 +4806,7 @@ function getSubagents(options) {
  	}
  	if (generalPurposeAgent) {
  		const generalPurposeMiddleware = [...generalPurposeMiddlewareBase];
@@ -21,10 +30,19 @@ index 8645fd9e0064b86d12ed3f0c66d8dc919ac5f8b7..710383758536a69eab85b494092ab384
  			name: "general-purpose",
  			description: DEFAULT_GENERAL_PURPOSE_DESCRIPTION,
 diff --git a/dist/langsmith-CR3a2-Z7.cjs b/dist/langsmith-CR3a2-Z7.cjs
-index 2107146862b98a08e65f195eec4cc1fa0f3f2fb2..d5fd81cfe06a84130dbd292d810e11e6d5d7c365 100644
+index 2107146862b98a08e65f195eec4cc1fa0f3f2fb2..12f64079b9444f677b15df3f41e8448c5634069b 100644
 --- a/dist/langsmith-CR3a2-Z7.cjs
 +++ b/dist/langsmith-CR3a2-Z7.cjs
-@@ -4782,7 +4782,7 @@ function createSubAgent(spec, options) {
+@@ -1705,6 +1705,8 @@ function validatePermissionPaths(permissions) {
+ */
+ function validatePath(raw) {
+ 	if (typeof raw !== "string" || raw.length === 0) throw new Error("path must be a non-empty string");
++	// SourceWeft: a Windows drive path (C:/Users/x) is checked as /C:/Users/x.
++	if (/^[A-Za-z]:\//.test(raw)) raw = `/${raw.charAt(0).toUpperCase()}${raw.slice(1)}`;
+ 	if (!raw.startsWith("/")) throw new Error(`path must be absolute: ${JSON.stringify(raw)}`);
+ 	const segments = raw.split("/").filter((s) => s.length > 0 && s !== ".");
+ 	if (segments.includes("..")) throw new Error(`path must not contain "..": ${JSON.stringify(raw)}`);
+@@ -4782,7 +4784,7 @@ function createSubAgent(spec, options) {
  	if (!spec.model) throw new Error(`SubAgent '${spec.name}' must specify 'model'`);
  	if (!spec.tools) throw new Error(`SubAgent '${spec.name}' must specify 'tools'`);
  	const middleware = [...spec.middleware ?? []];
@@ -33,7 +51,7 @@ index 2107146862b98a08e65f195eec4cc1fa0f3f2fb2..d5fd81cfe06a84130dbd292d810e11e6
  	if (!middleware.some((m) => m.name === "UnsupportedContentMiddleware")) middleware.push(createUnsupportedContentMiddleware());
  	const selectedResponseFormat = options?.responseFormat ?? spec.responseFormat;
  	return (0, langchain.createAgent)({
-@@ -4827,7 +4827,7 @@ function getSubagents(options) {
+@@ -4827,7 +4829,7 @@ function getSubagents(options) {
  	}
  	if (generalPurposeAgent) {
  		const generalPurposeMiddleware = [...generalPurposeMiddlewareBase];

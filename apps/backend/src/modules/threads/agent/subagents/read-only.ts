@@ -14,6 +14,7 @@ import {
 } from "deepagents";
 import type { AgentMiddleware } from "langchain";
 import { AGENT_TOOL_NAMES } from "@sourceweft/agent-tool-registry";
+import { permissionRulePaths } from "../permission-paths";
 
 /**
  * Business (non-filesystem) tools a read-scoped delegate may use. The filesystem
@@ -76,8 +77,7 @@ export function readOnlyChildMiddleware(input: {
                 "/",
                 "/kb",
                 "/kb/**",
-                input.workingDirectory,
-                `${input.workingDirectory}/**`,
+                ...permissionRulePaths(input.workingDirectory),
               ],
               mode: "allow",
             },

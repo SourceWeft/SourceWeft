@@ -3,6 +3,7 @@ import {
   SKILLS_MOUNT,
   type AgentFilesystemMountCapability,
 } from "@sourceweft/builtin-vfs";
+import { permissionRulePaths } from "./permission-paths";
 
 export {
   buildEditFileToolDescription,
@@ -29,14 +30,6 @@ const INTERNAL_CONTEXT_PATHS = [
   "/large_tool_results/**",
 ];
 
-function mountPaths(root: string) {
-  const normalized = root === "/" ? "/" : root.replace(/\/+$/g, "");
-  if (normalized === "/") {
-    return ["/**"];
-  }
-  return [normalized, `${normalized}/**`];
-}
-
 /**
  * Converts SourceWeft's mount capabilities into Deep Agents' native,
  * first-match filesystem permissions. Deep Agents intentionally defaults
@@ -47,6 +40,10 @@ function mountPaths(root: string) {
  *
  * `/skills` is granted read-only even when the turn advertises no skills mount:
  * `install_skill` can mount one mid-turn, after these rules are fixed.
+ *
+ * A mount root can be a real directory on a bound PC, so it is written the way
+ * the permission layer needs it (`permissionRulePaths`): a Windows drive path
+ * in its leading-slash form, and pattern characters in a name escaped.
  */
 export function filesystemPermissionsForMounts(
   mounts: AgentFilesystemMountCapability[],
@@ -73,12 +70,12 @@ export function filesystemPermissionsForMounts(
   for (const mount of permittedMounts) {
     permissions.push({
       operations: ["read"],
-      paths: mountPaths(mount.root),
+      paths: permissionRulePaths(mount.root),
       mode: mount.readable ? "allow" : "deny",
     });
     permissions.push({
       operations: ["write"],
-      paths: mountPaths(mount.root),
+      paths: permissionRulePaths(mount.root),
       mode: mount.writable ? "allow" : "deny",
     });
   }

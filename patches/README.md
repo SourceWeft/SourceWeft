@@ -95,7 +95,7 @@ the unpatched package. Do not wrap its frame loop in `act()`, which drains
 each update and hides this scheduling failure. Also verify a live long chat
 through publication, final reply, reload, and artifact download.
 
-## Deep Agents child approval middleware composition
+## Deep Agents: child approval middleware and Windows drive paths
 
 `deepagents@1.16.5` reuses an explicitly supplied
 `HumanInTheLoopMiddleware` when constructing custom and implicit general-purpose
@@ -106,10 +106,29 @@ the original approval map while guarding checkpoint-only preparation steps.
 
 The ESM and CommonJS runtime chunks are patched. A child with no supplied
 approval middleware still receives the original native middleware and original
-`interruptOn` map. This patch does not disable approvals, change filesystem
-permissions, accept an undocumented disable sentinel, or alter subagent tools.
-Review/remove the patch when adopting an upstream version with equivalent
-child middleware composition.
+`interruptOn` map. This hunk does not disable approvals, accept an undocumented
+disable sentinel, or alter subagent tools. Review/remove it when adopting an
+upstream version with equivalent child middleware composition.
+
+The second change is in filesystem permissions. `validatePath` requires a path
+to start with `/`, and a conversation bound to a Windows PC works in a drive
+path (`C:/Users/me/...`): building the agent failed with `path must be
+absolute`, so no such conversation ever ran. One added line turns a
+forward-slash drive path into `/C:/Users/me/...` (drive letter upper-cased)
+before the existing checks. The rest of the layer is unchanged and keeps
+working on that form: rules, the closing `/**` deny, `..` and `~` refusal,
+listing filters. It accepts nothing that was refused for another reason:
+backslashes, `C:foo`, UNC paths and relative paths are still rejected.
+
+SourceWeft owns the other half in
+`apps/backend/src/modules/threads/agent/permission-paths.ts`: rules are
+written in the leading-slash form, and `DrivePathCompositeBackend` turns a
+checked path back into the drive path before any backend is asked, so routes,
+the PC and the model only ever see `C:/...`. Denial messages are the one place
+the leading-slash form shows. `local-device-paths.test.ts` runs the installed
+SDK against a Windows working directory (every file tool, paths outside it,
+listing filters, a read-only sub-agent) and fails at agent construction if the
+line is lost in an upgrade. Remove the line when upstream accepts drive paths.
 
 Use the standard `pnpm patch deepagents@1.16.5` workflow followed by explicit
 non-frozen and frozen installs with `--ignore-scripts`. Verify the installed
@@ -119,7 +138,7 @@ real approval/resume and closing. Keep the complete root/child budget, saved-AI
 replay, read-only scope and native approval tests; do not validate only the
 root agent or replace approval with an unconditional allow.
 
-This is the only change the `deepagents` patch still carries. Two earlier
+These are the only two changes the `deepagents` patch carries. Two earlier
 hunks are gone because upstream now does the same: `read_file` failures are
 marked `status: error` since 1.15.0, `write_file` and `edit_file` since 1.16.2.
 The separate `langchain` patch (the model node pushed the same middleware

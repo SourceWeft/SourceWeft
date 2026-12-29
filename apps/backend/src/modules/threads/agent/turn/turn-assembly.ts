@@ -104,7 +104,11 @@ import {
   type RefreshBudgetAgent,
 } from "./refresh-step-budget";
 import type { TurnRuntime } from "./turn-runtime";
-import { PrefixedBackendAdapter } from "../composite-backend-adapter";
+import {
+  DrivePathCompositeBackend,
+  PrefixedBackendAdapter,
+} from "../composite-backend-adapter";
+import { isDrivePath, withUpperCaseDrive } from "../permission-paths";
 import {
   filterAllowedTools,
   filterCommandPolicyTools,
@@ -423,13 +427,20 @@ export function buildAgentBackend(input: {
         skillRuns,
       )
     : filesystemBackend.backend;
-  const sandboxRoot = sandboxRuntime
-    ? sandboxRuntime.pathPolicy.workspaceRoot ||
-      sandboxRuntime.pathPolicy.defaultCwd ||
-      "/workspace"
-    : "/";
+  const sandboxRoot = withUpperCaseDrive(
+    sandboxRuntime
+      ? sandboxRuntime.pathPolicy.workspaceRoot ||
+          sandboxRuntime.pathPolicy.defaultCwd ||
+          "/workspace"
+      : "/",
+  );
 
-  return new CompositeBackend(defaultBackend, {
+  // A Windows PC's working directory is a drive path; see
+  // `DrivePathCompositeBackend` for why that needs its own composite.
+  const Composite = isDrivePath(sandboxRoot)
+    ? DrivePathCompositeBackend
+    : CompositeBackend;
+  return new Composite(defaultBackend, {
     // Deep Agents uses these paths to preserve context that no longer fits in
     // the model request. They must be backed by LangGraph state even when the
     // turn has no execution sandbox; the mounted SourceWeft VFS deliberately
