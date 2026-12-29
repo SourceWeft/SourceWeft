@@ -3,6 +3,7 @@ import { beforeEach, describe, test, vi } from "vitest";
 import { redactPrivatePromptBlocks } from "../../shared/model-gateway/private-prompt-blocks";
 import { buildAgentRuntimeContext } from "../threads/agent/prompts/agent-runtime-context";
 import { buildRuntimeSystemPrompt } from "../threads/agent/prompts";
+import { buildOnScreenPrompt } from "@sourceweft/on-screen-context";
 
 // Every row and column the writer would persist.
 const written = vi.hoisted(() => [] as unknown[]);
@@ -229,4 +230,50 @@ test("the sink stores no memory from a generation event handed to it whole", asy
 
   assert.equal(everythingWritten().includes(SENTINEL), false);
   assert.ok(everythingWritten().includes("[REDACTED]"));
+});
+
+describe("the side-panel page title", () => {
+  const TITLE = "SENTINEL-page-title-Divorce-lawyer";
+  // A short prompt puts the title inside the preview window: only the rule
+  // keeps it out (design 5.8), not the length of what comes before it.
+  const shortPrompt = [
+    "Be brief.",
+    ...buildOnScreenPrompt({
+      viewing: null,
+      sidePanel: {
+        canRead: ["text"],
+        toolBound: true,
+        browser: "unavailable",
+        pageTitle: TITLE,
+      },
+    }),
+  ].join("\n");
+
+  test("is redacted from every payload mode", () => {
+    assert.ok(shortPrompt.indexOf(TITLE) < 4_000);
+    for (const mode of MODES) {
+      const stored = JSON.stringify(
+        applyPayloadPolicy({
+          value: { messages: [{ role: "system", content: shortPrompt }] },
+          mode,
+        }),
+      );
+      assert.equal(stored.includes(TITLE), false, mode);
+    }
+  });
+
+  test("never reaches what the writer persists", async () => {
+    await writer.startSpan({
+      ...scope,
+      traceId: "trace_1",
+      spanId: "span_1",
+      payloadMode: "preview",
+      name: "s",
+      kind: "system",
+      operation: "op",
+      input: { messages: [{ role: "system", content: shortPrompt }] },
+    });
+    assert.equal(everythingWritten().includes(TITLE), false);
+    assert.ok(everythingWritten().includes("<side_panel>"));
+  });
 });
