@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import { ContentError } from "../../content/errors";
 import type { ContentBillingPort } from "../../content/billing-port";
 import type { MessageRecord } from "../../content/types";
 import type { ChatMessageImagePart, PreparedThreadTurn } from "./types";
@@ -280,6 +281,33 @@ test("describes images for a chat model that cannot take them", async () => {
     type: "image",
     visionDescription: "A described image.",
   });
+});
+
+test("refuses to describe images when no billing port is given", async () => {
+  const error = await buildUserMessageContent(
+    baseInput({
+      displayText: "What is in this?",
+      agentText: "What is in this?",
+      // Chat profile without image input + a freshly submitted image that has
+      // no stored description, so the describe (paid) path is the only option.
+      images: [{ dataUrl: PNG_DATA_URL, fileName: "receipt.png", sizeBytes: 321 }],
+    }),
+    {}, // billing port omitted
+  ).then(
+    () => {
+      throw new Error("expected buildUserMessageContent to reject");
+    },
+    (reason: unknown) => reason,
+  );
+
+  expect(error).toBeInstanceOf(ContentError);
+  expect(error).toMatchObject({ statusCode: 500, code: "BILLING_UNAVAILABLE" });
+
+  // Side-effect order pinned from the current code: the submitted image is
+  // saved (uploaded) first, then the billing guard throws *before*
+  // buildVisionFallback runs, so no vision model call is ever made.
+  expect(state.uploadCalls).toHaveLength(1);
+  expect(state.visionCompleteCalls).toHaveLength(0);
 });
 
 test("appends web page content to the model text and the stored message", async () => {

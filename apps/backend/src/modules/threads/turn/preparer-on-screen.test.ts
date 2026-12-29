@@ -535,3 +535,36 @@ test("pins the user message built for a turn carrying web page content", async (
   expectBaseMetadata(created.metadata);
   expect(prepared.messageContentJson).toEqual(created.contentJson);
 });
+
+test("writes no second row when the user message already exists", async () => {
+  // The resume/retry path: the caller hands the preparer the user message it
+  // already stored. The preparer must reuse that row, not write a new one.
+  const existingUserMessage = {
+    id: "existing-user-message",
+    teamId: "team",
+    workspaceId: "ws",
+    threadId: "thread",
+    parentMessageId: null,
+    role: "user",
+    content: "Resumed question",
+    createdBy: "user",
+    model: null,
+    creditsConsumed: null,
+    contentJson: {
+      version: 1,
+      parts: [{ type: "text", text: "Resumed question" }],
+    },
+    metadata: {},
+    createdAt: new Date(0).toISOString(),
+  } as MessageRecord;
+  // The run-origin projection reads this row back by id, so it must be present
+  // in the thread's messages.
+  state.messages = [existingUserMessage];
+
+  const prepared = await prepareThreadTurn({ ...request, existingUserMessage });
+
+  // No user-message row was created; the existing row is reused as-is.
+  expect(state.createdMessages).toHaveLength(0);
+  expect(prepared.createdUserMessage).toBe(false);
+  expect(prepared.userMessage.id).toBe("existing-user-message");
+});

@@ -304,18 +304,7 @@ function createVisionCapabilityStep(input: {
   };
 }
 
-/**
- * Builds the model-facing content and the stored `contentJson` for one user
- * turn: it saves submitted images (or reuses already-stored ones), either hands
- * the chat model the images directly or has a vision model describe them, then
- * appends any attached web-page content. Shared so a message injected into an
- * already-running run is built by exactly this code (Issue #919).
- *
- * Throws `ContentError`: `VISION_MODEL_REQUIRED` (400) when the chat model
- * cannot take images and no vision model can be resolved, and
- * `BILLING_UNAVAILABLE` (500) when describing images with a vision model needs
- * a billing port that was not supplied.
- */
+/** Inputs for {@link buildUserMessageContent}: one user turn's text, images, web pages and vision routing. */
 export type UserMessageContentInput = {
   workspace: PreparedThreadTurn["workspace"];
   threadId: string;
@@ -350,6 +339,18 @@ export type UserMessageContent = {
   preflightThinkingSteps: PreparedThreadTurn["preflightThinkingSteps"];
 };
 
+/**
+ * Builds the model-facing content and the stored `contentJson` for one user
+ * turn: it saves submitted images (or reuses already-stored ones), either hands
+ * the chat model the images directly or has a vision model describe them, then
+ * appends any attached web-page content. Shared so a message injected into an
+ * already-running run is built by exactly this code (Issue #919).
+ *
+ * Throws `ContentError`: `VISION_MODEL_REQUIRED` (400) when the chat model
+ * cannot take images and no vision model can be resolved, and
+ * `BILLING_UNAVAILABLE` (500) when describing images with a vision model needs
+ * a billing port that was not supplied.
+ */
 export async function buildUserMessageContent(
   input: UserMessageContentInput,
   dependencies: { billing?: ContentBillingPort; meterUsage?: MeterUsageFn },
