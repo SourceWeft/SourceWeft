@@ -25,11 +25,12 @@
  * Replaced: the preview lookup (`resolveViewing`) by `PREVIEW_OBJECTS`, the
  * source listing by the case's fake sources, the checkpointer by an in-memory
  * one, and the model by one that records its request and answers nothing.
- * - `publish_artifact` (and `review_html_visuals` when production binds it)
- *   from the publish-artifact capability's own `createCapabilityAgentTools`,
- *   loaded through `loadBuiltinCapabilityModule` as the turn's tool binder
- *   loads it, with services that are never called; its runtime prompt lines;
- *   and the open artifact in the thread's artifact manifest.
+ * - `web_search` / `web_fetch` and `publish_artifact` (and
+ *   `review_html_visuals` when production binds it), each from its
+ *   capability's own `createCapabilityAgentTools`, loaded through
+ *   `loadBuiltinCapabilityModule` as the turn's tool binder loads it, with
+ *   services that are never called; the publish-artifact tool's runtime
+ *   prompt lines and the open artifact in the thread's artifact manifest.
  * - A web page attached with the message (the side panel's manual "read"),
  *   appended by `createWebPageParts` + `appendWebPagesToAgentContent`.
  * - A held-out case's earlier turns (`context.history`), sent as plain
@@ -51,7 +52,6 @@ import { StateBackend } from "deepagents";
 import { onScreenSchema } from "@sourceweft/contracts/on-screen";
 import { buildVirtualSource } from "@sourceweft/builtin-vfs";
 import { loadBuiltinCapabilityModule } from "@sourceweft/agent-tool-registry/server";
-import { createWebTools } from "@sourceweft/builtin-tool-web-search";
 import {
   buildSandboxRuntimePrompt,
   collectSandboxOutputsSchema,
@@ -249,6 +249,26 @@ export function previewAccess(target: string): PreviewAccess {
 }
 
 /**
+ * `web_search` / `web_fetch` from the web-search capability's own factory,
+ * loaded the way the turn's tool binder loads it; the provider and citation
+ * registry are never called.
+ */
+async function webSearchTools(): Promise<StructuredToolInterface[]> {
+  const load = loadBuiltinCapabilityModule("@sourceweft/builtin-tool-web-search");
+  if (!load) throw new Error("the web-search capability is not built in");
+  const capability = (await load()) as {
+    createCapabilityAgentTools(input: unknown): {
+      tools: { tool: StructuredToolInterface }[];
+    };
+  };
+  const result = capability.createCapabilityAgentTools({
+    context: { isToolDenied: () => false, webAccessEnabled: true },
+    services: { webProvider: {} as never, citationRegistry: {} as never },
+  });
+  return result.tools.map((entry) => entry.tool);
+}
+
+/**
  * `publish_artifact` from the capability's own factory, loaded the way the
  * turn's tool binder loads it; the services are never called.
  */
@@ -396,11 +416,7 @@ export async function assembleFirstRequest(
     workspaceId: prepared.workspace.id,
     threadId: prepared.thread.id,
   };
-  const webTools = createWebTools({
-    provider: {} as never,
-    citationRegistry: {} as never,
-    searchEnabled: true,
-  }) as unknown as StructuredToolInterface[];
+  const webTools = await webSearchTools();
   const artifacts = await artifactTools(prepared);
   const openArtifact =
     viewing?.context.kind === "artifact" ? viewing.context : null;
