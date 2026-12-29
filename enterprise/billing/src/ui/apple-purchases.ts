@@ -84,6 +84,8 @@ const PRECEDENCE: ApplePurchaseResult[] = [
  */
 export class ApplePurchases {
   private settling: Promise<ApplePurchaseResult> | null = null;
+  /** Restored purchases are finished already, so StoreKit does not hold them. */
+  private readonly unconfirmed = new Map<string, AppStoreTransaction>();
   private last: {
     ids: string;
     at: number;
@@ -126,7 +128,7 @@ export class ApplePurchases {
     return this.input.store.manageSubscriptions();
   }
 
-  /** Reports every purchase StoreKit still holds. Safe to call at any time. */
+  /** Reports every purchase still unconfirmed. Safe to call at any time. */
   settle(now = false): Promise<ApplePurchaseResult> {
     return (this.settling ??= this.settleUnfinished(now).finally(() => {
       this.settling = null;
@@ -134,7 +136,13 @@ export class ApplePurchases {
   }
 
   private async settleUnfinished(now: boolean): Promise<ApplePurchaseResult> {
-    const { transactions } = await this.input.store.unfinished();
+    const held = await this.input.store.unfinished();
+    const transactions = [
+      ...new Map([
+        ...this.unconfirmed,
+        ...held.transactions.map((item) => [item.transactionId, item] as const),
+      ]).values(),
+    ];
     const ids = transactions
       .map((transaction) => transaction.transactionId)
       .sort()
@@ -157,6 +165,7 @@ export class ApplePurchases {
     let recorded = false;
     for (let start = 0; start < transactions.length; start += REPORT_BATCH) {
       const batch = transactions.slice(start, start + REPORT_BATCH);
+      for (const item of batch) this.unconfirmed.set(item.transactionId, item);
       let results: AppleTransactionsResponse["results"];
       try {
         ({ results } = await this.input.client.submitAppleTransactions({
@@ -170,6 +179,8 @@ export class ApplePurchases {
       for (const [index, transaction] of batch.entries()) {
         const outcome = results[index]?.outcome ?? "pending";
         seen.add(outcome === "pending" ? "confirming" : outcome);
+        if (outcome !== "pending")
+          this.unconfirmed.delete(transaction.transactionId);
         if (!RECORDED.has(outcome)) continue;
         recorded = true;
         // One that stays unfinished is only reported once more.

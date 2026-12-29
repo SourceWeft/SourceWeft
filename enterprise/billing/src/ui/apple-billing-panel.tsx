@@ -72,24 +72,32 @@ export function AppleBillingPanel({ offer }: { offer: AppleBillingOffer }) {
     activeOrg,
     orgs: (orgs ?? []) as BillingOrg[],
   });
-  const [account, setAccount] = React.useState<{
-    teamId: string;
-    summary: BillingSummary;
-    subscription: BillingSubscription;
-  } | null>(null);
-  const [failed, setFailed] = React.useState(false);
+  // By account: a late answer for one must not show up as another's.
+  const [accounts, setAccounts] = React.useState<
+    Record<
+      string,
+      | { summary: BillingSummary; subscription: BillingSubscription }
+      | "failed"
+      | undefined
+    >
+  >({});
 
   const load = React.useCallback(async () => {
     if (!teamId) return;
-    setFailed(false);
+    const loaded = (current: (typeof accounts)[string]) =>
+      current === "failed" ? undefined : current;
+    setAccounts((all) => ({ ...all, [teamId]: loaded(all[teamId]) }));
     try {
       const [summary, subscription] = await Promise.all([
         billingClient.getSummary(teamId),
         billingClient.getSubscription(teamId),
       ]);
-      setAccount({ teamId, summary, subscription });
+      setAccounts((all) => ({ ...all, [teamId]: { summary, subscription } }));
     } catch {
-      setFailed(true);
+      setAccounts((all) => ({
+        ...all,
+        [teamId]: loaded(all[teamId]) ?? "failed",
+      }));
     }
   }, [billingClient, teamId]);
   React.useEffect(() => void load(), [load]);
@@ -98,9 +106,8 @@ export function AppleBillingPanel({ offer }: { offer: AppleBillingOffer }) {
     [load, subscribeDashboardBillingSummaryRefresh],
   );
 
-  // What was loaded for another account must not be shown for this one.
-  const current = account?.teamId === teamId ? account : null;
-  if (!current && !failed) return <BillingPanelSkeleton />;
+  const current = teamId ? accounts[teamId] : undefined;
+  if (!current) return <BillingPanelSkeleton />;
 
   return (
     <div className="w-full max-w-2xl">
@@ -110,7 +117,7 @@ export function AppleBillingPanel({ offer }: { offer: AppleBillingOffer }) {
         </p>
         <OrgSwitcher />
       </div>
-      {current ? (
+      {current !== "failed" ? (
         <div className="space-y-5">
           <section className="rounded-lg border border-border px-4 py-4">
             <p className="text-lg font-semibold text-foreground">
@@ -156,6 +163,7 @@ export function AppleBillingPanel({ offer }: { offer: AppleBillingOffer }) {
               }
               offer={offer}
               onChanged={() => void load()}
+              paid={isNonFreePlanFamily(current.summary.planFamily)}
             />
           ) : null}
         </div>
@@ -236,11 +244,19 @@ export function ManageSubscriptionButton({
 }) {
   const { copy } = useBillingCopy();
   const [opening, setOpening] = React.useState(false);
+  const [closed, setClosed] = React.useState(0);
+  React.useEffect(() => {
+    if (!closed || !onClosed) return;
+    const timer = window.setTimeout(onClosed, AFTER_MANAGE_MS);
+    return () => window.clearTimeout(timer);
+    // Once per closing: a new callback must not start the wait again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closed]);
   async function handleManage() {
     setOpening(true);
     try {
       await manage();
-      if (onClosed) window.setTimeout(onClosed, AFTER_MANAGE_MS);
+      setClosed((count) => count + 1);
     } catch {
       toast.error(copy.apple.errors.manage);
     } finally {
@@ -265,14 +281,16 @@ function ProPurchase({
   forSale,
   offer,
   onChanged,
+  paid,
 }: {
   forSale: boolean;
   offer: AppleBillingOffer;
   onChanged(): void;
+  paid: boolean;
 }) {
   const { copy } = useBillingCopy();
   const { purchases } = offer;
-  const [notice, setNotice] = React.useState<Notice | null>(null);
+  const [result, setNotice] = React.useState<Notice | null>(null);
   const [busy, setBusy] = React.useState<"buy" | "restore" | null>(null);
   const [retries, setRetries] = React.useState(0);
 
@@ -298,10 +316,15 @@ function ProPurchase({
     };
   }, [purchases]);
 
+  // Pro can also start behind this panel: a check at launch, Apple's own word to
+  // the server, or a parent's approval. What was awaited has then happened.
+  const awaited = result === "confirming" || result === "askToBuy";
+  const notice = paid && awaited ? null : result;
   const confirming = notice === "confirming";
   React.useEffect(() => {
-    const delay = CONFIRM_RETRY_MS[retries];
-    if (!confirming || delay === undefined) return;
+    if (!confirming) return;
+    const delay =
+      CONFIRM_RETRY_MS[Math.min(retries, CONFIRM_RETRY_MS.length - 1)];
     const timer = window.setTimeout(() => {
       void purchases
         .settle(true)

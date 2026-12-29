@@ -370,7 +370,7 @@
     "deletionNotice": "You pay for Pro through the App Store. Deleting your account does not cancel that subscription, and Apple keeps charging you until you cancel it.",
     "notices": {
       "active": "Pro is active.",
-      "confirming": "Payment received. Confirming it with Apple...",
+      "confirming": "Confirming your purchase with Apple. You do not need to pay again.",
       "askToBuy": "Your request was sent. If it is approved, Pro starts by itself.",
       "scheduled": "Payment received. Pro starts here when the new period begins.",
       "conflict": "This account already has another paid plan, so your App Store subscription is not in use. You can cancel it in your App Store account settings, or write to support@sourceweft.com.",

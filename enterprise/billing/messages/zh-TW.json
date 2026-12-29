@@ -370,7 +370,7 @@
     "deletionNotice": "你的專業版是透過 App Store 付費的。刪除帳戶不會取消這項訂閱，在你取消之前 Apple 會繼續扣款。",
     "notices": {
       "active": "專業版已生效。",
-      "confirming": "已收到付款，正在向 Apple 確認…",
+      "confirming": "正在向 Apple 確認你的購買，不需要再次付款。",
       "askToBuy": "要求已送出。獲得核准後，專業版會自動生效。",
       "scheduled": "已收到付款。新週期開始時，專業版會在此帳戶生效。",
       "conflict": "此帳戶已有其他付費方案，因此你的 App Store 訂閱沒有生效。你可以在 App Store 帳號設定中取消它，或聯絡 support@sourceweft.com。",

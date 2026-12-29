@@ -11,7 +11,7 @@ import { useBillingCopy } from "./use-billing-copy";
 
 /**
  * Beside account deletion: deleting the account does not stop Apple's billing.
- * Shown only to someone who pays Apple. It never holds deletion up, so a failed
+ * Shown only to someone Apple will charge again. It never holds deletion up, so a failed
  * request shows nothing.
  */
 export function AppleDeletionNotice() {
@@ -26,7 +26,10 @@ export function AppleDeletionNotice() {
     let left = false;
     void billingClient.getSubscription(teamId).then(
       (subscription) => {
-        if (!left) setBilledByApple(isBilledByApple(subscription));
+        if (!left)
+          setBilledByApple(
+            isBilledByApple(subscription) && !subscription.cancelAtPeriodEnd,
+          );
       },
       () => undefined,
     );

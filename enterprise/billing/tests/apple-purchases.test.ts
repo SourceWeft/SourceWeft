@@ -169,3 +169,16 @@ test("restore reports what Apple returns, and a closed password prompt is no res
   expect(await purchases.restore()).toBe("cancelled");
   expect(submit).not.toHaveBeenCalled();
 });
+
+test("a restore the server could not confirm is reported again, though StoreKit holds nothing", async () => {
+  const { purchases, store, submit } = setup();
+  store.restore.mockResolvedValueOnce({
+    status: "restored",
+    transactions: [transaction("9")],
+  });
+  submit.mockRejectedValueOnce(new Error("503"));
+  expect(await purchases.restore()).toBe("confirming");
+  expect(await purchases.settle(true)).toBe("active");
+  expect(submit).toHaveBeenCalledTimes(2);
+  expect(await purchases.settle(true)).toBe("none");
+});

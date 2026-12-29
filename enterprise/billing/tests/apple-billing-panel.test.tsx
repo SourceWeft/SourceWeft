@@ -80,12 +80,13 @@ async function render(input: {
     name: input.team ? "Acme" : "Ada",
     metadata: { sourceweft: { kind: input.team ? "team" : "personal" } },
   };
+  const active = { org };
   let refresh = () => {};
   const createPricingCheckout = vi.fn();
   const host = {
     locale: "en",
     authClient: {
-      useActiveOrganization: () => ({ data: org }),
+      useActiveOrganization: () => ({ data: active.org }),
       useListOrganizations: () => ({ data: [org] }),
       getSession: async () => ({ data: null }),
     },
@@ -116,17 +117,23 @@ async function render(input: {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  await act(async () =>
-    root!.render(
-      <BillingUiProvider value={host}>
-        {input.node ?? <BillingPanel />}
-      </BillingUiProvider>,
-    ),
-  );
+  const draw = () =>
+    act(async () =>
+      root!.render(
+        <BillingUiProvider value={{ ...host }}>
+          {input.node ?? <BillingPanel />}
+        </BillingUiProvider>,
+      ),
+    );
+  await draw();
   return {
     purchases,
     account,
     refresh: () => act(async () => refresh()),
+    switchTo: async (id: string, kind: "team" | "personal") => {
+      active.org = { id, name: id, metadata: { sourceweft: { kind } } };
+      await draw();
+    },
     text: () => container.textContent ?? "",
     price: () =>
       container.querySelector('[data-testid="apple-price"]')?.textContent,
@@ -220,15 +227,15 @@ test("a payment being confirmed hides the offer, is asked about again, and then 
   const view = await render({});
   view.purchases.buy.mockResolvedValueOnce("confirming");
   await view.click("Subscribe");
-  expect(view.text()).toContain("Payment received. Confirming it with Apple");
+  expect(view.text()).toContain("Confirming your purchase with Apple");
   // Nobody should pay twice while waiting.
   expect(view.find("Subscribe")).toBeUndefined();
   view.purchases.settle.mockRejectedValueOnce(new Error("offline"));
   await act(async () => vi.advanceTimersByTimeAsync(3_000));
-  expect(view.text()).toContain("Confirming it with Apple");
+  expect(view.text()).toContain("Confirming your purchase");
   view.purchases.settle.mockResolvedValueOnce("active");
   await act(async () => vi.advanceTimersByTimeAsync(10_000));
-  expect(view.text()).not.toContain("Confirming it with Apple");
+  expect(view.text()).not.toContain("Confirming your purchase");
   expect(toast.success).toHaveBeenCalledWith("Pro is active.");
 });
 
@@ -236,7 +243,7 @@ test("a payment left from an earlier visit is shown when the page opens", async 
   const purchases = makePurchases();
   purchases.settle.mockResolvedValue("confirming");
   const view = await render({ purchases });
-  expect(view.text()).toContain("Confirming it with Apple");
+  expect(view.text()).toContain("Confirming your purchase");
   expect(view.find("Subscribe")).toBeUndefined();
 });
 
@@ -341,4 +348,51 @@ test("account deletion warns only someone who pays Apple", async () => {
   expect(onWeb.links()).toEqual([
     "https://apps.apple.com/account/subscriptions",
   ]);
+});
+
+test.each(["confirming", "ask_to_buy"])(
+  "Pro starting in the background clears the %s notice",
+  async (result) => {
+    const view = await render({});
+    view.purchases.buy.mockResolvedValueOnce(result);
+    await view.click("Subscribe");
+    expect(view.text()).toMatch(/Confirming your purchase|request was sent/);
+    view.account.summary = summary("individual_pro");
+    view.account.subscription = apple;
+    await view.refresh();
+    expect(view.text()).toContain("Pro plan");
+    expect(view.text()).not.toMatch(
+      /Confirming your purchase|request was sent/,
+    );
+  },
+);
+
+test("a payment is asked about for as long as the page is open", async () => {
+  vi.useFakeTimers();
+  const purchases = makePurchases();
+  purchases.settle.mockResolvedValue("confirming");
+  await render({ purchases });
+  await act(async () => vi.advanceTimersByTimeAsync(230_000));
+  const asked = purchases.settle.mock.calls.length;
+  await act(async () => vi.advanceTimersByTimeAsync(240_000));
+  expect(purchases.settle.mock.calls.length).toBeGreaterThan(asked);
+});
+
+test("switching account right after Apple's sheet closes never leaves the page loading", async () => {
+  vi.useFakeTimers();
+  const view = await render({ plan: "individual_pro", subscription: apple });
+  await view.click("Manage subscription");
+  view.account.summary = summary("team_standard");
+  await view.switchTo("org-2", "team");
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(view.text()).toContain("Team plan");
+  expect(view.text()).not.toContain("skeleton");
+});
+
+test("someone who already cancelled at Apple gets no deletion warning", async () => {
+  const view = await render({
+    node: <AppleDeletionNotice />,
+    subscription: { ...apple, cancelAtPeriodEnd: true },
+  });
+  expect(view.text()).toBe("");
 });
