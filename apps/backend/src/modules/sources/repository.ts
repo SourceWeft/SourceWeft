@@ -468,6 +468,31 @@ export async function findSourceRecord(input: {
   return row ? mapSource(row) : null;
 }
 
+/** The source a chunk belongs to and where in it the chunk sits. */
+export async function findChunkLocation(input: {
+  teamId: string;
+  workspaceId: string;
+  chunkId: string;
+}) {
+  const [row] = await db
+    .select({
+      sourceId: chunks.sourceId,
+      chunkNo: chunks.chunkNo,
+      headingPath: chunks.headingPath,
+    })
+    .from(chunks)
+    .where(
+      and(
+        eq(chunks.id, input.chunkId),
+        eq(chunks.teamId, input.teamId),
+        eq(chunks.workspaceId, input.workspaceId),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
 /**
  * File-upload sources that were reserved by an upload intent and never
  * completed.

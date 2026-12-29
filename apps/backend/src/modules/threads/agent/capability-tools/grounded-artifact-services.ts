@@ -13,6 +13,10 @@ export function createGroundedArtifactServices(input: {
     PreparedThreadTurn,
     "userId" | "sourceIds" | "effectiveMentionedSourceIds"
   > & {
+    readonly sourceScope: Pick<
+      PreparedThreadTurn["sourceScope"],
+      "effectiveSourceIds"
+    >;
     readonly workspace: Pick<PreparedThreadTurn["workspace"], "id" | "organizationId">;
     readonly thread: Pick<PreparedThreadTurn["thread"], "id">;
   };
@@ -21,12 +25,17 @@ export function createGroundedArtifactServices(input: {
   const { prepared, runCancellation } = input;
   return {
     listTurnSourceIds: async () => {
-      // Mentions narrow the turn to what the user named; both lists are
-      // already folder-expanded and inside the workspace.
+      // Mentions narrow the turn to what the user named; the lists are already
+      // folder-expanded and inside the workspace. `sourceIds` adds the source
+      // open in preview, which is readable but not chosen: it counts only when
+      // nothing is selected.
+      const selected = prepared.sourceScope.effectiveSourceIds;
       const scoped =
         prepared.effectiveMentionedSourceIds.length > 0
           ? prepared.effectiveMentionedSourceIds
-          : prepared.sourceIds;
+          : selected.length > 0
+            ? selected
+            : prepared.sourceIds;
       if (scoped.length === 0) return [];
       const records = await listSourceRecordsByIds({
         teamId: prepared.workspace.organizationId,

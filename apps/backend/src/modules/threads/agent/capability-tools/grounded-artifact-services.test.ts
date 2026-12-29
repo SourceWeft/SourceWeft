@@ -27,6 +27,9 @@ function prepared(overrides: Record<string, unknown> = {}) {
     workspace: { id: "workspace-1", organizationId: "team-1" },
     thread: { id: "thread-1" },
     sourceIds: ["s-selected-1", "s-selected-2", "dir-1"],
+    sourceScope: {
+      effectiveSourceIds: ["s-selected-1", "s-selected-2", "dir-1"],
+    },
     effectiveMentionedSourceIds: [] as string[],
     ...overrides,
   };
@@ -164,10 +167,57 @@ test("@mentioned sources take precedence over the selection", async () => {
 
 test("a turn with no sources has none to offer", async () => {
   const services = createGroundedArtifactServices({
-    prepared: prepared({ sourceIds: [] }),
+    prepared: prepared({
+      sourceIds: [],
+      sourceScope: { effectiveSourceIds: [] },
+    }),
   });
   assert.deepEqual(await services.listTurnSourceIds(), []);
   assert.equal(mocks.listSourceRecordsByIds.mock.calls.length, 0);
+});
+
+/** A turn whose reading scope also holds the source open in preview. */
+function preparedWithOpenSource(selection: string[], mentions: string[] = []) {
+  return prepared({
+    sourceIds: [...selection, "s-open"],
+    sourceScope: { effectiveSourceIds: selection },
+    effectiveMentionedSourceIds: mentions,
+  });
+}
+
+test("a source that is only open in preview is not generated from beside a selection", async () => {
+  const services = createGroundedArtifactServices({
+    prepared: preparedWithOpenSource(["s-selected-1", "s-selected-2"]),
+  });
+  assert.deepEqual(await services.listTurnSourceIds(), [
+    "s-selected-1",
+    "s-selected-2",
+  ]);
+});
+
+test("an open source does not push a full selection past the source limit", async () => {
+  const selection = Array.from({ length: 50 }, (_, i) => `s-${i}`);
+  const services = createGroundedArtifactServices({
+    prepared: preparedWithOpenSource(selection),
+  });
+  assert.deepEqual(await services.listTurnSourceIds(), selection);
+});
+
+test("with nothing selected the open source is the one to generate from", async () => {
+  const services = createGroundedArtifactServices({
+    prepared: preparedWithOpenSource([]),
+  });
+  assert.deepEqual(await services.listTurnSourceIds(), ["s-open"]);
+});
+
+test("mentions still win over the selection and the open source", async () => {
+  const services = createGroundedArtifactServices({
+    prepared: preparedWithOpenSource(
+      ["s-selected-1", "s-selected-2"],
+      ["s-selected-2"],
+    ),
+  });
+  assert.deepEqual(await services.listTurnSourceIds(), ["s-selected-2"]);
 });
 
 for (const artifactType of ["flashcards", "quiz", "mindmap"] as const) {

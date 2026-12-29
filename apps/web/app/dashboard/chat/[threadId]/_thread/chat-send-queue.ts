@@ -1,3 +1,4 @@
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import type { ChatSendInput } from "../../_components/chat-canvas";
 import type { ChatExecutionState } from "../chat-stream-runner-control";
 
@@ -10,6 +11,8 @@ import type { ChatExecutionState } from "../chat-stream-runner-control";
 export type QueuedSend = {
   id: string;
   input: ChatSendInput;
+  // What was open when it was queued: by the time it runs, that may be gone.
+  onScreen?: OnScreen;
   // Stable server idempotency key, minted once and reused across retries so a
   // retry racing its own in-flight 409 is server-deduped rather than double-sent.
   durableRunKey: string;

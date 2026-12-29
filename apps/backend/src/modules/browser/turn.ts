@@ -46,6 +46,9 @@ export type BrowserTurn = {
    * on a chat that touched a browser still gates outward sends.
    */
   isBrowserTurn: boolean;
+  /** Whether a browser may be used in this chat by this person this turn,
+   * chosen or not: every binding condition except the choice itself. */
+  eligible: boolean;
 };
 
 async function loadBrowserTurnState(threadId: string): Promise<{
@@ -163,7 +166,9 @@ export function computeBrowserTurn(
     replaceTools: boolean;
   },
 ): BrowserTurn {
-  if (!state) return { boundDeviceId: null, isBrowserTurn: false };
+  if (!state) {
+    return { boundDeviceId: null, isBrowserTurn: false, eligible: false };
+  }
   const { userId, thread } = input;
 
   // The outward gate fires when THIS chat, or (for a sub-agent child chat) its
@@ -196,7 +201,7 @@ export function computeBrowserTurn(
       ? state.deviceId
       : null;
 
-  return { boundDeviceId, isBrowserTurn };
+  return { boundDeviceId, isBrowserTurn, eligible };
 }
 
 export async function resolveBrowserTurn(input: {
@@ -217,7 +222,13 @@ export async function resolveBrowserTurn(input: {
       ? threadHasBrowserSignal(input.thread.parentThreadId)
       : Promise.resolve(false),
   ]);
-  if (!state) return { boundDeviceId: null, isBrowserTurn: rootBrowserTurn };
+  if (!state) {
+    return {
+      boundDeviceId: null,
+      isBrowserTurn: rootBrowserTurn,
+      eligible: false,
+    };
+  }
   return computeBrowserTurn(
     { ...state, hasShareLink: shareLink !== null, rootBrowserTurn },
     input,

@@ -10,7 +10,43 @@ import type {
 import type { ArtifactListItem } from "../../_components/sources-hub";
 import type { SourceItem } from "../../_components/source-types";
 import { contentClient } from "../../../../../lib/sdk";
+import type { OpenPreviews } from "../../../../../lib/on-screen";
 import type { WorkfileDetail } from "./message-normalizers";
+
+/**
+ * The previews a message may refer to. Source, citation and file previews are
+ * dialogs: they are visible while open and cover the artifact panel, which has
+ * to be visible itself. Only a citation of a source has a chunk to name; a web
+ * page or file citation hides the panel and names nothing.
+ */
+export function openPreviews(input: {
+  artifactPanelVisible: boolean;
+  previewArtifact: ArtifactListItem | null;
+  previewCitation: CitationRecord | null;
+  previewSource: SourceItem | null;
+  previewWorkfile: WorkfileDetail | null;
+}): OpenPreviews {
+  const { previewCitation: citation, previewSource, previewWorkfile } = input;
+  if (citation) {
+    const fromSource =
+      citation.sourceId && !citation.externalUri && !citation.fileReference;
+    return {
+      citationChunkId: fromSource ? citation.chunkId : null,
+      panelVisible: true,
+    };
+  }
+  if (previewSource || previewWorkfile) {
+    return {
+      sourceId: previewSource?.id,
+      workfileId: previewWorkfile?.id,
+      panelVisible: true,
+    };
+  }
+  return {
+    artifactId: input.previewArtifact?.id,
+    panelVisible: input.artifactPanelVisible,
+  };
+}
 
 export function useThreadPreviews({
   activeAssistantVersionId,

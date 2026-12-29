@@ -1,9 +1,10 @@
 import { extractImagePartsFromContentJson } from "../turn/message-image-parts";
 import { randomUUID } from "node:crypto";
-import type { ToolApprovalResume } from "@sourceweft/contracts";
+import type { OnScreen, ToolApprovalResume } from "@sourceweft/contracts";
 import { isAgentToolDomain } from "@sourceweft/agent-tool-registry";
 import { stableJsonStringify } from "../../connectors/json-compare";
 import { ContentError } from "../../content/errors";
+import { onScreenFromMessage } from "../../on-screen-context/message";
 import { dedupeSourceIds } from "../../sources/source-ids";
 import {
   collapseSupersededMessages,
@@ -474,6 +475,26 @@ function resolveEditBaseCheckpointFromMessages(input: {
   return null;
 }
 
+/**
+ * "This" in the question still means the preview that was open when it was
+ * asked; the side panel is wherever the person asks again from. Someone else
+ * refreshing a shared chat never had that preview open, so it is left out.
+ */
+function refreshedOnScreen(
+  userMessage: { metadata?: unknown; createdBy: string | null },
+  requested: OnScreen | undefined,
+  userId: string,
+): OnScreen | undefined {
+  const viewing =
+    userMessage.createdBy === userId
+      ? onScreenFromMessage(userMessage.metadata)?.viewing
+      : undefined;
+  const sidePanel = requested?.sidePanel;
+  return viewing || sidePanel
+    ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
+    : undefined;
+}
+
 export async function resolveRefreshThreadStreamInput(
   input: RefreshThreadInput,
 ): Promise<StreamThreadEventInput> {
@@ -528,6 +549,11 @@ export async function resolveRefreshThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
+    onScreen: refreshedOnScreen(
+      latestUserMessage,
+      input.onScreen,
+      input.userId,
+    ),
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,
@@ -630,6 +656,7 @@ export async function resolveResumeThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
+    onScreen: onScreenFromMessage(latestUserMessage.metadata) ?? undefined,
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,
@@ -708,6 +735,7 @@ export async function resolveEditThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
+    onScreen: input.onScreen,
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,

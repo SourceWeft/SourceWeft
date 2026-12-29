@@ -109,6 +109,28 @@ export async function findWorkingFileRecord(input: {
   return row ? mapWorkingFile(row) : null;
 }
 
+export async function findWorkingFileRecordById(input: {
+  teamId: string;
+  workspaceId: string;
+  threadId: string;
+  fileId: string;
+}) {
+  const [row] = await db
+    .select()
+    .from(workingFiles)
+    .where(
+      and(
+        eq(workingFiles.teamId, input.teamId),
+        eq(workingFiles.workspaceId, input.workspaceId),
+        eq(workingFiles.threadId, input.threadId),
+        eq(workingFiles.id, input.fileId),
+      ),
+    )
+    .limit(1);
+
+  return row ? mapWorkingFile(row) : null;
+}
+
 export async function upsertWorkingFileRecord(input: {
   signal?: AbortSignal;
   object?: { bucket: string; key: string; contentHash: string };
