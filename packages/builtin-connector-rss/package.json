@@ -15,7 +15,7 @@
     "@sourceweft/capability-contracts": "workspace:*",
     "@sourceweft/contracts": "workspace:*",
     "fast-xml-parser": "5.12.1",
-    "parse5": "7.3.0"
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
