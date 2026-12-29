@@ -38,7 +38,7 @@
       "systeminformation": "5.33.16",
       "@xmldom/xmldom": "0.8.15",
       "dompurify": "3.5.0",
-      "axios": "^1.20.0",
+      "axios": "^1.22.0",
       "@grpc/grpc-js": "^1.14.5",
       "protobufjs@7": "^7.6.6",
       "protobufjs@8": "^8.4.1",
@@ -66,14 +66,14 @@
       "pptxgenjs>image-size": "-",
       "js-yaml@4": "4.3.2",
       "js-yaml@5": "^5.4.1",
-      "hono": "4.13.16",
+      "hono": "4.13.28",
       "@anthropic-ai/sandbox-runtime>zod": "4.6.7",
       "next": "16.4.5",
       "creem": "1.6.0",
       "proxy-addr": "2.0.8",
       "source-map-js": "1.2.2",
       "fast-copy@4": "4.1.0",
-      "postcss-selector-parser@7": "7.1.6",
+      "postcss-selector-parser@7": "7.1.8",
       "@modelcontextprotocol/sdk": "1.32.1",
       "braces": "workspace:@sourceweft/security-braces@*",
       "mocha>serialize-javascript": "7.1.4",
@@ -81,14 +81,20 @@
       "handlebars": "4.7.10",
       "follow-redirects": "^1.16.2",
       "vite": "^8.3.7",
-      "node-forge": "^1.4.4",
+      "node-forge": "^1.6.0",
       "minimatch": "^11.0.8",
       "mocha>glob": "^14.0.6",
       "cross-spawn@7": "^7.1.2",
       "tar@7": "^8.0.5",
       "ws@8": "^8.23.1",
       "terser": "^5.51.4",
-      "@better-auth/sso>fast-xml-parser": "^5.12.1"
+      "@better-auth/sso>fast-xml-parser": "^5.12.1",
+      "jsdom>parse5": "8.1.1",
+      "bullmq>cron-parser": "^5.10.1",
+      "domutils": "^4.1.2",
+      "es-toolkit": "^1.53.1",
+      "hast-util-from-html": "^2.1.0",
+      "hast-util-raw": "^9.2.2"
     },
     "peerDependencyRules": {
       "allowedVersions": {
@@ -120,7 +126,8 @@
       "openai@7.55.0": "patches/openai@7.55.0.patch",
       "streamdown@2.5.0": "patches/streamdown@2.5.0.patch",
       "@anthropic-ai/sandbox-runtime@0.0.83": "patches/@anthropic-ai__sandbox-runtime@0.0.83.patch",
-      "deepagents@1.16.5": "patches/deepagents@1.16.5.patch"
+      "deepagents@1.16.5": "patches/deepagents@1.16.5.patch",
+      "bullmq@5.81.3": "patches/bullmq@5.81.3.patch"
     }
   },
   "engines": {

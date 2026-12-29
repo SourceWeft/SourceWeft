@@ -3,7 +3,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const root = path.resolve(
@@ -51,7 +51,7 @@ for (const app of [backend, web]) {
   verifyVersion(vitest, "vite", "8.3.7");
   verifyVersion(createRequire(vitest.resolve("vite")), "rolldown", "1.2.19");
 }
-verifyVersion(backend, "hono", "4.13.16");
+verifyVersion(backend, "hono", "4.13.28");
 verifyVersion(backend, "@hono/node-server", "2.1.6");
 verifyVersion(
   backend,
@@ -134,6 +134,72 @@ verifyVersion(shadcn, "zod", "4.6.7");
 const anycrawl = createRequire(backend.resolve("@anycrawl/js-sdk"));
 const axios = createRequire(anycrawl.resolve("axios"));
 verifyVersion(axios, "follow-redirects", "1.16.2");
+
+// cron-parser 4 has no patched release, so BullMQ 5 runs on cron-parser 5 with
+// a local patch for the renamed parser. Node loads the CommonJS build; the ESM
+// build is for bundlers only, so its source is checked instead.
+{
+  verifyVersion(backend, "bullmq", "5.81.3");
+  const { defaultRepeatStrategy, getNextMillis } = backend("bullmq");
+  for (const next of [defaultRepeatStrategy, getNextMillis]) {
+    assert.equal(
+      next(Date.UTC(2026, 0, 1, 0, 0, 30), {
+        pattern: "*/5 * * * *",
+        tz: "UTC",
+      }),
+      Date.UTC(2026, 0, 1, 0, 5),
+    );
+  }
+  const esmClasses = path.join(
+    path.dirname(backend.resolve("bullmq")),
+    "../esm/classes",
+  );
+  for (const file of ["job-scheduler.js", "repeat.js"]) {
+    const source = readFileSync(path.join(esmClasses, file), "utf8");
+    assert.match(source, /= CronExpressionParser\.parse\(/);
+    assert.doesNotMatch(source, /parseExpression/);
+  }
+}
+
+// parse5 8 and domutils 4 are major versions their consumers did not all ask
+// for. Hold the two paths that render user-visible text: raw HTML in chat
+// Markdown, where an older hast-util-raw drops text on parse5 8, and the
+// plain-text part of emails.
+{
+  const streamdown = createRequire(
+    realpathSync(
+      path.join(root, "apps/web/node_modules/streamdown/package.json"),
+    ),
+  );
+  const rehypeRawEntry = streamdown.resolve("rehype-raw");
+  const { default: rehypeRaw } = await import(
+    pathToFileURL(rehypeRawEntry).href
+  );
+  const tree = rehypeRaw()(
+    {
+      type: "root",
+      children: [
+        { type: "raw", value: "<ul><li>first &amp; second" },
+        { type: "text", value: " third" },
+        { type: "raw", value: "</li></ul>tail" },
+      ],
+    },
+    { value: "" },
+  );
+  const text = (node) =>
+    node.type === "text"
+      ? node.value
+      : (node.children ?? []).map(text).join("");
+  assert.equal(text(tree), "first & second thirdtail");
+  const { htmlToText } = backend("html-to-text");
+  assert.equal(
+    htmlToText('<p>Hi <b>A &amp; B</b></p><img src="x"><p>Bye</p>', {
+      wordwrap: false,
+      selectors: [{ selector: "img", format: "skip" }],
+    }),
+    "Hi A & B\n\nBye",
+  );
+}
 
 // Resolve YAML through an actual affected consumer, not an extra test dependency.
 const eslint = createRequire(web.resolve("eslint"));
