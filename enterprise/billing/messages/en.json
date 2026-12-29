@@ -344,5 +344,47 @@
     "pagesLeft": "Pages left",
     "cycleEnds": "Cycle ends",
     "unavailable": "Unavailable"
+  },
+  "apple": {
+    "creditsPerMonth": "{count} credits a month",
+    "pagesPerMonth": "{count} pages a month",
+    "perMonth": "per month",
+    "perYear": "per year",
+    "loadingPrices": "Loading prices from the App Store...",
+    "storeUnavailable": "The App Store is not available right now.",
+    "tryAgain": "Try again",
+    "subscribe": "Subscribe",
+    "purchasing": "Opening the App Store...",
+    "renewalTerms": "The subscription renews automatically until you cancel it. Payment is charged to your Apple Account when you confirm the purchase, and again within 24 hours before each new period. Cancel at least 24 hours before the period ends in your App Store account settings.",
+    "restore": "Restore purchases",
+    "restoring": "Restoring...",
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "manage": "Manage subscription",
+    "renewsOn": "Renews on {date}",
+    "endsOn": "Ends on {date}",
+    "billingRetry": "Apple could not renew your plan. Check the payment method of your Apple Account.",
+    "boughtElsewhere": "This plan was not bought in the App Store.",
+    "personalAccountOnly": "Pro is a plan for your personal account. Switch to it above to subscribe.",
+    "billedByApple": "Billed by Apple",
+    "deletionNotice": "You pay for Pro through the App Store. Deleting your account does not cancel that subscription, and Apple keeps charging you until you cancel it.",
+    "notices": {
+      "active": "Pro is active.",
+      "confirming": "Confirming your purchase with Apple. You do not need to pay again.",
+      "askToBuy": "Your request was sent. If it is approved, Pro starts by itself.",
+      "scheduled": "Payment received. Pro starts here when the new period begins.",
+      "conflict": "This account already has another paid plan, so your App Store subscription is not in use. You can cancel it in your App Store account settings, or write to support@sourceweft.com.",
+      "otherAccount": "This App Store subscription belongs to another SourceWeft account. Sign in to that account to use it.",
+      "rejected": "This purchase could not be verified. Write to support@sourceweft.com.",
+      "inactive": "This App Store subscription is not active.",
+      "nothingToRestore": "No active Pro subscription was found for your Apple Account."
+    },
+    "errors": {
+      "alreadyPaid": "This account already has a paid plan.",
+      "notAllowed": "Purchases are not allowed on this device.",
+      "network": "The App Store could not be reached. Check your connection and try again.",
+      "failed": "The App Store request failed. Please try again.",
+      "manage": "Your App Store subscriptions could not be opened."
+    }
   }
 }

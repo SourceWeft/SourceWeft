@@ -23,7 +23,12 @@ export type NativeHost =
   | { kind: "desktop" }
   /** The browser extension's side panel. */
   | { kind: "extension" }
-  | { kind: "mobile"; platform: string | null };
+  | {
+      kind: "mobile";
+      platform: string | null;
+      /** This build of the app can sell through the App Store. */
+      storePurchases?: true;
+    };
 
 const UNKNOWN: NativeHost = { kind: "unknown" };
 const WEB: NativeHost = { kind: "web" };
@@ -31,7 +36,8 @@ const DESKTOP: NativeHost = { kind: "desktop" };
 const EXTENSION: NativeHost = { kind: "extension" };
 
 /**
- * Whether anything may be sold or offered for sale here.
+ * Whether anything may be sold or offered for sale here through our own
+ * checkout. {@link purchaseChannelIn} also covers In-App Purchase.
  *
  * The iOS app may not: the App Store allows digital purchases only through
  * in-app purchase, and forbids pointing people to another way to pay. A mobile
@@ -44,6 +50,19 @@ export function purchasesAllowedIn(host: NativeHost): boolean {
     return true;
   }
   return host.platform !== null && host.platform !== "ios";
+}
+
+/**
+ * How a plan can be bought here: through our own checkout, through Apple, or
+ * not at all. iOS app builds from before In-App Purchase stay on `none`.
+ */
+export function purchaseChannelIn(host: NativeHost): "web" | "apple" | "none" {
+  if (purchasesAllowedIn(host)) {
+    return "web";
+  }
+  return isIosApp(host) && host.kind === "mobile" && host.storePurchases
+    ? "apple"
+    : "none";
 }
 
 /**
@@ -85,7 +104,9 @@ function hostFromBridge(
     typeof bridge.platform === "string" && bridge.platform.trim()
       ? bridge.platform.trim().toLowerCase()
       : null;
-  return { kind: "mobile", platform };
+  return bridge.capabilities.includes("storePurchases")
+    ? { kind: "mobile", platform, storePurchases: true }
+    : { kind: "mobile", platform };
 }
 
 let current: NativeHost | null = null;
@@ -140,6 +161,10 @@ export function useNativeHost(): NativeHost {
 
 export function usePurchasesAllowed(): boolean {
   return purchasesAllowedIn(useNativeHost());
+}
+
+export function usePurchaseChannel() {
+  return purchaseChannelIn(useNativeHost());
 }
 
 /** For tests: forget what was detected. */

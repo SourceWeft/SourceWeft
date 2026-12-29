@@ -2,6 +2,7 @@
 import { lazy, Suspense, type ComponentProps, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
+  useApplePurchaseOffer,
   useDeploymentCapabilities,
   useTeamCreationAvailable,
 } from "./capabilities";
@@ -13,6 +14,14 @@ const Billing = lazy(() =>
 );
 const Usage = lazy(() =>
   import("./commercial-client").then((m) => ({ default: m.UsagePanel })),
+);
+const AppleNotice = lazy(() =>
+  import("./commercial-client").then((m) => ({
+    default: m.AppleDeletionNotice,
+  })),
+);
+const AppleSync = lazy(() =>
+  import("./commercial-client").then((m) => ({ default: m.ApplePurchaseSync })),
 );
 const Success = lazy(() =>
   import("./commercial-client").then((m) => ({
@@ -63,6 +72,30 @@ export function UsagePanel() {
     <Gate>
       <Usage />
     </Gate>
+  );
+}
+/** Beside account deletion, for someone who pays Apple. */
+export function AppleDeletionNotice() {
+  const state = useDeploymentCapabilities();
+  if (
+    state.status !== "ready" ||
+    state.capabilities.edition !== "commercial" ||
+    !state.capabilities.billing.applePurchases
+  )
+    return null;
+  return (
+    <Suspense fallback={null}>
+      <AppleNotice />
+    </Suspense>
+  );
+}
+/** Finishes App Store purchases in the background. Does nothing elsewhere. */
+export function ApplePurchaseSync() {
+  if (!useApplePurchaseOffer()) return null;
+  return (
+    <Suspense fallback={null}>
+      <AppleSync />
+    </Suspense>
   );
 }
 export function BillingSuccessClient(

@@ -24,6 +24,7 @@ vi.mock("../../../lib/desktop-bridge", () => ({
 }));
 vi.mock("../../../lib/billing-edition/capabilities", () => ({
   useBillingAvailable: () => host.billing,
+  useBillingTabAllowed: () => true,
   useTeamCreationAvailable: () => true,
 }));
 vi.mock("../../../lib/local-host-session", () => ({

@@ -13,7 +13,9 @@ export type NativeCapability =
   | "desktopAutostart"
   | "desktopWindow"
   | "externalUrl"
-  | "hostInfo";
+  | "hostInfo"
+  /** In-App Purchase. iOS app builds that have the plugin. */
+  | "storePurchases";
 
 export type SourceWeftNativeBridge = {
   kind: NativeHostKind;
@@ -71,6 +73,22 @@ export type AppleSignInCredential = {
   authorizationCode?: string | null;
   givenName?: string | null;
   familyName?: string | null;
+};
+
+/** A product as the App Store offers it to this person. */
+export type StoreProduct = {
+  id: string;
+  displayName: string;
+  description: string;
+  displayPrice: string;
+  period?: { unit: string; value: number } | null;
+};
+
+export type StoreTransaction = {
+  transactionId: string;
+  originalTransactionId: string;
+  productId: string;
+  signedTransaction: string;
 };
 
 type NativeListener<TPayload> = (payload: TPayload) => void;
@@ -260,5 +278,45 @@ export const nativeBridge = {
     return invokeNative<AppleSignInCredential>("plugin:apple-sign-in|sign_in", {
       payload: { hashedNonce },
     });
+  },
+  /** In-App Purchase; needs `storePurchases`. Failures reject with `{ code, message }`. */
+  store: {
+    products(productIds: string[]) {
+      return invokeNative<{ products: StoreProduct[] }>(
+        "plugin:store-purchases|products",
+        { payload: { productIds } },
+      );
+    },
+    /** Shows Apple's purchase sheet and answers when it closes. */
+    purchase(productId: string, appAccountToken: string) {
+      return invokeNative<{
+        status: "purchased" | "pending" | "cancelled";
+        transaction?: StoreTransaction | null;
+      }>("plugin:store-purchases|purchase", {
+        payload: { productId, appAccountToken },
+      });
+    },
+    unfinished() {
+      return invokeNative<{ transactions: StoreTransaction[] }>(
+        "plugin:store-purchases|unfinished",
+      );
+    },
+    /** Only after the server has the transaction on record. */
+    finish(transactionId: string) {
+      return invokeNative<{ finished: boolean }>(
+        "plugin:store-purchases|finish",
+        { payload: { transactionId } },
+      );
+    },
+    /** Asks for the Apple password. */
+    restore() {
+      return invokeNative<{
+        status: "restored" | "cancelled";
+        transactions: StoreTransaction[];
+      }>("plugin:store-purchases|restore");
+    },
+    manageSubscriptions() {
+      return invokeNative<void>("plugin:store-purchases|manage_subscriptions");
+    },
   },
 };

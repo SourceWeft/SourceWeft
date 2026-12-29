@@ -39,6 +39,9 @@ vi.mock("../../lib/register-builtin-agent-tools", () => ({
 vi.mock("../../lib/local-host-session", () => ({
   synchronizeLocalHostScope: () => Promise.resolve(),
 }));
+vi.mock("../../lib/billing-edition/client", () => ({
+  ApplePurchaseSync: empty,
+}));
 vi.mock("../../lib/sandbox-runtime-install", () => ({
   installSandboxRuntimeAutomatically: host.installAutomatically,
 }));
