@@ -1182,6 +1182,14 @@ test("updating only idpMetadata.entityID does not drop the stored certificate", 
   assert.equal((await sessionUser(client))?.id, (await userRow(email))?.id);
 }, 200_000);
 
+async function storedSamlConfig(providerId: string): Promise<string | undefined> {
+  const { rows } = await harness.schema.database.query<{ samlConfig: string }>(
+    `select "samlConfig" from "ssoProvider" where "providerId" = $1`,
+    [providerId],
+  );
+  return rows[0]?.samlConfig;
+}
+
 // ── R9: the SAML certificate (a trust anchor) locks after an account links ──
 
 test("changing the SAML certificate after a sign-in returns 409 SSO_PROVIDER_IDENTITY_LOCKED", async () => {
@@ -1202,6 +1210,42 @@ test("changing the SAML certificate after a sign-in returns 409 SSO_PROVIDER_IDE
     body.message,
     "已有成员使用该身份源登录后，这些设置不能再修改。如需修改，请先删除该身份源，再重新配置。",
   );
+}, 200_000);
+
+test("after a sign-in, every way to change the trusted SAML certificates is refused", async () => {
+  const p = await freshExplicitProvider({ name: "Lock Cert Ways", cert: fixture.certBase64 });
+  const { acs } = await explicitSignIn({
+    providerId: p.providerId,
+    issuer: p.issuer,
+    email: `user@${p.domain}`,
+  });
+  assert.equal(errorParam(acs), null, "the sign-in links an account first");
+  const before = await storedSamlConfig(p.providerId);
+
+  const changes: Record<string, unknown>[] = [
+    // Adding a second certificate next to the trusted one trusts its holder too.
+    { cert: [fixture.certBase64, fixture.rogueCertBase64] },
+    { idpMetadata: { cert: fixture.rogueCertBase64 } },
+  ];
+  for (const samlConfig of changes) {
+    const update = await ownerA.client.withFreshIp().jsonRequest("/sso/update-provider", {
+      providerId: p.providerId,
+      samlConfig,
+    });
+    assert.equal(update.status, 409, `${Object.keys(samlConfig)}: ${await update.clone().text()}`);
+    const body = (await update.clone().json()) as { code?: string };
+    assert.equal(body.code, SSO_ERROR_CODES.providerIdentityLocked);
+  }
+  assert.equal(await storedSamlConfig(p.providerId), before, "nothing was written");
+}, 200_000);
+
+test("before any sign-in, the SAML certificate can still be changed", async () => {
+  const p = await freshExplicitProvider({ name: "Unlocked Cert", cert: fixture.rogueCertBase64 });
+  const update = await ownerA.client.withFreshIp().jsonRequest("/sso/update-provider", {
+    providerId: p.providerId,
+    samlConfig: { cert: fixture.certBase64 },
+  });
+  assert.equal(update.status, 200, await update.clone().text());
 }, 200_000);
 
 test("after a sign-in, updating only the SAML domain still succeeds", async () => {

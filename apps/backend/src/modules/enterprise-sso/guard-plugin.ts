@@ -1,5 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { socialProviderList } from "@better-auth/core/social-providers";
 import { logger } from "../../shared/logger";
 import { authErrorTranslations, resolveGuardErrorLocale } from "../auth/auth-error-i18n";
@@ -54,7 +55,8 @@ import {
  *    it (see ./saml-algorithm-policy.ts).
  *  - delete (before-hook): snapshots the row for the audit after-hook.
  *  - after-hooks: record the provider-lifecycle audit entry (best-effort), and
- *    map the plugin's own sign-in / identity-locked errors onto localized codes.
+ *    map the plugin's own sign-in errors, and the refusal of an identity change
+ *    (see {@link assertProviderIdentityUnlocked}), onto localized codes.
  *  - init: installs the verified-domain unique-violation adapter wrapper, marks
  *    an SSO-created user email-verified, and captures (for ./provisioning.ts)
  *    which user/session this sign-in created.
@@ -774,22 +776,61 @@ function mapSignInSsoPluginError(ctx: AfterHookCtx): void {
   }
 }
 
-/**
- * The plugin's own 409 when an update changes a provider's identity fields
- * (issuer, OIDC client id/endpoints, SAML certificate / entity id / sign-on URL)
- * after any account has linked through it (dist index.mjs ~L2428). It carries a
- * message but no `code`, so — like the sign-in errors above — the guard's
- * after-hook re-throws it under {@link SSO_ERROR_CODES.providerIdentityLocked}
- * (also a 409, so the status is unchanged) and the i18n plugin localizes it.
- */
-const PLUGIN_UPDATE_IDENTITY_LOCKED_MESSAGE =
-  "Cannot change SSO provider identity fields while linked accounts exist";
+/** Requests whose provider update {@link assertProviderIdentityUnlocked} refused. */
+const identityLockRejections = new WeakSet<object>();
 
+/** The transaction adapter slice the identity lock needs. */
+type IdentityLockAdapter = {
+  findOne: (args: {
+    model: string;
+    where: Array<{ field: string; value: unknown }>;
+    select?: string[];
+  }) => Promise<Record<string, unknown> | null>;
+};
+
+/**
+ * Refuses an update that changes how a provider authenticates its members
+ * (issuer, OIDC client id/endpoints, SAML certificate / entity id / sign-on URL)
+ * once any account has linked through it.
+ *
+ * Called from the plugin's `guardProviderMutation`, so it runs in the update's
+ * transaction with the provider row locked: a sign-in cannot link an account
+ * between this check and the write. The plugin has its own check for most of
+ * these fields, but since 1.7.8 it lets the SAML certificate change, and a
+ * swapped certificate lets its holder sign in as every linked member.
+ *
+ * The plugin replaces whatever is thrown here with one generic conflict, so the
+ * request is marked for {@link mapUpdateProviderIdentityLock} to name the reason.
+ */
+export async function assertProviderIdentityUnlocked(
+  providerId: string,
+  database: IdentityLockAdapter,
+): Promise<void> {
+  const linkedAccount = await database.findOne({
+    model: "account",
+    where: [{ field: "providerId", value: providerId }],
+    select: ["id"],
+  });
+  if (!linkedAccount) {
+    return;
+  }
+  const endpoint = tryGetCurrentAuthEndpointContext();
+  if (endpoint) {
+    identityLockRejections.add(endpoint.context);
+  }
+  throw ssoError(SSO_ERROR_CODES.providerIdentityLocked, "CONFLICT");
+}
+
+/**
+ * Restores {@link SSO_ERROR_CODES.providerIdentityLocked} on an update that
+ * {@link assertProviderIdentityUnlocked} refused (also a 409, so the status is
+ * unchanged); the i18n plugin then localizes it. `ctx.context` is the one object
+ * a request's hooks and endpoint share.
+ */
 function mapUpdateProviderIdentityLock(ctx: AfterHookCtx): void {
-  const returned = ctx.context.returned;
   if (
-    returned instanceof APIError &&
-    returned.message === PLUGIN_UPDATE_IDENTITY_LOCKED_MESSAGE
+    ctx.context.returned instanceof APIError &&
+    identityLockRejections.has(ctx.context)
   ) {
     throw ssoError(SSO_ERROR_CODES.providerIdentityLocked, "CONFLICT");
   }
