@@ -362,3 +362,54 @@ test("run request records hold no page text", async () => {
   assert.ok(!stored.includes(SENTINEL), "the run request holds no page text");
   assert.ok(!JSON.stringify(row).includes(SENTINEL));
 });
+
+test("a run request keeps the page title only while the page read could be bound", async () => {
+  const TITLE = "SENTINEL_page_title_Bank";
+  const send = async () => {
+    const { run } = await runService.durableChatRunService.getOrCreateRun({
+      workspaceId,
+      threadId,
+      userId: owner,
+      idempotencyKey: randomUUID(),
+      mode: "send",
+      request: {
+        workspaceId,
+        threadId,
+        userId: owner,
+        content: "what is this?",
+        onScreen: {
+          sidePanel: { version: 1, canRead: ["text"], page: { title: TITLE } },
+        },
+      },
+    });
+    const [row] = await schema.db
+      .select()
+      .from(schema.chatThreadRuns)
+      .where(eq(schema.chatThreadRuns.id, run.id));
+    await schema.db
+      .delete(schema.chatThreadRuns)
+      .where(eq(schema.chatThreadRuns.id, run.id));
+    return row!.requestJson as {
+      onScreen?: { sidePanel?: Record<string, unknown> };
+    };
+  };
+
+  // The creator's private chat: the agent may be told the title.
+  await schema.db
+    .update(schema.threads)
+    .set({ visibility: "private" })
+    .where(eq(schema.threads.id, threadId));
+  assert.deepEqual((await send()).onScreen?.sidePanel?.page, { title: TITLE });
+
+  // A workspace-visible chat never binds the tool: the title is not stored.
+  await schema.db
+    .update(schema.threads)
+    .set({ visibility: "workspace" })
+    .where(eq(schema.threads.id, threadId));
+  const stored = await send();
+  assert.deepEqual(stored.onScreen?.sidePanel, {
+    version: 1,
+    canRead: ["text"],
+  });
+  assert.ok(!JSON.stringify(stored).includes(TITLE));
+});

@@ -44,6 +44,7 @@ import {
   type BrowserTurn,
 } from "../../../browser/turn";
 import {
+  CURRENT_PAGE_TOOL_WANTS,
   markPageReadBeforeResume,
   pageReadEligibility,
   type PageReadEligibility,
@@ -215,12 +216,6 @@ function chatProfileSupportsImageInput(prepared: PreparedThreadTurn): boolean {
       ?.supportsImageInput === true
   );
 }
-
-/**
- * What `read_current_page` can return so far. A screenshot joins with its
- * image result (#793 Task 10); until then it is never offered.
- */
-const CURRENT_PAGE_TOOL_WANTS: ReadonlySet<string> = new Set(["text", "tabs"]);
 
 /** The tool survives the same filters every bound tool goes through. */
 function currentPageToolPassesTurnFilters(prepared: PreparedThreadTurn) {

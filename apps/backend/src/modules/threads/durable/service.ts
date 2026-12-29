@@ -47,6 +47,7 @@ import type {
   DurableRunRequestSnapshot,
 } from "./types";
 import { logger } from "../../../shared/logger";
+import { withoutUnusablePageTitle } from "../../on-screen-context/eligibility";
 import {
   ACCOUNT_SUSPENDED_CODE,
   isUserSuspended,
@@ -454,8 +455,15 @@ export class DurableChatRunService {
       );
     }
 
+    // A page title the turn cannot use is not stored (#793, design 5.8).
+    const request = thread
+      ? await withoutUnusablePageTitle(input.request, {
+          userId: input.userId,
+          thread,
+        })
+      : input.request;
     const requestJson = {
-      ...input.request,
+      ...request,
       mode: input.mode,
       idempotencyKey: input.idempotencyKey,
     } as DurableRunRequestSnapshot;

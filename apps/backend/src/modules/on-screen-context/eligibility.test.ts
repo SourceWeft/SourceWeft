@@ -6,7 +6,11 @@ import {
   computeBrowserTurn,
   isPrivateAttendedTopLevelChat,
 } from "../browser/turn";
-import { markPageReadBeforeResume, pageReadEligibility } from "./eligibility";
+import {
+  markPageReadBeforeResume,
+  pageReadEligibility,
+  withoutUnusablePageTitle,
+} from "./eligibility";
 
 const sidePanel = (canRead: NonNullable<OnScreen["sidePanel"]>["canRead"]) =>
   ({ sidePanel: { version: 1, canRead } }) satisfies OnScreen;
@@ -269,5 +273,86 @@ describe("markPageReadBeforeResume", () => {
         },
       ),
     ).rejects.toThrow("db down");
+  });
+});
+
+describe("the page title kept with a request (design 5.8, data minimization)", () => {
+  const titled = (canRead: NonNullable<OnScreen["sidePanel"]>["canRead"]) => ({
+    content: "what is this?",
+    onScreen: {
+      viewing: { kind: "artifact" as const, id: "art_1" },
+      sidePanel: { version: 1 as const, canRead, page: { title: "Bank" } },
+    },
+  });
+  const usable = vi.fn(async () => false);
+  const scope = { userId: "creator-1", thread: baseThread };
+
+  it("is kept when the tool could be bound this turn", async () => {
+    const request = titled(["text"]);
+    expect(
+      await withoutUnusablePageTitle(request, scope, { hasShareLink: usable }),
+    ).toBe(request);
+  });
+
+  it("is dropped, the rest of the side panel kept, when the tool cannot be bound", async () => {
+    const cases = [
+      // Someone other than the chat's creator asks from their panel.
+      { request: titled(["text"]), scope: { ...scope, userId: "member-2" } },
+      // A workspace-visible chat.
+      {
+        request: titled(["text"]),
+        scope: {
+          ...scope,
+          thread: { ...baseThread, visibility: "workspace" as const },
+        },
+      },
+      // Nothing the tool can ask for (a screenshot is never offered yet).
+      { request: titled(["screenshot"]), scope },
+    ];
+    for (const { request, scope: chat } of cases) {
+      const kept = await withoutUnusablePageTitle(request, chat, {
+        hasShareLink: usable,
+      });
+      expect(kept.onScreen?.sidePanel).toEqual({
+        version: 1,
+        canRead: request.onScreen.sidePanel.canRead,
+      });
+      expect(kept.onScreen?.viewing).toEqual(request.onScreen.viewing);
+      expect(kept.content).toBe(request.content);
+    }
+    // A chat with a share link.
+    const shared = await withoutUnusablePageTitle(titled(["text"]), scope, {
+      hasShareLink: async () => true,
+    });
+    expect(shared.onScreen?.sidePanel).not.toHaveProperty("page");
+    // Unattended turns never bind it.
+    const unattended = await withoutUnusablePageTitle(
+      { ...titled(["text"]), unattended: true as const },
+      scope,
+      { hasShareLink: usable },
+    );
+    expect(unattended.onScreen?.sidePanel).not.toHaveProperty("page");
+  });
+
+  it("looks nothing up for a request without a title", async () => {
+    const lookup = vi.fn(async () => false);
+    const request = {
+      onScreen: {
+        sidePanel: { version: 1 as const, canRead: ["text" as const] },
+      },
+    };
+    expect(
+      await withoutUnusablePageTitle(
+        request,
+        { ...scope, userId: "x" },
+        {
+          hasShareLink: lookup,
+        },
+      ),
+    ).toBe(request);
+    expect(
+      await withoutUnusablePageTitle({}, scope, { hasShareLink: lookup }),
+    ).toEqual({});
+    expect(lookup).not.toHaveBeenCalled();
   });
 });

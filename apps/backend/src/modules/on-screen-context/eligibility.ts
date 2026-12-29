@@ -1,11 +1,25 @@
 import {
   CURRENT_PAGE_WANT_KINDS,
   type CurrentPageWant,
+  type OnScreen,
   type OnScreenSidePanel,
 } from "@sourceweft/contracts/on-screen";
-import type { ToolApprovalResume } from "@sourceweft/contracts";
-import { markBrowserUsed } from "../browser/turn";
+import type { ThreadOrigin, ToolApprovalResume } from "@sourceweft/contracts";
+import {
+  isPrivateAttendedTopLevelChat,
+  markBrowserUsed,
+} from "../browser/turn";
+import { findActiveShareByTarget } from "../sharing/store";
 import { hasCaptures } from "./captures";
+
+/**
+ * What `read_current_page` can return so far. A screenshot joins with its
+ * image result (#793 Task 10); until then it is never offered.
+ */
+export const CURRENT_PAGE_TOOL_WANTS: ReadonlySet<string> = new Set([
+  "text",
+  "tabs",
+]);
 
 export type PageReadEligibility = {
   /** Whether `read_current_page` may be bound for the main agent this turn. */
@@ -82,4 +96,58 @@ export async function markPageReadBeforeResume(
   if (!pageArrived) return false;
   await deps.markBrowserUsed(input.threadId);
   return true;
+}
+
+/**
+ * The title of the page beside the panel (design 5.8) is only ever named to
+ * the agent while `read_current_page` is bound. When the request already shows
+ * the tool cannot be bound -- the chat is not this person's private, attended,
+ * top-level chat (#810's rule), or the panel can read nothing the tool asks
+ * for -- the title is dropped before the request is stored on the run or the
+ * user message, keeping the rest of the side panel. Data minimization: a
+ * title that cannot be used is not kept.
+ *
+ * Conservative: the turn's own tool filters (persona, command policy) are
+ * decided later, so a title may still be kept that the turn then leaves
+ * unused; it never reaches a prompt or a client view either way.
+ */
+export async function withoutUnusablePageTitle<
+  T extends { onScreen?: OnScreen; unattended?: true },
+>(
+  request: T,
+  chat: {
+    userId: string;
+    thread: {
+      id: string;
+      createdBy: string | null;
+      visibility: "private" | "workspace" | "public_link";
+      parentThreadId: string | null;
+      origin: ThreadOrigin;
+    };
+  },
+  deps: { hasShareLink: (threadId: string) => Promise<boolean> } = {
+    hasShareLink: async (threadId) =>
+      (await findActiveShareByTarget({
+        targetType: "thread",
+        targetId: threadId,
+      })) !== null,
+  },
+): Promise<T> {
+  const sidePanel = request.onScreen?.sidePanel;
+  if (!sidePanel?.page) return request;
+  const usable =
+    sidePanel.canRead.some((kind) => CURRENT_PAGE_TOOL_WANTS.has(kind)) &&
+    isPrivateAttendedTopLevelChat({
+      userId: chat.userId,
+      thread: chat.thread,
+      unattended: request.unattended === true,
+      // Decided per turn by the host's provider; a host-owned chat already
+      // fails the rule above, so this only ever keeps more.
+      replaceTools: false,
+      hasShareLink: false,
+    }) &&
+    !(await deps.hasShareLink(chat.thread.id));
+  if (usable) return request;
+  const { page: _page, ...rest } = sidePanel;
+  return { ...request, onScreen: { ...request.onScreen, sidePanel: rest } };
 }
