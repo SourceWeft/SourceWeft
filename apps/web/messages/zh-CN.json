@@ -2727,7 +2727,9 @@
       "resumeHandlerUnavailable": "工具确认恢复处理器不可用。",
       "sendFailed": "发送消息失败。",
       "toolExecutionFailed": "工具执行失败。",
-      "liveStreamEnded": "实时输出在运行结束前中断。"
+      "liveStreamEnded": "实时输出在运行结束前中断。",
+      "outOfCredits": "积分已用完，暂时无法继续对话。",
+      "outOfCreditsAction": "升级或购买积分"
     },
     "chatRoot": {
       "queued": "已排队",

@@ -24,6 +24,7 @@ import { type MeterConsumeResponse } from "@sourceweft/contracts";
 import { ContentError } from "../../content/errors";
 import {
   sanitizeClientErrorMessage,
+  toBillingAdmissionContentError,
   toContentError,
 } from "../../content/model-gateway-error";
 import type {
@@ -243,6 +244,8 @@ function toDurableRunContentError(error: unknown) {
   }
   const budgetError = toAgentToolBudgetContentError(error);
   if (budgetError) return budgetError;
+  const creditsError = toBillingAdmissionContentError(error);
+  if (creditsError) return creditsError;
   const modelError = toContentError(error);
   if (modelError.code === "MODEL_CONFIGURATION_ERROR") return modelError;
   if (isSandboxExecuteToolCallIdRequiredError(error)) {

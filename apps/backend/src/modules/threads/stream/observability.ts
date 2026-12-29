@@ -15,6 +15,7 @@ import { ContentError } from "../../content/errors";
 import { requireContentWorkspace } from "../../workspace/guards";
 import {
   sanitizeClientErrorMessage,
+  toBillingAdmissionContentError,
   toContentError,
 } from "../../content/model-gateway-error";
 import { logger } from "../../../shared/logger";
@@ -106,6 +107,8 @@ export function toObservationError(error: unknown) {
   }
   const budgetError = toAgentToolBudgetContentError(error);
   if (budgetError) return budgetError;
+  const creditsError = toBillingAdmissionContentError(error);
+  if (creditsError) return creditsError;
   const modelError = toContentError(error);
   if (modelError.code === "MODEL_CONFIGURATION_ERROR") return modelError;
   const terminationUnknown = findAgentToolTerminationUnknownReason(error);
