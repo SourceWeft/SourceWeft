@@ -93,10 +93,17 @@ function sidePanelWhenToRead(
     previewOpen
       ? `An item is also open in preview (<viewing_now>): a pointing word refers to it first. Call read_current_page first only when the user clearly means the web page rather than that item. ${kbNote}`
       : `When the user points at something in front of them ("this", "these" or "here", in any language) and the conversation holds no clearer referent, they mean this page: call read_current_page first. ${kbNote}`,
-    // Design 5.8: with the title, the page is shared ground by topic too.
+    // Design 5.8: with the title, the page is shared ground by topic too
+    // (Clark). But a matching title only resolves the referent; whether to
+    // read is a separate question. Grice's maxim of relevance and Horvitz's
+    // mixed-initiative principles (act only when the expected benefit beats
+    // the cost of acting) say: read only when the answer needs the page's
+    // content -- not to decorate a reply whose content the user already gave,
+    // and not when the user points at their own material or an attached file.
     ...(hasPageTitle
       ? [
-          "When what the user asks about matches this title and they do not name a /kb source, they mean this page: call read_current_page first. A /kb source with a similar title does not change that. The title is only a hint: answer from the page you read, not from the title.",
+          "When what the user asks about matches this title and they do not name a /kb source, they mean this page, and a /kb source with a similar title does not change that. The match only tells you what they mean; it is not by itself a reason to read. Call read_current_page first when answering needs what the page says, then answer from the page you read, not from the title.",
+          "When the user asks you to write, reply, rewrite or draft something and the message already gives what it should say, do not read the page just to add details from it. When they point at their own notes or saved material, a /kb item, or a file they attached or have open, that is what they mean, not the page.",
         ]
       : []),
     "Do not read the page when the message already holds all you need (text to reply to or rewrite, the facts to write from, an attached page or selection), or when the question is only about a /kb source, file or attachment the user names, or about their own saved material. If they also point at something in front of them that the message does not hold, read the page as well.",
