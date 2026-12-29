@@ -209,9 +209,10 @@ How a run ended decides whether the queue proceeds:
 Claiming the head moves it `pending` → `starting` under a row lock, so two
 processes draining at once cannot both claim it. If the process then crashes, an
 item left in `starting` for longer than `PENDING_INPUT_STARTING_STALE_MS` (60
-seconds) is treated as abandoned and may be re-claimed; because the run is started
-under a fixed idempotency key, a re-claim that races the original returns the run
-the first claim already started rather than a second run.
+seconds — a placeholder with no basis) is treated as abandoned and may be
+re-claimed; because the run is started under a fixed idempotency key, a
+re-claim that races the original returns the run the first claim already
+started rather than a second run.
 
 ## Failure handling
 

@@ -43,3 +43,21 @@ test("start conflict returns to pending without a hold; rejection keeps the code
   const rejected = applyPendingInputEvent(starting, { type: "start_rejected", holdCode: "ACCOUNT_SUSPENDED" }, t0);
   assert.ok(rejected.ok && rejected.item.holdCode === "ACCOUNT_SUSPENDED");
 });
+test("a starting item can be claimed again", () => {
+  const starting = { ...pending, status: "starting" as const };
+  const t1 = new Date(t0.getTime() + 1000);
+  const reclaimed = applyPendingInputEvent(starting, { type: "claim_start" }, t1);
+  assert.ok(reclaimed.ok && reclaimed.item.status === "starting" && reclaimed.item.updatedAt.getTime() === t1.getTime());
+});
+test("hold is only legal from pending", () => {
+  const starting = { ...pending, status: "starting" as const };
+  const started = { ...pending, status: "started" as const, startedRunId: "r1" };
+  const steered = { ...pending, status: "steered" as const, steeredRunId: "r1" };
+  const cancelled = { ...pending, status: "cancelled" as const };
+  for (const item of [starting, started, steered, cancelled]) {
+    assert.deepEqual(applyPendingInputEvent(item, { type: "hold", holdCode: "previous_run_failed" }, t0), {
+      ok: false,
+      reason: "illegal_transition",
+    });
+  }
+});

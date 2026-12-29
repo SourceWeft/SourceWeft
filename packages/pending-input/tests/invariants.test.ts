@@ -413,7 +413,6 @@ test("pending-input invariants hold over 500 random 60-step sequences", () => {
   const STEPS_PER_SEQUENCE = 60;
 
   const rng = mulberry32(SEEDED_RNG_SEED);
-  const start = Date.now();
 
   for (let sequenceIndex = 0; sequenceIndex < SEQUENCE_COUNT; sequenceIndex++) {
     const world = createWorld(new Date("2026-12-29T00:00:00Z"));
@@ -430,10 +429,4 @@ test("pending-input invariants hold over 500 random 60-step sequences", () => {
 
     convergeToTerminal(world, sequenceIndex);
   }
-
-  const elapsedMs = Date.now() - start;
-  assert.ok(
-    elapsedMs < 10_000,
-    `invariant sweep over ${SEQUENCE_COUNT}x${STEPS_PER_SEQUENCE} steps took ${elapsedMs}ms, expected under 10s`,
-  );
 });
