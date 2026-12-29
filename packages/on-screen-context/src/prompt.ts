@@ -98,12 +98,11 @@ function sidePanelWhenToRead(
     // read is a separate question. Grice's maxim of relevance and Horvitz's
     // mixed-initiative principles (act only when the expected benefit beats
     // the cost of acting) say: read only when the answer needs the page's
-    // content -- not to decorate a reply whose content the user already gave,
-    // and not when the user points at their own material or an attached file.
+    // content. So the general rule below keeps deciding -- including its
+    // mixed-request clause -- rather than a second, title-only list of cases.
     ...(hasPageTitle
       ? [
-          "When what the user asks about matches this title and they do not name a /kb source, they mean this page, and a /kb source with a similar title does not change that. The match only tells you what they mean; it is not by itself a reason to read. Call read_current_page first when answering needs what the page says, then answer from the page you read, not from the title.",
-          "When the user asks you to write, reply, rewrite or draft something and the message already gives what it should say, do not read the page just to add details from it. When they point at their own notes or saved material, a /kb item, or a file they attached or have open, that is what they mean, not the page.",
+          "When what the user asks about matches this title and they do not name a /kb source, an attached file or their own saved material, they mean this page, and a /kb source with a similar title does not change that. The match only tells you what they mean; it is not by itself a reason to read. Call read_current_page first when answering needs what the page says, then answer from the page you read, not from the title. The rule below holds for a matching page too: when the message already holds everything the answer needs (for a reply, the text being answered as well as what to say), do not read the page just to add details from it.",
         ]
       : []),
     "Do not read the page when the message already holds all you need (text to reply to or rewrite, the facts to write from, an attached page or selection), or when the question is only about a /kb source, file or attachment the user names, or about their own saved material. If they also point at something in front of them that the message does not hold, read the page as well.",
