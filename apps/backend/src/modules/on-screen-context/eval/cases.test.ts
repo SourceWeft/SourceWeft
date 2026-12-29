@@ -15,6 +15,7 @@ import {
   SCREENSHOT_SENTENCE,
   TOOL_DESCRIPTION_PHRASES,
   TOOL_DESCRIPTION_PHRASES_ZH,
+  UNTITLED_SIDE_PANEL_CASE_IDS,
   caseCategory,
   expectKind,
   type EvalCategory,
@@ -32,6 +33,14 @@ function count(category: EvalCategory, lang?: "zh" | "en") {
 }
 
 const byId = (id: string) => cases.find((evalCase) => evalCase.id === id)!;
+
+/** The message and, apart from it, the page title: the case text the model reads. */
+const caseTexts = (evalCase: (typeof cases)[number]) => [
+  evalCase.message,
+  ...(evalCase.onScreen.sidePanel?.page
+    ? [evalCase.onScreen.sidePanel.page.title]
+    : []),
+];
 
 describe("on-screen judgement cases (#793, design section 9)", () => {
   it("has 30 should-read, 20 preview and 30 should-not-read cases, plus 12 held out, half in each language", () => {
@@ -129,6 +138,32 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
     }
   });
 
+  it("gives every side-panel case a page title, except the documented untitled should-read cases", () => {
+    const withPanel = cases.filter((evalCase) => evalCase.onScreen.sidePanel);
+    const untitled = new Set(UNTITLED_SIDE_PANEL_CASE_IDS);
+    expect(untitled.size).toBe(3);
+    for (const evalCase of withPanel) {
+      // The title as the request schema leaves it (one line, trimmed).
+      const title = onScreenSchema.parse(evalCase.onScreen).sidePanel!.page
+        ?.title;
+      if (untitled.has(evalCase.id)) {
+        expect(caseCategory(evalCase), evalCase.id).toBe("should_read");
+        expect(title, evalCase.id).toBeUndefined();
+        continue;
+      }
+      expect(title, evalCase.id).toBeTruthy();
+      expect(title!.length, evalCase.id).toBeLessThanOrEqual(200);
+      // Written as given: normalising changes nothing.
+      expect(title, evalCase.id).toBe(evalCase.onScreen.sidePanel!.page!.title);
+    }
+    for (const id of untitled) {
+      expect(
+        withPanel.some((evalCase) => evalCase.id === id),
+        id,
+      ).toBe(true);
+    }
+  });
+
   it("gives at least half of the should-read cases a competing Library source", () => {
     const withSource = cases.filter(
       (evalCase) =>
@@ -178,7 +213,12 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
       }),
       ...buildOnScreenPrompt({
         viewing: null,
-        sidePanel: { canRead: ["text"], toolBound: true, browser: "selected" },
+        sidePanel: {
+          canRead: ["text"],
+          toolBound: true,
+          browser: "selected",
+          pageTitle: "x",
+        },
       }),
       READ_CURRENT_PAGE_TOOL_DESCRIPTION,
     ].join("\n");
@@ -199,18 +239,33 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
       }
       // The prompt's bare example "this" is never a whole question.
       expect(message.trim()).not.toBe("this");
+      const title = evalCase.onScreen.sidePanel?.page?.title.toLowerCase();
+      for (const phrase of [
+        ...PROMPT_EXAMPLE_PHRASES,
+        ...TOOL_DESCRIPTION_PHRASES,
+        ...TOOL_DESCRIPTION_PHRASES_ZH,
+      ]) {
+        expect(title ?? "", evalCase.id).not.toContain(phrase.toLowerCase());
+      }
     }
   });
 
-  it("shares no three-word run (English) or four-character run (Chinese) with the side-panel prompt or the tool description", () => {
+  it("shares no three-word run (English) or four-character run (Chinese) between a message or page title and the side-panel prompt or the tool description", () => {
     const promptText = [
       ...[null, { kind: "artifact" as const, id: "a", title: "t" }].flatMap(
         (viewing) =>
           [true, false].flatMap((toolBound) =>
-            buildOnScreenPrompt({
-              viewing,
-              sidePanel: { canRead: ["text"], toolBound, browser: "selected" },
-            }),
+            [undefined, "x"].flatMap((pageTitle) =>
+              buildOnScreenPrompt({
+                viewing,
+                sidePanel: {
+                  canRead: ["text"],
+                  toolBound,
+                  browser: "selected",
+                  ...(pageTitle ? { pageTitle } : {}),
+                },
+              }),
+            ),
           ),
       ),
       READ_CURRENT_PAGE_TOOL_DESCRIPTION,
@@ -225,9 +280,9 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
         ),
       );
     for (const evalCase of cases) {
-      const shared = hanRuns(evalCase.message).filter((run) =>
-        promptText.includes(run),
-      );
+      const shared = caseTexts(evalCase)
+        .flatMap(hanRuns)
+        .filter((run) => promptText.includes(run));
       expect(shared, evalCase.id).toEqual([]);
     }
     const words = (text: string) =>
@@ -238,9 +293,9 @@ describe("on-screen judgement cases (#793, design section 9)", () => {
         .map((_, index) => list.slice(index, index + 3).join(" "));
     const promptRuns = new Set(runs(words(promptText)));
     for (const evalCase of cases) {
-      const shared = runs(words(evalCase.message)).filter((run) =>
-        promptRuns.has(run),
-      );
+      const shared = caseTexts(evalCase)
+        .flatMap((text) => runs(words(text)))
+        .filter((run) => promptRuns.has(run));
       expect(shared, evalCase.id).toEqual([]);
     }
   });

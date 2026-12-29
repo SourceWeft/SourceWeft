@@ -7,8 +7,11 @@
  * - `currentPageReadForTurn` / `currentPageReadToolsForTurn`: whether
  *   `read_current_page` is bound and what it may ask for (screenshot is never
  *   offered in this build), and the tool itself.
+ * - `onScreenSchema`: the case's `onScreen` parsed as a chat request's is
+ *   (the side panel's page title normalised).
  * - `onScreenPromptInputForTurn`: the `<on_screen>` input, including the /kb
- *   path of an open source (its source listing is injected: fake sources).
+ *   path of an open source (its source listing is injected: fake sources)
+ *   and the title of the page beside the panel.
  * - `buildAgentRuntimeContext` -> `buildOnScreenPrompt`: the runtime context.
  * - `createThreadAgent`: the chat base prompt, the SourceWeft middleware stack
  *   (askUser, todos, filesystem tool descriptions, ...) and Deep Agents' own
@@ -45,6 +48,7 @@ import { tool, type StructuredToolInterface } from "@langchain/core/tools";
 import { convertToOpenAITool } from "@langchain/core/utils/function_calling";
 import { MemorySaver } from "@langchain/langgraph";
 import { StateBackend } from "deepagents";
+import { onScreenSchema } from "@sourceweft/contracts/on-screen";
 import { buildVirtualSource } from "@sourceweft/builtin-vfs";
 import { loadBuiltinCapabilityModule } from "@sourceweft/agent-tool-registry/server";
 import { createWebTools } from "@sourceweft/builtin-tool-web-search";
@@ -366,9 +370,12 @@ export async function assembleFirstRequest(
     timezone: EVAL_TIMEZONE[evalCase.lang],
     // The production chat model (DeepSeek V4.1 Flash) reads no images.
     chatProfile: { gatewayConfigId: null, configJson: {} },
+    // The side panel as the chat request's `onScreenSchema` parses it (the
+    // page title normalised); `onScreenPromptInputForTurn` below then maps
+    // its title into the prompt the production way.
     onScreen: {
       viewing,
-      sidePanel: evalCase.onScreen.sidePanel ?? null,
+      sidePanel: onScreenSchema.parse(evalCase.onScreen).sidePanel ?? null,
     },
   });
   // The person's own private, attended, top-level chat with no browser

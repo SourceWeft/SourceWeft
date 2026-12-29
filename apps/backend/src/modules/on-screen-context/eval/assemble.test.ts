@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ON_SCREEN_EVAL_CASES } from "./cases";
+import { ON_SCREEN_EVAL_CASES, UNTITLED_SIDE_PANEL_CASE_IDS } from "./cases";
 import { assembleFirstRequest, messageText, previewAccess } from "./assemble";
 
 const byId = (id: string) =>
@@ -20,6 +20,33 @@ describe("on-screen evaluation assembly (no model, no database)", () => {
       "右侧今天的 top products",
     );
     expect(request.pageRead).toEqual({ bound: true, wants: ["text"] });
+  });
+
+  it("puts a case's page title in the system prompt the production way", async () => {
+    const evalCase = byId("read-en-06");
+    const title = evalCase.onScreen.sidePanel?.page?.title;
+    expect(title).toBe("2027 Product Summit – Agenda | Example Events");
+    const system = messageText(
+      (await assembleFirstRequest(evalCase)).messages[0]!,
+    );
+    expect(system).toContain(
+      `Page beside the panel: title="${title}" (the page's own title`,
+    );
+    expect(system).toContain(
+      "When what the user asks about matches this title",
+    );
+  });
+
+  it("names no page title for a side-panel case without one", async () => {
+    const evalCase = byId(UNTITLED_SIDE_PANEL_CASE_IDS[0]!);
+    expect(evalCase.onScreen.sidePanel).toBeDefined();
+    expect(evalCase.onScreen.sidePanel!.page).toBeUndefined();
+    const system = messageText(
+      (await assembleFirstRequest(evalCase)).messages[0]!,
+    );
+    expect(system).toContain("<side_panel>");
+    expect(system).not.toContain("Page beside the panel");
+    expect(system).not.toContain("matches this title");
   });
 
   it("never offers a screenshot in this build", async () => {
