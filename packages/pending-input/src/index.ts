@@ -16,3 +16,11 @@ export {
   type SteerItemSummary,
   type SteerRunSummary,
 } from "./eligibility";
+export {
+  decideDrain,
+  isParkedOnUser,
+  type DrainAction,
+  type DrainTrigger,
+  type ThreadDrainState,
+} from "./drain";
+export { type PendingInputNotifier, type RunStarter } from "./ports";
