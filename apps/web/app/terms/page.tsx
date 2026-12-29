@@ -71,6 +71,7 @@ const sections = [
     body: [
       "Some SourceWeft features may require a paid subscription, credits, usage limits, or third-party provider costs. Pricing, included usage, billing cycles, renewals, taxes, and cancellation terms are shown in the product or during checkout.",
       "Unless otherwise stated, fees are non-refundable except where required by law. We may change pricing or plan features with reasonable notice.",
+      "A subscription bought in our iOS app is sold and billed by Apple through your Apple Account. It renews automatically until you cancel it in your App Store account settings, and Apple handles its payments and refund requests under Apple's own terms. Deleting your SourceWeft account does not cancel it.",
     ],
   },
   {
@@ -105,7 +106,7 @@ const sections = [
   {
     title: "Disclaimers and Limitation of Liability",
     body: [
-      "SourceWeft is provided on an \"as is\" and \"as available\" basis. To the maximum extent permitted by law, we disclaim warranties of merchantability, fitness for a particular purpose, non-infringement, and uninterrupted or error-free operation.",
+      'SourceWeft is provided on an "as is" and "as available" basis. To the maximum extent permitted by law, we disclaim warranties of merchantability, fitness for a particular purpose, non-infringement, and uninterrupted or error-free operation.',
       "To the maximum extent permitted by law, SourceWeft will not be liable for indirect, incidental, special, consequential, exemplary, or punitive damages, or for lost profits, revenues, data, or goodwill.",
     ],
   },
@@ -122,6 +123,7 @@ export default function TermsPage() {
     <LegalPage
       title="Terms of Service"
       description="The rules and responsibilities that apply when you access or use SourceWeft."
+      lastUpdated="December 29, 2026"
       sections={sections}
     />
   );

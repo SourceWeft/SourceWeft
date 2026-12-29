@@ -38,6 +38,13 @@ import {
   PostgresStripeInboxStore,
   registerStripeWebhook,
 } from "@sourceweft/billing/integrations/stripe";
+import {
+  AppleSubscriptionService,
+  AppStoreGateway,
+  PostgresAppleStateStore,
+  registerApplePurchaseRoutes,
+  registerAppleWebhook,
+} from "@sourceweft/billing/integrations/apple";
 import { waffoCatalogProducts } from "@sourceweft/billing/waffo-setup";
 import { createBillingSchedule } from "@sourceweft/billing/integrations/jobs";
 import { database } from "@sourceweft/db";
@@ -168,13 +175,33 @@ function stripe() {
     logger,
   }));
 }
+let appleSubscriptions: AppleSubscriptionService | undefined;
+/** Runs beside the checkout provider; null until the billing catalog has Apple. */
+function apple() {
+  if (!billingConfig.apple) return null;
+  return (appleSubscriptions ??= new AppleSubscriptionService({
+    config: billingConfig.apple,
+    gateway: new AppStoreGateway(billingConfig.apple),
+    state: new PostgresAppleStateStore(database),
+    store,
+    billing: billing().service,
+    alerts,
+    logger,
+  }));
+}
 export function registerBillingHttpRoutes(app: Hono, host: BillingHttpHost) {
   createBillingHttpRoutes(billing().service, host)(app);
   if (billingConfig.provider === "waffo") registerWaffoWebhook(app, waffo());
   if (billingConfig.provider === "stripe") registerStripeWebhook(app, stripe());
+  const appleService = apple();
+  if (appleService) {
+    registerApplePurchaseRoutes(app, appleService, host);
+    registerAppleWebhook(app, appleService);
+  }
 }
 export const billingSchedulesEnabled =
   ["waffo", "stripe", "creem"].includes(billingConfig.provider) ||
+  Boolean(billingConfig.apple) ||
   billingConfig.reconcileEnabled;
 // Creem charges its own product price; flag drift from the catalog without
 // ever blocking checkout or the rest of the schedule.
@@ -207,6 +234,7 @@ export async function reconcileBillingSchedule() {
     await monitorStrandedCreemReceipts({ store, alerts, logger });
     await checkCreemCatalogPrices();
   }
+  await apple()?.drain();
   if (billingConfig.reconcileEnabled)
     return createBillingSchedule(billing().service, alerts, logger)();
 }
@@ -233,6 +261,13 @@ export function getBillingDeploymentCapabilities(): DeploymentCapabilities {
                 : "prod"
               : undefined,
       mode: billingConfig.mode,
+      ...(billingConfig.apple
+        ? {
+            applePurchases: {
+              productIds: { ...billingConfig.apple.proProductIds },
+            },
+          }
+        : {}),
       catalog: toDisplayCatalog(loadedCatalog.catalog),
       checkout,
       teamSubscriptions: checkout && billingConfig.teamBillingEnabled,

@@ -1,5 +1,5 @@
 {
-  "id": "9ac20ded-3fd5-411b-b182-e4ac4865bdb3",
+  "id": "651b899f-c7b5-4af8-9cc7-68deded4fa8d",
   "prevId": "91c59389-b933-442b-9385-d538d3f618c9",
   "version": "7",
   "dialect": "postgresql",
@@ -1772,6 +1772,142 @@
       },
       "isRLSEnabled": false
     },
+    "public.billing_apple_accounts": {
+      "name": "billing_apple_accounts",
+      "schema": "",
+      "columns": {
+        "app_account_token": {
+          "name": "app_account_token",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_apple_accounts_team_id_unique": {
+          "name": "billing_apple_accounts_team_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "team_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.billing_apple_subscriptions": {
+      "name": "billing_apple_subscriptions",
+      "schema": "",
+      "columns": {
+        "environment": {
+          "name": "environment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "original_transaction_id": {
+          "name": "original_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "team_id": {
+          "name": "team_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "next_check_at": {
+          "name": "next_check_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "billing_apple_subscriptions_team_idx": {
+          "name": "billing_apple_subscriptions_team_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "billing_apple_subscriptions_next_check_idx": {
+          "name": "billing_apple_subscriptions_next_check_idx",
+          "columns": [
+            {
+              "expression": "next_check_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"billing_apple_subscriptions\".\"next_check_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "billing_apple_subscriptions_environment_original_transaction_id_pk": {
+          "name": "billing_apple_subscriptions_environment_original_transaction_id_pk",
+          "columns": [
+            "environment",
+            "original_transaction_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "billing_apple_subscriptions_environment_check": {
+          "name": "billing_apple_subscriptions_environment_check",
+          "value": "\"billing_apple_subscriptions\".\"environment\" in ('production', 'sandbox')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.billing_orders": {
       "name": "billing_orders",
       "schema": "",
@@ -2161,7 +2297,7 @@
       "checkConstraints": {
         "billing_orders_provider_check": {
           "name": "billing_orders_provider_check",
-          "value": "\"billing_orders\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'manual')"
+          "value": "\"billing_orders\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')"
         },
         "billing_orders_kind_check": {
           "name": "billing_orders_kind_check",
@@ -2695,7 +2831,7 @@
         },
         "billing_webhook_events_provider_check": {
           "name": "billing_webhook_events_provider_check",
-          "value": "\"billing_webhook_events\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'manual')"
+          "value": "\"billing_webhook_events\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')"
         }
       },
       "isRLSEnabled": false
@@ -2996,7 +3132,7 @@
       "checkConstraints": {
         "subscriptions_provider_check": {
           "name": "subscriptions_provider_check",
-          "value": "\"subscriptions\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'manual')"
+          "value": "\"subscriptions\".\"provider\" in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')"
         },
         "subscriptions_status_check": {
           "name": "subscriptions_status_check",
@@ -25289,251 +25425,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.thread_pending_inputs": {
-      "name": "thread_pending_inputs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "thread_id": {
-          "name": "thread_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_user_id": {
-          "name": "author_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_key": {
-          "name": "run_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request_json": {
-          "name": "request_json",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "hold_code": {
-          "name": "hold_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "steered_run_id": {
-          "name": "steered_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "steered_at": {
-          "name": "steered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_run_id": {
-          "name": "started_run_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "thread_pending_inputs_thread_status_created_idx": {
-          "name": "thread_pending_inputs_thread_status_created_idx",
-          "columns": [
-            {
-              "expression": "team_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "\"created_at\" desc",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "thread_pending_inputs_steered_run_idx": {
-          "name": "thread_pending_inputs_steered_run_idx",
-          "columns": [
-            {
-              "expression": "steered_run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"thread_pending_inputs\".\"steered_run_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "thread_pending_inputs_workspace_id_workspaces_id_fk": {
-          "name": "thread_pending_inputs_workspace_id_workspaces_id_fk",
-          "tableFrom": "thread_pending_inputs",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "thread_pending_inputs_thread_id_threads_id_fk": {
-          "name": "thread_pending_inputs_thread_id_threads_id_fk",
-          "tableFrom": "thread_pending_inputs",
-          "tableTo": "threads",
-          "columnsFrom": [
-            "thread_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "thread_pending_inputs_workspace_team_fk": {
-          "name": "thread_pending_inputs_workspace_team_fk",
-          "tableFrom": "thread_pending_inputs",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "workspace_id",
-            "team_id"
-          ],
-          "columnsTo": [
-            "id",
-            "organization_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "thread_pending_inputs_thread_workspace_team_fk": {
-          "name": "thread_pending_inputs_thread_workspace_team_fk",
-          "tableFrom": "thread_pending_inputs",
-          "tableTo": "threads",
-          "columnsFrom": [
-            "thread_id",
-            "workspace_id",
-            "team_id"
-          ],
-          "columnsTo": [
-            "id",
-            "workspace_id",
-            "team_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "thread_pending_inputs_run_key_uq": {
-          "name": "thread_pending_inputs_run_key_uq",
-          "nullsNotDistinct": false,
-          "columns": [
-            "team_id",
-            "workspace_id",
-            "run_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "thread_pending_inputs_status_check": {
-          "name": "thread_pending_inputs_status_check",
-          "value": "\"thread_pending_inputs\".\"status\" in ('pending', 'starting', 'started', 'steered', 'cancelled')"
-        },
-        "thread_pending_inputs_steered_run_check": {
-          "name": "thread_pending_inputs_steered_run_check",
-          "value": "\"thread_pending_inputs\".\"status\" <> 'steered' or \"thread_pending_inputs\".\"steered_run_id\" is not null"
-        },
-        "thread_pending_inputs_started_run_check": {
-          "name": "thread_pending_inputs_started_run_check",
-          "value": "\"thread_pending_inputs\".\"status\" <> 'started' or \"thread_pending_inputs\".\"started_run_id\" is not null"
-        }
-      },
       "isRLSEnabled": false
     }
   },

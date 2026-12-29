@@ -884,14 +884,23 @@ export class BillingSubscriptionService {
     const nextCycleStartAt = activeProviderCycle.cycleStartAt.toISOString();
     const nextCycleEndAt = activeProviderCycle.cycleEndAt.toISOString();
     const nextCycleAnchorAt = activeProviderCycle.anchorAt.toISOString();
-    const alreadyAligned =
+    const sameStart =
       account.cycleSource ===
         (snapshot.provider === "manual" ? "manual" : "provider_subscription") &&
       sameInstant(account.cycleAnchorAt, nextCycleAnchorAt) &&
-      sameInstant(account.cycleStartAt, nextCycleStartAt) &&
-      sameInstant(account.cycleEndAt, nextCycleEndAt);
+      sameInstant(account.cycleStartAt, nextCycleStartAt);
+    const sameEnd = sameInstant(account.cycleEndAt, nextCycleEndAt);
+    const sameSubscription =
+      Boolean(account.subscriptionBindingId) &&
+      account.subscriptionBindingId === snapshot.currentBindingId;
 
-    if (!alreadyAligned) {
+    if (sameStart && !sameEnd && sameSubscription) {
+      // The provider only moved the end of the running period, whose credits
+      // were already granted.
+      account.cycleEndAt = nextCycleEndAt;
+      account.updatedAt = now.toISOString();
+      await this.store.updateAccount(account, client);
+    } else if (!sameStart || !sameEnd) {
       await this.accountService.realignCycleLocked(account, client, {
         cycleAnchorAt: nextCycleAnchorAt,
         cycleSource:

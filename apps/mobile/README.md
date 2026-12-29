@@ -317,6 +317,36 @@ until they agree; declining signs them out. The agreement is recorded per
 account in the device's storage only, so a reinstall or another device asks
 again. The Privacy Policy the dialog links to must name where the data goes.
 
+## App Store purchases
+
+Pro can be sold in the iOS app only through In-App Purchase. The in-repo plugin
+`src-tauri/plugins/store-purchases` wraps StoreKit 2 and knows nothing about
+plans; the billing module on the server decides everything
+(`enterprise/billing/README.md`, "Apple In-App Purchase"). Builds that have the
+plugin list `storePurchases` in the bridge's capabilities, on iOS only. A page
+must check for it: an older build without it sells nothing, as described above.
+
+| Command (`plugin:store-purchases\|…`) | What it does |
+|---|---|
+| `products` | Apple's names and localized prices for the given product ids |
+| `purchase` | Opens Apple's sheet; answers `purchased` with the signed transaction, `pending` or `cancelled` |
+| `unfinished` | Signed transactions StoreKit still holds |
+| `finish` | Finishes one, by transaction id |
+| `restore` | Syncs with the App Store, then lists current subscriptions. It can ask for the Apple ID password, so call it only on a tap |
+| `manage_subscriptions` | Apple's subscription sheet |
+
+The page sends every signed transaction to the server and finishes it only once
+the server confirms that it applied or stored it, never after an error. Until
+then StoreKit keeps it, so a purchase cut short by
+a crash or a lost connection comes back from `unfinished`. There are no native
+events: call `unfinished` at launch and whenever the app returns to the
+foreground.
+
+Testing: Xcode's simulated store signs with its own certificate, which the
+server rejects, so a purchase that reaches Pro needs a device signed in to a
+sandbox account and the products created in App Store Connect. Sandbox products
+load only once the Paid Apps agreement is active.
+
 ## Native project setup
 
 ```sh

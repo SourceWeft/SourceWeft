@@ -25,6 +25,18 @@ export const deploymentCapabilitiesSchema = z.discriminatedUnion("edition", [
       checkout: z.boolean(),
       teamSubscriptions: z.boolean(),
       topup: z.boolean(),
+      /**
+       * Present when Pro can be bought with Apple In-App Purchase. Apple runs
+       * beside `provider`, which stays the channel behind web checkout.
+       */
+      applePurchases: z
+        .object({
+          productIds: z.object({
+            monthly: z.string().min(1),
+            yearly: z.string().min(1),
+          }),
+        })
+        .optional(),
       catalog: billingDisplayCatalogSchema,
     }),
   }),

@@ -19,6 +19,7 @@ import { DashboardPageNavigation } from "./_components/dashboard-page-navigation
 import { DashboardSidebar } from "./_components/dashboard-sidebar";
 import { DashboardWorkspaceLayout } from "./_components/dashboard-workspace-layout";
 import { authClient } from "../../lib/auth-client";
+import { ApplePurchaseSync } from "../../lib/billing-edition/client";
 import { AiDataConsentGate } from "./_components/ai-data-consent-gate";
 import { CaptureListener } from "./_components/capture/capture-listener";
 import { SaveSourceHost } from "./_components/capture/save-source-dialog";
@@ -264,38 +265,41 @@ export function DashboardLayoutClient({
   }
 
   return (
-    <AiDataConsentGate userId={data?.user?.id}>
-      <SidebarProvider className="!h-[var(--sw-visible-height,100dvh)] !min-h-0 overflow-hidden overscroll-none">
-        <DashboardChatStateProvider>
-          <DashboardMobileNavProvider>
-            <DashboardWorkspaceLayout>
-              <ChatHubProvider key={data?.user?.id}>
-                <SaveSourceHost />
-                <CaptureListener />
-                {embedMode ? null : <DashboardSidebar />}
-                <main
-                  className={
-                    embedMode
-                      ? "min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden"
-                      : "min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] md:pb-0"
-                  }
-                >
-                  {embedMode ? (
-                    children
-                  ) : (
-                    <>
-                      <DashboardPageNavigation />
-                      <DashboardMobileContent>
-                        {children}
-                      </DashboardMobileContent>
-                    </>
-                  )}
-                </main>
-              </ChatHubProvider>
-            </DashboardWorkspaceLayout>
-          </DashboardMobileNavProvider>
-        </DashboardChatStateProvider>
-      </SidebarProvider>
-    </AiDataConsentGate>
+    <>
+      {embedMode ? null : <ApplePurchaseSync key={data?.user?.id} />}
+      <AiDataConsentGate userId={data?.user?.id}>
+        <SidebarProvider className="!h-[var(--sw-visible-height,100dvh)] !min-h-0 overflow-hidden overscroll-none">
+          <DashboardChatStateProvider>
+            <DashboardMobileNavProvider>
+              <DashboardWorkspaceLayout>
+                <ChatHubProvider key={data?.user?.id}>
+                  <SaveSourceHost />
+                  <CaptureListener />
+                  {embedMode ? null : <DashboardSidebar />}
+                  <main
+                    className={
+                      embedMode
+                        ? "min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden"
+                        : "min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] md:pb-0"
+                    }
+                  >
+                    {embedMode ? (
+                      children
+                    ) : (
+                      <>
+                        <DashboardPageNavigation />
+                        <DashboardMobileContent>
+                          {children}
+                        </DashboardMobileContent>
+                      </>
+                    )}
+                  </main>
+                </ChatHubProvider>
+              </DashboardWorkspaceLayout>
+            </DashboardMobileNavProvider>
+          </DashboardChatStateProvider>
+        </SidebarProvider>
+      </AiDataConsentGate>
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { flush, mount, unmountAll } from "@/test/react";
 import { findHostNativeBridge } from "./native-bridge";
 import {
   isIosApp,
+  purchaseChannelIn,
   purchasesAllowedIn,
   resetNativeHostForTests,
   thirdPartyTagsAllowedIn,
@@ -63,6 +64,31 @@ describe("purchasesAllowedIn", () => {
     expect(isIosApp({ kind: "mobile", platform: "ios" })).toBe(true);
     expect(purchasesAllowedIn({ kind: "mobile", platform: null })).toBe(false);
     expect(isIosApp({ kind: "mobile", platform: null })).toBe(false);
+  });
+});
+
+describe("purchaseChannelIn", () => {
+  it("is Apple only in an iOS app build that can sell through the App Store", () => {
+    expect(
+      purchaseChannelIn({
+        kind: "mobile",
+        platform: "ios",
+        storePurchases: true,
+      }),
+    ).toBe("apple");
+    expect(purchaseChannelIn({ kind: "mobile", platform: "ios" })).toBe("none");
+    expect(purchaseChannelIn({ kind: "mobile", platform: null })).toBe("none");
+  });
+
+  it("is our own checkout wherever that is allowed", () => {
+    for (const host of [
+      { kind: "unknown" },
+      { kind: "web" },
+      { kind: "desktop" },
+      { kind: "mobile", platform: "android" },
+    ] as const) {
+      expect(purchaseChannelIn(host)).toBe("web");
+    }
   });
 });
 

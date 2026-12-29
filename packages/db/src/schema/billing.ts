@@ -29,7 +29,8 @@ type BillingOperationType =
   | "usage"
   | "quota_adjustment"
   | "payment_reversal";
-type BillingProvider = "none" | "creem" | "waffo" | "stripe" | "manual";
+type BillingProvider =
+  "none" | "creem" | "waffo" | "stripe" | "apple" | "manual";
 type BillingSubscriptionStatus =
   | "inactive"
   | "trialing"
@@ -372,7 +373,7 @@ export const billingOrders = pgTable(
       .where(sql`${table.externalPaymentId} is not null`),
     check(
       "billing_orders_provider_check",
-      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'manual')`,
+      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')`,
     ),
     check(
       "billing_orders_kind_check",
@@ -518,7 +519,7 @@ export const subscriptions = pgTable(
     index("subscriptions_billing_order_idx").on(table.billingOrderId),
     check(
       "subscriptions_provider_check",
-      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'manual')`,
+      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')`,
     ),
     check(
       "subscriptions_status_check",
@@ -580,7 +581,7 @@ export const billingWebhookEvents = pgTable(
     ),
     check(
       "billing_webhook_events_provider_check",
-      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'manual')`,
+      sql`${table.provider} in ('none', 'creem', 'waffo', 'stripe', 'apple', 'manual')`,
     ),
     index("billing_webhook_events_team_status_idx").on(
       table.teamId,
@@ -617,6 +618,49 @@ export const billingProviderSettings = pgTable(
     check(
       "billing_provider_settings_environment_check",
       sql`${table.environment} in ('test', 'prod')`,
+    ),
+  ],
+);
+
+/** The `appAccountToken` sent with every In-App Purchase an organization makes. */
+export const billingAppleAccounts = pgTable("billing_apple_accounts", {
+  appAccountToken: text("app_account_token").primaryKey(),
+  teamId: text("team_id").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Every App Store subscription seen so far, the organization that owns it and
+ * when Apple has to be asked about it again. Independent of `subscriptions`,
+ * which holds one current plan per organization from any provider.
+ */
+export const billingAppleSubscriptions = pgTable(
+  "billing_apple_subscriptions",
+  {
+    environment: text("environment")
+      .$type<"production" | "sandbox">()
+      .notNull(),
+    originalTransactionId: text("original_transaction_id").notNull(),
+    teamId: text("team_id").notNull(),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.environment, table.originalTransactionId] }),
+    index("billing_apple_subscriptions_team_idx").on(table.teamId),
+    index("billing_apple_subscriptions_next_check_idx")
+      .on(table.nextCheckAt)
+      .where(sql`${table.nextCheckAt} is not null`),
+    check(
+      "billing_apple_subscriptions_environment_check",
+      sql`${table.environment} in ('production', 'sandbox')`,
     ),
   ],
 );

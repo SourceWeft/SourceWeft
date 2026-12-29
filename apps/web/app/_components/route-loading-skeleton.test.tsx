@@ -29,6 +29,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("../../lib/billing-edition/capabilities", () => ({
   useBillingAvailable: () => true,
+  useBillingTabAllowed: () => true,
 }));
 
 function parse(element: React.ReactNode) {
