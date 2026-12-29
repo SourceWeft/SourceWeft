@@ -5,7 +5,9 @@ export type NativeCapability =
   | "desktopAutostart"
   | "desktopWindow"
   | "externalUrl"
-  | "hostInfo";
+  | "hostInfo"
+  /** iOS only: App Store purchases through the `store-purchases` plugin. */
+  | "storePurchases";
 
 export type NativeEvent<TPayload> = {
   event: string;
