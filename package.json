@@ -89,6 +89,7 @@
       "ws@8": "^8.23.1",
       "terser": "^5.51.4",
       "@better-auth/sso>fast-xml-parser": "^5.12.1",
+      "jsdom>parse5": "8.1.1",
       "bullmq>cron-parser": "^5.10.1",
       "domutils": "^4.1.2",
       "es-toolkit": "^1.53.1",
