@@ -199,7 +199,7 @@ npm install -g \
     react-icons \
     sharp@0.35.4 \
     playwright@1.59.1 \
-    parse5@7.3.0 \
+    parse5@8.1.1 \
     postcss@8.5.26 \
     postcss-value-parser@4.2.0 \
     three@0.187.0 \
