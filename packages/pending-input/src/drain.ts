@@ -1,4 +1,4 @@
-import { isUserPausedFinishReason } from "@sourceweft/contracts";
+import { isUserPausedFinishReason } from "@sourceweft/contracts/agent-questions";
 import { PENDING_INPUT_STARTING_STALE_MS } from "@sourceweft/contracts/pending-input";
 import { HOLD_PREVIOUS_RUN_FAILED } from "./types";
 
