@@ -45,8 +45,35 @@ export function captureHostMessage(): CaptureHostMessage {
 }
 
 /** The tab in front when the person pressed. `url` is absent when the
- * extension could not see the address then. */
-export type Pin = { tabId: number; url?: string };
+ * extension could not see the address then (before all-sites access);
+ * `navigation` is the tab's navigation mark at that moment. */
+export type Pin = { tabId: number; url?: string; navigation?: number };
+
+/**
+ * Which tabs navigated since a mark, from `tabs.onUpdated`. Chrome reports a
+ * load starting (`status: "loading"`) without any host permission, so a tab
+ * whose address was hidden at the pin can still be shown to be on the same
+ * page. Kept in the panel's memory only.
+ */
+export function createNavigationLog() {
+  let latest = 0;
+  const last = new Map<number, number>();
+  return {
+    /** Feed every `tabs.onUpdated` change here. */
+    seen(tabId: number, change: { status?: string; url?: string }) {
+      if (change.status === "loading" || change.url !== undefined) {
+        last.set(tabId, ++latest);
+      }
+    },
+    /** Taken when send is pressed, before the tab is even looked up. */
+    mark: (): number => latest,
+    since: (tabId: number, mark: number): boolean =>
+      (last.get(tabId) ?? 0) > mark,
+    forget(tabId: number) {
+      last.delete(tabId);
+    },
+  };
+}
 
 export function createPins<T = Pin>(limit = MAX_PINS) {
   const pins = new Map<string, T>();
@@ -93,6 +120,8 @@ export type PageReadDeps = {
   siteApproved: (origin: string) => Promise<boolean>;
   /** Asks in the extension's own interface, and remembers a yes. */
   askSite: (origin: string) => Promise<boolean>;
+  /** Whether the tab navigated since the pin's navigation mark. */
+  navigatedSince: (tabId: number, mark: number) => boolean | Promise<boolean>;
   /** Runs the extraction script in the tab; it need not be in front. */
   read: (tabId: number) => Promise<{
     url: string;
@@ -150,7 +179,10 @@ export async function runPageRead(
     if (!(await deps.allSites())) return fail("declined");
 
     // The pinned tab must still be there and on the same page; only a `#`
-    // change keeps it the same.
+    // change keeps it the same. A pin taken before the address could be seen
+    // (the first read after all-sites access is granted) holds while the tab
+    // has not navigated since; the address seen first then stands for it.
+    let pinned = pin.url;
     const check = async (): Promise<
       { url: string } | { error: "page_changed" | "unsupported" }
     > => {
@@ -158,7 +190,16 @@ export async function runPageRead(
       if (!tab) return { error: "page_changed" };
       // With all-sites access, only a restricted page hides its address.
       if (!tab.url) return { error: "unsupported" };
-      if (!pin.url || withoutHash(tab.url) !== withoutHash(pin.url)) {
+      if (pin.url === undefined) {
+        if (
+          pin.navigation === undefined ||
+          (await deps.navigatedSince(pin.tabId, pin.navigation))
+        ) {
+          return { error: "page_changed" };
+        }
+        pinned ??= tab.url;
+      }
+      if (withoutHash(tab.url) !== withoutHash(pinned!)) {
         return { error: "page_changed" };
       }
       return { url: tab.url };
@@ -182,7 +223,7 @@ export async function runPageRead(
 
     const read = await deps.read(pin.tabId);
     // The script says where it ran: the tab may have moved after the check.
-    if (withoutHash(read.url) !== withoutHash(pin.url!)) {
+    if (withoutHash(read.url) !== withoutHash(pinned!)) {
       return fail("page_changed");
     }
     const built = deps.rules.buildPageCapture(read, request.id);

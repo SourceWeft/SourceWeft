@@ -3,6 +3,7 @@ import { buildPageCapture } from "../../lib/capture-message";
 import { captureSupport } from "../../lib/capture-request";
 import { BLOCKED_KEY, readSiteLists } from "../../lib/control-state";
 import {
+  createNavigationLog,
   createPageTitleFeed,
   createPins,
   currentPageTitle,
@@ -47,6 +48,13 @@ export function setUpPageRead(panel: PageReadPanel) {
   // A pin is taken the moment its message arrives; a read right behind it
   // waits for the same lookup.
   const pins = createPins<Promise<Pin | undefined>>();
+  // Loads seen in any tab, so a pin taken before its address could be seen
+  // still holds while its tab stays put. Needs no host permission.
+  const navigations = createNavigationLog();
+  chrome.tabs.onUpdated.addListener((tabId, change) =>
+    navigations.seen(tabId, change),
+  );
+  chrome.tabs.onRemoved.addListener((tabId) => navigations.forget(tabId));
 
   const deps: PageReadDeps = {
     rules: { captureSupport, buildPageCapture, siteDecision },
@@ -71,6 +79,7 @@ export function setUpPageRead(panel: PageReadPanel) {
     }),
     siteApproved: panel.siteApproved,
     askSite: panel.askSite,
+    navigatedSince: navigations.since,
     read: async (tabId) => {
       const [injected] = await chrome.scripting.executeScript({
         target: { tabId },
@@ -120,6 +129,8 @@ export function setUpPageRead(panel: PageReadPanel) {
     },
     pin(pinId: string) {
       const windowId = panel.windowId();
+      // Before the lookup, so a load starting meanwhile is not missed.
+      const navigation = navigations.mark();
       pins.add(
         pinId,
         chrome.tabs
@@ -129,7 +140,13 @@ export function setUpPageRead(panel: PageReadPanel) {
               : { active: true, windowId },
           )
           .then(([tab]) =>
-            tab?.id === undefined ? undefined : { tabId: tab.id, url: tab.url },
+            tab?.id === undefined
+              ? undefined
+              : {
+                  tabId: tab.id,
+                  url: tab.url,
+                  navigation,
+                },
           )
           .catch(() => undefined),
       );

@@ -21,6 +21,7 @@ const { readWebMessage } = await load("../lib/delivery.ts");
 const {
   runPageRead,
   createPins,
+  createNavigationLog,
   consentAllows,
   captureHostMessage,
   currentPageTitle,
@@ -53,6 +54,8 @@ function harness(over = {}) {
     ownOrigins: ["https://sourceweft.com", "https://api.sourceweft.com"],
     blockedHosts: ["chase.com"],
     read: { url: URL_A, title: "A", selection: "", articleText: "body" },
+    // Whether the tab navigated since the pin, by call (1st, 2nd, ...).
+    navigated: () => false,
     ...over,
   };
   const record =
@@ -79,6 +82,9 @@ function harness(over = {}) {
     siteApproved: record("siteApproved", () => state.approved),
     askSite: record("askSite", () => state.allows),
     read: record("read", () => state.read),
+    navigatedSince: record("navigatedSince", (tabId, mark) =>
+      state.navigated(tabId, mark),
+    ),
   };
   return { calls, deps, state };
 }
@@ -200,10 +206,114 @@ test("an unknown pin is page_changed without asking anything", async () => {
   assert.deepEqual(calls, ["pin"]);
 });
 
-test("a pin taken without access to the address cannot be vouched for", async () => {
+test("a pin taken without access to the address or a navigation mark cannot be vouched for", async () => {
   const { deps, calls } = harness({ pins: { "pin-1": { tabId: 7 } } });
   assert.deepEqual(await runPageRead(request(), deps), failed("page_changed"));
   assert.equal(calls.includes("read"), false);
+});
+
+// The first read after all-sites access is granted: the pin was taken before
+// the address could be seen.
+const UNSEEN = { "pin-1": { tabId: 7, navigation: 3 } };
+
+test("a pin taken without access to the address is read when the tab has not navigated since", async () => {
+  const marks = [];
+  const { deps } = harness({
+    pins: UNSEEN,
+    navigated: (tabId, mark) => {
+      marks.push([tabId, mark]);
+      return false;
+    },
+  });
+  assert.deepEqual(
+    await runPageRead(request(), deps),
+    ok([
+      { kind: "page", url: URL_A, title: "A", text: "body", truncated: false },
+    ]),
+  );
+  // Checked before the questions and again after them.
+  assert.deepEqual(marks, [
+    [7, 3],
+    [7, 3],
+  ]);
+});
+
+test("a pin taken without access to the address is page_changed once the tab navigated", async () => {
+  const { deps, calls } = harness({ pins: UNSEEN, navigated: () => true });
+  assert.deepEqual(await runPageRead(request(), deps), failed("page_changed"));
+  assert.equal(calls.includes("askSite"), false);
+  assert.equal(calls.includes("read"), false);
+});
+
+test("a pin taken without access to the address is page_changed when the tab navigates during the site question", async () => {
+  let call = 0;
+  const { deps, calls } = harness({
+    pins: UNSEEN,
+    approved: false,
+    navigated: () => (call += 1) > 1,
+  });
+  assert.deepEqual(await runPageRead(request(), deps), failed("page_changed"));
+  assert.equal(calls.includes("askSite"), true);
+  assert.equal(calls.includes("read"), false);
+});
+
+test("a pin taken without access to the address keeps the address first seen", async () => {
+  // The tab reports another page at the second check, with no navigation
+  // seen: still page_changed.
+  let seen = 0;
+  const moved = harness({
+    pins: UNSEEN,
+    tabs: () => {
+      seen += 1;
+      return { url: seen === 1 ? URL_A : "https://example.com/b", title: "A" };
+    },
+  });
+  assert.deepEqual(
+    await runPageRead(request(), moved.deps),
+    failed("page_changed"),
+  );
+  assert.equal(moved.calls.includes("read"), false);
+
+  // The script reports another page than the tab did.
+  const elsewhere = harness({
+    pins: UNSEEN,
+    read: {
+      url: "https://example.com/b",
+      title: "B",
+      selection: "",
+      articleText: "b",
+    },
+  });
+  assert.deepEqual(
+    await runPageRead(request(), elsewhere.deps),
+    failed("page_changed"),
+  );
+
+  // Only a # change still counts as the same page.
+  const hash = harness({
+    pins: UNSEEN,
+    read: { url: `${URL_A}#x`, title: "A", selection: "", articleText: "b" },
+  });
+  assert.equal((await runPageRead(request(), hash.deps)).status, "ok");
+});
+
+test("the navigation log counts loads and address changes per tab, needing no address", () => {
+  const log = createNavigationLog();
+  const mark = log.mark();
+  assert.equal(log.since(7, mark), false);
+  // Title and completion changes are not navigations.
+  log.seen(7, { title: "x" });
+  log.seen(7, { status: "complete" });
+  log.seen(8, { status: "loading" });
+  assert.equal(log.since(7, mark), false);
+  // Without host access Chrome hides the url but still says it is loading.
+  log.seen(7, { status: "loading" });
+  assert.equal(log.since(7, mark), true);
+  const later = log.mark();
+  log.seen(7, { url: "https://example.com/c" });
+  assert.equal(log.since(7, later), true);
+  // Marks taken after a navigation start from there.
+  assert.equal(log.since(7, log.mark()), false);
 });
 
 test("a blocked site is blocked without asking about the site", async () => {

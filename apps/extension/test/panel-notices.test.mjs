@@ -101,6 +101,7 @@ globalThis.chrome = {
     get: async () => tab,
     onUpdated: recorded("updated"),
     onActivated: recorded("activated"),
+    onRemoved: recorded("removed"),
   },
   windows: { getCurrent: async () => ({ id: 1 }) },
 };
@@ -277,4 +278,60 @@ test("the app hears the title of the tab in front, and the new one after a switc
   // Never an address.
   assert.ok(!JSON.stringify(posted).includes("example.org"));
   tab = { id: 7, url: "https://example.com/a", title: "A", active: true };
+});
+
+test("a pin taken before the address could be seen holds until its tab loads another page", async () => {
+  storedConsent = 2;
+  byId("ask").hidden = true;
+  byId("status").hidden = true;
+  const saved = tab;
+  const posted = [];
+  const capture = setUpCapture({ post: (message) => posted.push(message) });
+  await settle();
+  const results = () =>
+    posted.filter((message) => message.type === "sourceweft:page-read-result");
+
+  // Pinned while all-sites access was not held yet: Chrome hid the address.
+  tab = { id: 7, title: "A", active: true };
+  capture.onWebEvent({ type: "page-pin", pinId: "unseen-1" });
+  capture.onWebEvent({ type: "page-pin", pinId: "unseen-2" });
+  await settle();
+  tab = saved;
+
+  // The tab stayed put: the read goes on to the question about the site.
+  capture.onWebEvent({
+    type: "page-read",
+    id: "r-stay",
+    pinId: "unseen-1",
+    want: "text",
+  });
+  await settle();
+  await settle();
+  assert.deepEqual(results(), []);
+  assert.equal(byId("ask").hidden, false);
+  assert.deepEqual(
+    byId("ask-text").children.map((paragraph) => paragraph.textContent),
+    ["siteAsk"],
+  );
+  byId("ask-decline").onclick();
+  await settle();
+  await settle();
+  assert.equal(results().at(-1).status, "declined");
+
+  // A load started in the tab since the pin (no address needed to see it).
+  fire("updated", 7, { status: "loading" }, { ...tab, active: false });
+  capture.onWebEvent({
+    type: "page-read",
+    id: "r-moved",
+    pinId: "unseen-2",
+    want: "text",
+  });
+  await settle();
+  await settle();
+  assert.deepEqual(results().at(-1), {
+    type: "sourceweft:page-read-result",
+    version: 1,
+    id: "r-moved",
+    status: "page_changed",
+  });
 });
