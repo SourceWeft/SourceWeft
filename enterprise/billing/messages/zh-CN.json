@@ -367,7 +367,7 @@
     "boughtElsewhere": "此套餐不是在 App Store 购买的。",
     "personalAccountOnly": "专业版是个人账户的套餐。请在上方切换到个人账户后订阅。",
     "billedByApple": "由 Apple 收费",
-    "deletionNotice": "你的专业版是通过 App Store 付费的。删除账户不会取消这项订阅，在你取消之前 Apple 会继续扣款。",
+    "deletionNotice": "你的专业版在 App Store 付费。删除账户不会取消这项订阅，在你取消之前 Apple 会继续扣款。",
     "notices": {
       "active": "专业版已生效。",
       "confirming": "正在向 Apple 确认你的购买，不需要再次付款。",
