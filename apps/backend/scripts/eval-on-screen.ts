@@ -24,6 +24,10 @@
  * (network, timeout, provider) and invalid (malformed tool calls, tool-call
  * text in the content, an empty reply) are counted apart and left out of the
  * pass rates. More than 5% of them makes the whole run NOT VALID (exit 1).
+ * A transient provider failure (connection, timeout, 429, 5xx) is sent again
+ * unchanged, to the same model, up to 2 times (after 2 s, then 6 s; see
+ * `eval/retry.ts`); a run is an error only when every attempt failed, and the
+ * summary says how many retries there were.
  *
  * Target model: the production DeepInfra chat route, exactly as
  * `scripts/eval-table.ts --chat-target deepinfra` builds it
@@ -161,6 +165,10 @@ type RunRecord = {
   outputTokens?: number;
   /** Null for an error or invalid run: it is not graded. */
   pass: boolean | null;
+  /** How many times a transient failure was sent again (0 to 2). */
+  retries: number;
+  /** The messages of the failures that were retried. */
+  retryErrors?: string[];
   reason: string;
 };
 
@@ -178,12 +186,14 @@ async function main() {
     { classifyReply, gradeFirstStep, MAX_UNGRADABLE_RATE, THRESHOLDS },
     { estimateTokens },
     { buildDeepInfraEvalTarget },
+    { invokeWithTransientRetry, EVAL_RETRY_DELAYS_MS },
   ] = await Promise.all([
     import("../src/modules/on-screen-context/eval/cases"),
     import("../src/modules/on-screen-context/eval/assemble"),
     import("../src/modules/on-screen-context/eval/grade"),
     import("@sourceweft/grounded-generation"),
     import("../src/modules/tables/eval/deepinfra-target"),
+    import("../src/modules/on-screen-context/eval/retry"),
   ]);
 
   const totalShouldRead = ON_SCREEN_EVAL_CASES.filter(
@@ -255,7 +265,7 @@ async function main() {
 
   console.log("");
   console.log(
-    `Target: ${route.map((t) => `${t.provider}/${t.model}`).join(", ")} (profile ${target.chat.profileAlias}, thinking ${target.chat.thinking.mode}), built like eval-table.ts --chat-target deepinfra; calls use invoke, not streaming, ${CALL_TIMEOUT_MS / 1000} s timeout each`,
+    `Target: ${route.map((t) => `${t.provider}/${t.model}`).join(", ")} (profile ${target.chat.profileAlias}, thinking ${target.chat.thinking.mode}), built like eval-table.ts --chat-target deepinfra; calls use invoke, not streaming, ${CALL_TIMEOUT_MS / 1000} s timeout each, transient failures retried up to ${EVAL_RETRY_DELAYS_MS.length} times on the same model`,
   );
   console.log(
     `Price per M tokens: input $${options.price.input}, output $${options.price.output}, cache read $${options.price.cacheRead}${options.priceOverridden ? " (overridden)" : " (DeepInfra list price checked 2026-11-14, confirm before running; not stated in the repository)"}`,
@@ -352,14 +362,25 @@ async function main() {
       const { item, run } = jobs[next++]!;
       const { evalCase, request } = item;
       const started = Date.now();
-      try {
-        const bound = model.bindTools(request.tools, {
-          ...(request.toolOptions ?? {}),
-          maxTokens: OUTPUT_TOKEN_CAP,
-        });
-        const message = (await bound.invoke(request.messages, {
+      const bound = model.bindTools(request.tools, {
+        ...(request.toolOptions ?? {}),
+        maxTokens: OUTPUT_TOKEN_CAP,
+      });
+      // Same model, same messages each attempt; a fresh timeout per attempt.
+      const attempt = await invokeWithTransientRetry(() =>
+        bound.invoke(request.messages, {
           signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-        })) as Parameters<typeof classifyReply>[0] & {
+        }),
+      );
+      const retried = {
+        retries: attempt.retries,
+        ...(attempt.retryErrors.length > 0
+          ? { retryErrors: attempt.retryErrors }
+          : {}),
+      };
+      try {
+        if (!attempt.ok) throw attempt.error;
+        const message = attempt.value as Parameters<typeof classifyReply>[0] & {
           usage_metadata?: { input_tokens?: number; output_tokens?: number };
         };
         const { status, step, invalidReason } = classifyReply(message);
@@ -379,6 +400,7 @@ async function main() {
             ...usage,
             pass: null,
             reason: `invalid: ${invalidReason}`,
+            ...retried,
           });
         } else {
           const grade = gradeFirstStep(
@@ -397,6 +419,7 @@ async function main() {
             text: step.text.slice(0, 400),
             ...usage,
             ...grade,
+            ...retried,
           });
         }
       } catch (error) {
@@ -409,7 +432,11 @@ async function main() {
           toolCalls: [],
           text: "",
           pass: null,
-          reason: "the call failed",
+          reason:
+            attempt.retries > 0
+              ? `the call failed (all ${attempt.retries + 1} attempts)`
+              : "the call failed",
+          ...retried,
         });
       }
       process.stdout.write(".");
@@ -486,6 +513,14 @@ async function main() {
   console.log(
     `${valid ? "VALID" : "NOT VALID"}: ${ungradable}/${records.length} runs were error or invalid (limit ${MAX_UNGRADABLE_RATE * 100}%)`,
   );
+  const retries = records.reduce((sum, record) => sum + record.retries, 0);
+  const retriedRuns = records.filter((record) => record.retries > 0);
+  const recovered = retriedRuns.filter(
+    (record) => record.status !== "error",
+  ).length;
+  console.log(
+    `Retries: ${retries} transient failures sent again (same model, after ${EVAL_RETRY_DELAYS_MS.map((ms) => `${ms / 1000} s`).join(", then ")}) in ${retriedRuns.length} runs; ${recovered} of those runs then succeeded`,
+  );
   const failures = records.filter((record) => record.pass !== true);
   if (failures.length > 0) {
     console.log("");
@@ -493,7 +528,7 @@ async function main() {
     for (const record of failures) {
       const evalCase = byId.get(record.caseId)!;
       console.log(
-        `- ${record.caseId} run ${record.run} [${record.status}]: ${record.reason}${record.detail ? ` (${record.detail})` : ""}\n    message: ${evalCase.message.split("\n")[0]}\n    calls: ${JSON.stringify(record.toolCalls)}`,
+        `- ${record.caseId} run ${record.run} [${record.status}]: ${record.reason}${record.detail ? ` (${record.detail})` : ""}${record.retries > 0 ? ` [retried ${record.retries}: ${record.retryErrors?.join("; ")}]` : ""}\n    message: ${evalCase.message.split("\n")[0]}\n    calls: ${JSON.stringify(record.toolCalls)}`,
       );
     }
   }
@@ -521,6 +556,7 @@ async function main() {
           outputTokenCap: OUTPUT_TOKEN_CAP,
           callTimeoutMs: CALL_TIMEOUT_MS,
           transport: "invoke",
+          retryDelaysMs: EVAL_RETRY_DELAYS_MS,
         },
         options: {
           only: options.only,
@@ -532,6 +568,7 @@ async function main() {
         skipped: skipped.map((item) => item.evalCase.id),
         valid,
         ungradable,
+        retries,
         summary,
         records,
       },
