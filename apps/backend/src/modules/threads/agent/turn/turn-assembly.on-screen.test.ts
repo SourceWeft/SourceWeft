@@ -307,6 +307,34 @@ test("the prompt offers read_current_page with what it can read when the tool is
   expect(prompt).toContain("This turn it can read: text, tabs.");
 });
 
+test("the title of the page beside the panel reaches the prompt while the tool is bound", async () => {
+  const prompt = await promptFor({
+    viewing: null,
+    sidePanel: {
+      version: 1,
+      canRead: ["text"],
+      page: { title: "Rust ownership explained" },
+    },
+  });
+  expect(prompt).toContain(
+    'Page beside the panel: title="Rust ownership explained"',
+  );
+  expect(prompt).toContain("matches this title");
+});
+
+test("the page title stays out of the prompt while the tool is not bound", async () => {
+  browserTurn = createBrowserTurn({ eligible: false });
+  const prompt = await promptFor({
+    viewing: null,
+    sidePanel: {
+      version: 1,
+      canRead: ["text"],
+      page: { title: "Rust ownership explained" },
+    },
+  });
+  expect(prompt).not.toContain("Rust ownership explained");
+});
+
 test("a screenshot is not offered before the tool can return one", async () => {
   const prepared = createPreparedThreadTurn({
     onScreen: {

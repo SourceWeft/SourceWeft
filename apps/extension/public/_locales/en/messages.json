@@ -27,7 +27,7 @@
     "message": "Save link as source"
   },
   "consentAgent": {
-    "message": "When you ask something and the answer needs the page beside this panel, SourceWeft reads its text, what it shows, its PDF or its address. You are asked before the first read on each site; to read other tabs, you tick each one yourself."
+    "message": "When you ask something and the answer needs the page beside this panel, SourceWeft reads its text, what it shows, its PDF or its address. You are asked before the first read on each site; to read other tabs, you tick each one yourself. When you ask in this side panel, the title of the page beside it is sent with your question."
   },
   "consentKept": {
     "message": "Sites you allowed before stay allowed."

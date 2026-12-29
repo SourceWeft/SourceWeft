@@ -1,13 +1,16 @@
 import { BLOCKED_SITES } from "../../lib/blocked-sites";
 import { buildPageCapture } from "../../lib/capture-message";
 import { captureSupport } from "../../lib/capture-request";
-import { readSiteLists } from "../../lib/control-state";
+import { BLOCKED_KEY, readSiteLists } from "../../lib/control-state";
 import {
+  createPageTitleFeed,
   createPins,
+  currentPageTitle,
   runPageRead,
   type Pin,
   type PageReadDeps,
 } from "../../lib/page-read";
+import type { PageTitleMessage } from "@sourceweft/contracts";
 import { siteDecision } from "../../lib/site-policy";
 
 type PageReadPanel = {
@@ -24,6 +27,13 @@ type PageReadPanel = {
   allSites: () => Promise<boolean>;
   siteApproved: (origin: string) => Promise<boolean>;
   askSite: (origin: string) => Promise<boolean>;
+  /** Whether all-sites access is held, without asking. */
+  hasAllSites: () => Promise<boolean>;
+  /** Where the consent is stored in `storage.local`. */
+  consentKey: string;
+  /** Sends the page title to the app; the panel drops it while the app is
+   * not listening. */
+  postTitle: (message: PageTitleMessage) => void;
 };
 
 const BUILT_IN_BLOCKED = Object.values(BLOCKED_SITES).flat();
@@ -70,7 +80,44 @@ export function setUpPageRead(panel: PageReadPanel) {
     },
   };
 
+  // The title of the tab in front (design 5.8), told on every change that
+  // could change it or whether it may be told.
+  const titles = createPageTitleFeed({
+    title: () =>
+      currentPageTitle({
+        rules: deps.rules,
+        sites: deps.sites,
+        consent: panel.consent,
+        hasAllSites: panel.hasAllSites,
+        activeTab: async () => {
+          const windowId = panel.windowId();
+          if (windowId === undefined) return null;
+          const [tab] = await chrome.tabs.query({ active: true, windowId });
+          return tab ? { url: tab.url, title: tab.title } : null;
+        },
+      }),
+    post: panel.postTitle,
+  });
+  const refreshTitle = () => void titles.refresh();
+  chrome.tabs.onActivated.addListener((info) => {
+    if (info.windowId === panel.windowId()) refreshTitle();
+  });
+  chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
+    if (!tab.active || tab.windowId !== panel.windowId()) return;
+    if (change.title !== undefined || change.url !== undefined) refreshTitle();
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (panel.consentKey in changes || BLOCKED_KEY in changes) refreshTitle();
+  });
+  chrome.permissions.onAdded.addListener(refreshTitle);
+  chrome.permissions.onRemoved.addListener(refreshTitle);
+
   return {
+    /** Tells the app the title now; `force` even when unchanged. */
+    refreshTitle(options: { force?: boolean } = {}) {
+      void titles.refresh(options);
+    },
     pin(pinId: string) {
       const windowId = panel.windowId();
       pins.add(

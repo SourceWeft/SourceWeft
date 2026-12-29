@@ -5,6 +5,8 @@ import {
   pagePinMessageSchema,
   pageReadMessageSchema,
   pageReadResultMessageSchema,
+  pageTitleMessageSchema,
+  PAGE_TITLE,
 } from "../src/extension-capture";
 
 const base = {
@@ -239,5 +241,27 @@ test("a capture upload takes a toolCallId and 1-3 read pages, nothing else", asy
       false,
       JSON.stringify(bad).slice(0, 80),
     );
+  }
+});
+
+test("pageTitleMessageSchema carries a title or null, and no url", () => {
+  const head = { type: PAGE_TITLE, version: 1 };
+  assert.equal(PAGE_TITLE, "sourceweft:page-title");
+  assert.equal(
+    pageTitleMessageSchema.safeParse({ ...head, title: "A page" }).success,
+    true,
+  );
+  assert.equal(
+    pageTitleMessageSchema.safeParse({ ...head, title: null }).success,
+    true,
+  );
+  for (const bad of [
+    { ...head },
+    { ...head, title: "" },
+    { ...head, title: "x".repeat(201) },
+    { ...head, title: "A", url: "https://a.b" },
+    { ...head, version: 2, title: "A" },
+  ]) {
+    assert.equal(pageTitleMessageSchema.safeParse(bad).success, false);
   }
 });

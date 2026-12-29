@@ -23,8 +23,12 @@ const {
   createPins,
   consentAllows,
   captureHostMessage,
+  currentPageTitle,
+  createPageTitleFeed,
+  pageTitleLine,
   CONSENT_VERSION,
   MAX_PINS,
+  PAGE_TITLE_MAX_CHARS,
 } = await load("../lib/page-read.ts");
 
 const URL_A = "https://example.com/a";
@@ -445,4 +449,178 @@ test("an old web app's messages read as before", () => {
     ),
     { type: "listening", listening: true },
   );
+});
+
+// Design 5.8: the title of the tab in front, told to the web app only when
+// the agent could read that tab.
+function titleHarness(over = {}) {
+  const state = {
+    consent: 2,
+    allSites: true,
+    tab: { url: URL_A, title: "Rust ownership explained" },
+    ownOrigins: ["https://sourceweft.com", "https://api.sourceweft.com"],
+    blockedHosts: ["chase.com"],
+    ...over,
+  };
+  const asked = [];
+  const deps = {
+    rules: { siteDecision },
+    consent: async () => state.consent,
+    hasAllSites: async () => state.allSites,
+    activeTab: async () => state.tab,
+    sites: async () => ({
+      ownOrigins: state.ownOrigins,
+      blockedHosts: state.blockedHosts,
+    }),
+    // Nothing on the title's path may ask the person anything or read a page.
+    askConsent: async () => asked.push("askConsent"),
+    askSite: async () => asked.push("askSite"),
+    read: async () => asked.push("read"),
+  };
+  return { deps, state, asked };
+}
+
+test("the page title is given when every check the agent's read makes passes", async () => {
+  const { deps, asked } = titleHarness();
+  assert.equal(await currentPageTitle(deps), "Rust ownership explained");
+  assert.deepEqual(asked, []);
+});
+
+test("no page title without consent 2", async () => {
+  for (const consent of [undefined, 1, 3]) {
+    const { deps, asked } = titleHarness({ consent });
+    assert.equal(await currentPageTitle(deps), null);
+    assert.deepEqual(asked, []);
+  }
+});
+
+test("no page title without the all-sites permission", async () => {
+  const { deps } = titleHarness({ allSites: false });
+  assert.equal(await currentPageTitle(deps), null);
+});
+
+test("no page title for a blocked site, built in or the person's own", async () => {
+  // Built in.
+  const builtIn = titleHarness({
+    tab: { url: "https://www.chase.com/login", title: "Chase" },
+  });
+  assert.equal(await currentPageTitle(builtIn.deps), null);
+  // A site the person set not to be read.
+  const own = titleHarness({ blockedHosts: ["chase.com", "example.com"] });
+  assert.equal(await currentPageTitle(own.deps), null);
+});
+
+test("no page title for SourceWeft's own pages or anything but http(s)", async () => {
+  for (const url of [
+    "https://sourceweft.com/dashboard",
+    "chrome://settings",
+    "file:///Users/me/notes.txt",
+    "chrome-extension://abc/page.html",
+    "https://chromewebstore.google.com/detail/x",
+  ]) {
+    const { deps } = titleHarness({ tab: { url, title: "Something" } });
+    assert.equal(await currentPageTitle(deps), null, url);
+  }
+  const hidden = titleHarness({ tab: { title: "No address" } });
+  assert.equal(await currentPageTitle(hidden.deps), null);
+  const none = titleHarness({ tab: null });
+  assert.equal(await currentPageTitle(none.deps), null);
+});
+
+test("a plain-http page gives its title too", async () => {
+  const { deps } = titleHarness({
+    tab: { url: "http://intranet.example/wiki", title: "Wiki" },
+  });
+  assert.equal(await currentPageTitle(deps), "Wiki");
+});
+
+test("the page title is one line of at most 200 characters, or none", async () => {
+  assert.equal(PAGE_TITLE_MAX_CHARS, 200);
+  const long = titleHarness({
+    tab: { url: URL_A, title: `  One\n\ttwo\u0000 ${"x".repeat(300)} ` },
+  });
+  const title = await currentPageTitle(long.deps);
+  assert.equal(title.length, 200);
+  assert.ok(title.startsWith("One two x"));
+  assert.doesNotMatch(title, /[\n\t\u0000]/);
+  // A character is not cut in two.
+  assert.equal(pageTitleLine(`${"x".repeat(199)}\u{1F600}`), "x".repeat(199));
+  for (const empty of ["", "  ", undefined]) {
+    const { deps } = titleHarness({ tab: { url: URL_A, title: empty } });
+    assert.equal(await currentPageTitle(deps), null);
+  }
+});
+
+test("a failing check gives no page title rather than an error", async () => {
+  const { deps } = titleHarness();
+  deps.activeTab = async () => {
+    throw new Error("gone");
+  };
+  assert.equal(await currentPageTitle(deps), null);
+});
+
+test("the web app hears the new title after a tab switch, and only on a change", async () => {
+  const posted = [];
+  let title = "First";
+  const feed = createPageTitleFeed({
+    title: async () => title,
+    post: (message) => posted.push(message),
+  });
+  await feed.refresh();
+  // Same title again: nothing new to say.
+  await feed.refresh();
+  title = "Second tab";
+  await feed.refresh();
+  title = null;
+  await feed.refresh();
+  const message = (value) => ({
+    type: "sourceweft:page-title",
+    version: 1,
+    title: value,
+  });
+  assert.deepEqual(posted, [
+    message("First"),
+    message("Second tab"),
+    message(null),
+  ]);
+  // When the app starts listening it is told again, unchanged or not.
+  await feed.refresh({ force: true });
+  assert.deepEqual(posted.at(-1), message(null));
+  assert.equal(posted.length, 4);
+});
+
+test("a slower, older title check never overwrites a newer one", async () => {
+  const posted = [];
+  const answers = [];
+  const feed = createPageTitleFeed({
+    title: () => new Promise((resolve) => answers.push(resolve)),
+    post: (message) => posted.push(message.title),
+  });
+  const older = feed.refresh();
+  const newer = feed.refresh();
+  answers[1]("New tab");
+  await newer;
+  answers[0]("Old tab");
+  await older;
+  assert.deepEqual(posted, ["New tab"]);
+});
+
+test("a forced telling overtaken by a newer check still reaches the app", async () => {
+  const posted = [];
+  const answers = [];
+  const feed = createPageTitleFeed({
+    title: () => new Promise((resolve) => answers.push(resolve)),
+    post: (message) => posted.push(message.title),
+  });
+  const first = feed.refresh();
+  answers[0]("Same");
+  await first;
+  // The app starts listening again; a tab event overtakes that telling.
+  const forced = feed.refresh({ force: true });
+  const event = feed.refresh();
+  answers[2]("Same");
+  await event;
+  answers[1]("Same");
+  await forced;
+  assert.deepEqual(posted, ["Same", "Same"]);
 });

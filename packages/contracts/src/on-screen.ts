@@ -34,15 +34,50 @@ const onScreenViewingSchema = z.strictObject({
   id: z.string().trim().min(1).max(128),
 });
 
+/** The longest page title the agent is told, in UTF-16 code units. */
+export const ON_SCREEN_PAGE_TITLE_MAX_CHARS = 200;
+
 /**
- * The extension's side panel, and what this version of it can read back this
- * turn. Deliberately excludes title and url: the request says only what the
- * side panel *can* read, never what page is actually open (design 5.1).
+ * A page title as the agent is told it: on one line, trimmed, and cut to
+ * `ON_SCREEN_PAGE_TITLE_MAX_CHARS` without splitting a character. Empty when
+ * nothing is left.
  */
-const onScreenSidePanelSchema = z.strictObject({
-  version: z.literal(1),
-  canRead: z.array(z.enum(PAGE_READ_KINDS)),
-});
+export function normalizeOnScreenPageTitle(title: string): string {
+  const line = title.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (line.length <= ON_SCREEN_PAGE_TITLE_MAX_CHARS) return line;
+  let cut = line.slice(0, ON_SCREEN_PAGE_TITLE_MAX_CHARS);
+  // A lone high surrogate is half of a character cut in two.
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  return cut.trimEnd();
+}
+
+/**
+ * The extension's side panel, what this version of it can read back this
+ * turn, and -- only when the person's consent and the site allow reading it
+ * for the agent -- the title of the web page beside it (design 5.8). Never a
+ * url: a title is a hint at what "this" is, the address stays with the
+ * extension. The title is untrusted page text, normalised on parse; an empty
+ * one is the same as no `page`.
+ */
+const onScreenSidePanelSchema = z
+  .strictObject({
+    version: z.literal(1),
+    canRead: z.array(z.enum(PAGE_READ_KINDS)),
+    page: z.strictObject({ title: z.string() }).optional(),
+  })
+  .transform(
+    ({
+      page,
+      ...sidePanel
+    }): {
+      version: 1;
+      canRead: PageReadKind[];
+      page?: { title: string };
+    } => {
+      const title = page ? normalizeOnScreenPageTitle(page.title) : "";
+      return title ? { ...sidePanel, page: { title } } : sidePanel;
+    },
+  );
 
 /**
  * `viewing` and `sidePanel` are independent: a web-app preview and the

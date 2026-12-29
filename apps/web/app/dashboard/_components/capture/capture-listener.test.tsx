@@ -8,6 +8,7 @@ import {
 import { getBrowserHost } from "@/lib/browser-host";
 import {
   getPageReadKinds,
+  getPageTitle,
   pinCurrentPage,
   requestPageRead,
 } from "@/lib/on-screen";
@@ -289,4 +290,20 @@ test("an extension that reads pages is sent pins and reads, and its answers come
   await listener.unmount();
   expect(getPageReadKinds()).toEqual([]);
   expect(pinCurrentPage()).toBeNull();
+});
+
+test("the page title is taken only from the extension that frames the app, and dropped on unmount", async () => {
+  const { listener } = await mountBoth(false);
+  const titled = (title: string | null) => ({
+    type: "sourceweft:page-title",
+    version: 1,
+    title,
+  });
+  await deliver(titled("Spoofed"), { origin: "https://evil.example" });
+  await deliver(titled("Spoofed"), { source: null });
+  expect(getPageTitle()).toBeNull();
+  await deliver(titled("Rust ownership explained"));
+  expect(getPageTitle()).toBe("Rust ownership explained");
+  await listener.unmount();
+  expect(getPageTitle()).toBeNull();
 });

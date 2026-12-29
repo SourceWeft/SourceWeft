@@ -6,6 +6,7 @@ import {
   onScreenForSend,
   pinForRun,
   receivePageReadResult,
+  receivePageTitle,
   requestPageRead,
   resetPageReadStateForTests,
   runsSentHere,
@@ -117,6 +118,66 @@ describe("the extension's side panel", () => {
     expect(onScreenForSend({ panelVisible: false })).toBeUndefined();
     setAncestors(["https://web.example"]);
     expect(onScreenForSend({ panelVisible: false })).toBeUndefined();
+  });
+});
+
+describe("the title of the page beside the panel", () => {
+  const title = (value: unknown) => ({
+    type: "sourceweft:page-title",
+    version: 1,
+    title: value,
+  });
+
+  it("sends the latest title the extension gave as sidePanel.page", () => {
+    setAncestors([EXTENSION]);
+    setPageReadKinds(["text"]);
+    fakeHost();
+    receivePageTitle(title("First page"));
+    receivePageTitle(title("Rust ownership explained"));
+    expect(onScreenForSend({ panelVisible: false })).toEqual({
+      sidePanel: {
+        version: 1,
+        canRead: ["text"],
+        page: { title: "Rust ownership explained" },
+      },
+    });
+  });
+
+  it("sends no page once the extension says there is no title", () => {
+    setAncestors([EXTENSION]);
+    setPageReadKinds(["text"]);
+    fakeHost();
+    receivePageTitle(title("A page"));
+    receivePageTitle(title(null));
+    expect(onScreenForSend({ panelVisible: false })).toEqual({
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+  });
+
+  it("ignores a message that is not a valid title, and keeps the last one", () => {
+    setAncestors([EXTENSION]);
+    receivePageTitle(title("Kept"));
+    for (const bad of [
+      title(""),
+      title("x".repeat(201)),
+      { ...title("A"), url: "https://a.b" },
+      { ...title("A"), version: 2 },
+      "Kept?",
+      null,
+    ]) {
+      receivePageTitle(bad);
+    }
+    expect(onScreenForSend({ panelVisible: false })).toEqual({
+      sidePanel: { version: 1, canRead: [], page: { title: "Kept" } },
+    });
+  });
+
+  it("never sends a title outside the extension", () => {
+    receivePageTitle(title("A page"));
+    expect(onScreenForSend({ panelVisible: false })).toBeUndefined();
+    expect(onScreenForSend({ artifactId: "a1", panelVisible: true })).toEqual({
+      viewing: { kind: "artifact", id: "a1" },
+    });
   });
 });
 

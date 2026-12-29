@@ -9,6 +9,7 @@ import {
 } from "@sourceweft/contracts/on-screen";
 import {
   pageReadResultMessageSchema,
+  pageTitleMessageSchema,
   type PageReadResultMessage,
 } from "@sourceweft/contracts";
 import { isExtensionFrame } from "./extension-host";
@@ -54,6 +55,29 @@ function subscribeKinds(listener: () => void) {
 
 export function usePageReadKinds(): readonly PageReadKind[] {
   return useSyncExternalStore(subscribeKinds, getPageReadKinds, () => NO_KINDS);
+}
+
+// The title of the tab beside the panel, as the extension last told it; null
+// when it gave none (design 5.8). Memory only, never a url.
+let pageTitle: string | null = null;
+
+/**
+ * A title message from the extension. The caller has already checked it came
+ * from the extension that frames this app; one that does not parse is ignored
+ * and the last title stays.
+ */
+export function receivePageTitle(data: unknown): void {
+  const parsed = pageTitleMessageSchema.safeParse(data);
+  if (parsed.success) pageTitle = parsed.data.title;
+}
+
+export function getPageTitle(): string | null {
+  return pageTitle;
+}
+
+/** The listener is gone: whatever it was told no longer holds. */
+export function clearPageTitle(): void {
+  pageTitle = null;
 }
 
 /**
@@ -196,7 +220,11 @@ export function onScreenForSend(previews: OpenPreviews): OnScreen | undefined {
   // nested frame (a sub-agent conversation inside the panel) has no channel
   // to the extension -- it can neither pin nor read -- so it says [] too.
   const sidePanel = isExtensionFrame()
-    ? { version: 1 as const, canRead: [...(pageReadKinds ?? [])] }
+    ? {
+        version: 1 as const,
+        canRead: [...(pageReadKinds ?? [])],
+        ...(pageTitle ? { page: { title: pageTitle } } : {}),
+      }
     : undefined;
   if (!viewing && !sidePanel) return undefined;
   const onScreen: OnScreen = {
@@ -214,6 +242,7 @@ export function onScreenForSend(previews: OpenPreviews): OnScreen | undefined {
 export function resetPageReadStateForTests(): void {
   setPageReadKinds(null);
   setPageReadHost(null);
+  clearPageTitle();
   pinByRun.clear();
   handledRequests.clear();
   waitingReads.clear();

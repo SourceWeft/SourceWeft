@@ -14,6 +14,7 @@ import {
   PAGE_PIN,
   PAGE_READ,
   PAGE_READ_RESULT,
+  PAGE_TITLE,
   type CaptureMessage,
   captureMessageSchema,
   type CaptureRejection,
@@ -22,7 +23,9 @@ import { setBrowserHost } from "../../../../lib/browser-host";
 import { setCaptureHost } from "../../../../lib/capture-host";
 import { extensionParentOrigin } from "../../../../lib/extension-host";
 import {
+  clearPageTitle,
   receivePageReadResult,
+  receivePageTitle,
   setPageReadHost,
   setPageReadKinds,
 } from "../../../../lib/on-screen";
@@ -57,7 +60,8 @@ function imageFile(dataUrl: string): File {
  * Receives what the browser extension captured, and passes on the composer's
  * requests. A request names no tab or address; the extension decides. It also
  * hears whether this browser is paired for browser control, and carries the
- * page pins, page reads and their answers (Issue #793).
+ * page pins, page reads and their answers, and hears the title of the page
+ * beside the panel (Issue #793).
  */
 export function CaptureListener() {
   const router = useRouter();
@@ -131,6 +135,10 @@ export function CaptureListener() {
         receivePageReadResult(data);
         return;
       }
+      if (data?.type === PAGE_TITLE) {
+        receivePageTitle(data);
+        return;
+      }
       if (data?.type === BROWSER_STATE) {
         const parsed = browserStateMessageSchema.safeParse(data);
         if (parsed.success)
@@ -168,6 +176,7 @@ export function CaptureListener() {
       setBrowserHost(null);
       setPageReadKinds(null);
       setPageReadHost(null);
+      clearPageTitle();
       listen(false);
     };
   }, []);

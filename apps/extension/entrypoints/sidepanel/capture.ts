@@ -382,6 +382,11 @@ export function setUpCapture(app: {
     allSites: askForAllSites,
     siteApproved,
     askSite,
+    hasAllSites: () => chrome.permissions.contains(ALL_SITES),
+    consentKey: CONSENT_KEY,
+    postTitle: (message) => {
+      if (listening) app.post(message);
+    },
   });
 
   /** A menu click recorded for this window, taken once. */
@@ -397,6 +402,7 @@ export function setUpCapture(app: {
 
   void chrome.windows.getCurrent().then((current) => {
     windowId = current.id;
+    pageRead.refreshTitle();
     chrome.storage.session.onChanged.addListener((changes) => {
       if (changes[`capture:${windowId}`]?.newValue) void takeStashed();
     });
@@ -413,7 +419,10 @@ export function setUpCapture(app: {
         void fromApp(event.action);
       } else if (event.type === "listening") {
         listening = event.listening;
-        if (listening) app.post(captureHostMessage());
+        if (listening) {
+          app.post(captureHostMessage());
+          pageRead.refreshTitle({ force: true });
+        }
         for (const id of [...waiting.keys()]) apply(id, event);
       } else {
         apply(event.id, event);

@@ -29,7 +29,7 @@ test("parses a side panel declaring what it can read", () => {
   });
 });
 
-test("rejects a title or url in sidePanel", () => {
+test("rejects a title or url at the top of sidePanel", () => {
   assert.equal(
     onScreenSchema.safeParse({
       sidePanel: { version: 1, canRead: [], url: "https://a.b" },
@@ -42,6 +42,78 @@ test("rejects a title or url in sidePanel", () => {
     }).success,
     false,
   );
+});
+
+test("parses the title of the page beside the side panel", () => {
+  const parsed = onScreenSchema.parse({
+    sidePanel: {
+      version: 1,
+      canRead: ["text"],
+      page: { title: "Product Hunt" },
+    },
+  });
+  assert.deepEqual(parsed, {
+    sidePanel: {
+      version: 1,
+      canRead: ["text"],
+      page: { title: "Product Hunt" },
+    },
+  });
+});
+
+test("rejects anything but a title in sidePanel.page, a url included", () => {
+  assert.equal(
+    onScreenSchema.safeParse({
+      sidePanel: {
+        version: 1,
+        canRead: [],
+        page: { title: "A", url: "https://a.b" },
+      },
+    }).success,
+    false,
+  );
+  assert.equal(
+    onScreenSchema.safeParse({
+      sidePanel: { version: 1, canRead: [], page: {} },
+    }).success,
+    false,
+  );
+});
+
+test("puts the page title on one line, trimmed, at most 200 characters", () => {
+  const parsed = onScreenSchema.parse({
+    sidePanel: {
+      version: 1,
+      canRead: [],
+      page: { title: `  First\n\tsecond\u0000 ${"x".repeat(300)}  ` },
+    },
+  });
+  const title = parsed.sidePanel?.page?.title ?? "";
+  assert.equal(title.length, 200);
+  assert.ok(title.startsWith("First second x"));
+  assert.doesNotMatch(title, /[\n\t\u0000]/);
+});
+
+test("does not split a character when cutting the page title", () => {
+  const parsed = onScreenSchema.parse({
+    sidePanel: {
+      version: 1,
+      canRead: [],
+      page: { title: `${"x".repeat(199)}\u{1F600}tail` },
+    },
+  });
+  assert.equal(parsed.sidePanel?.page?.title, "x".repeat(199));
+});
+
+test("an empty page title is the same as no page", () => {
+  for (const title of ["", "   ", "\n\t"]) {
+    assert.deepEqual(
+      onScreenSchema.parse({
+        sidePanel: { version: 1, canRead: [], page: { title } },
+      }),
+      { sidePanel: { version: 1, canRead: [] } },
+    );
+  }
 });
 
 test("rejects an unknown kind", () => {

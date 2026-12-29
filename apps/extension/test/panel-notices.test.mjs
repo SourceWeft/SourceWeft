@@ -64,14 +64,27 @@ const byId = (id) => {
   return elements.get(id);
 };
 const event = { addListener() {}, removeListener() {} };
-const tab = { id: 7, url: "https://example.com/a", title: "A", active: true };
+// Events a test can fire; every panel set up so far hears them.
+const fired = {};
+const recorded = (name) => ({
+  addListener: (listener) => (fired[name] ??= []).push(listener),
+  removeListener: (listener) => {
+    fired[name] = (fired[name] ?? []).filter((each) => each !== listener);
+  },
+});
+const fire = (name, ...args) => {
+  for (const listener of fired[name] ?? []) listener(...args);
+};
+let tab = { id: 7, url: "https://example.com/a", title: "A", active: true };
+let storedConsent = 1;
 globalThis.document = { getElementById: byId, createElement: element };
 globalThis.window = { setTimeout: () => 0, clearTimeout() {} };
 globalThis.chrome = {
   i18n: { getMessage: (key) => key },
   storage: {
     local: {
-      get: async (key) => (key === "captureConsent" ? { [key]: 1 } : {}),
+      get: async (key) =>
+        key === "captureConsent" ? { [key]: storedConsent } : {},
       set: async () => {},
       remove: async () => {},
     },
@@ -80,13 +93,14 @@ globalThis.chrome = {
       remove: async () => {},
       onChanged: event,
     },
+    onChanged: recorded("storage"),
   },
   permissions: { contains: async () => true, onAdded: event, onRemoved: event },
   tabs: {
     query: async () => [tab],
     get: async () => tab,
-    onUpdated: event,
-    onActivated: event,
+    onUpdated: recorded("updated"),
+    onActivated: recorded("activated"),
   },
   windows: { getCurrent: async () => ({ id: 1 }) },
 };
@@ -216,4 +230,51 @@ test("a read with a pin this panel never took is page_changed", async () => {
       status: "page_changed",
     },
   ]);
+});
+
+test("the app hears the title of the tab in front, and the new one after a switch", async () => {
+  storedConsent = 2;
+  const posted = [];
+  const capture = setUpCapture({ post: (message) => posted.push(message) });
+  await settle();
+  const titles = () =>
+    posted
+      .filter((message) => message.type === "sourceweft:page-title")
+      .map((message) => message.title);
+  // Nothing is said before the app listens.
+  assert.deepEqual(titles(), []);
+  capture.onWebEvent({ type: "listening", listening: true });
+  await settle();
+  await settle();
+  assert.deepEqual(titles(), ["A"]);
+
+  tab = { id: 8, url: "https://example.org/b", title: "B page", active: true };
+  fire("activated", { tabId: 8, windowId: 1 });
+  await settle();
+  await settle();
+  assert.deepEqual(titles(), ["A", "B page"]);
+
+  // A switch in another window says nothing.
+  tab = { id: 9, url: "https://example.org/c", title: "C", active: true };
+  fire("activated", { tabId: 9, windowId: 2 });
+  await settle();
+  await settle();
+  assert.deepEqual(titles(), ["A", "B page"]);
+
+  // A new title in the tab in front.
+  tab = { ...tab, id: 8, title: "B, renamed", windowId: 1 };
+  fire("updated", 8, { title: "B, renamed" }, tab);
+  await settle();
+  await settle();
+  assert.deepEqual(titles(), ["A", "B page", "B, renamed"]);
+
+  // The consent withdrawn: no title any more.
+  storedConsent = 1;
+  fire("storage", { captureConsent: { newValue: 1 } }, "local");
+  await settle();
+  await settle();
+  assert.deepEqual(titles(), ["A", "B page", "B, renamed", null]);
+  // Never an address.
+  assert.ok(!JSON.stringify(posted).includes("example.org"));
+  tab = { id: 7, url: "https://example.com/a", title: "A", active: true };
 });

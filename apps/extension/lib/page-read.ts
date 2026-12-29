@@ -3,6 +3,7 @@ import type {
   CurrentPageWant,
   PageReadKind,
   PageReadResultMessage,
+  PageTitleMessage,
 } from "@sourceweft/contracts";
 import type { buildPageCapture } from "./capture-message";
 import type { captureSupport } from "./capture-request";
@@ -103,6 +104,24 @@ export type PageReadDeps = {
 
 const withoutHash = (url: string) => url.split("#")[0];
 
+type SiteRules = Pick<PageReadDeps, "sites"> & {
+  rules: Pick<PageReadDeps["rules"], "siteDecision">;
+};
+
+/**
+ * Whether the agent may read this address at all: an http(s) page that is
+ * neither SourceWeft's own, Chrome's store, nor on a block list (built in or
+ * the person's own). The question about a new site is not part of it.
+ */
+async function siteReadable(url: string, deps: SiteRules): Promise<boolean> {
+  const decision = deps.rules.siteDecision(url, {
+    ...(await deps.sites()),
+    allowedOrigins: [],
+    skipAsking: true,
+  });
+  return decision !== "blocked" && decision !== "restricted";
+}
+
 /** One read the agent asked for, from consent to the message for the app.
  * Never retries and never switches to another way of reading. */
 export async function runPageRead(
@@ -149,16 +168,9 @@ export async function runPageRead(
 
     // PDFs and videos are read another way, which this version lacks.
     if (deps.rules.captureSupport(tab.url) !== "ok") return fail("unsupported");
-    const decision = deps.rules.siteDecision(tab.url, {
-      ...(await deps.sites()),
-      allowedOrigins: [],
-      skipAsking: true,
-    });
     // `restricted` is left for SourceWeft's own site here: other restricted
     // addresses were unsupported above. Neither is asked about.
-    if (decision === "blocked" || decision === "restricted") {
-      return fail("blocked");
-    }
+    if (!(await siteReadable(tab.url, deps))) return fail("blocked");
 
     const { origin } = new URL(tab.url);
     if (!(await deps.siteApproved(origin)) && !(await deps.askSite(origin))) {
@@ -194,4 +206,77 @@ export async function runPageRead(
   } catch {
     return fail("failed");
   }
+}
+
+/** The longest title told to the web app, in UTF-16 code units. */
+export const PAGE_TITLE_MAX_CHARS = 200;
+
+/** One line, trimmed, at most 200 characters, a character never cut in two. */
+export function pageTitleLine(title: string): string {
+  const line = title.replace(/[\s\p{Cc}]+/gu, " ").trim();
+  if (line.length <= PAGE_TITLE_MAX_CHARS) return line;
+  let cut = line.slice(0, PAGE_TITLE_MAX_CHARS);
+  if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
+  return cut.trimEnd();
+}
+
+export type PageTitleDeps = SiteRules & {
+  /** The stored consent version, whatever it holds. */
+  consent: PageReadDeps["consent"];
+  /** Whether the all-sites permission is held. Never asks for it. */
+  hasAllSites: () => Promise<boolean>;
+  /** The tab in front in the panel's window; null when there is none. */
+  activeTab: () => Promise<{ url?: string; title?: string } | null>;
+};
+
+/**
+ * The title of the tab in front, for the agent to know what "this" page is
+ * (design 5.8); null unless the agent could read that tab: the current
+ * consent, all-sites access, and an http(s) page no block list covers -- the
+ * same checks as `runPageRead`, in its order. Nothing is asked and nothing is
+ * injected: the title comes from the tab itself. Never the address.
+ */
+export async function currentPageTitle(
+  deps: PageTitleDeps,
+): Promise<string | null> {
+  try {
+    if (!consentAllows(await deps.consent(), "agent")) return null;
+    if (!(await deps.hasAllSites())) return null;
+    const tab = await deps.activeTab();
+    // With all-sites access, only a restricted page hides its address.
+    if (!tab?.url) return null;
+    if (!(await siteReadable(tab.url, deps))) return null;
+    return pageTitleLine(tab.title ?? "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tells the web app the title whenever it changes. A check that finishes
+ * after a newer one has started is dropped, so a slow answer about the tab
+ * left behind never overwrites the one in front.
+ */
+export function createPageTitleFeed(deps: {
+  title: () => Promise<string | null>;
+  post: (message: PageTitleMessage) => void;
+}) {
+  let latest = 0;
+  let told: string | null | undefined;
+  // A forced telling still owed, even when a newer check overtook it.
+  let owed = false;
+  return {
+    /** `force` tells it again unchanged, for an app that just started
+     * listening. */
+    async refresh(options: { force?: boolean } = {}) {
+      const run = ++latest;
+      if (options.force) owed = true;
+      const title = await deps.title().catch(() => null);
+      if (run !== latest) return;
+      if (!owed && title === told) return;
+      owed = false;
+      told = title;
+      deps.post({ type: "sourceweft:page-title", version: 1, title });
+    },
+  };
 }

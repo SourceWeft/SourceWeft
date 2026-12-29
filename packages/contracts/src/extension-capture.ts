@@ -3,6 +3,7 @@ import { redactUrlQuery } from "./redact-url";
 import { CHAT_WEB_PAGE_MAX_TOTAL_CHARS } from "./stream";
 import {
   CURRENT_PAGE_WANT_KINDS,
+  ON_SCREEN_PAGE_TITLE_MAX_CHARS,
   PAGE_READ_FAILURE_STATUSES,
   type PageReadKind,
 } from "./on-screen";
@@ -157,6 +158,22 @@ export const pageReadMessageSchema = z.strictObject({
   want: z.enum(CURRENT_PAGE_WANT_KINDS),
 });
 export type PageReadMessage = z.infer<typeof pageReadMessageSchema>;
+
+/**
+ * The title of the tab in front beside the side panel, or null when there is
+ * none the agent may be told (design 5.8). The extension sends it whenever it
+ * changes -- tab switch, navigation, a new title, or a change to consent, site
+ * access or the block list -- and the web app sends the latest one with the
+ * next question as `onScreen.sidePanel.page`. Never a url.
+ */
+export const PAGE_TITLE = "sourceweft:page-title";
+
+export const pageTitleMessageSchema = z.strictObject({
+  type: z.literal(PAGE_TITLE),
+  version: z.literal(1),
+  title: z.string().min(1).max(ON_SCREEN_PAGE_TITLE_MAX_CHARS).nullable(),
+});
+export type PageTitleMessage = z.infer<typeof pageTitleMessageSchema>;
 
 /**
  * `kind` matches the same two values `captureMessageSchema` already uses for a

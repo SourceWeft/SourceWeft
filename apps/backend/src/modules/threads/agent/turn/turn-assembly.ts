@@ -49,7 +49,10 @@ import {
   type PageReadEligibility,
 } from "../../../on-screen-context/eligibility";
 import { createReadCurrentPageTool } from "../../../on-screen-context/tool";
-import { READ_CURRENT_PAGE_TOOL_NAME } from "@sourceweft/contracts/on-screen";
+import {
+  READ_CURRENT_PAGE_TOOL_NAME,
+  type OnScreenSidePanel,
+} from "@sourceweft/contracts/on-screen";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -795,7 +798,7 @@ export async function onScreenPromptInputForTurn(
         }
       : null,
     sidePanel: sidePanel
-      ? sidePanelPromptContext(prepared, input.browserTurn)
+      ? sidePanelPromptContext(prepared, input.browserTurn, sidePanel)
       : null,
   };
 }
@@ -803,13 +806,18 @@ export async function onScreenPromptInputForTurn(
 function sidePanelPromptContext(
   prepared: PreparedThreadTurn,
   browserTurn: BrowserTurn,
+  sidePanel: OnScreenSidePanel,
 ): OnScreenSidePanelContext {
   const pageRead = currentPageReadForTurn(prepared, browserTurn);
+  // Already one line and at most 200 characters (`onScreenSchema`); the
+  // prompt names it only while the tool is bound (design 5.8).
+  const pageTitle = sidePanel.page?.title;
   return {
     // What the bound tool may ask for, never more than the model has.
     canRead: pageRead.wants,
     toolBound: pageRead.bound,
     browser: browserForSidePanel(browserTurn),
+    ...(pageTitle ? { pageTitle } : {}),
   };
 }
 

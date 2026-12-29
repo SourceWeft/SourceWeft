@@ -517,12 +517,17 @@ test("what the sender had on screen is never sent to a client, its own or anothe
         sourceIds: ["source-1"],
         onScreen: {
           viewing: { kind: "artifact", id: "private-artifact" },
-          sidePanel: { version: 1, canRead: ["text"] },
+          sidePanel: {
+            version: 1,
+            canRead: ["text"],
+            page: { title: "Private page title" },
+          },
         },
       }),
       options,
     );
     assert.deepEqual(view.metadata, { sourceIds: ["source-1"] });
+    assert.ok(!JSON.stringify(view).includes("Private page title"));
   }
 });
 
@@ -533,12 +538,17 @@ test("what a generation had on screen, and whether it could read the page, stay 
         finishReason: "current_page_requested",
         onScreen: {
           viewing: { kind: "artifact", id: "private-artifact" },
-          sidePanel: { version: 1, canRead: ["text"] },
+          sidePanel: {
+            version: 1,
+            canRead: ["text"],
+            page: { title: "Private page title" },
+          },
         },
         currentPageRead: { bound: true, wants: ["text"] },
       }),
       options,
     );
+    assert.ok(!JSON.stringify(view).includes("Private page title"));
     assert.equal("onScreen" in view.metadata, false);
     assert.equal("currentPageRead" in view.metadata, false);
     assert.equal(view.metadata.finishReason, "current_page_requested");
