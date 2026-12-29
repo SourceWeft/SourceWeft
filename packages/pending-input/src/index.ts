@@ -10,3 +10,9 @@ export {
   isTerminalPendingInput,
   type PendingInputTransitionResult,
 } from "./transitions";
+export {
+  decideSteer,
+  turnSettingsKey,
+  type SteerItemSummary,
+  type SteerRunSummary,
+} from "./eligibility";
