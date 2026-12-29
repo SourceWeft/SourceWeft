@@ -57,6 +57,8 @@ export type BillingRuntimeConfig = {
     privateKey: string;
     environment: "test" | "prod";
   };
+  /** Set when Pro is sold with Apple In-App Purchase, beside `provider`. */
+  apple?: AppleBillingConfig | null;
   catalog: {
     individualProMonthlyAmountCents: number;
     individualProYearlyAmountCents: number;
@@ -68,6 +70,16 @@ export type BillingRuntimeConfig = {
     pageTopupAmountCents: number;
   };
   defaultSuccessUrl: string;
+};
+
+export type AppleBillingConfig = {
+  issuerId: string;
+  keyId: string;
+  /** PEM text of Apple's In-App Purchase key. */
+  privateKey: string;
+  bundleId: string;
+  appAppleId: number;
+  proProductIds: { monthly: string; yearly: string };
 };
 
 export type BillingAccountState = {
