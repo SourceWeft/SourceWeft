@@ -1,3 +1,4 @@
+import { chromeExtensionOrigin } from "@sourceweft/contracts/extension-origin";
 import type { AnalyticsRuntimeConfig } from "./analytics/client";
 import {
   parseDesktopRecoveryRelease,
@@ -13,6 +14,12 @@ export type PublicRuntimeConfig = {
   googleOneTapEnabled: boolean;
   googleOneTapClientId: string;
   googleOneTapFedCmEnabled: boolean;
+  /**
+   * The browser extension allowed to frame the app (`AUTH_EXTENSION_ID`, the
+   * same value the proxy's `frame-ancestors` uses), as an origin. The app
+   * exchanges messages with no other extension. Absent when none is set.
+   */
+  extensionOrigin?: string;
 };
 declare global {
   interface Window {
@@ -76,6 +83,8 @@ export function serverPublicRuntimeConfig(): PublicRuntimeConfig {
     googleOneTapFedCmEnabled:
       (env("PUBLIC_GOOGLE_ONE_TAP_FEDCM_ENABLED") ||
         env("NEXT_PUBLIC_GOOGLE_ONE_TAP_FEDCM_ENABLED")) === "true",
+    extensionOrigin:
+      chromeExtensionOrigin(env("AUTH_EXTENSION_ID")) ?? undefined,
   };
 }
 export function publicRuntimeConfig(): PublicRuntimeConfig {
