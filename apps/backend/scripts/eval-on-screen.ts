@@ -26,8 +26,15 @@
  * pass rates. More than 5% of them makes the whole run NOT VALID (exit 1).
  * A transient provider failure (connection, timeout, 429, 5xx) is sent again
  * unchanged, to the same model, up to 2 times (after 2 s, then 6 s; see
- * `eval/retry.ts`); a run is an error only when every attempt failed, and the
- * summary says how many retries there were.
+ * `eval/retry.ts`); a run is an error only when every attempt failed. This is
+ * the only retry: for this eval the gateway's own SDK retries are set to 0
+ * (`withoutGatewayRetries`, on the eval's copy of the target; production and
+ * `eval-table.ts` keep their 2), so each attempt is exactly one HTTP request.
+ * Each attempt is bounded by the target's gateway timeout as configured
+ * (30 s) and, as an outer guard, CALL_TIMEOUT_MS. The summary reports
+ * attempts sent and retries, and marks reported usage as a lower bound when
+ * any attempt failed: a failed attempt reports no usage, though the provider
+ * may still bill it. The dry run's worst case counts every call sent 3 times.
  *
  * Target model: the production DeepInfra chat route, exactly as
  * `scripts/eval-table.ts --chat-target deepinfra` builds it
@@ -165,6 +172,8 @@ type RunRecord = {
   outputTokens?: number;
   /** Null for an error or invalid run: it is not graded. */
   pass: boolean | null;
+  /** Requests sent for this run (1 to 3): one per attempt. */
+  attempts: number;
   /** How many times a transient failure was sent again (0 to 2). */
   retries: number;
   /** The messages of the failures that were retried. */
@@ -186,7 +195,13 @@ async function main() {
     { classifyReply, gradeFirstStep, MAX_UNGRADABLE_RATE, THRESHOLDS },
     { estimateTokens },
     { buildDeepInfraEvalTarget },
-    { invokeWithTransientRetry, EVAL_RETRY_DELAYS_MS },
+    {
+      accountAttempts,
+      invokeWithTransientRetry,
+      EVAL_RETRY_DELAYS_MS,
+      MAX_ATTEMPTS_PER_RUN,
+      withoutGatewayRetries,
+    },
   ] = await Promise.all([
     import("../src/modules/on-screen-context/eval/cases"),
     import("../src/modules/on-screen-context/eval/assemble"),
@@ -243,6 +258,12 @@ async function main() {
     structuredOutput: "as-production",
   });
   const route = target.routed.modelRoutes[target.chat.modelAlias]!.targets;
+  // The eval's own retry is the only one (header): one request per attempt.
+  const routed = withoutGatewayRetries(target.routed);
+  const attemptTimeoutMs = Math.min(
+    CALL_TIMEOUT_MS,
+    ...route.map((t) => routed.providers[t.provider]!.timeoutMs),
+  );
 
   const runnable = assembled.filter((item) => item.offered);
   const skipped = assembled.filter((item) => !item.offered);
@@ -265,7 +286,7 @@ async function main() {
 
   console.log("");
   console.log(
-    `Target: ${route.map((t) => `${t.provider}/${t.model}`).join(", ")} (profile ${target.chat.profileAlias}, thinking ${target.chat.thinking.mode}), built like eval-table.ts --chat-target deepinfra; calls use invoke, not streaming, ${CALL_TIMEOUT_MS / 1000} s timeout each, transient failures retried up to ${EVAL_RETRY_DELAYS_MS.length} times on the same model`,
+    `Target: ${route.map((t) => `${t.provider}/${t.model}`).join(", ")} (profile ${target.chat.profileAlias}, thinking ${target.chat.thinking.mode}), built like eval-table.ts --chat-target deepinfra; calls use invoke, not streaming; ${attemptTimeoutMs / 1000} s timeout per attempt (gateway timeout as configured); gateway SDK retries set to 0 for this eval, so transient failures are retried only by this script, up to ${EVAL_RETRY_DELAYS_MS.length} times on the same model`,
   );
   console.log(
     `Price per M tokens: input $${options.price.input}, output $${options.price.output}, cache read $${options.price.cacheRead}${options.priceOverridden ? " (overridden)" : " (DeepInfra list price checked 2026-11-14, confirm before running; not stated in the repository)"}`,
@@ -318,6 +339,9 @@ async function main() {
   console.log(
     `Estimated cost with the system prompt cached after each case's first call: $${cost(totals.expectedOutput, totals.cachedInput).toFixed(4)} expected, $${cost(totals.worstOutput, totals.cachedInput).toFixed(4)} worst case`,
   );
+  console.log(
+    `Worst case with retries: every call sent ${MAX_ATTEMPTS_PER_RUN} times (${calls * MAX_ATTEMPTS_PER_RUN} attempts), each billed in full at the output cap and without cache: $${(cost(totals.worstOutput, 0) * MAX_ATTEMPTS_PER_RUN).toFixed(4)}`,
+  );
 
   if (options.dryRun) return;
 
@@ -331,7 +355,7 @@ async function main() {
     ]);
   const model = (await createLangChainChatModel({
     modelAlias: target.chat.modelAlias,
-    config: buildRoutedModelGatewayConfig(target.routed, { observeSink: null }),
+    config: buildRoutedModelGatewayConfig(routed, { observeSink: null }),
     execution: {
       executionMode: "GLOBAL",
       profileAlias: target.chat.profileAlias,
@@ -362,17 +386,20 @@ async function main() {
       const { item, run } = jobs[next++]!;
       const { evalCase, request } = item;
       const started = Date.now();
-      const bound = model.bindTools(request.tools, {
-        ...(request.toolOptions ?? {}),
-        maxTokens: OUTPUT_TOKEN_CAP,
-      });
       // Same model, same messages each attempt; a fresh timeout per attempt.
+      // A bindTools throw is not transient: it becomes an error run.
       const attempt = await invokeWithTransientRetry(() =>
-        bound.invoke(request.messages, {
-          signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-        }),
+        model
+          .bindTools(request.tools, {
+            ...(request.toolOptions ?? {}),
+            maxTokens: OUTPUT_TOKEN_CAP,
+          })
+          .invoke(request.messages, {
+            signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+          }),
       );
       const retried = {
+        attempts: attempt.retries + 1,
         retries: attempt.retries,
         ...(attempt.retryErrors.length > 0
           ? { retryErrors: attempt.retryErrors }
@@ -513,13 +540,9 @@ async function main() {
   console.log(
     `${valid ? "VALID" : "NOT VALID"}: ${ungradable}/${records.length} runs were error or invalid (limit ${MAX_UNGRADABLE_RATE * 100}%)`,
   );
-  const retries = records.reduce((sum, record) => sum + record.retries, 0);
-  const retriedRuns = records.filter((record) => record.retries > 0);
-  const recovered = retriedRuns.filter(
-    (record) => record.status !== "error",
-  ).length;
+  const sent = accountAttempts(records);
   console.log(
-    `Retries: ${retries} transient failures sent again (same model, after ${EVAL_RETRY_DELAYS_MS.map((ms) => `${ms / 1000} s`).join(", then ")}) in ${retriedRuns.length} runs; ${recovered} of those runs then succeeded`,
+    `Attempts: ${sent.attempts} requests for ${sent.runs} runs (gateway retries 0, so one request each); ${sent.retries} transient failures sent again (same model, after ${EVAL_RETRY_DELAYS_MS.map((ms) => `${ms / 1000} s`).join(", then ")}) in ${sent.retriedRuns} runs; ${sent.repliedAfterRetry} of those runs then got a reply, ${sent.gradedAfterRetry} a gradable one`,
   );
   const failures = records.filter((record) => record.pass !== true);
   if (failures.length > 0) {
@@ -532,14 +555,9 @@ async function main() {
       );
     }
   }
-  const usageKnown = records.every(
-    (record) => record.status === "error" || record.inputTokens !== undefined,
-  );
-  const usedIn = records.reduce((sum, r) => sum + (r.inputTokens ?? 0), 0);
-  const usedOut = records.reduce((sum, r) => sum + (r.outputTokens ?? 0), 0);
   console.log("");
   console.log(
-    `Reported usage: ${usedIn} input, ${usedOut} output tokens${usageKnown ? "" : " (some calls reported none)"}`,
+    `Reported usage: ${sent.inputTokens} input, ${sent.outputTokens} output tokens over ${sent.attempts} attempts${sent.usageComplete ? "" : ` (lower bound: ${sent.attemptsWithoutUsage} attempts reported no usage, failed attempts included, which the provider may still bill)`}`,
   );
 
   await mkdir(dirname(options.out!), { recursive: true });
@@ -555,6 +573,8 @@ async function main() {
           thinking: target.chat.thinking,
           outputTokenCap: OUTPUT_TOKEN_CAP,
           callTimeoutMs: CALL_TIMEOUT_MS,
+          attemptTimeoutMs,
+          gatewayMaxRetries: 0,
           transport: "invoke",
           retryDelaysMs: EVAL_RETRY_DELAYS_MS,
         },
@@ -568,7 +588,7 @@ async function main() {
         skipped: skipped.map((item) => item.evalCase.id),
         valid,
         ungradable,
-        retries,
+        attempts: sent,
         summary,
         records,
       },

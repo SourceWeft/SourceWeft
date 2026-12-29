@@ -1,8 +1,12 @@
+import { ModelGatewayError } from "@sourceweft/model-gateway";
 import { describe, expect, it } from "vitest";
 import {
+  accountAttempts,
   EVAL_RETRY_DELAYS_MS,
   invokeWithTransientRetry,
   isTransientProviderError,
+  MAX_ATTEMPTS_PER_RUN,
+  withoutGatewayRetries,
 } from "./retry";
 
 function withStatus(message: string, status: number) {
@@ -152,5 +156,118 @@ describe("invokeWithTransientRetry", () => {
     });
     expect(calls).toHaveLength(2);
     expect(waits).toEqual([2000]);
+  });
+});
+
+describe("the gateway's own error type", () => {
+  it.each([
+    [
+      "a TIMEOUT with an unmatched message",
+      new ModelGatewayError({
+        code: "TIMEOUT",
+        message: "Request was aborted.",
+      }),
+    ],
+    [
+      "a RATE_LIMIT",
+      new ModelGatewayError({ code: "RATE_LIMIT", message: "slow down" }),
+    ],
+    [
+      "an UPSTREAM 503",
+      new ModelGatewayError({
+        code: "UPSTREAM",
+        message: "Service unavailable",
+        statusCode: 503,
+      }),
+    ],
+  ])("retries %s", (_label, error) => {
+    expect(isTransientProviderError(error)).toBe(true);
+  });
+
+  it.each([
+    [
+      "an UPSTREAM bug the gateway marks retryable",
+      new ModelGatewayError({
+        code: "UPSTREAM",
+        message: "Cannot read properties of undefined",
+      }),
+    ],
+    [
+      "a STRUCTURED_OUTPUT failure",
+      new ModelGatewayError({ code: "STRUCTURED_OUTPUT", message: "bad json" }),
+    ],
+    [
+      "a QUOTA failure",
+      new ModelGatewayError({ code: "QUOTA", message: "out of credit" }),
+    ],
+  ])("does not retry %s", (_label, error) => {
+    expect(isTransientProviderError(error)).toBe(false);
+  });
+});
+
+describe("withoutGatewayRetries", () => {
+  it("sets every provider's own retries to 0 on a copy, keeping the timeout", () => {
+    const routed = {
+      versionId: "v",
+      providers: {
+        deepinfra: { kind: "deepinfra", timeoutMs: 30_000, maxRetries: 2 },
+        other: { kind: "openrouter", timeoutMs: 10_000, maxRetries: 5 },
+      },
+      modelRoutes: {},
+    };
+    const copy = withoutGatewayRetries(routed);
+    expect(copy.providers.deepinfra).toEqual({
+      kind: "deepinfra",
+      timeoutMs: 30_000,
+      maxRetries: 0,
+    });
+    expect(copy.providers.other.maxRetries).toBe(0);
+    // The shared target (also used by eval-table.ts) is not changed.
+    expect(routed.providers.deepinfra.maxRetries).toBe(2);
+    expect(routed.providers.other.maxRetries).toBe(5);
+  });
+});
+
+describe("accountAttempts", () => {
+  it("allows at most three attempts a run", () => {
+    expect(MAX_ATTEMPTS_PER_RUN).toBe(3);
+  });
+
+  it("counts every attempt sent, and which of them reported no usage", () => {
+    const summary = accountAttempts([
+      // First attempt answered.
+      { status: "read", retries: 0, inputTokens: 100, outputTokens: 10 },
+      // Two failures, then an answer: the failures report no usage.
+      { status: "answered", retries: 2, inputTokens: 100, outputTokens: 50 },
+      // One failure, then an invalid reply: a reply, not a success.
+      { status: "invalid", retries: 1, inputTokens: 100, outputTokens: 5 },
+      // Every attempt failed.
+      { status: "error", retries: 2 },
+      // Failed at once with a non-transient error.
+      { status: "error", retries: 0 },
+    ]);
+    expect(summary).toEqual({
+      runs: 5,
+      attempts: 1 + 3 + 2 + 3 + 1,
+      retries: 5,
+      retriedRuns: 3,
+      repliedAfterRetry: 2,
+      gradedAfterRetry: 1,
+      attemptsWithoutUsage: 2 + 1 + 3 + 1,
+      inputTokens: 300,
+      outputTokens: 65,
+      usageComplete: false,
+    });
+  });
+
+  it("calls usage complete only when every attempt reported it", () => {
+    expect(
+      accountAttempts([
+        { status: "read", retries: 0, inputTokens: 1, outputTokens: 1 },
+      ]).usageComplete,
+    ).toBe(true);
+    expect(
+      accountAttempts([{ status: "read", retries: 0 }]).usageComplete,
+    ).toBe(false);
   });
 });
