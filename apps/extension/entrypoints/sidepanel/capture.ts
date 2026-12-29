@@ -22,8 +22,14 @@ import {
   createQueue,
   isDeliberate,
 } from "../../lib/guards";
+import {
+  CONSENT_VERSION,
+  captureHostMessage,
+  consentAllows,
+} from "../../lib/page-read";
 import type { CaptureMessage } from "@sourceweft/contracts";
 import { syncPanelBar } from "./overlays";
+import { setUpPageRead } from "./page-read";
 
 const CONSENT_KEY = "captureConsent";
 const SITES_KEY = "captureSites";
@@ -111,7 +117,11 @@ async function approvedSites(): Promise<string[]> {
   return Array.isArray(stored) ? (stored as string[]) : [];
 }
 
-export function setUpCapture(app: { post: (message: object) => void }) {
+export function setUpCapture(app: {
+  post: (message: object) => void;
+  /** SourceWeft's own web and API origins, never read for the agent. */
+  ownOrigins?: readonly string[];
+}) {
   const bar = byId("capture-bar");
   const status = byId("capture-status");
   const saveLink = byId<HTMLButtonElement>("save-link");
@@ -164,8 +174,10 @@ export function setUpCapture(app: { post: (message: object) => void }) {
     else say("waitingForApp");
   };
 
-  const hasConsent = async () =>
-    (await chrome.storage.local.get(CONSENT_KEY))[CONSENT_KEY] === 1;
+  const storedConsent = async () =>
+    (await chrome.storage.local.get(CONSENT_KEY))[CONSENT_KEY];
+  // The buttons work with the first consent or the current one.
+  const hasConsent = async () => consentAllows(await storedConsent(), "manual");
   const refusals = createCooldown(REFUSAL_MS, Date.now);
   /** Asks unless the same question was just refused. */
   const unlessRefused = async (key: string, put: () => Promise<boolean>) => {
@@ -179,15 +191,43 @@ export function setUpCapture(app: { post: (message: object) => void }) {
   };
   // One question and one capture at a time, whoever asked.
   const queue = createQueue();
-  const askConsent = () =>
-    ask(
-      ["consentWhat", "consentWhere", "consentVisible"].map(text),
+  // Always the current notice. Someone who agreed to the first one is told
+  // that the sites they allowed stay allowed.
+  const askConsent = async () => {
+    const upgrading = (await storedConsent()) === 1;
+    return ask(
+      [
+        "consentAgent",
+        ...(upgrading ? ["consentKept"] : []),
+        "consentWhere",
+        "consentVisible",
+      ].map(text),
       "consentAgree",
       async () => {
-        await chrome.storage.local.set({ [CONSENT_KEY]: 1 });
+        await chrome.storage.local.set({ [CONSENT_KEY]: CONSENT_VERSION });
         return true;
       },
     );
+  };
+  const askSite = (origin: string) =>
+    unlessRefused(origin, () =>
+      ask(
+        [
+          chrome.i18n.getMessage("siteAsk", [
+            // A plain-http site is shown as such: it is approved apart.
+            origin.replace(/^https:\/\//, ""),
+          ]),
+        ],
+        "permissionAllow",
+        async () => {
+          const sites = new Set([...(await approvedSites()), origin]);
+          await chrome.storage.local.set({ [SITES_KEY]: [...sites] });
+          return true;
+        },
+      ),
+    );
+  const siteApproved = async (origin: string) =>
+    (await approvedSites()).includes(origin);
 
   const handle = async (request: CaptureRequest) => {
     saveLink.hidden = true;
@@ -206,25 +246,10 @@ export function setUpCapture(app: { post: (message: object) => void }) {
       newId: () => crypto.randomUUID(),
       hasConsent,
       askConsent,
-      siteApproved: async (origin) => (await approvedSites()).includes(origin),
+      siteApproved,
       askSite: (origin) => {
         refusedAgain = refusals.blocked(origin);
-        return unlessRefused(origin, () =>
-          ask(
-            [
-              chrome.i18n.getMessage("siteAsk", [
-                // A plain-http site is shown as such: it is approved apart.
-                origin.replace(/^https:\/\//, ""),
-              ]),
-            ],
-            "permissionAllow",
-            async () => {
-              const sites = new Set([...(await approvedSites()), origin]);
-              await chrome.storage.local.set({ [SITES_KEY]: [...sites] });
-              return true;
-            },
-          ),
-        );
+        return askSite(origin);
       },
       watch: (tabId) => {
         let moved = false;
@@ -345,6 +370,25 @@ export function setUpCapture(app: { post: (message: object) => void }) {
 
   saveLink.textContent = text("menuSaveLink");
 
+  // The agent's reads: they need the current consent, and go through the same
+  // questions, cooldowns and queue as the buttons.
+  const pageRead = setUpPageRead({
+    post: app.post,
+    queue,
+    windowId: () => windowId,
+    ownOrigins: app.ownOrigins ?? [],
+    consent: storedConsent,
+    askConsent: () => unlessRefused("consent", askConsent),
+    allSites: askForAllSites,
+    siteApproved,
+    askSite,
+    hasAllSites: () => chrome.permissions.contains(ALL_SITES),
+    consentKey: CONSENT_KEY,
+    postTitle: (message) => {
+      if (listening) app.post(message);
+    },
+  });
+
   /** A menu click recorded for this window, taken once. */
   const takeStashed = () =>
     queue(async () => {
@@ -358,6 +402,7 @@ export function setUpCapture(app: { post: (message: object) => void }) {
 
   void chrome.windows.getCurrent().then((current) => {
     windowId = current.id;
+    pageRead.refreshTitle();
     chrome.storage.session.onChanged.addListener((changes) => {
       if (changes[`capture:${windowId}`]?.newValue) void takeStashed();
     });
@@ -366,12 +411,18 @@ export function setUpCapture(app: { post: (message: object) => void }) {
 
   return {
     onWebEvent(event: Exclude<WebEvent, { type: "connect-browser" }>) {
-      if (event.type === "request") {
+      if (event.type === "page-pin") {
+        pageRead.pin(event.pinId);
+      } else if (event.type === "page-read") {
+        pageRead.read(event);
+      } else if (event.type === "request") {
         void fromApp(event.action);
       } else if (event.type === "listening") {
         listening = event.listening;
-        if (listening)
-          app.post({ type: "sourceweft:capture-host", version: 1 });
+        if (listening) {
+          app.post(captureHostMessage());
+          pageRead.refreshTitle({ force: true });
+        }
         for (const id of [...waiting.keys()]) apply(id, event);
       } else {
         apply(event.id, event);

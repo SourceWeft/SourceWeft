@@ -26,8 +26,11 @@
   "menuSaveLink": {
     "message": "保存链接为来源"
   },
-  "consentWhat": {
-    "message": "只有在你操作时，SourceWeft 才读取网页：正文或选中的文字、网址，或当前可见画面的截图。"
+  "consentAgent": {
+    "message": "你提问时，如果回答需要旁边的网页，SourceWeft 会读取它的文字、画面、PDF 或网址。每个网站第一次读取前都会问你；读取其他标签页时，由你逐个勾选。你在侧边栏提问时，旁边网页的标题会随问题一起发送。"
+  },
+  "consentKept": {
+    "message": "以前允许过的网站继续有效。"
   },
   "consentWhere": {
     "message": "采集的内容会发送给 SourceWeft，以及为你的对话生成回答的模型服务商。"

@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, test, vi } from "vitest";
 import { createIsolatedTestDatabase } from "../../../test/isolated-database";
+
+const store = vi.hoisted(() => ({ objects: new Map<string, Buffer>() }));
+vi.mock("../../sources/storage", async (original) => ({
+  ...(await original<typeof import("../../sources/storage")>()),
+  ...(await import("../../../test/fake-content-storage")).fakeContentStorage(
+    store,
+  ),
+}));
 
 let schema: typeof import("@sourceweft/db");
 let repository: typeof import("./repository");
 let messagesRepo: typeof import("../message-repository");
 let endQuestion: typeof import("./end-question");
+let captures: typeof import("../../on-screen-context/captures");
 let isolated:
   Awaited<ReturnType<typeof createIsolatedTestDatabase>> | undefined;
 const originalDatabaseUrl = process.env.DATABASE_URL;
@@ -40,6 +49,7 @@ beforeAll(async () => {
   repository = await import("./repository");
   messagesRepo = await import("../message-repository");
   endQuestion = await import("./end-question");
+  captures = await import("../../on-screen-context/captures");
 }, 120_000);
 
 beforeEach(async () => {
@@ -182,5 +192,69 @@ test("a question cannot be ended while a run is active on the thread", async () 
   assert.ok(active);
   await assert.rejects(endQuestion.endPendingQuestions(input()), {
     code: "CHAT_RUN_ALREADY_ACTIVE",
+  });
+});
+
+test("ending the turn marks the request declined", async () => {
+  const request = {
+    type: "current_page_request",
+    schemaVersion: 1,
+    id: "page:int_1:call-page",
+    toolCallId: "call-page",
+    interruptId: "int_1",
+    want: "text",
+    reason: "to summarize it",
+  };
+  await messagesRepo.updateMessageMetadataRecord({
+    teamId,
+    workspaceId,
+    threadId,
+    messageId: assistantMessageId,
+    metadata: {
+      finishReason: "current_page_requested",
+      toolCalls: [
+        {
+          id: "call-page",
+          tool: "read_current_page",
+          input: { want: "text", reason: "to summarize it" },
+          output: request,
+          status: "approval_requested",
+          latencyMs: 0,
+          error: null,
+          sequence: 1,
+        },
+      ],
+    },
+  });
+  // The side panel had uploaded the page before the person pressed End.
+  store.objects.clear();
+  await captures.saveCapture({
+    workspaceId,
+    threadId,
+    userId: owner,
+    toolCallId: "call-page",
+    body: Buffer.from("[]"),
+    contentType: "application/json",
+  });
+  assert.equal(store.objects.size, 1);
+
+  assert.deepEqual(await endQuestion.endPendingQuestions(input()), {
+    ended: true,
+  });
+  assert.equal(store.objects.size, 0, "End deletes what was uploaded");
+
+  const message = await messagesRepo.findMessageRecord({
+    teamId,
+    workspaceId,
+    messageId: assistantMessageId,
+  });
+  const metadata = message!.metadata as Record<string, unknown>;
+  assert.equal(metadata.isCancelled, true);
+  const [call] = metadata.toolCalls as Array<Record<string, unknown>>;
+  assert.equal(call?.status, "completed");
+  assert.deepEqual(call?.output, {
+    type: "current_page_result",
+    status: "declined",
+    pages: [],
   });
 });

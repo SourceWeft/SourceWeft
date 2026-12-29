@@ -29,6 +29,10 @@ import {
   captureAgentStepFailureCheckpoint,
 } from "./step-stop-outcome";
 import { handleAskUserStreamChunk } from "./ask-user-stream-handler";
+import {
+  handleCurrentPageStreamChunk,
+  payloadHasCurrentPageInterrupt,
+} from "./current-page-stream-handler";
 import { payloadHasAskUserInterrupt } from "../middleware/ask-user";
 import {
   handleHitlStreamChunk,
@@ -78,6 +82,7 @@ import { buildMcpUnavailableStep } from "./mcp-unavailable-step";
 import {
   buildToolCollection,
   buildRuntimePromptContext,
+  resolveBrowserTurnForPreparedTurn,
   buildFilesystemBackend,
   buildSandboxRuntimeForPreparedTurn,
   buildThreadAgentAssembly,
@@ -206,10 +211,15 @@ export async function* invokeDeepAgentTurn(input: {
         ),
       };
     }
+    // Resolved once for the prompt and the tool assembly. A resumed run that
+    // just read the side panel's page marks the chat first, so this turn's
+    // outward sends already need approval (Issue #793).
+    const browserTurn = await resolveBrowserTurnForPreparedTurn(input.prepared);
     const runtimePromptContext = await buildRuntimePromptContext({
       prepared: input.prepared,
       toolCollection,
       sandboxRuntime,
+      browserTurn,
     });
 
     // The scope spans the whole turn: agent creation, the initial stream, every
@@ -236,6 +246,7 @@ export async function* invokeDeepAgentTurn(input: {
       model: billedModel,
       abortSignal: input.abortSignal,
       getBillingScope: () => runtime.billingScope ?? undefined,
+      browserTurn,
     });
     const {
       agent: assembledAgent,
@@ -528,7 +539,24 @@ export async function* invokeDeepAgentTurn(input: {
         // A question interrupt (askUser calling `interrupt()`) has no
         // actionRequests/reviewConfigs, so the approval handler would treat it as
         // "continue" and strand the checkpoint. Route it first.
-        if (payloadHasAskUserInterrupt(interruptPayload)) {
+        if (payloadHasCurrentPageInterrupt(interruptPayload)) {
+          // read_current_page waiting for the page beside the side panel: the
+          // same kind of pause as a question, with its own request (#793).
+          const pageResult = yield* handleCurrentPageStreamChunk({
+            agent,
+            beforeInputCheckpoint,
+            finalCheckpoint,
+            payload: interruptPayload,
+            runConfig,
+            runtime,
+            threadId: input.prepared.thread.id,
+            userId: input.prepared.userId,
+            workspaceId: input.prepared.workspace.id,
+          });
+          if (pageResult.kind === "done") {
+            return;
+          }
+        } else if (payloadHasAskUserInterrupt(interruptPayload)) {
           const askUserResult = yield* handleAskUserStreamChunk({
             agent,
             beforeInputCheckpoint,

@@ -8,6 +8,7 @@ import {
   browserPersistentWriteToolNames,
   computeBrowserTurn,
   computeThreadBrowserGuard,
+  isPrivateAttendedTopLevelChat,
 } from "./turn";
 
 const baseThread = {
@@ -386,5 +387,51 @@ describe("computeThreadBrowserGuard (chat-view remote-image guard, Issue #810 I3
     expect(
       computeThreadBrowserGuard({ ownSignal: false, rootSignal: true }),
     ).toBe(true);
+  });
+});
+
+// The browser tools (#810) and read_current_page (#793) share one rule for who
+// may use them; computeBrowserTurn's `eligible` is that rule plus "the chat
+// still exists".
+describe("isPrivateAttendedTopLevelChat", () => {
+  const chat = { ...baseInput, hasShareLink: false };
+
+  it("holds for the creator's attended, private, unshared, top-level chat", () => {
+    expect(isPrivateAttendedTopLevelChat(chat)).toBe(true);
+  });
+
+  it.each([
+    ["another person", { userId: "other-1" }],
+    ["nobody present", { unattended: true }],
+    ["replaced tools", { replaceTools: true }],
+    ["a share link", { hasShareLink: true }],
+    ["workspace visibility", { thread: { ...baseThread, visibility: "workspace" as const } }],
+    ["a sub-agent chat", { thread: { ...baseThread, parentThreadId: "root-1" } }],
+    ["a scheduled run", { thread: { ...baseThread, origin: "scheduled" as ThreadOrigin } }],
+    ["a host-owned chat", { thread: { ...baseThread, origin: "assistant_router" as ThreadOrigin } }],
+  ])("does not hold with %s", (_name, override) => {
+    expect(isPrivateAttendedTopLevelChat({ ...chat, ...override })).toBe(false);
+  });
+
+  it("is exactly computeBrowserTurn's eligible", () => {
+    for (const override of [
+      {},
+      { userId: "other-1" },
+      { unattended: true },
+      { replaceTools: true },
+      { hasShareLink: true },
+      { thread: { ...baseThread, parentThreadId: "root-1" } },
+      { thread: { ...baseThread, visibility: "workspace" as const } },
+      { thread: { ...baseThread, origin: "scheduled" as ThreadOrigin } },
+      {
+        thread: { ...baseThread, origin: "assistant_router" as ThreadOrigin },
+      },
+    ]) {
+      const input = { ...chat, ...override };
+      expect(
+        computeBrowserTurn(state({ hasShareLink: input.hasShareLink }), input)
+          .eligible,
+      ).toBe(isPrivateAttendedTopLevelChat(input));
+    }
   });
 });

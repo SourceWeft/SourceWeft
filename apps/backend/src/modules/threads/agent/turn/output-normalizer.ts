@@ -17,3 +17,4 @@ export * from "./output-normalizer/artifact-progress";
 export * from "./output-normalizer/generated-image";
 export * from "./output-normalizer/tool-input";
 export * from "./output-normalizer/observability";
+export * from "./output-normalizer/current-page";

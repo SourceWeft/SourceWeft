@@ -2344,7 +2344,10 @@
         "summarize": "总结所选来源",
         "compareClaims": "对比这些文档中的主要论点",
         "whatChanged": "这些报告之间有哪些变化？",
-        "strongestEvidence": "列出最有力的支持性证据"
+        "strongestEvidence": "列出最有力的支持性证据",
+        "pageSummarize": "总结这个网页",
+        "pageKeyPoints": "列出页面上的要点",
+        "pageAttention": "这个页面值得关注什么？"
       }
     },
     "composer": {
@@ -2866,6 +2869,33 @@
       "sending": "正在发送…",
       "forbidden": "只有工作区管理员才能在整个工作区范围内允许某个主机。你仍可以仅允许一次。",
       "failed": "未能发送你的答复，请重试。"
+    },
+    "currentPage": {
+      "needsPage": "助手想读取你正在看的网页",
+      "read": "读取网页",
+      "reading": "正在读取…",
+      "skip": "跳过",
+      "openInSidePanel": "要让它读取网页，请在 Chrome 的 SourceWeft 侧边栏里打开这个对话。",
+      "updateExtension": "当前版本的扩展不能替助手读取网页。请更新扩展，或者跳过。",
+      "noAnswer": "侧边栏没有回应。可以再读取一次，或者跳过。",
+      "row": {
+        "reading": "正在读取旁边的网页",
+        "read": "已读取 {site}",
+        "readPage": "已读取旁边的网页",
+        "notRead": "没有读取：{reason}",
+        "redacted": "旁边的网页（详情已隐藏）"
+      },
+      "reason": {
+        "declined": "你拒绝了",
+        "blocked": "这个网站不允许读取",
+        "unsupported": "这个网页无法读取",
+        "no_text": "网页上没有文字",
+        "page_changed": "网页已经变了",
+        "page_not_visible": "网页当时不可见",
+        "too_large": "网页内容太多",
+        "failed": "出了点问题",
+        "alreadyRead": "这一轮已经读取过"
+      }
     }
   },
   "dashboardChatFiles": {

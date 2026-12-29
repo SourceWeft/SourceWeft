@@ -395,6 +395,108 @@ test("the summarizer never bakes browser page text into a checkpoint summary, wh
   assert.equal(forwarded.includes(PAGE_OLD), false);
 });
 
+test("the summarizer never bakes the side panel's page into a checkpoint summary, while the main model keeps it", async () => {
+  // read_current_page (#793) returns the page beside the side panel, as text
+  // or as a screenshot. A summary is never scrubbed later, so the summarizer
+  // must not see it, on any turn.
+  const PAGE_OLD = "SENTINEL-current-page-summarized";
+  const SHOT_OLD = "SENTINEL-current-page-screenshot";
+  const PAGE_RECENT = "SENTINEL-current-page-preserved";
+
+  const pageResult = (sentinel: string) =>
+    JSON.stringify({
+      type: "current_page_result",
+      truncated: false,
+      pages: [{ kind: "page", truncated: false, text: sentinel }],
+    });
+  const pagePair = (
+    id: string,
+    content: ToolMessage["content"],
+    reason: string,
+  ): BaseMessage[] => [
+    new AIMessage({
+      content: "",
+      tool_calls: [
+        { id, name: "read_current_page", args: { want: "text", reason } },
+      ],
+    }),
+    new ToolMessage({ content, tool_call_id: id, name: "read_current_page" }),
+  ];
+
+  const messages: BaseMessage[] = Array.from(
+    { length: 41 },
+    (_v, index) => new HumanMessage(`filler ${index}`),
+  );
+  messages.splice(
+    2,
+    2,
+    ...pagePair("call-old-page", pageResult(PAGE_OLD), `quote ${PAGE_OLD}`),
+  );
+  messages.splice(
+    4,
+    2,
+    ...pagePair(
+      "call-old-shot",
+      [
+        { type: "text", text: SHOT_OLD },
+        {
+          type: "image_url",
+          image_url: { url: `data:image/png;base64,${SHOT_OLD}` },
+        },
+      ],
+      "look",
+    ),
+  );
+  messages.splice(
+    30,
+    2,
+    ...pagePair("call-recent-page", pageResult(PAGE_RECENT), "read"),
+  );
+
+  const prompts: string[] = [];
+  const model = {
+    profile: { maxInputTokens: 1_000 },
+    invoke: async (invoked: Array<{ content?: unknown }>) => {
+      prompts.push(String(invoked[0]?.content ?? ""));
+      return new AIMessage("summary or answer");
+    },
+  };
+  const middleware = createSourceWeftSummarizationMiddleware({
+    backend: new StateBackend({ state: { files: {} } } as never),
+    chatProfileConfig: { contextLength: 1_000 },
+    model: model as never,
+  });
+  const wrapModelCall = middleware.wrapModelCall;
+  if (typeof wrapModelCall !== "function") {
+    throw new Error("Expected summarization wrapModelCall hook");
+  }
+
+  let forwardedMessages: BaseMessage[] = [];
+  const handler: Parameters<typeof wrapModelCall>[1] = async (request) => {
+    forwardedMessages = request.messages as BaseMessage[];
+    return (await request.model.invoke([
+      new HumanMessage("ordinary request"),
+    ])) as never;
+  };
+  await wrapModelCall(
+    {
+      messages,
+      model: model as never,
+      state: { files: {} },
+      tools: [],
+    } as never,
+    handler,
+  );
+
+  assert.ok(prompts.length > 0);
+  const summaryPrompt = prompts[0] ?? "";
+  assert.equal(summaryPrompt.includes(PAGE_OLD), false);
+  assert.equal(summaryPrompt.includes(SHOT_OLD), false);
+
+  const forwarded = JSON.stringify(forwardedMessages);
+  assert.ok(forwarded.includes(PAGE_RECENT));
+});
+
 test("the summary token trigger drops by the scrubbed deficit, floored at 1, and is unchanged with no scrub", () => {
   const big = new ToolMessage({
     content: JSON.stringify({

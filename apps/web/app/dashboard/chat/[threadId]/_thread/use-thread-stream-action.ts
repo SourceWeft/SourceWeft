@@ -1,5 +1,8 @@
 "use client";
-import { TOOL_STOPPED_BY_USER_ERROR } from "@sourceweft/contracts";
+import {
+  isUserPausedFinishReason,
+  TOOL_STOPPED_BY_USER_ERROR,
+} from "@sourceweft/contracts";
 import {
   agentRunStopMetadata,
   agentRunProgressMetadata,
@@ -29,6 +32,7 @@ import {
   type SourceItem,
 } from "../../_components/source-types";
 import { contentClient } from "../../../../../lib/sdk";
+import { noteRunSentHere } from "../../../../../lib/on-screen";
 import { runChatStream } from "../chat-stream-runner";
 import type { RequestThinkingConfig } from "../streaming-request-body";
 import type {
@@ -120,6 +124,8 @@ export type ThreadStreamActionInput = {
   baseMessages?: ChatMessageItem[];
   resolvedConfirmationIds?: string[];
   toolApprovalResume?: ToolApprovalResume | null;
+  /** Called when the request fails for good (not a recoverable attach). */
+  onFailed?: (error: unknown) => void;
 };
 
 type UseThreadStreamActionInput = {
@@ -279,6 +285,21 @@ export function useThreadStreamAction({
       const latestAssistantMessage = [...messageSnapshot]
         .reverse()
         .find((message) => message.role === "assistant");
+      // The side panel reads the page by itself only for runs this page
+      // started: a send pinned when pressed, or a resume of such a run.
+      if (!input.attachOnly || input.toolApprovalResume) {
+        const resumed = input.toolApprovalResume
+          ? messageSnapshot.find(
+              (message) => message.id === input.assistantMessageId,
+            )
+          : undefined;
+        noteRunSentHere(durableRunKey, {
+          onScreen: input.onScreen,
+          resumedRunKey: toNullableString(
+            toObjectRecord(resumed?.metadata?.threadRun)?.idempotencyKey,
+          ),
+        });
+      }
       const attachOnlyAssistantMessage = input.attachOnly
         ? resolveAttachOnlyAssistantMessage({
             assistantMessageId: input.assistantMessageId,
@@ -955,9 +976,9 @@ export function useThreadStreamAction({
         // A proactive `askUser` question parks the run on the same
         // `waiting_for_approval` status as a tool confirmation; both surface in
         // the intervention bar and resume via the same replay route.
-        waitingForApproval =
-          streamResult.finishReason === "tool_confirmation_requested" ||
-          streamResult.finishReason === "user_question_requested";
+        waitingForApproval = isUserPausedFinishReason(
+          streamResult.finishReason,
+        );
 
         commitStreamingAssistantMessage();
 
@@ -1132,6 +1153,7 @@ export function useThreadStreamAction({
           }, 0);
         }
 
+        input.onFailed?.(error);
         if (isRunAlreadyActive && input.onRunAlreadyActive) {
           input.onRunAlreadyActive();
         } else if (!suppressErrorToast) {

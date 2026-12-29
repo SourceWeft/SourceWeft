@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIsolatedTestDatabase } from "../../../../test/isolated-database";
 import { createPreparedThreadTurn } from "../../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../../test/browser-turn";
 import type { ToolCollection } from "./turn-assembly";
 
 let isolated:
@@ -90,6 +91,7 @@ test("the open source's path in the prompt is one the file tools can read, thoug
       promptProviders: [],
     } as unknown as ToolCollection,
     sandboxRuntime: null,
+    browserTurn: createBrowserTurn(),
   });
   const path = /Open in preview: .* path="([^"]+)"/.exec(runtimePrompt)?.[1];
   expect(path).toMatch(/^\/kb\/Papers\//);

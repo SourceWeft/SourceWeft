@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { SelectedSkillsBackend } from "../../skills/backend";
 import { TurnSkillSandboxAssets } from "../../skills/sandbox-assets";
 import { createPreparedThreadTurn } from "../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../test/browser-turn";
 import { applyUnattendedToolPolicy } from "./unattended-policy";
 import type { FilesystemBackend, ToolCollection } from "./turn/turn-assembly";
 
@@ -155,6 +156,7 @@ async function assembleTurn(input: {
     prepared,
     toolCollection: collection,
     sandboxRuntime: null,
+    browserTurn: createBrowserTurn(),
   });
   await buildThreadAgentAssembly({
     prepared,
@@ -163,6 +165,7 @@ async function assembleTurn(input: {
     sandboxRuntime: null,
     runtimePrompt,
     model: {} as never,
+    browserTurn: createBrowserTurn(),
   });
   return { agent: created.at(-1)!, runtimePrompt };
 }

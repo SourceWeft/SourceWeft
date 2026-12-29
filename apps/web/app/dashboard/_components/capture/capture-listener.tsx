@@ -11,6 +11,10 @@ import {
   CAPTURE_LISTEN,
   CAPTURE_REQUEST,
   CAPTURE_RESULT,
+  PAGE_PIN,
+  PAGE_READ,
+  PAGE_READ_RESULT,
+  PAGE_TITLE,
   type CaptureMessage,
   captureMessageSchema,
   type CaptureRejection,
@@ -18,6 +22,13 @@ import {
 import { setBrowserHost } from "../../../../lib/browser-host";
 import { setCaptureHost } from "../../../../lib/capture-host";
 import { extensionParentOrigin } from "../../../../lib/extension-host";
+import {
+  clearPageTitle,
+  receivePageReadResult,
+  receivePageTitle,
+  setPageReadHost,
+  setPageReadKinds,
+} from "../../../../lib/on-screen";
 import {
   type CaptureComposer,
   getCaptureComposer,
@@ -48,7 +59,9 @@ function imageFile(dataUrl: string): File {
 /**
  * Receives what the browser extension captured, and passes on the composer's
  * requests. A request names no tab or address; the extension decides. It also
- * hears whether this browser is paired for browser control (Issue #793).
+ * hears whether this browser is paired for browser control, and carries the
+ * page pins, page reads and their answers, and hears the title of the page
+ * beside the panel (Issue #793).
  */
 export function CaptureListener() {
   const router = useRouter();
@@ -94,11 +107,36 @@ export function CaptureListener() {
       if (event.source !== window.parent || event.origin !== parentOrigin) {
         return;
       }
-      const data = event.data as { type?: unknown; id?: unknown } | null;
+      const data = event.data as {
+        type?: unknown;
+        id?: unknown;
+        pageRead?: unknown;
+      } | null;
       if (data?.type === CAPTURE_HOST) {
         setCaptureHost((action) =>
           post({ type: CAPTURE_REQUEST, version: 1, action }),
         );
+        // Only an extension that says it reads pages is sent page messages;
+        // 0.2.2 announces nothing and gets nothing new.
+        const pageRead = Array.isArray(data.pageRead) ? data.pageRead : null;
+        setPageReadKinds(pageRead);
+        setPageReadHost(
+          pageRead
+            ? {
+                pin: (pinId) => post({ type: PAGE_PIN, version: 1, pinId }),
+                read: (message) =>
+                  post({ type: PAGE_READ, version: 1, ...message }),
+              }
+            : null,
+        );
+        return;
+      }
+      if (data?.type === PAGE_READ_RESULT) {
+        receivePageReadResult(data);
+        return;
+      }
+      if (data?.type === PAGE_TITLE) {
+        receivePageTitle(data);
         return;
       }
       if (data?.type === BROWSER_STATE) {
@@ -136,6 +174,9 @@ export function CaptureListener() {
       window.removeEventListener("message", onMessage);
       setCaptureHost(null);
       setBrowserHost(null);
+      setPageReadKinds(null);
+      setPageReadHost(null);
+      clearPageTitle();
       listen(false);
     };
   }, []);

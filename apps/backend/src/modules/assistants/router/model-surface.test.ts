@@ -16,6 +16,7 @@ import { StateBackend, type BackendProtocolV2 } from "deepagents";
 import { afterAll, test, vi } from "vitest";
 import { ScriptedChatModel } from "../../../test/chat-model";
 import { createPreparedThreadTurn } from "../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../test/browser-turn";
 import { SelectedSkillsBackend } from "../../skills/backend";
 import { TurnSkillSandboxAssets } from "../../skills/sandbox-assets";
 import type { CreateThreadAgentParams } from "../../threads/agent";
@@ -127,6 +128,7 @@ async function routerModelSurface() {
     prepared,
     toolCollection,
     sandboxRuntime: null,
+    browserTurn: createBrowserTurn(),
   });
   await buildThreadAgentAssembly({
     prepared,
@@ -135,6 +137,7 @@ async function routerModelSurface() {
     sandboxRuntime: null,
     runtimePrompt,
     model: model as never,
+    browserTurn: createBrowserTurn(),
   });
   const params = created.at(-1);
   assert.ok(params, "turn assembly built an agent");

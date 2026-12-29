@@ -9,11 +9,30 @@ export type WebEvent =
   | { type: "listening"; listening: boolean }
   | { type: "result"; id: string; accepted: boolean; reason?: string }
   | { type: "request"; action: "read" | "screenshot" }
-  | { type: "connect-browser" };
+  | { type: "connect-browser" }
+  /** The person pressed send: remember the tab in front (#793). */
+  | { type: "page-pin"; pinId: string }
+  /** The agent asks for the pinned tab (#793). */
+  | {
+      type: "page-read";
+      id: string;
+      pinId: string;
+      want: "text" | "screenshot" | "tabs";
+    };
 
 export type DeliveryEvent =
-  | Exclude<WebEvent, { type: "request" } | { type: "connect-browser" }>
+  | Extract<WebEvent, { type: "listening" } | { type: "result" }>
   | { type: "timeout" };
+
+const WANTS = ["text", "screenshot", "tabs"];
+
+/** An id as `pagePinMessageSchema` and `pageReadMessageSchema` take it. */
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && value.length >= 1 && value.length <= 100;
+
+/** Exactly these keys, as the contracts' strict schemas require. */
+const hasOnlyKeys = (data: Record<string, unknown>, keys: string[]) =>
+  Object.keys(data).length === keys.length && keys.every((key) => key in data);
 
 export function nextDelivery(
   delivery: Delivery,
@@ -53,6 +72,28 @@ export function readWebMessage(
     (data.action === "read" || data.action === "screenshot")
   ) {
     return { type: "request", action: data.action };
+  }
+  if (
+    data.type === "sourceweft:page-pin" &&
+    hasOnlyKeys(data, ["type", "version", "pinId"]) &&
+    isId(data.pinId)
+  ) {
+    return { type: "page-pin", pinId: data.pinId };
+  }
+  if (
+    data.type === "sourceweft:page-read" &&
+    hasOnlyKeys(data, ["type", "version", "id", "pinId", "want"]) &&
+    isId(data.id) &&
+    isId(data.pinId) &&
+    typeof data.want === "string" &&
+    WANTS.includes(data.want)
+  ) {
+    return {
+      type: "page-read",
+      id: data.id,
+      pinId: data.pinId,
+      want: data.want as "text" | "screenshot" | "tabs",
+    };
   }
   if (data.type === "sourceweft:browser-connect") {
     return { type: "connect-browser" };

@@ -112,3 +112,14 @@ test("desktop recovery is disabled by default and injected only after publicatio
     "PUBLIC_DESKTOP_RECOVERY_RELEASE",
   );
 });
+
+test("the extension allowed to frame the app is read at runtime, as an origin", () => {
+  vi.stubEnv("AUTH_EXTENSION_ID", " ABCDEFGHIJKLMNOPABCDEFGHIJKLMNOP ");
+  expect(serverPublicRuntimeConfig().extensionOrigin).toBe(
+    "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+  );
+  for (const id of ["", "not-an-extension-id"]) {
+    vi.stubEnv("AUTH_EXTENSION_ID", id);
+    expect(serverPublicRuntimeConfig().extensionOrigin).toBeUndefined();
+  }
+});

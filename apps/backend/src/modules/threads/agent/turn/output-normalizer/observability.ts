@@ -21,6 +21,10 @@ import {
 } from "./json";
 import { redactFilesystemToolOutputForClient } from "./filesystem";
 import {
+  isCurrentPageToolName,
+  normalizeCurrentPageToolOutput,
+} from "./current-page";
+import {
   extractWebToolError,
   extractXmlAttributes,
   isArtifactProgressToolOutputRecord,
@@ -73,6 +77,12 @@ export function normalizeToolOutputForObservability(
   output: unknown,
   input?: Record<string, unknown>,
 ) {
+  // The page beside the side panel reaches the model only; its record keeps
+  // no page text (#793).
+  if (isCurrentPageToolName(toolName)) {
+    return normalizeCurrentPageToolOutput(output);
+  }
+
   const redactedOutput = redactFilesystemToolOutputForClient(
     toolName,
     input,

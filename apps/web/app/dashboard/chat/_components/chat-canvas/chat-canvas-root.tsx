@@ -6,12 +6,19 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { FileUIPart } from "ai";
 import type { ToolApprovalResume } from "@sourceweft/sdk";
+import type {
+  CurrentPageCaptureUpload,
+  CurrentPageCaptureUploadResponse,
+} from "@sourceweft/contracts";
+import { isExtensionFrame } from "../../../../../lib/extension-host";
+import { usePageReadKinds } from "../../../../../lib/on-screen";
 import type { PromptInputMentionSourceLoader } from "@sourceweft/ui-web/components/ai-elements/prompt-input";
 import {
   trackChatMessageSent,
@@ -42,6 +49,7 @@ import { ToolInterventionBar } from "./tool-confirmation";
 import { NetworkAccessBar } from "./network-access-bar";
 import { useLocalOperationStatus } from "../local-conversation-status";
 import { UserQuestionInterventionBar } from "./user-question-panel";
+import { CurrentPagePanel } from "./current-page-panel";
 import { resolveMessageVersionRunLifecycle } from "./thread-run-state";
 import {
   resolveComposerRunControl,
@@ -53,6 +61,7 @@ import {
   getLiveToolConfirmationItemsForRun,
   getPendingToolConfirmationItems,
   getToolConfirmationItemsForRun,
+  getPendingCurrentPageItems,
   getPendingUserQuestionItems,
   resolveQuestionEndTarget,
   hasLiveToolConfirmationSignalForRun,
@@ -86,6 +95,9 @@ import type {
   VersionedMessageGroup,
 } from "./types";
 import type { ComposerOptionsState } from "./composer-options";
+
+// Whether this is the side panel does not change while the page lives.
+const subscribeNever = () => () => {};
 
 type PromptImageMimeType = NonNullable<
   NonNullable<ChatSendInput["images"]>[number]["mimeType"]
@@ -194,6 +206,7 @@ export function ChatCanvas({
   onRefreshLatest,
   onEndQuestions,
   onResumeToolConfirmation,
+  onUploadCurrentPage,
   onSendMessage,
   onStopStreaming,
   allSources = [],
@@ -306,7 +319,13 @@ export function ChatCanvas({
     assistantMessageId: string;
     resolvedConfirmationIds: string[];
     toolApprovalResume: ToolApprovalResume;
+    /** Called when the resume does not go through. */
+    onFailed?: (error: unknown) => void;
   }) => void;
+  /** Stores what the side panel read for a waiting page read (#793). */
+  onUploadCurrentPage?: (
+    capture: CurrentPageCaptureUpload,
+  ) => Promise<CurrentPageCaptureUploadResponse>;
   onSendMessage?: (
     input: ChatSendInput,
     options?: { allowWhileStreaming?: boolean },
@@ -435,6 +454,20 @@ export function ChatCanvas({
       ),
     [questionItems, resolvedQuestionIds],
   );
+  const currentPageItems = useMemo(
+    () =>
+      getPendingCurrentPageItems({
+        activeVersionByGroup,
+        messageGroups,
+      }),
+    [activeVersionByGroup, messageGroups],
+  );
+  const pageReadKinds = usePageReadKinds();
+  const inExtension = useSyncExternalStore(
+    subscribeNever,
+    isExtensionFrame,
+    () => false,
+  );
   // Deliberately NOT reset when the active run changes. Answering a question
   // IS what starts the next run, so keying the reset on the run key made the
   // marker erase itself the instant it was set: the panel came straight back,
@@ -501,7 +534,9 @@ export function ChatCanvas({
   const isWaitingForApproval =
     activeThreadRun?.status === "waiting_for_approval";
   const hasPendingConfirmationItems = pendingConfirmationItems.length > 0;
-  const hasPendingQuestionItems = pendingQuestionItems.length > 0;
+  // A waiting page read parks the turn the same way a question does.
+  const hasPendingQuestionItems =
+    pendingQuestionItems.length > 0 || currentPageItems.length > 0;
   // A pending intervention is either a tool approval or an askUser question;
   // both park the run and must block a plain send / free-send-during-wait.
   const hasPendingInterventionItems =
@@ -1041,6 +1076,33 @@ export function ChatCanvas({
             });
         }}
       />
+
+      {onUploadCurrentPage && onResumeToolConfirmation ? (
+        <CurrentPagePanel
+          canRead={pageReadKinds}
+          inExtension={inExtension}
+          items={viewerReadOnly ? [] : currentPageItems}
+          onNotWaiting={() => {
+            void Promise.resolve(onReloadMessages?.()).catch((error) => {
+              const message =
+                error instanceof Error
+                  ? error.message
+                  : t("errors.reloadFailed");
+              toast.error(message);
+            });
+          }}
+          onResume={({ item, resume, onFailed }) =>
+            onResumeToolConfirmation({
+              approvalThreadRunId: item.threadRunId,
+              assistantMessageId: item.assistantMessageId,
+              resolvedConfirmationIds: [item.request.id],
+              toolApprovalResume: resume,
+              onFailed,
+            })
+          }
+          onUpload={onUploadCurrentPage}
+        />
+      ) : null}
 
       <div className="shrink-0 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-3">

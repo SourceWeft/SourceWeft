@@ -94,6 +94,12 @@ export type SourceWeftAgentMiddlewareStackInput = {
    * the model keeps the page it is driving, independent of memory eligibility.
    */
   browserBound?: boolean;
+  /**
+   * Whether text read by `read_current_page` stays in the model request (Issue
+   * #793): true only on the creator's attended, private, unshared, top-level
+   * chat, whether or not this turn came from the side panel. Default false.
+   */
+  currentPageVisible?: boolean;
   /** False leaves `write_todos` and its prompt out (a Router). Default true. */
   todoList?: boolean;
   contextCompressionReportKey?: string;
@@ -307,6 +313,7 @@ export async function createSourceWeftAgentMiddlewareStack(
     createSourceWeftPrivateToolHistoryScrubMiddleware({
       memoryEligible: input.memoryEligible === true,
       browserBound: input.browserBound === true,
+      currentPageVisible: input.currentPageVisible === true,
     }),
     // Deep Agents merges same-named middleware by replacement. This takes the
     // place of its generic SummarizationMiddleware while retaining native
