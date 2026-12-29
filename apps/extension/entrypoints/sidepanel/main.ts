@@ -14,7 +14,7 @@ const READY_TIMEOUT_MS = 30_000;
 const env = (
   import.meta as unknown as { env: Record<string, string | undefined> }
 ).env;
-const { appUrl, webOrigin } = targets(env);
+const { appUrl, webOrigin, apiOrigin } = targets(env);
 
 const frame = document.getElementById("app") as HTMLIFrameElement;
 const status = document.getElementById("status") as HTMLElement;
@@ -53,7 +53,7 @@ function load() {
 
 const post = (message: object) =>
   frame.contentWindow?.postMessage(message, webOrigin);
-const capture = setUpCapture({ post });
+const capture = setUpCapture({ post, ownOrigins: [webOrigin, apiOrigin] });
 
 // Replaced at build time, so other builds carry none of it.
 const browser =

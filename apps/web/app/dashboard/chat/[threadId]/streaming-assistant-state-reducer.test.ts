@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { finishStreamingAssistantRun } from "./streaming-assistant-state-reducer";
+import {
+  finishStreamingAssistantRun,
+  resolveFinishedThreadRunStatus,
+} from "./streaming-assistant-state-reducer";
 import type {
   ThinkingStepRecord,
   ToolCallRecord,
@@ -86,4 +89,14 @@ test("finishStreamingAssistantRun preserves existing terminal failure status", (
   assert.equal(state.status, "failed");
   assert.equal(state.metadata.threadRun.status, "failed");
   assert.equal(state.metadata.toolCalls[0]?.status, "completed");
+});
+
+test("a turn paused for the page beside the panel is not shown as completed", () => {
+  assert.equal(
+    resolveFinishedThreadRunStatus({
+      existingStatus: "running",
+      finishReason: "current_page_requested",
+    }),
+    "waiting_for_approval",
+  );
 });

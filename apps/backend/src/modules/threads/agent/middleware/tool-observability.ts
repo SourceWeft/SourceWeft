@@ -4,6 +4,7 @@ import { isGraphBubbleUp } from "@langchain/langgraph";
 import {
   BROWSER_TOOL_NAMES,
   CHAT_HISTORY_TOOL_NAMES,
+  CURRENT_PAGE_TOOL_NAMES,
   MEMORY_TOOL_NAMES,
 } from "../../private-tool-redaction";
 import {
@@ -84,7 +85,8 @@ function interpreterResultSummary(value: unknown) {
  * their result: the memory tools echo long-term memory, `chat_search` /
  * `chat_read` return text from the member's other private chats, and the
  * `browser_*` tools return page text, URLs and titles from the member's own
- * browser. Observability spans are admin-readable, so the payload is replaced by
+ * browser, and `read_current_page` returns the page beside the side panel (its
+ * `reason` argument can quote that page too). Observability spans are admin-readable, so the payload is replaced by
  * a marker here, before the span is written — the owner's own chat transcript
  * keeps the real text, which is a separate path. Each family keeps a distinct
  * marker.
@@ -94,6 +96,9 @@ const REDACTED_CHAT_HISTORY_TOOL_PAYLOAD = {
   redacted: "chat_history",
 } as const;
 const REDACTED_BROWSER_TOOL_PAYLOAD = { redacted: "browser" } as const;
+const REDACTED_CURRENT_PAGE_TOOL_PAYLOAD = {
+  redacted: "current_page",
+} as const;
 
 export function observabilityToolPayload(toolName: string, value: unknown) {
   if (MEMORY_TOOL_NAMES.has(toolName)) return REDACTED_MEMORY_TOOL_PAYLOAD;
@@ -101,6 +106,9 @@ export function observabilityToolPayload(toolName: string, value: unknown) {
     return REDACTED_CHAT_HISTORY_TOOL_PAYLOAD;
   }
   if (BROWSER_TOOL_NAMES.has(toolName)) return REDACTED_BROWSER_TOOL_PAYLOAD;
+  if (CURRENT_PAGE_TOOL_NAMES.has(toolName)) {
+    return REDACTED_CURRENT_PAGE_TOOL_PAYLOAD;
+  }
   return value;
 }
 

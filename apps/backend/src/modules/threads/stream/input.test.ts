@@ -237,6 +237,160 @@ test("resume ignores a request's on-screen facts when the original had none", as
   assert.equal(input.onScreen, undefined);
 });
 
+const CHECKPOINT_METADATA = {
+  userMessageId: "user-1",
+  agentCheckpoint: {
+    resume: { threadId: "agent-thread-1", checkpointId: "checkpoint-1" },
+  },
+};
+
+test("resume takes the on-screen facts this generation used, not the question's", async () => {
+  // A refresh from another side panel replaced what the question was sent with.
+  const REFRESHED = {
+    viewing: ORIGINAL_ON_SCREEN.viewing,
+    sidePanel: {
+      version: 1 as const,
+      canRead: ["text" as const, "tabs" as const],
+    },
+  };
+  setOnScreenTurn(ORIGINAL_ON_SCREEN, {
+    ...CHECKPOINT_METADATA,
+    onScreen: REFRESHED,
+  });
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+  });
+  assert.deepEqual(input.onScreen, REFRESHED);
+});
+
+test("a resume by another member does not restore the sender's preview", async () => {
+  setOnScreenTurn(ORIGINAL_ON_SCREEN, {
+    ...CHECKPOINT_METADATA,
+    onScreen: ORIGINAL_ON_SCREEN,
+  });
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+  });
+  assert.deepEqual(input.onScreen, { sidePanel: ORIGINAL_ON_SCREEN.sidePanel });
+});
+
+const TITLED_ON_SCREEN = {
+  viewing: ORIGINAL_ON_SCREEN.viewing,
+  sidePanel: {
+    version: 1 as const,
+    canRead: ["text" as const],
+    page: { title: "Sender's private page" },
+  },
+};
+
+test("a resume by another member does not replay the sender's page title", async () => {
+  for (const assistantOnScreen of [TITLED_ON_SCREEN, undefined]) {
+    // Recorded on the generation, or only on the question (older messages).
+    setOnScreenTurn(TITLED_ON_SCREEN, {
+      ...CHECKPOINT_METADATA,
+      ...(assistantOnScreen ? { onScreen: assistantOnScreen } : {}),
+    });
+    const input = await resolveResumeThreadStreamInput({
+      ...ON_SCREEN_SCOPE,
+      userId: "user-2",
+      assistantMessageId: "assistant-1",
+      toolApprovalResume: { decisions: [] },
+    });
+    assert.deepEqual(input.onScreen, {
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+    assert.ok(
+      !JSON.stringify(input.onScreen).includes("Sender's private page"),
+    );
+  }
+});
+
+test("a resume by the sender keeps the page title", async () => {
+  setOnScreenTurn(TITLED_ON_SCREEN, {
+    ...CHECKPOINT_METADATA,
+    onScreen: TITLED_ON_SCREEN,
+  });
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+  });
+  assert.deepEqual(input.onScreen, TITLED_ON_SCREEN);
+});
+
+test("after another member refreshed, the sender's resume does not get that member's title", async () => {
+  // The generation's own record was written by a refresh whose runner is not
+  // stored; only the question's own title is known to be the sender's.
+  const REFRESHED_BY_OTHER = {
+    sidePanel: {
+      version: 1 as const,
+      canRead: ["text" as const],
+      page: { title: "Other member's page" },
+    },
+  };
+  for (const question of [TITLED_ON_SCREEN, ORIGINAL_ON_SCREEN]) {
+    setOnScreenTurn(question, {
+      ...CHECKPOINT_METADATA,
+      onScreen: REFRESHED_BY_OTHER,
+    });
+    const input = await resolveResumeThreadStreamInput({
+      ...ON_SCREEN_SCOPE,
+      assistantMessageId: "assistant-1",
+      toolApprovalResume: { decisions: [] },
+    });
+    assert.deepEqual(input.onScreen, {
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+  }
+});
+
+test("a refresh by another member sends their own side panel, never the sender's title", async () => {
+  setOnScreenTurn(TITLED_ON_SCREEN);
+  const theirs = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+    onScreen: { sidePanel: { version: 1, canRead: ["text"] } },
+  });
+  assert.deepEqual(theirs.onScreen, {
+    sidePanel: { version: 1, canRead: ["text"] },
+  });
+  assert.ok(!JSON.stringify(theirs.onScreen).includes("Sender's private page"));
+});
+
+test("resume carries the page-read binding recorded on the paused generation", async () => {
+  setOnScreenTurn(ORIGINAL_ON_SCREEN, {
+    ...CHECKPOINT_METADATA,
+    onScreen: ORIGINAL_ON_SCREEN,
+    currentPageRead: { bound: true, wants: ["text"] },
+  });
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: {
+      decisions: [],
+      currentPage: { status: "ok", captureId: "cap-1" },
+    },
+  });
+  assert.deepEqual(input.recordedPageRead, { bound: true, wants: ["text"] });
+  assert.deepEqual(input.toolApprovalResume, {
+    decisions: [],
+    currentPage: { status: "ok", captureId: "cap-1" },
+  });
+
+  setOnScreenTurn(ORIGINAL_ON_SCREEN, CHECKPOINT_METADATA);
+  const unrecorded = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+  });
+  assert.equal(unrecorded.recordedPageRead, null);
+});
+
 test("a refresh keeps the original preview and takes the side panel from the request", async () => {
   setOnScreenTurn();
   const input = await resolveRefreshThreadStreamInput({
@@ -568,6 +722,34 @@ test("an answer to a question that was ended is refused", async () => {
       toolApprovalResume: {
         decisions: [],
         askUser: { status: "answered", answers: ["Cats"] },
+      },
+    }),
+    { code: "USER_QUESTION_ENDED" },
+  );
+});
+
+test("a page read for a turn that was ended is refused", async () => {
+  setThreadMessages([
+    message("user", { id: "user-1" }),
+    message("assistant", {
+      id: "assistant-1",
+      metadata: {
+        userMessageId: "user-1",
+        isCancelled: true,
+        errorCode: "CLIENT_CANCELLED",
+      },
+    }),
+  ]);
+
+  await assert.rejects(
+    resolveResumeThreadStreamInput({
+      workspaceId: "workspace-1",
+      threadId: "thread-1",
+      userId: "user-1",
+      assistantMessageId: "assistant-1",
+      toolApprovalResume: {
+        decisions: [],
+        currentPage: { status: "ok", captureId: "cap-1" },
       },
     }),
     { code: "USER_QUESTION_ENDED" },

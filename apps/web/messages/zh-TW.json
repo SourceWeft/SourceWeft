@@ -2353,7 +2353,10 @@
         "summarize": "總結所選來源",
         "compareClaims": "比較這些文件中的主要論點",
         "whatChanged": "這些報告之間有哪些變化？",
-        "strongestEvidence": "列出最有力的支持性證據"
+        "strongestEvidence": "列出最有力的支持性證據",
+        "pageSummarize": "總結這個網頁",
+        "pageKeyPoints": "列出頁面上的要點",
+        "pageAttention": "這個頁面值得關注什麼？"
       }
     },
     "composer": {
@@ -2733,7 +2736,9 @@
       "resumeHandlerUnavailable": "工具確認恢復處理器不可用。",
       "sendFailed": "傳送訊息失敗。",
       "toolExecutionFailed": "工具執行失敗。",
-      "liveStreamEnded": "即時輸出在執行結束前中斷。"
+      "liveStreamEnded": "即時輸出在執行結束前中斷。",
+      "outOfCredits": "點數已用完，暫時無法繼續對話。",
+      "outOfCreditsAction": "升級或購買點數"
     },
     "chatRoot": {
       "queued": "已排隊",
@@ -2875,6 +2880,33 @@
       "sending": "正在傳送…",
       "forbidden": "只有工作區管理員才能在整個工作區範圍內允許某個主機。你仍可以僅允許一次。",
       "failed": "未能傳送你的答覆，請重試。"
+    },
+    "currentPage": {
+      "needsPage": "助理想讀取你正在看的網頁",
+      "read": "讀取網頁",
+      "reading": "正在讀取…",
+      "skip": "跳過",
+      "openInSidePanel": "要讓它讀取網頁，請在 Chrome 的 SourceWeft 側邊欄裡開啟這個對話。",
+      "updateExtension": "目前版本的擴充功能不能替助理讀取網頁。請更新擴充功能，或者跳過。",
+      "noAnswer": "側邊欄沒有回應。可以再讀取一次，或者跳過。",
+      "row": {
+        "reading": "正在讀取旁邊的網頁",
+        "read": "已讀取 {site}",
+        "readPage": "已讀取旁邊的網頁",
+        "notRead": "沒有讀取：{reason}",
+        "redacted": "旁邊的網頁（詳細資訊已隱藏）"
+      },
+      "reason": {
+        "declined": "你拒絕了",
+        "blocked": "這個網站不允許讀取",
+        "unsupported": "這個網頁無法讀取",
+        "no_text": "網頁上沒有文字",
+        "page_changed": "網頁已經變了",
+        "page_not_visible": "網頁當時不可見",
+        "too_large": "網頁內容太多",
+        "failed": "出了點問題",
+        "alreadyRead": "這一輪已經讀取過"
+      }
     }
   },
   "dashboardChatFiles": {

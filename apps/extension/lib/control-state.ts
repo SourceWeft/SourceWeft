@@ -32,7 +32,7 @@ const MODE_KEY = "browserPermissionMode";
 const TABS_KEY = "browserControlledTabs";
 const STARTED_KEY = "browserStartedCalls";
 const ALLOWED_KEY = "browserAllowedSites";
-const BLOCKED_KEY = "browserBlockedSites";
+export const BLOCKED_KEY = "browserBlockedSites";
 /** Origins allowed once, by thread. */
 const ONCE_KEY = "browserOnceSites";
 /** The runId each thread's active run is on; absent means no active run. */

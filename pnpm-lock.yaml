@@ -1114,6 +1114,9 @@ importers:
       '@sourceweft/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@sourceweft/on-screen-context':
+        specifier: workspace:*
+        version: link:../on-screen-context
       '@sourceweft/sandbox-provider-cloudflare':
         specifier: workspace:*
         version: link:../sandbox-provider-cloudflare

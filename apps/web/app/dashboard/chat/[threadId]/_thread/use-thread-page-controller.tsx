@@ -48,6 +48,7 @@ import {
 import { useDesktopAuthDeepLink } from "../../../../../lib/use-desktop-auth-deep-link";
 import { contentClient, connectorsClient } from "../../../../../lib/sdk";
 import type { OnScreen } from "@sourceweft/contracts/on-screen";
+import type { CurrentPageCaptureUpload } from "@sourceweft/contracts";
 import type { SourceConnector } from "@sourceweft/sdk";
 import {
   resolveOtherUserRunActive,
@@ -1443,6 +1444,22 @@ export function useThreadPageController({
     [threadId, workspaceId],
   );
 
+  // What the side panel read for a waiting page read, stored with this chat
+  // (#793); the resume then carries only the returned id.
+  const handleUploadCurrentPage = useCallback(
+    async (capture: CurrentPageCaptureUpload) => {
+      if (!workspaceId) {
+        throw new Error(t("toasts.workspaceNotReady"));
+      }
+      return contentClient.uploadOnScreenCapture(
+        workspaceId,
+        threadId,
+        capture,
+      );
+    },
+    [t, threadId, workspaceId],
+  );
+
   const handleRestartFromMessage = useCallback(
     (input: {
       groupId: string;
@@ -1569,6 +1586,7 @@ export function useThreadPageController({
     handleModelSelect,
     handleRefreshLatest,
     handleEndQuestions,
+    handleUploadCurrentPage,
     handleResumeToolConfirmation,
     handleRestartFromMessage,
     handleSendMessage,

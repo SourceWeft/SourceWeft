@@ -2,6 +2,8 @@ import { ToolCallLimitExceededError } from "langchain";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { ContentError } from "../../content/errors";
+import { BillingAdmissionError } from "../../../shared/model-gateway/billing/admission";
+import { toObservationError } from "../stream";
 import { SANDBOX_EXECUTE_TOOL_CALL_ID_REQUIRED } from "../turn/sandbox-execute-error";
 import type { ChatThreadRunRecord } from "./types";
 import { persistTerminalFailure, testExports } from "./runner";
@@ -456,6 +458,33 @@ test("durable runner classifies LangChain sandbox execute approval errors", () =
 
   assert.equal(contentError.code, SANDBOX_EXECUTE_TOOL_CALL_ID_REQUIRED);
   assert.equal(contentError.statusCode, 403);
+});
+
+test("a run refused for credits records the credit code, not a generic failure", () => {
+  const refusal = new BillingAdmissionError({
+    allowed: false,
+    reason: "insufficient_credits",
+    availableCredits: 0,
+    billingMode: "enforced",
+  });
+
+  // Thrown as is while the turn opens its billing scope, or wrapped by the
+  // agent when a later billed call is refused.
+  for (const error of [
+    refusal,
+    new Error("MiddlewareError", { cause: refusal }),
+  ]) {
+    for (const mapped of [
+      testExports.toDurableRunContentError(error),
+      toObservationError(error),
+    ]) {
+      assert.ok(mapped instanceof ContentError);
+      assert.equal(mapped.code, "BILLING_ADMISSION_DENIED");
+      assert.equal(mapped.statusCode, 402);
+      assert.equal(mapped.message, "You are out of credits.");
+      assert.doesNotMatch(mapped.message, /available credits/);
+    }
+  }
 });
 
 test("waiting approval metadata keeps confirmation and resume checkpoint", () => {

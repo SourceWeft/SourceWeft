@@ -1,3 +1,4 @@
+import { isUserPausedFinishReason } from "@sourceweft/contracts";
 import type {
   MessageRenderBlock,
   ThinkingStepRecord,
@@ -22,10 +23,8 @@ export function resolveFinishedThreadRunStatus(input: {
   ) {
     return input.existingStatus;
   }
-  if (
-    input.finishReason === "tool_confirmation_requested" ||
-    input.finishReason === "user_question_requested"
-  ) {
+  // An approval, a question, or a read of the page beside the panel.
+  if (isUserPausedFinishReason(input.finishReason)) {
     return "waiting_for_approval";
   }
   return "completed";

@@ -84,6 +84,10 @@ import { normalizeAssetUrl } from "./message-assets";
 import { MessageWebPageCard } from "./message-web-page-card";
 import { isBrowserToolCard } from "./browser-tool-card";
 import {
+  isCurrentPageToolCard,
+  readCurrentPageCardDisplay,
+} from "./current-page-tool-card";
+import {
   CitationAwareMessageResponse,
   RemoteImageGuardContext,
 } from "./message-response";
@@ -903,7 +907,9 @@ function AssistantMessageBody({
                                     the agent drove could steer a remote image
                                     URL into the sub-agent brief (Issue #810,
                                     I3). */}
-                                <CitationAwareMessageResponse citations={undefined}>
+                                <CitationAwareMessageResponse
+                                  citations={undefined}
+                                >
                                   {view.prompt}
                                 </CitationAwareMessageResponse>
                               </div>
@@ -1693,8 +1699,15 @@ function MessageListContent({
     () =>
       messageGroups.some((group) =>
         group.versions.some((version) =>
-          (version.toolCalls ?? []).some((toolCall) =>
-            isBrowserToolCard(toolCall.tool),
+          (version.toolCalls ?? []).some(
+            (toolCall) =>
+              isBrowserToolCard(toolCall.tool) ||
+              // A page read beside the side panel counts once it may have
+              // read anything (design 7.3).
+              (isCurrentPageToolCard(toolCall.tool) &&
+                ["read", "redacted"].includes(
+                  readCurrentPageCardDisplay(toolCall).state,
+                )),
           ),
         ),
       ),
@@ -1812,123 +1825,123 @@ function MessageListContent({
 
   return (
     <RemoteImageGuardContext.Provider value={blockRemoteImages}>
-    <Conversation
-      className="h-full min-h-0 flex-1 overflow-hidden [scrollbar-gutter:stable]"
-      targetScrollTop={conversationScrollTop}
-    >
-      <ConversationContent className="px-6 py-8">
-        <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
-          {hasOlderMessages ? (
-            <div className="flex justify-center">
-              <Button
-                disabled={isLoadingOlderMessages}
-                onClick={onLoadOlderMessages}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {isLoadingOlderMessages ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : null}
-                {t("messageList.loadEarlier")}
-              </Button>
-            </div>
-          ) : null}
-          {collapsedHistoryCount > 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-muted/20 px-4 py-3 text-center text-xs text-muted-foreground">
-              <span>
-                {t("messageList.olderHidden", {
-                  count: collapsedHistoryCount,
-                })}
-              </span>
-              <Button
-                onClick={() => setShowCollapsedHistory(true)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {t("messageList.showHiddenHistory")}
-              </Button>
-            </div>
-          ) : null}
-          {visibleMessageGroups.map((group) => {
-            const selectedUserVersionIdForAssistant =
-              resolveSelectedUserVersionIdForAssistant({
-                activeVersionByGroup,
+      <Conversation
+        className="h-full min-h-0 flex-1 overflow-hidden [scrollbar-gutter:stable]"
+        targetScrollTop={conversationScrollTop}
+      >
+        <ConversationContent className="px-6 py-8">
+          <div className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4">
+            {hasOlderMessages ? (
+              <div className="flex justify-center">
+                <Button
+                  disabled={isLoadingOlderMessages}
+                  onClick={onLoadOlderMessages}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {isLoadingOlderMessages ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : null}
+                  {t("messageList.loadEarlier")}
+                </Button>
+              </div>
+            ) : null}
+            {collapsedHistoryCount > 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-muted/20 px-4 py-3 text-center text-xs text-muted-foreground">
+                <span>
+                  {t("messageList.olderHidden", {
+                    count: collapsedHistoryCount,
+                  })}
+                </span>
+                <Button
+                  onClick={() => setShowCollapsedHistory(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {t("messageList.showHiddenHistory")}
+                </Button>
+              </div>
+            ) : null}
+            {visibleMessageGroups.map((group) => {
+              const selectedUserVersionIdForAssistant =
+                resolveSelectedUserVersionIdForAssistant({
+                  activeVersionByGroup,
+                  group,
+                  messageGroups,
+                });
+              const versionEntries = resolveVersionEntries({
                 group,
-                messageGroups,
+                selectedUserVersionIdForAssistant,
               });
-            const versionEntries = resolveVersionEntries({
-              group,
-              selectedUserVersionIdForAssistant,
-            });
-            const { activeOriginalBranchIndex } =
-              resolveActiveOriginalBranchIndex({
-                desiredOriginalBranchIndexRaw:
-                  activeVersionByGroup[group.groupId],
-                versionEntries,
-              });
-            const selectedUserVersionId =
-              group.role === "user"
-                ? (group.versions[activeOriginalBranchIndex]?.id ?? null)
-                : null;
-            const selectedAssistantVersionForUser =
-              resolveSelectedAssistantVersionForUser({
-                activeVersionByGroup,
-                messageGroups,
-                selectedUserVersionId,
-              });
-            const isLatestUserGroup = group.groupId === latestUserGroupId;
-            const isLatestAssistantGroup =
-              group.groupId === latestAssistantGroupId;
+              const { activeOriginalBranchIndex } =
+                resolveActiveOriginalBranchIndex({
+                  desiredOriginalBranchIndexRaw:
+                    activeVersionByGroup[group.groupId],
+                  versionEntries,
+                });
+              const selectedUserVersionId =
+                group.role === "user"
+                  ? (group.versions[activeOriginalBranchIndex]?.id ?? null)
+                  : null;
+              const selectedAssistantVersionForUser =
+                resolveSelectedAssistantVersionForUser({
+                  activeVersionByGroup,
+                  messageGroups,
+                  selectedUserVersionId,
+                });
+              const isLatestUserGroup = group.groupId === latestUserGroupId;
+              const isLatestAssistantGroup =
+                group.groupId === latestAssistantGroupId;
 
-            return (
-              <MessageGroupItem
-                continuationDisabled={continuationDisabled}
-                onContinueAgentRun={onContinueAgentRun}
-                activeOriginalBranchIndexRaw={
-                  activeVersionByGroup[group.groupId]
-                }
-                activeThreadRun={activeThreadRun}
-                artifactStatuses={artifactStatuses}
-                group={group}
-                highlightedMessageId={highlightedMessageId}
-                isLatestAssistantGroup={isLatestAssistantGroup}
-                isConversationTail={
-                  messageGroups.at(-1)?.groupId === group.groupId
-                }
-                isLatestUserGroup={isLatestUserGroup}
-                isStreaming={isStreaming}
-                key={`${group.groupId}:${group.latestVersionId}:${selectedUserVersionIdForAssistant ?? "all"}:${activeOriginalBranchIndex}`}
-                onActiveVersionChange={onActiveVersionChange}
-                onArtifactPreview={onArtifactPreview}
-                onCitationClick={onCitationClick}
-                onRefreshLatest={onRefreshLatest}
-                onRestartFromMessage={onRestartFromMessage}
-                readOnly={readOnly}
-                onNoteSaved={markSaved}
-                onOpenNote={openSavedNote}
-                onSourcePreview={onSourcePreview}
-                onWorkfileClick={onWorkfileClick}
-                resolvedConfirmations={resolvedConfirmations}
-                savedNotes={savedNotes}
-                selectedAssistantVersionForUser={
-                  selectedAssistantVersionForUser
-                }
-                selectedSourceIdsByKey={selectedSourceIdsByKey}
-                selectedUserVersionIdForAssistant={
-                  selectedUserVersionIdForAssistant
-                }
-                sourceById={sourceById}
-                workspaceId={workspaceId}
-              />
-            );
-          })}
-        </div>
-      </ConversationContent>
-      <ConversationKeyboardAnchor onBeforeScroll={releasePinnedUserTurn} />
-      <ConversationScrollButton onBeforeScroll={releasePinnedUserTurn} />
-    </Conversation>
+              return (
+                <MessageGroupItem
+                  continuationDisabled={continuationDisabled}
+                  onContinueAgentRun={onContinueAgentRun}
+                  activeOriginalBranchIndexRaw={
+                    activeVersionByGroup[group.groupId]
+                  }
+                  activeThreadRun={activeThreadRun}
+                  artifactStatuses={artifactStatuses}
+                  group={group}
+                  highlightedMessageId={highlightedMessageId}
+                  isLatestAssistantGroup={isLatestAssistantGroup}
+                  isConversationTail={
+                    messageGroups.at(-1)?.groupId === group.groupId
+                  }
+                  isLatestUserGroup={isLatestUserGroup}
+                  isStreaming={isStreaming}
+                  key={`${group.groupId}:${group.latestVersionId}:${selectedUserVersionIdForAssistant ?? "all"}:${activeOriginalBranchIndex}`}
+                  onActiveVersionChange={onActiveVersionChange}
+                  onArtifactPreview={onArtifactPreview}
+                  onCitationClick={onCitationClick}
+                  onRefreshLatest={onRefreshLatest}
+                  onRestartFromMessage={onRestartFromMessage}
+                  readOnly={readOnly}
+                  onNoteSaved={markSaved}
+                  onOpenNote={openSavedNote}
+                  onSourcePreview={onSourcePreview}
+                  onWorkfileClick={onWorkfileClick}
+                  resolvedConfirmations={resolvedConfirmations}
+                  savedNotes={savedNotes}
+                  selectedAssistantVersionForUser={
+                    selectedAssistantVersionForUser
+                  }
+                  selectedSourceIdsByKey={selectedSourceIdsByKey}
+                  selectedUserVersionIdForAssistant={
+                    selectedUserVersionIdForAssistant
+                  }
+                  sourceById={sourceById}
+                  workspaceId={workspaceId}
+                />
+              );
+            })}
+          </div>
+        </ConversationContent>
+        <ConversationKeyboardAnchor onBeforeScroll={releasePinnedUserTurn} />
+        <ConversationScrollButton onBeforeScroll={releasePinnedUserTurn} />
+      </Conversation>
     </RemoteImageGuardContext.Provider>
   );
 }

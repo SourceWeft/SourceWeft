@@ -36,13 +36,30 @@ export type ProjectThreadMessageOptions = { redactPrivateTools?: boolean };
  * once per message, no mirrored ToolMessage `lc_kwargs`); the SDK expands
  * them back, see `compactToolCallOutputsForClient`.
  */
+/**
+ * Drops what only the server reads back: what the sender (or a generation)
+ * had open, which is theirs alone, and whether `read_current_page` was bound
+ * for a generation (Issue #793). Used by every view that sends a message's
+ * metadata to a client.
+ */
+export function withoutServerOnlyMessageMetadata(
+  metadata: Record<string, unknown>,
+): Record<string, unknown> {
+  const {
+    onScreen: _onScreen,
+    currentPageRead: _currentPageRead,
+    ...clientMetadata
+  } = metadata;
+  return clientMetadata;
+}
+
 export function projectThreadMessageForClient(
   message: MessageRecord,
   options: ProjectThreadMessageOptions = {},
 ): MessageRecord {
-  // What the sender had open is theirs alone, and no client reads it.
-  const { onScreen: _onScreen, ...metadata } =
-    sanitizeThreadMessageMetadataForClient(message.metadata);
+  const metadata = withoutServerOnlyMessageMetadata(
+    sanitizeThreadMessageMetadataForClient(message.metadata),
+  );
   if (message.role !== "assistant") {
     return { ...message, metadata };
   }

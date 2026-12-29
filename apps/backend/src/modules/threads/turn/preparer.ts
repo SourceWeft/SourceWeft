@@ -120,6 +120,7 @@ import {
   resolveToolPermissions,
 } from "./thread-command-tools";
 import type { PreparedThreadTurn, StreamThreadEventInput } from "./types";
+import type { OnScreen } from "@sourceweft/contracts/on-screen";
 import {
   resolveSourceIdsByTitles,
   resolveSourceTreeScope,
@@ -2110,6 +2111,8 @@ export async function prepareThreadTurn(
     onScreen: input.onScreen
       ? { viewing, sidePanel: input.onScreen.sidePanel ?? null }
       : null,
+    onScreenRequest: onScreenThatTookEffect(input.onScreen, viewing !== null),
+    recordedPageRead: input.recordedPageRead ?? null,
     userMessage: userMessageWithTraceId,
     runTraceId,
     createdUserMessage,
@@ -2204,4 +2207,21 @@ function resolveLatestAssistantFinalCheckpoint(
   }
 
   return null;
+}
+
+/**
+ * What of the request's on-screen facts this generation actually used: a
+ * preview that did not resolve against the person's access is left out. Ids
+ * only, as sent; stored on the assistant message for a resume (Issue #793).
+ */
+function onScreenThatTookEffect(
+  onScreen: StreamThreadEventInput["onScreen"],
+  viewingResolved: boolean,
+): OnScreen | null {
+  if (!onScreen) return null;
+  const viewing = viewingResolved ? onScreen.viewing : undefined;
+  const { sidePanel } = onScreen;
+  return viewing || sidePanel
+    ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
+    : null;
 }

@@ -51,7 +51,7 @@ describe("isExtensionFrame", () => {
 describe("announceReadyToExtension", () => {
   it("posts to the extension's own origin only", () => {
     const { win, parent } = framedBy(EXTENSION);
-    announceReadyToExtension(win);
+    announceReadyToExtension(win, EXTENSION);
     expect(parent.postMessage).toHaveBeenCalledWith(
       { type: "sourceweft:ready", version: 1 },
       EXTENSION,
@@ -61,7 +61,7 @@ describe("announceReadyToExtension", () => {
   it("stays quiet in a nested frame or an ordinary tab", () => {
     for (const ancestors of [[], ["https://web.example", EXTENSION]]) {
       const { win, parent } = framedBy(...ancestors);
-      announceReadyToExtension(win);
+      announceReadyToExtension(win, EXTENSION);
       expect(parent.postMessage).not.toHaveBeenCalled();
     }
   });
@@ -86,10 +86,45 @@ describe("in the side panel", () => {
 });
 
 describe("who may push captures", () => {
-  it("is only the extension that frames this document directly", () => {
-    expect(extensionParentOrigin(framedBy(EXTENSION).win)).toBe(EXTENSION);
+  it("is only the configured extension that frames this document directly", () => {
+    expect(extensionParentOrigin(framedBy(EXTENSION).win, EXTENSION)).toBe(
+      EXTENSION,
+    );
     for (const ancestors of [[], ["https://web.example", EXTENSION]]) {
-      expect(extensionParentOrigin(framedBy(...ancestors).win)).toBeNull();
+      expect(
+        extensionParentOrigin(framedBy(...ancestors).win, EXTENSION),
+      ).toBeNull();
+    }
+  });
+
+  it("is nobody for another extension, or with none configured", () => {
+    const other = "chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba";
+    expect(extensionParentOrigin(framedBy(other).win, EXTENSION)).toBeNull();
+    expect(extensionParentOrigin(framedBy(EXTENSION).win, null)).toBeNull();
+    expect(
+      extensionParentOrigin(framedBy(`${EXTENSION}x`).win, EXTENSION),
+    ).toBeNull();
+  });
+
+  it("reads the configured extension from the page's runtime config", () => {
+    const { win, parent } = framedBy(EXTENSION);
+    expect(extensionParentOrigin(win)).toBeNull();
+    announceReadyToExtension(win);
+    expect(parent.postMessage).not.toHaveBeenCalled();
+
+    window.__SOURCEWEFT_CONFIG__ = {
+      analytics: {},
+      apiBaseUrl: "",
+      webBaseUrl: "",
+      googleOneTapEnabled: false,
+      googleOneTapClientId: "",
+      googleOneTapFedCmEnabled: false,
+      extensionOrigin: EXTENSION,
+    };
+    try {
+      expect(extensionParentOrigin(win)).toBe(EXTENSION);
+    } finally {
+      delete window.__SOURCEWEFT_CONFIG__;
     }
   });
 });
