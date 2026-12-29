@@ -295,14 +295,14 @@ public source, and every cell reflects only what that cited page states.
 | Tool | Send during a run | When it is inserted | Where the queue lives | Editing a queued item |
 |---|---|---|---|---|
 | [Claude Code](https://code.claude.com/docs/en/interactive-mode.md) | press `Enter` while Claude works; it queues the message rather than interrupting the turn | while a tool runs, delivered within the same turn once the tool calls finish; otherwise held until the turn ends | not specified (Claude Code holds and lists the queued messages until they are sent) | press `Up` to take it back into the input and edit it |
-| [Codex](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) | a prompt delivered through the app server (`turn/steer`) steers the active turn | applied to the active, in-flight turn (the server marks it `isSteer: true`) | the steered prompt reaches the active turn via the app server; where any other queued input is held is not specified | not specified |
+| [Codex](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) | input sent while a turn is active steers that turn (the `turn/start` request) | into the active, in-flight turn; the server marks the item `isSteer: true` | the steered input reaches the active turn via the app server; where any other queued input is held is not specified | not specified |
 | [pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/usage.md) | `Enter` sends, `Alt+Enter` queues a follow-up | an `Enter` message waits until the current response and its tool calls finish, then guides the next response; an `Alt+Enter` follow-up waits until the current task finishes | not specified; aborting returns queued messages to the editor | take it back into the editor (`Alt+Up`) |
 | [LangGraph Platform](https://docs.langchain.com/langsmith/double-texting) | enqueue, interrupt, and rollback each start a new run; reject refuses the new input | no in-run injection | server (a LangSmith Agent Server feature) | not specified |
 
-What this informed: none of the first three kills a running tool. Claude Code and
-pi both deliver the message at the same point — once the current tool calls
-finish, before the next model request. Codex, per its app-server protocol, applies
-a delivered prompt to the active, in-flight turn.
+What this informed: neither Claude Code nor pi interrupts a running tool, and
+both deliver the message at the same point — once the current tool calls finish,
+before the next model request. Codex, per its app-server protocol, applies a
+delivered prompt to the active, in-flight turn.
 
 ## References
 
