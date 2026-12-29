@@ -289,21 +289,20 @@ What this package — and this feature — does not do:
 
 ## Prior art
 
-How a few other agent tools handle a message sent during a run. Each row cites one
-public source; the summaries reflect what that source supports.
+How a few other agent tools handle a message sent during a run. Each row cites a
+public source, and every cell reflects only what that cited page states.
 
 | Tool | Send during a run | When it is inserted | Where the queue lives | Editing a queued item |
 |---|---|---|---|---|
-| [Claude Code](https://code.claude.com/docs/en/interactive-mode.md) | one Enter; the system decides | running a tool: read within the same turn once the tool finishes; writing an answer: held to the next turn | client | press Up to edit |
-| [Codex](https://github.com/openai/codex) | Enter inserts, Tab queues | before each model request; if messages remain when the answer finishes, the same turn continues | inserted items on the server by turn; queued items on the client (with an experimental server-queue API) | Alt+Up edits the last one |
-| [pi](https://github.com/earendil-works/pi) | Enter inserts, Alt+Enter queues | after the whole current tool batch finishes, before the next model request | in process | take it back into the editor |
-| [LangGraph Platform](https://docs.langchain.com/langsmith/double-texting) | every strategy starts a new turn | no in-run injection | server | not specified |
+| [Claude Code](https://code.claude.com/docs/en/interactive-mode.md) | press `Enter` while Claude works; it queues the message rather than interrupting the turn | while a tool runs, delivered within the same turn once the tool calls finish; otherwise held until the turn ends | not specified (Claude Code holds and lists the queued messages until they are sent) | press `Up` to take it back into the input and edit it |
+| [Codex](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) | a prompt delivered through the app server (`turn/steer`) steers the active turn | applied to the active, in-flight turn (the server marks it `isSteer: true`) | the steered prompt reaches the active turn via the app server; where any other queued input is held is not specified | not specified |
+| [pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/usage.md) | `Enter` sends, `Alt+Enter` queues a follow-up | an `Enter` message waits until the current response and its tool calls finish, then guides the next response; an `Alt+Enter` follow-up waits until the current task finishes | not specified; aborting returns queued messages to the editor | take it back into the editor (`Alt+Up`) |
+| [LangGraph Platform](https://docs.langchain.com/langsmith/double-texting) | enqueue, interrupt, and rollback each start a new run; reject refuses the new input | no in-run injection | server (a LangSmith Agent Server feature) | not specified |
 
-What this informed: none of the first three kill a running tool, and all insert
-at the same point — once the tool batch ends, before the next model request. Both
-Codex and pi compact the conversation first, then hand the new message to the
-model; Codex's insert carries an expected turn ID and rejects turns it cannot
-apply to.
+What this informed: none of the first three kills a running tool. Claude Code and
+pi both deliver the message at the same point — once the current tool calls
+finish, before the next model request. Codex, per its app-server protocol, applies
+a delivered prompt to the active, in-flight turn.
 
 ## References
 
