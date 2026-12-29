@@ -41,6 +41,10 @@ export function fakeContentStorage(store: ContentStorageStore) {
         metadata: {},
       };
     },
+    deleteArtifactObject: async (input: { key: string }) => {
+      store.objects.delete(input.key);
+      contentTypes.delete(input.key);
+    },
     deleteArtifactObjectsByPrefix: async (input: { prefix: string }) => {
       if (!input.prefix.endsWith("/")) {
         throw new Error("A canonical prefix ending in '/' is required");

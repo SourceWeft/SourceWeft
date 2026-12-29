@@ -231,6 +231,24 @@ test("an upload for a call that is not waiting gets 409", async () => {
   assert.equal(store.objects.size, 0);
 });
 
+test("a second upload for the call while one waits gets 409 and keeps the first", async () => {
+  const { captureId } = await upload();
+  await assert.rejects(upload(), {
+    statusCode: 409,
+    code: "CURRENT_PAGE_NOT_WAITING",
+  });
+  assert.equal(store.objects.size, 1);
+  const loaded = await captures.loadCapture({
+    workspaceId,
+    threadId,
+    userId: owner,
+    toolCallId: "call-page",
+    captureId,
+    maxBytes: 1_000_000,
+  });
+  assert.deepEqual(JSON.parse(loaded!.body.toString()), PAGES);
+});
+
 test("an upload while a run is active on the chat gets 409", async () => {
   const run = await runsRepo.createChatThreadRun({
     teamId,

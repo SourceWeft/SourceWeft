@@ -77,7 +77,8 @@ describe("captures", () => {
     expect(store.objects.size).toBe(0);
   });
 
-  it("a second save for the same call replaces the first", async () => {
+  it("a second save for the same call is kept beside the first, and one take clears both", async () => {
+    // The upload endpoint keeps a call to one capture; saving never deletes.
     const first = await saveCapture({
       ...owner,
       toolCallId: "call_1",
@@ -91,15 +92,18 @@ describe("captures", () => {
       contentType: "application/json",
     });
     expect(second.captureId).not.toBe(first.captureId);
-    expect(store.objects.size).toBe(1);
+    expect(store.objects.size).toBe(2);
     expect(
-      await loadCapture({
-        ...owner,
-        toolCallId: "call_1",
-        captureId: first.captureId,
-        maxBytes: 99,
-      }),
-    ).toBeNull();
+      (
+        await takeCapture({
+          ...owner,
+          toolCallId: "call_1",
+          captureId: first.captureId,
+          maxBytes: 99,
+        })
+      )?.body.toString(),
+    ).toBe(body("old").toString());
+    expect(store.objects.size).toBe(0);
   });
 
   it("another user cannot load a capture, nor another call's", async () => {

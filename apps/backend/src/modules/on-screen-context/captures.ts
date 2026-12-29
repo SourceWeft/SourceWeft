@@ -6,6 +6,7 @@ import {
 import { toObjectRecord } from "../../shared/records";
 import { ContentError } from "../content/errors";
 import {
+  deleteArtifactObject,
   deleteArtifactObjectsByPrefix,
   downloadArtifactObjectWithMetadata,
   listArtifactObjectKeysByPrefix,
@@ -67,7 +68,10 @@ function callPrefix(owner: CaptureOwner, toolCallId: string): string {
   return `${scopePrefix(owner)}${Buffer.from(toolCallId).toString("base64url")}/`;
 }
 
-/** Stores one capture for one call, replacing what that call had before. */
+/**
+ * Stores one capture for one call, beside any it already has: the upload
+ * endpoint keeps a call to one capture, and the read deletes them all.
+ */
 export async function saveCapture(
   input: CaptureOwner & {
     toolCallId: string;
@@ -76,7 +80,6 @@ export async function saveCapture(
   },
 ): Promise<{ captureId: string }> {
   const prefix = callPrefix(input, input.toolCallId);
-  await deleteArtifactObjectsByPrefix({ prefix });
   const captureId = randomUUID();
   await uploadArtifactObject({
     key: `${prefix}${captureId}`,
@@ -163,10 +166,25 @@ function isWaitingPageRead(
   });
 }
 
+/** How many captures the call has, counting up to two. */
+async function callCaptureCount(
+  owner: CaptureOwner,
+  toolCallId: string,
+): Promise<number> {
+  const keys = await listArtifactObjectKeysByPrefix({
+    prefix: callPrefix(owner, toolCallId),
+    maxKeys: 2,
+  });
+  return keys.length;
+}
+
 /**
  * The upload endpoint's rules: only the chat's own person, only for a
  * `read_current_page` call the chat's last assistant message is waiting on,
- * and not while a run is going (the call is then no longer waiting).
+ * not while a run is going (the call is then no longer waiting), and only
+ * once per call: the first capture stays for the resume that carries its id,
+ * so a second window of the same chat cannot replace it (409, as for a call
+ * that is not waiting). Two uploads that race both give way.
  */
 export async function uploadCaptureForWaitingCall(
   input: CaptureOwner & CurrentPageCaptureUpload,
@@ -179,12 +197,22 @@ export async function uploadCaptureForWaitingCall(
     );
   const first = await waitingCallScope(input);
   if (!first) throw notWaiting();
+  if ((await callCaptureCount(first, input.toolCallId)) > 0) {
+    throw notWaiting();
+  }
   const stored = await saveCapture({
     ...first,
     toolCallId: input.toolCallId,
     body: Buffer.from(JSON.stringify(input.pages)),
     contentType: CAPTURE_CONTENT_TYPE,
   });
+  const own = `${callPrefix(first, input.toolCallId)}${stored.captureId}`;
+  // Another upload for the call landed meanwhile: neither can tell which came
+  // first, so this one is not kept (the other does the same).
+  if ((await callCaptureCount(first, input.toolCallId)) > 1) {
+    await deleteArtifactObject({ key: own });
+    throw notWaiting();
+  }
   // The turn may have ended (End, or its run finished and cleaned up) while
   // the page was being stored: then nothing will read or delete it, so it is
   // not kept.
