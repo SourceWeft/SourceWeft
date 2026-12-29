@@ -43,6 +43,22 @@ and CommonJS, `unauthenticated-system.test.ts` for actual adapters, and backend
 `local-llm-no-auth.database.test.ts` for config sync, real HTTP, database credentials and
 GLOBAL/BYOK isolation. Check Docker prune includes the patch and frozen lockfile.
 
+## BullMQ on cron-parser 5
+
+`bullmq@5.81.3` pins `cron-parser` 4.9.0, and no 4.x release fixes the
+advisory about unbounded cron ranges. The root override moves it to
+`cron-parser` 5, which renamed `parseExpression` to
+`CronExpressionParser.parse`. The patch changes that call in the job scheduler
+and the repeat strategy (ESM and CommonJS) and the option type in the
+declarations, the same way BullMQ 6 does. SourceWeft schedules nothing through
+BullMQ patterns today; without the patch, using one would throw, and a bundler
+could not link the ESM build.
+
+`cron-parser` 5 has no `utc` or `nthDayOfWeek` option: use `tz: "UTC"`.
+`node scripts/ci/verify-security-patches.mjs` checks both builds. Drop the patch
+and the override together when moving to BullMQ 6, which also removes
+`queue.client` and stores paused jobs differently.
+
 ## Gemini transport
 
 These two patches restore native Gemini chat and embeddings through the host's

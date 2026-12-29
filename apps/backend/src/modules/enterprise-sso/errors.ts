@@ -35,8 +35,7 @@ export const SSO_ERROR_CODES = {
   providerLimit: "SSO_PROVIDER_LIMIT",
   // An update tried to change a provider's identity fields (issuer, OIDC client
   // id/endpoints, SAML certificate / entity id / sign-on URL) after at least one
-  // account had already linked through it; the plugin answers 409 and the guard
-  // surfaces it under this code.
+  // account had already linked through it; the guard refuses it with a 409.
   providerIdentityLocked: "SSO_PROVIDER_IDENTITY_LOCKED",
   // A SAML response declared a signature or digest algorithm outside the
   // allow-list (SHA-1 and friends), or an encrypted assertion, so the guard's

@@ -2,7 +2,7 @@
 const fs = require("node:fs"),
   path = require("node:path");
 const versions = {
-  parse5: "7.3.0",
+  parse5: "8.1.1",
   postcss: "8.5.26",
   "postcss-value-parser": "4.2.0",
   playwright: "1.59.1",
