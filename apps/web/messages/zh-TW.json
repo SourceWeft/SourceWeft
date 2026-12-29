@@ -2733,7 +2733,9 @@
       "resumeHandlerUnavailable": "工具確認恢復處理器不可用。",
       "sendFailed": "傳送訊息失敗。",
       "toolExecutionFailed": "工具執行失敗。",
-      "liveStreamEnded": "即時輸出在執行結束前中斷。"
+      "liveStreamEnded": "即時輸出在執行結束前中斷。",
+      "outOfCredits": "點數已用完，暫時無法繼續對話。",
+      "outOfCreditsAction": "升級或購買點數"
     },
     "chatRoot": {
       "queued": "已排隊",

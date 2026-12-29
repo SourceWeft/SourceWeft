@@ -1,8 +1,11 @@
 import { sanitizeClientErrorMessage } from "./client-error-message";
 import { AlertTriangle } from "lucide-react";
 import { useTranslations } from "next-intl";
+import Link from "next/link";
 
 import { cn } from "@sourceweft/ui-web/lib/utils";
+import { useBillingAvailable } from "@/lib/billing-edition/capabilities";
+import { usePurchasesAllowed } from "@/lib/native-host";
 
 type Translate = ReturnType<typeof useTranslations>;
 
@@ -21,11 +24,21 @@ export type ChatErrorNoticeProps = {
   className?: string;
 };
 
+/**
+ * The error code of a run refused because the payer has no credits left
+ * (the backend's `BillingAdmissionError`). The notice words it itself and
+ * points at billing; the code line would add nothing a person can use.
+ */
+export const OUT_OF_CREDITS_CODE = "BILLING_ADMISSION_DENIED";
+
 export function formatChatErrorMessage(
   message: string,
   code: string | null | undefined,
   t: Translate,
 ) {
+  if (code === OUT_OF_CREDITS_CODE) {
+    return t("errors.outOfCredits");
+  }
   const codePrefix = code ? `${code}:` : null;
   const withoutCode =
     codePrefix && message.startsWith(codePrefix)
@@ -52,6 +65,9 @@ export function ChatErrorNotice({
 }: ChatErrorNoticeProps) {
   const t = useTranslations("dashboardChatCanvas");
   const displayMessage = formatChatErrorMessage(message, code, t);
+  const outOfCredits = code === OUT_OF_CREDITS_CODE;
+  const billingAvailable = useBillingAvailable();
+  const purchasesAllowed = usePurchasesAllowed();
 
   return (
     <div
@@ -72,7 +88,18 @@ export function ChatErrorNotice({
         <p className="whitespace-pre-wrap break-words text-destructive/90">
           {displayMessage}
         </p>
-        {code ? (
+        {outOfCredits && billingAvailable && purchasesAllowed ? (
+          <p>
+            <Link
+              className="font-medium underline underline-offset-2"
+              data-chat-billing
+              href="/dashboard/billing"
+            >
+              {t("errors.outOfCreditsAction")}
+            </Link>
+          </p>
+        ) : null}
+        {code && !outOfCredits ? (
           <p
             className={cn(
               "text-destructive/70",

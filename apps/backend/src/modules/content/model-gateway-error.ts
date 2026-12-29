@@ -1,4 +1,5 @@
 import { ModelRefusalError } from "@langchain/core/errors";
+import { BillingAdmissionError } from "../../shared/model-gateway/billing/admission";
 import { ModelGatewayError } from "../../shared/model-gateway/errors";
 import { isMcpError } from "../mcp/errors";
 import { ContentError } from "./errors";
@@ -319,6 +320,42 @@ export function createModelOutputTruncatedContentError(
     provider: input.provider,
     requestId: input.requestId,
   });
+}
+
+/**
+ * What a client is told when a run is refused because the payer has no credits
+ * left. Clients word the notice themselves from the code; this English text is
+ * the fallback, and replaces the admission error's own message, which carries
+ * the balance.
+ */
+export const BILLING_ADMISSION_DENIED_MESSAGE = "You are out of credits.";
+
+/**
+ * A credit refusal anywhere in the error's `cause` / `error` chain, as the
+ * ContentError a run records: 402 with the code `BillingAdmissionError`
+ * carries, which is the `chat_thread_runs.error_code` the workspace assistant
+ * reads. Null for any other error.
+ */
+export function toBillingAdmissionContentError(
+  error: unknown,
+  seen = new Set<unknown>(),
+): ContentError | null {
+  if (!error || seen.has(error)) {
+    return null;
+  }
+  seen.add(error);
+  if (error instanceof BillingAdmissionError) {
+    return new ContentError(
+      error.statusCode,
+      error.code,
+      BILLING_ADMISSION_DENIED_MESSAGE,
+    );
+  }
+  const record = toRecord(error);
+  return record
+    ? (toBillingAdmissionContentError(record.cause, seen) ??
+        toBillingAdmissionContentError(record.error, seen))
+    : null;
 }
 
 export function toContentError(error: unknown): ContentError {
