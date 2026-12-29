@@ -265,7 +265,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     // The same renewal once its period has started, found by the schedule alone.
     gateway.set({ ...renewal, purchasedAt: new Date(Date.now() - 1_000) });
     await pool.query(
-      "update billing_apple_subscriptions set next_check_at = now() where team_id = $1",
+      "update billing_apple_subscriptions set next_check_at = now() - interval '1 second' where team_id = $1",
       [buyer.teamId],
     );
     await instance().drain();
@@ -484,7 +484,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
 
     await creemPlan(buyer, "expired");
     await pool.query(
-      "update billing_apple_subscriptions set next_check_at = now() where team_id = $1",
+      "update billing_apple_subscriptions set next_check_at = now() - interval '1 second' where team_id = $1",
       [buyer.teamId],
     );
     await instance().drain();
@@ -567,7 +567,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
     await claim(buyer, bought);
     gateway.finish(bought);
     await pool.query(
-      "update billing_apple_subscriptions set next_check_at = now() where team_id = $1",
+      "update billing_apple_subscriptions set next_check_at = now() - interval '1 second' where team_id = $1",
       [buyer.teamId],
     );
     await instance().drain();
@@ -713,7 +713,7 @@ describe("Apple subscriptions on PostgreSQL", () => {
 
     gateway.set({ ...renewal, purchasedAt: new Date(Date.now() - 1_000) });
     await pool.query(
-      "update billing_apple_subscriptions set next_check_at = now() where original_transaction_id = $1",
+      "update billing_apple_subscriptions set next_check_at = now() - interval '1 second' where original_transaction_id = $1",
       [bought.originalTransactionId],
     );
     await instance().drain();
