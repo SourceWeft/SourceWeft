@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { ContentError } from "../../content/errors";
 import { BillingAdmissionError } from "../../../shared/model-gateway/billing/admission";
-import { toObservationError } from "../stream/observability";
+import { toObservationError } from "../stream";
 import { SANDBOX_EXECUTE_TOOL_CALL_ID_REQUIRED } from "../turn/sandbox-execute-error";
 import type { ChatThreadRunRecord } from "./types";
 import { persistTerminalFailure, testExports } from "./runner";
