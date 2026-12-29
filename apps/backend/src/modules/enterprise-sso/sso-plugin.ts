@@ -1,6 +1,9 @@
 import { sso } from "@better-auth/sso";
 import type { BetterAuthPlugin } from "better-auth";
-import { sourceweftSsoGuard } from "./guard-plugin";
+import {
+  assertProviderIdentityUnlocked,
+  sourceweftSsoGuard,
+} from "./guard-plugin";
 import { mapSsoRole } from "./role-mapping";
 import {
   provisionSsoUser,
@@ -65,10 +68,22 @@ export function buildSsoPlugins(): BetterAuthPlugin[] {
       // deleted. Registration already requires a team organization, so every
       // provider the guard admits is organization-bound. The plugin wraps any
       // throw here into its stable conflict response.
-      guardProviderMutation: ({ provider }) => {
-        if (provider.organizationId === null) {
+      //
+      // Then lock the provider's identity, the SAML certificate included, once
+      // a member has signed in through it.
+      guardProviderMutation: async (mutation, { database }) => {
+        if (mutation.provider.organizationId === null) {
           throw new Error(
             "SSO providers must belong to a team organization.",
+          );
+        }
+        if (
+          mutation.action === "update" &&
+          mutation.isAuthenticationBoundaryChange
+        ) {
+          await assertProviderIdentityUnlocked(
+            mutation.provider.providerId,
+            database as unknown as SsoResolutionAdapter,
           );
         }
       },

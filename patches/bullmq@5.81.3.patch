@@ -1,0 +1,83 @@
+diff --git a/dist/cjs/classes/job-scheduler.js b/dist/cjs/classes/job-scheduler.js
+index bfc0d5a..a3eec20 100644
+--- a/dist/cjs/classes/job-scheduler.js
++++ b/dist/cjs/classes/job-scheduler.js
+@@ -254,7 +254,7 @@ const defaultRepeatStrategy = (millis, opts) => {
+     const dateFromMillis = new Date(millis);
+     const startDate = opts.startDate && new Date(opts.startDate);
+     const currentDate = startDate > dateFromMillis ? startDate : dateFromMillis;
+-    const interval = (0, cron_parser_1.parseExpression)(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
++    const interval = cron_parser_1.CronExpressionParser.parse(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
+     try {
+         if (opts.immediately) {
+             return new Date().getTime();
+diff --git a/dist/cjs/classes/repeat.js b/dist/cjs/classes/repeat.js
+index 0193bb0..f2b13cc 100644
+--- a/dist/cjs/classes/repeat.js
++++ b/dist/cjs/classes/repeat.js
+@@ -187,7 +187,7 @@ const getNextMillis = (millis, opts) => {
+     const currentDate = opts.startDate && new Date(opts.startDate) > new Date(millis)
+         ? new Date(opts.startDate)
+         : new Date(millis);
+-    const interval = (0, cron_parser_1.parseExpression)(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
++    const interval = cron_parser_1.CronExpressionParser.parse(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
+     try {
+         if (opts.immediately) {
+             return new Date().getTime();
+diff --git a/dist/esm/classes/job-scheduler.js b/dist/esm/classes/job-scheduler.js
+index 1b37787..07feb1b 100644
+--- a/dist/esm/classes/job-scheduler.js
++++ b/dist/esm/classes/job-scheduler.js
+@@ -1,5 +1,5 @@
+ import { __rest } from "tslib";
+-import { parseExpression } from 'cron-parser';
++import { CronExpressionParser } from 'cron-parser';
+ import { Job } from './job';
+ import { QueueBase } from './queue-base';
+ import { SpanKind, TelemetryAttributes } from '../enums';
+@@ -250,7 +250,7 @@ export const defaultRepeatStrategy = (millis, opts) => {
+     const dateFromMillis = new Date(millis);
+     const startDate = opts.startDate && new Date(opts.startDate);
+     const currentDate = startDate > dateFromMillis ? startDate : dateFromMillis;
+-    const interval = parseExpression(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
++    const interval = CronExpressionParser.parse(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
+     try {
+         if (opts.immediately) {
+             return new Date().getTime();
+diff --git a/dist/esm/classes/repeat.js b/dist/esm/classes/repeat.js
+index b91a740..cb5a09e 100644
+--- a/dist/esm/classes/repeat.js
++++ b/dist/esm/classes/repeat.js
+@@ -1,5 +1,5 @@
+ import { __rest } from "tslib";
+-import { parseExpression } from 'cron-parser';
++import { CronExpressionParser } from 'cron-parser';
+ import { createHash } from 'crypto';
+ import { QueueBase } from './queue-base';
+ export class Repeat extends QueueBase {
+@@ -183,7 +183,7 @@ export const getNextMillis = (millis, opts) => {
+     const currentDate = opts.startDate && new Date(opts.startDate) > new Date(millis)
+         ? new Date(opts.startDate)
+         : new Date(millis);
+-    const interval = parseExpression(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
++    const interval = CronExpressionParser.parse(pattern, Object.assign(Object.assign({}, opts), { currentDate }));
+     try {
+         if (opts.immediately) {
+             return new Date().getTime();
+diff --git a/dist/esm/interfaces/repeat-options.d.ts b/dist/esm/interfaces/repeat-options.d.ts
+index c87919d..36ba05b 100644
+--- a/dist/esm/interfaces/repeat-options.d.ts
++++ b/dist/esm/interfaces/repeat-options.d.ts
+@@ -1,10 +1,10 @@
+-import { ParserOptions } from 'cron-parser';
++import { CronExpressionOptions } from 'cron-parser';
+ /**
+  * Settings for repeatable jobs
+  *
+  * @see {@link https://docs.bullmq.io/guide/jobs/repeatable}
+  */
+-export interface RepeatOptions extends Omit<ParserOptions, 'iterator'> {
++export interface RepeatOptions extends CronExpressionOptions {
+     /**
+      * A repeat pattern
+      */
