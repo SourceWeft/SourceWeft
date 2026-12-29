@@ -279,6 +279,63 @@ test("a resume by another member does not restore the sender's preview", async (
   assert.deepEqual(input.onScreen, { sidePanel: ORIGINAL_ON_SCREEN.sidePanel });
 });
 
+const TITLED_ON_SCREEN = {
+  viewing: ORIGINAL_ON_SCREEN.viewing,
+  sidePanel: {
+    version: 1 as const,
+    canRead: ["text" as const],
+    page: { title: "Sender's private page" },
+  },
+};
+
+test("a resume by another member does not replay the sender's page title", async () => {
+  for (const assistantOnScreen of [TITLED_ON_SCREEN, undefined]) {
+    // Recorded on the generation, or only on the question (older messages).
+    setOnScreenTurn(TITLED_ON_SCREEN, {
+      ...CHECKPOINT_METADATA,
+      ...(assistantOnScreen ? { onScreen: assistantOnScreen } : {}),
+    });
+    const input = await resolveResumeThreadStreamInput({
+      ...ON_SCREEN_SCOPE,
+      userId: "user-2",
+      assistantMessageId: "assistant-1",
+      toolApprovalResume: { decisions: [] },
+    });
+    assert.deepEqual(input.onScreen, {
+      sidePanel: { version: 1, canRead: ["text"] },
+    });
+    assert.ok(
+      !JSON.stringify(input.onScreen).includes("Sender's private page"),
+    );
+  }
+});
+
+test("a resume by the sender keeps the page title", async () => {
+  setOnScreenTurn(TITLED_ON_SCREEN, {
+    ...CHECKPOINT_METADATA,
+    onScreen: TITLED_ON_SCREEN,
+  });
+  const input = await resolveResumeThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    assistantMessageId: "assistant-1",
+    toolApprovalResume: { decisions: [] },
+  });
+  assert.deepEqual(input.onScreen, TITLED_ON_SCREEN);
+});
+
+test("a refresh by another member sends their own side panel, never the sender's title", async () => {
+  setOnScreenTurn(TITLED_ON_SCREEN);
+  const theirs = await resolveRefreshThreadStreamInput({
+    ...ON_SCREEN_SCOPE,
+    userId: "user-2",
+    onScreen: { sidePanel: { version: 1, canRead: ["text"] } },
+  });
+  assert.deepEqual(theirs.onScreen, {
+    sidePanel: { version: 1, canRead: ["text"] },
+  });
+  assert.ok(!JSON.stringify(theirs.onScreen).includes("Sender's private page"));
+});
+
 test("resume carries the page-read binding recorded on the paused generation", async () => {
   setOnScreenTurn(ORIGINAL_ON_SCREEN, {
     ...CHECKPOINT_METADATA,

@@ -480,7 +480,8 @@ function resolveEditBaseCheckpointFromMessages(input: {
 
 /**
  * "This" in the question still means the preview that was open when it was
- * asked; the side panel is wherever the person asks again from. Someone else
+ * asked; the side panel, page title included, is wherever the person asks
+ * again from (their own request, never the stored one). Someone else
  * refreshing a shared chat never had that preview open, so it is left out.
  */
 function refreshedOnScreen(
@@ -502,8 +503,10 @@ function refreshedOnScreen(
  * A resume continues one generation, so it takes the on-screen facts that
  * generation used (its assistant message): a refresh may have come from
  * another side panel, and the question's own copy is then stale. Messages
- * from before that was recorded fall back to the question's. The preview was
- * the sender's own, so someone else resuming the turn does not get it.
+ * from before that was recorded fall back to the question's. The preview and
+ * the title of the page beside the panel (design 5.8) were the sender's own,
+ * so someone else resuming the turn gets neither; the rest of the side panel
+ * stays, since the paused tool's binding depends on it.
  */
 function resumedOnScreen(input: {
   userMessage: { metadata?: unknown; createdBy: string | null };
@@ -514,9 +517,12 @@ function resumedOnScreen(input: {
     onScreenFromMessage(input.assistantMessage.metadata) ??
     onScreenFromMessage(input.userMessage.metadata);
   if (!stored) return undefined;
-  const viewing =
-    input.userMessage.createdBy === input.userId ? stored.viewing : undefined;
-  const { sidePanel } = stored;
+  const isSender = input.userMessage.createdBy === input.userId;
+  const viewing = isSender ? stored.viewing : undefined;
+  const sidePanel =
+    stored.sidePanel && !isSender
+      ? { version: stored.sidePanel.version, canRead: stored.sidePanel.canRead }
+      : stored.sidePanel;
   return viewing || sidePanel
     ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
     : undefined;
