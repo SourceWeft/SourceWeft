@@ -334,6 +334,9 @@ importers:
       '@sourceweft/on-screen-context':
         specifier: workspace:*
         version: link:../../packages/on-screen-context
+      '@sourceweft/pending-input':
+        specifier: workspace:*
+        version: link:../../packages/pending-input
       '@sourceweft/security-braces':
         specifier: workspace:*
         version: link:../../packages/security-braces
@@ -2333,6 +2336,22 @@ importers:
       zod:
         specifier: ^4.6.6
         version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.1
+        version: 22.20.1
+      tsx:
+        specifier: ^4.23.12
+        version: 4.23.12
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+
+  packages/pending-input:
+    dependencies:
+      '@sourceweft/contracts':
+        specifier: workspace:*
+        version: link:../contracts
     devDependencies:
       '@types/node':
         specifier: ^22.20.1

@@ -66,7 +66,9 @@
     "./deployment-capabilities": "./src/deployment-capabilities.ts",
     "./organization-metadata": "./src/organization-metadata.ts",
     "./testing": "./src/testing.ts",
-    "./on-screen": "./src/on-screen.ts"
+    "./on-screen": "./src/on-screen.ts",
+    "./pending-input": "./src/pending-input.ts",
+    "./agent-questions": "./src/agent-questions.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
