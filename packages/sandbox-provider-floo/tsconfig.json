@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true
+  },
+  "exclude": [
+    "node_modules"
+  ],
+  "extends": "../typescript-config/base.json",
+  "include": [
+    "src/**/*.ts",
+    "tests/**/*.ts"
+  ]
+}
