@@ -35,10 +35,14 @@ Purpose of this directory:
 ## Shutdown
 
 On SIGTERM/SIGINT the worker stops taking new jobs and lets running jobs
-continue, exiting at once if they all finish first. Otherwise it waits up to
-`WORKER_SHUTDOWN_DRAIN_SECONDS` (default 5 seconds). At that limit: chat
-replies still running are interrupted and fail with a restart error the user
-can retry; other interruptible jobs are returned to the head of the queue for
-another worker to pick up at once; a job declared run-once (such as the
-welcome email) is left alone and ends with the process. A new job type must be
-declared in `job-drain-capabilities.ts`, or the worker refuses to start.
+continue, exiting at once if they all finish first. If nothing is running but
+the queue connections cannot close (for example Redis is unreachable), the
+worker exits within 30 seconds rather than waiting out the whole limit.
+Otherwise it waits up to `WORKER_SHUTDOWN_DRAIN_SECONDS` (default 5 seconds). At
+that limit: chat replies still running are interrupted and fail with a restart
+error the user can retry; other interruptible jobs are returned to the head of
+the queue for another worker to pick up at once; a job declared run-once (such
+as the welcome email) is left alone and ends with the process. A new job type in
+the primary or skill-ingest processor map must be declared in
+`job-drain-capabilities.ts`, or the worker refuses to start; deliverable
+pipelines come from the registry, are not checked, and default to run-once.

@@ -71,7 +71,10 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml down
 `WORKER_SHUTDOWN_DRAIN_SECONDS`（默认 45 秒）让正在进行的聊天回复和任务完成；
 这段时间内的新消息会在队列中等待，直到 worker 恢复。如需调整这个时限，请同时
 修改 `WORKER_SHUTDOWN_DRAIN_SECONDS` 和 `docker-compose.yml` 中 worker 的
-`stop_grace_period`，并让后者至少比前者多 15 秒。
+`stop_grace_period`，并让后者至少比前者多 15 秒：到达时限后，worker 还需要最多
+13 秒来中断回复并把任务交还队列。如果 Docker 先到达 stop grace period 并杀掉
+worker，那一刻被中断的回复不会收到重启提示，会一直显示为进行中，直到陈旧运行
+恢复机制将其清理。
 
 ## 健康检查
 

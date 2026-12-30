@@ -30,7 +30,11 @@ function commentBlockAbove(content: string, targetLine: string): string {
     throw new Error(`line not found: ${targetLine}`);
   }
   let start = index;
-  while (start > 0 && lines[start - 1].startsWith("#")) {
+  while (start > 0) {
+    const previousLine = lines[start - 1];
+    if (previousLine === undefined || !previousLine.startsWith("#")) {
+      break;
+    }
     start -= 1;
   }
   return lines.slice(start, index).join("\n");
