@@ -155,6 +155,65 @@ test("a failed return leaves the job running and is reported", async () => {
   assert.equal(await lostRun, "finished anyway");
 });
 
+test("a job that finishes while another is being returned is skipped", async () => {
+  const reported: string[] = [];
+  const jobs = createDrainJobRunner({
+    capabilityOf: () => "rerunnable",
+    onReturnFailed: (job) => reported.push(job.name),
+  });
+  const held = deferred<unknown>();
+  const first = fakeJob("first", { moveToWait: vi.fn(() => held.promise) });
+  const secondProcess = deferred<string>();
+  const second = fakeJob("second");
+
+  const firstRun = jobs.run(first, () => new Promise(() => {}));
+  const secondRun = jobs.run(second, () => secondProcess.promise);
+
+  // returnRemaining takes a snapshot, then suspends awaiting the first job's
+  // moveToWait. The second job finishes while that await is open.
+  const returning = jobs.returnRemaining();
+  await Promise.resolve();
+  secondProcess.resolve("done");
+  await secondRun;
+
+  held.resolve(1);
+  const result = await returning;
+
+  assert.deepEqual(result, { returned: 1, failed: 0 });
+  assert.equal(second.moveToWait.mock.calls.length, 0);
+  assert.equal(reported.length, 0);
+  await assert.rejects(firstRun, WaitingError);
+});
+
+test("a throwing failure callback does not stop the remaining returns", async () => {
+  const jobs = createDrainJobRunner({
+    capabilityOf: () => "rerunnable",
+    onReturnFailed: (job) => {
+      if (!job.token) throw new Error("callback boom");
+    },
+  });
+  const noToken = fakeJob("first", { token: undefined });
+  const good = fakeJob("second");
+  void jobs.run(noToken, () => new Promise(() => {}));
+  const goodRun = jobs.run(good, () => new Promise(() => {}));
+
+  assert.deepEqual(await jobs.returnRemaining(), { returned: 1, failed: 1 });
+  assert.deepEqual(good.moveToWait.mock.calls, [["token-second"]]);
+  await assert.rejects(goodRun, WaitingError);
+});
+
+test("a synchronous throw from the job is passed through and not left active", async () => {
+  const jobs = runner();
+  const failure = new Error("sync boom");
+  await assert.rejects(
+    jobs.run(fakeJob("sync"), () => {
+      throw failure;
+    }),
+    (error) => error === failure,
+  );
+  assert.deepEqual(jobs.active(), { chatTurn: 0, rerunnable: 0, runOnce: 0 });
+});
+
 test("a returned job's old execution failing later is not an unhandled rejection", async () => {
   const jobs = runner();
   const gate = deferred<void>();

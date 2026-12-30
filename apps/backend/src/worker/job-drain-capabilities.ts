@@ -10,6 +10,12 @@ const DRAIN_CAPABILITIES: Record<string, DrainCapability> = {
   "thread-chat-run": "chat-turn",
   // Sending has no idempotency key; rerunning it could send a user two emails.
   "welcome-email": "run-once",
+  // Being re-run means different things per job: most start over or resume from
+  // their own checkpoint; the lease-based jobs (mcp-readme-fetch,
+  // mcp-stdio-validate) claim nothing until the old lease lapses; connector-sync
+  // holds a database session lock until the old process has exited, so a re-run
+  // that starts before that exit fails its attempt and is retried by the queue's
+  // own backoff.
   "connector-sync": "rerunnable",
   "source-parse": "rerunnable",
   "source-parse-poll": "rerunnable",
@@ -31,10 +37,14 @@ const DRAIN_CAPABILITIES: Record<string, DrainCapability> = {
 
 /** Declared capability, or "run-once" for a job name with no declaration. */
 export function drainCapabilityOf(jobName: string): DrainCapability {
+  // Object.hasOwn so inherited names (constructor, toString) are not declarations.
+  if (!Object.hasOwn(DRAIN_CAPABILITIES, jobName)) {
+    return "run-once";
+  }
   return DRAIN_CAPABILITIES[jobName] ?? "run-once";
 }
 
 /** The names in `jobNames` that have no declaration. */
 export function undeclaredDrainJobNames(jobNames: readonly string[]): string[] {
-  return jobNames.filter((jobName) => !(jobName in DRAIN_CAPABILITIES));
+  return jobNames.filter((jobName) => !Object.hasOwn(DRAIN_CAPABILITIES, jobName));
 }

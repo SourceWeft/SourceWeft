@@ -4,6 +4,7 @@ import { createDrainController } from "./drain-controller";
 import type { ActiveJobCounts } from "./drain-job";
 import {
   createWorkerShutdown,
+  DRAIN_IDLE_CLOSE_MS,
   DRAIN_RETURN_MS,
   DRAIN_SETTLE_MS,
   drainWorkerForShutdown,
@@ -184,16 +185,212 @@ test("returns the rest and reports what is left when a chat turn does not end", 
     log: vi.fn(),
   });
 
+  let resolved = false;
+  void draining.then(() => (resolved = true));
+
   await vi.advanceTimersByTimeAsync(1_000 + 9_999);
   assert.equal(jobs.returnRemaining.mock.calls.length, 0);
   await vi.advanceTimersByTimeAsync(1);
   assert.equal(jobs.returnRemaining.mock.calls.length, 1);
 
-  await vi.advanceTimersByTimeAsync(DRAIN_RETURN_MS);
+  // A chat turn is still running, so the drain does not idle for the return
+  // window: it resolves as soon as returnRemaining has, without advancing it.
+  await vi.advanceTimersByTimeAsync(0);
+  assert.equal(resolved, true);
   const result = await draining;
 
   assert.equal(result.left, 1);
   assert.equal(result.returned, 1);
+});
+
+test("waits for the queue library to close after returning when nothing is left", async () => {
+  vi.useFakeTimers();
+  const counts: ActiveJobCounts = { chatTurn: 0, rerunnable: 1, runOnce: 0 };
+  const jobs = fakeJobs(counts);
+  let resolveClosing!: () => void;
+  const closeWorkers = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveClosing = resolve;
+      }),
+  );
+  jobs.returnRemaining = vi.fn(async () => {
+    counts.rerunnable = 0;
+    setTimeout(() => resolveClosing(), 500);
+    return { returned: 1, failed: 0 };
+  });
+
+  const draining = drainWorkerForShutdown({
+    closeWorkers,
+    drain: createDrainController(),
+    limitMs: 1_000,
+    jobs,
+    interruptActiveChatRuns: vi.fn(() => 0),
+    log: vi.fn(),
+  });
+
+  let resolved = false;
+  void draining.then(() => (resolved = true));
+
+  await vi.advanceTimersByTimeAsync(1_000);
+  assert.equal(jobs.returnRemaining.mock.calls.length, 1);
+  await vi.advanceTimersByTimeAsync(499);
+  assert.equal(resolved, false);
+  await vi.advanceTimersByTimeAsync(1);
+  const result = await draining;
+
+  assert.equal(resolved, true);
+  assert.deepEqual(result, {
+    outcome: "limit_reached",
+    activeAtStart: 1,
+    finished: 0,
+    interrupted: 0,
+    returned: 1,
+    left: 0,
+  });
+});
+
+test("a close that rejects after the return wait timed out is not an unhandled rejection", async () => {
+  const counts: ActiveJobCounts = { chatTurn: 0, rerunnable: 1, runOnce: 0 };
+  const jobs = fakeJobs(counts);
+  let rejectClosing!: (error: Error) => void;
+  const closeWorkers = vi.fn(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        rejectClosing = reject;
+      }),
+  );
+  jobs.returnRemaining = vi.fn(async () => {
+    counts.rerunnable = 0;
+    return { returned: 1, failed: 0 };
+  });
+  const unhandled = vi.fn();
+  process.once("unhandledRejection", unhandled);
+
+  const result = await drainWorkerForShutdown({
+    closeWorkers,
+    drain: createDrainController(),
+    limitMs: 10,
+    settleMs: 10,
+    returnMs: 10,
+    jobs,
+    interruptActiveChatRuns: vi.fn(() => 0),
+    log: vi.fn(),
+  });
+
+  assert.equal(result.returned, 1);
+  assert.equal(result.left, 0);
+
+  rejectClosing(new Error("late close failure"));
+  await new Promise((resolve) => setImmediate(resolve));
+  process.off("unhandledRejection", unhandled);
+  assert.equal(unhandled.mock.calls.length, 0);
+});
+
+test("an idle worker exits 30 seconds after its last job when the queues never close", async () => {
+  vi.useFakeTimers();
+  const jobs = fakeJobs(idle);
+  const interrupt = vi.fn(() => 0);
+  const log = vi.fn();
+
+  const draining = drainWorkerForShutdown({
+    closeWorkers: () => new Promise(() => {}),
+    drain: createDrainController(),
+    limitMs: 3_000_000,
+    jobs,
+    interruptActiveChatRuns: interrupt,
+    log,
+  });
+
+  let resolved = false;
+  void draining.then(() => (resolved = true));
+
+  await vi.advanceTimersByTimeAsync(DRAIN_IDLE_CLOSE_MS - 1);
+  assert.equal(resolved, false);
+  await vi.advanceTimersByTimeAsync(1_001);
+  const result = await draining;
+
+  assert.equal(resolved, true);
+  assert.deepEqual(result, {
+    outcome: "drained",
+    activeAtStart: 0,
+    finished: 0,
+    interrupted: 0,
+    returned: 0,
+    left: 0,
+  });
+  assert.equal(interrupt.mock.calls.length, 0);
+  assert.equal(jobs.returnRemaining.mock.calls.length, 0);
+  assert.ok(
+    log.mock.calls.some(
+      ([message, fields]) =>
+        message === "Worker queues did not close after the last job ended" &&
+        (fields as { waitedSeconds: number }).waitedSeconds ===
+          DRAIN_IDLE_CLOSE_MS / 1000,
+    ),
+  );
+});
+
+test("a job that starts during the idle wait restarts it", async () => {
+  vi.useFakeTimers();
+  const counts: ActiveJobCounts = { chatTurn: 0, rerunnable: 0, runOnce: 0 };
+  const jobs = fakeJobs(counts);
+
+  const draining = drainWorkerForShutdown({
+    closeWorkers: () => new Promise(() => {}),
+    drain: createDrainController(),
+    limitMs: 3_000_000,
+    jobs,
+    interruptActiveChatRuns: vi.fn(() => 0),
+    log: vi.fn(),
+  });
+
+  let resolved = false;
+  void draining.then(() => (resolved = true));
+
+  // Idle for 20s, then a job runs for 5s, then idle again.
+  await vi.advanceTimersByTimeAsync(20_000);
+  counts.rerunnable = 1;
+  await vi.advanceTimersByTimeAsync(5_000);
+  counts.rerunnable = 0;
+
+  // The idle clock restarted when the job ended: not resolved ~29s after...
+  await vi.advanceTimersByTimeAsync(29_000);
+  assert.equal(resolved, false);
+  // ...and resolved by ~31s after it ended.
+  await vi.advanceTimersByTimeAsync(2_000);
+  assert.equal(resolved, true);
+});
+
+test("a running job is never cut by the idle wait", async () => {
+  vi.useFakeTimers();
+  const counts: ActiveJobCounts = { chatTurn: 0, rerunnable: 1, runOnce: 0 };
+  const jobs = fakeJobs(counts);
+  const interrupt = vi.fn(() => 0);
+  jobs.returnRemaining = vi.fn(async () => {
+    counts.rerunnable = 0;
+    return { returned: 1, failed: 0 };
+  });
+
+  const draining = drainWorkerForShutdown({
+    closeWorkers: () => new Promise(() => {}),
+    drain: createDrainController(),
+    limitMs: 100_000,
+    jobs,
+    interruptActiveChatRuns: interrupt,
+    log: vi.fn(),
+  });
+
+  await vi.advanceTimersByTimeAsync(99_999);
+  assert.equal(interrupt.mock.calls.length, 0);
+  assert.equal(jobs.returnRemaining.mock.calls.length, 0);
+
+  await vi.advanceTimersByTimeAsync(1);
+  assert.equal(interrupt.mock.calls.length, 1);
+
+  await vi.advanceTimersByTimeAsync(DRAIN_SETTLE_MS + DRAIN_RETURN_MS);
+  const result = await draining;
+  assert.equal(result.outcome, "limit_reached");
 });
 
 test("exits when returning jobs never completes", async () => {
@@ -294,5 +491,7 @@ test("the stop handler exits with 1 when jobs are left or the drain throws", asy
 
   assert.equal(logError2.mock.calls.length, 1);
   assert.equal(logError2.mock.calls[0]?.[0], "Worker drain failed");
+  const loggedFields = logError2.mock.calls[0]?.[1] as Record<string, unknown>;
+  assert.equal(loggedFields.error, "boom");
   assert.deepEqual(exit2.mock.calls[0], [1]);
 });

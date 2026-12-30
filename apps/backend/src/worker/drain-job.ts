@@ -60,6 +60,17 @@ export function createDrainJobRunner(input: {
     for (const resolve of waiters) resolve();
   }
 
+  // The failure callback is the caller's and may throw; its contract is that
+  // returnRemaining never rejects, so a throw here must not stop the remaining
+  // returns.
+  function reportReturnFailure(job: DrainableJob, error: Error): void {
+    try {
+      input.onReturnFailed?.(job, error);
+    } catch {
+      // Swallowed on purpose: a broken callback cannot break the drain.
+    }
+  }
+
   return {
     async run<T>(job: DrainableJob, process: () => Promise<T>): Promise<T> {
       const capability = input.capabilityOf(job.name);
@@ -69,11 +80,13 @@ export function createDrainJobRunner(input: {
       });
       const entry: ActiveEntry = { job, capability, returnToQueue };
       active.add(entry);
-      const running = process();
-      // The old run is abandoned once `returned` wins the race; swallow its
-      // eventual rejection so it never surfaces as an unhandled rejection.
-      running.catch(() => {});
       try {
+        // Inside the try so a synchronous throw from `process` still removes
+        // the entry from the active set and reaches the caller as a rejection.
+        const running = process();
+        // The old run is abandoned once `returned` wins the race; swallow its
+        // eventual rejection so it never surfaces as an unhandled rejection.
+        running.catch(() => {});
         return await Promise.race([running, returned]);
       } finally {
         active.delete(entry);
@@ -95,9 +108,14 @@ export function createDrainJobRunner(input: {
       let returned = 0;
       let failed = 0;
       for (const entry of rerunnable) {
+        // A job that finished while an earlier entry's moveToWait was awaited
+        // is no longer active: it must not be sent moveToWait or reported.
+        if (!active.has(entry)) {
+          continue;
+        }
         if (!entry.job.token) {
           failed += 1;
-          input.onReturnFailed?.(entry.job, new Error("Missing token"));
+          reportReturnFailure(entry.job, new Error("Missing token"));
           continue;
         }
         try {
@@ -106,7 +124,7 @@ export function createDrainJobRunner(input: {
           entry.returnToQueue();
         } catch (error) {
           failed += 1;
-          input.onReturnFailed?.(entry.job, error as Error);
+          reportReturnFailure(entry.job, error as Error);
         }
       }
       return { returned, failed };

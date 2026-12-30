@@ -19,3 +19,12 @@ test("undeclared names are listed", () => {
     ["new-job"],
   );
 });
+
+test("names that exist on Object.prototype are not declared", () => {
+  assert.equal(drainCapabilityOf("constructor"), "run-once");
+  assert.equal(drainCapabilityOf("toString"), "run-once");
+  assert.deepEqual(undeclaredDrainJobNames(["constructor", "toString"]), [
+    "constructor",
+    "toString",
+  ]);
+});
