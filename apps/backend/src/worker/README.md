@@ -24,3 +24,21 @@ Purpose of this directory:
   per-capability files live on the worker side.
 - `job-isolation.ts` — per-job async context + error normalization shared by
   both queues.
+- `drain-controller.ts` — holds the shutdown drain state (running, draining,
+  expired) and its deadline.
+- `job-drain-capabilities.ts` — declares what each job type does when the
+  drain limit passes: interrupted, returned to the queue, or left to end on
+  its own.
+- `drain-job.ts` — tracks which jobs are currently running and returns the
+  rerunnable ones to the queue at the limit.
+
+## Shutdown
+
+On SIGTERM/SIGINT the worker stops taking new jobs and lets running jobs
+continue, exiting at once if they all finish first. Otherwise it waits up to
+`WORKER_SHUTDOWN_DRAIN_SECONDS` (default 5 seconds). At that limit: chat
+replies still running are interrupted and fail with a restart error the user
+can retry; other interruptible jobs are returned to the head of the queue for
+another worker to pick up at once; a job declared run-once (such as the
+welcome email) is left alone and ends with the process. A new job type must be
+declared in `job-drain-capabilities.ts`, or the worker refuses to start.

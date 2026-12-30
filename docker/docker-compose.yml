@@ -271,6 +271,9 @@ services:
         required: false
     environment:
       <<: *sourceweft-env
+      # Seconds the worker lets running jobs finish after a stop signal. Keep it
+      # at least 15 seconds below stop_grace_period below.
+      WORKER_SHUTDOWN_DRAIN_SECONDS: ${WORKER_SHUTDOWN_DRAIN_SECONDS:-45}
     depends_on:
       migrate:
         condition: service_completed_successfully

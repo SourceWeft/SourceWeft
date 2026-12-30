@@ -67,6 +67,12 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml down
 
 `down` 保留数据。**`down -v` 会删除当前实例的数据**，仅用于明确需要丢弃的临时实例。健康检查返回 HTTP 200 不能代替登录、文件上传和模型响应验证。
 
+执行 `down` 或 `restart` 时，worker 会先停止接收新任务，再最多等待
+`WORKER_SHUTDOWN_DRAIN_SECONDS`（默认 45 秒）让正在进行的聊天回复和任务完成；
+这段时间内的新消息会在队列中等待，直到 worker 恢复。如需调整这个时限，请同时
+修改 `WORKER_SHUTDOWN_DRAIN_SECONDS` 和 `docker-compose.yml` 中 worker 的
+`stop_grace_period`，并让后者至少比前者多 15 秒。
+
 ## 健康检查
 
 外部监控可以调用 API 的 `GET /v1/health/ready`：它会在各自的时间预算内执行一次数据库探测和一次公开目录读取，全部通过时返回 200 和每项检查的耗时，否则返回 503 并列出失败的检查。请给监控自身设置请求超时（10 秒即可）：进程完全卡死时无法作出任何响应。容器健康检查不使用这个接口。
