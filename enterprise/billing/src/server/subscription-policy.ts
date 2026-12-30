@@ -28,6 +28,26 @@ export function assertSubscriptionPurchaseAllowed(
     );
 }
 
+/**
+ * Apple keeps one id for a subscription that ended and was bought again, but an
+ * ended identity never becomes current again here. The order that started each
+ * run is therefore part of an Apple subscription's identity.
+ */
+function subscriptionReference(
+  snapshot: Pick<
+    TeamSubscriptionSnapshot,
+    "provider" | "externalSubscriptionId" | "billingOrderId" | "teamId"
+  >,
+) {
+  if (snapshot.provider === "apple")
+    return `${snapshot.externalSubscriptionId}#${snapshot.billingOrderId}`;
+  return (
+    snapshot.externalSubscriptionId ??
+    snapshot.billingOrderId ??
+    snapshot.teamId
+  );
+}
+
 export function subscriptionIdentity(
   snapshot: Pick<
     TeamSubscriptionSnapshot,
@@ -60,9 +80,7 @@ export function subscriptionIdentity(
     snapshot.provider,
     scope ?? null,
     environment ?? null,
-    snapshot.externalSubscriptionId ??
-      snapshot.billingOrderId ??
-      snapshot.teamId,
+    subscriptionReference(snapshot),
   ]
     .map((value) => JSON.stringify(value))
     .join(", ")}]`;

@@ -7,6 +7,7 @@ import type {
   AgentRunProgress,
   OnScreen,
   OnScreenSidePanel,
+  CurrentPageWant,
   ToolApprovalResume,
 } from "@sourceweft/contracts";
 import type { InvocationEvent, InvocationPlan } from "../../invocations/types";
@@ -219,7 +220,16 @@ export type StreamThreadEventInput = LegacyThreadProfileAliasInput & {
    * `agent/origin-providers.ts`.
    */
   hostContext?: Record<string, string>;
+  /**
+   * Whether `read_current_page` was bound for the generation a resume
+   * continues, read from its assistant message (Issue #793). Set by the
+   * resume resolver only; never exposed in an HTTP request schema.
+   */
+  recordedPageRead?: PageReadBinding | null;
 };
+
+/** Whether `read_current_page` is bound for a turn, and what it may read. */
+export type PageReadBinding = { bound: boolean; wants: CurrentPageWant[] };
 
 export type AgentCheckpointRef = {
   threadId: string;
@@ -305,6 +315,20 @@ export type PreparedThreadTurn = {
     viewing: ResolvedViewing | null;
     sidePanel: OnScreenSidePanel | null;
   } | null;
+  /**
+   * The on-screen facts that took effect for this generation, ids only (a
+   * preview that did not resolve is left out). Stored on its assistant
+   * message, where a resume reads them back (Issue #793).
+   */
+  onScreenRequest?: OnScreen | null;
+  /** The paused generation's binding, for a resume (see the stream input). */
+  recordedPageRead?: PageReadBinding | null;
+  /**
+   * Whether `read_current_page` is bound this turn. Set by the turn assembly
+   * before the agent runs, and stored on the assistant message by the
+   * finalizer so a resume binds the paused tool again.
+   */
+  pageReadBinding?: PageReadBinding;
   userMessage: MessageRecord;
   runTraceId: string;
   reasoningRun: import("./reasoning-state").ReasoningRun;

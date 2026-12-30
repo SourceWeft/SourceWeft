@@ -3,16 +3,16 @@ import { beforeEach, expect, test, vi } from "vitest";
 // Spy the browser-run end so no real gateway call is attempted (Issue #810, I5).
 const endBrowserRunForThread = vi.fn(async () => {});
 vi.mock("../../browser/turn", () => ({ endBrowserRunForThread }));
+const deleteCaptures = vi.fn(async (_scope: unknown) => {});
+vi.mock("../../on-screen-context/captures", () => ({ deleteCaptures }));
 // The sandbox-lease release on a terminal run is irrelevant here and must not
 // reach a real provider.
 vi.mock("../agent/sandbox-service/service", () => ({
   agentSandboxService: { releaseThreadSandboxLease: vi.fn(async () => {}) },
 }));
 
-const {
-  failStaleActiveRunWithDependencies,
-  forceCancelStoppedRun,
-} = await import("./run-recovery");
+const { failStaleActiveRunWithDependencies, forceCancelStoppedRun } =
+  await import("./run-recovery");
 import type { ChatThreadRunRecord } from "./types";
 
 function makeRun(
@@ -48,6 +48,7 @@ function makeRun(
 
 beforeEach(() => {
   endBrowserRunForThread.mockClear();
+  deleteCaptures.mockClear();
 });
 
 test("stale-run recovery tells the bound browser the run is over", async () => {
@@ -74,4 +75,25 @@ test("a user stop/cancel of a parked run tells the bound browser the run is over
     updateAssistantMetadata: async () => null,
   });
   expect(endBrowserRunForThread).toHaveBeenCalledWith("thread-browser-1");
+});
+
+test("stale-run recovery and a stop of a parked run delete the chat's page captures", async () => {
+  const run = makeRun({ status: "waiting_for_approval" });
+  await failStaleActiveRunWithDependencies(makeRun(), {
+    appendEvent: async () => 0,
+    finishRun: async () => ({ ...run, status: "failed" as const }),
+    updateAssistantMetadata: async () => null,
+    findRunById: async () => run,
+    releaseLease: async () => {},
+  });
+  await forceCancelStoppedRun(run, {
+    appendEvent: async () => 0,
+    findRunById: async () => run,
+    finishRun: async () => ({ ...run, status: "cancelled" as const }),
+    updateAssistantMetadata: async () => null,
+  });
+  expect(deleteCaptures.mock.calls).toEqual([
+    [{ workspaceId: "workspace-1", threadId: "thread-browser-1" }],
+    [{ workspaceId: "workspace-1", threadId: "thread-browser-1" }],
+  ]);
 });

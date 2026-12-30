@@ -31,17 +31,18 @@ export function getBillingControls(locale: string) {
 }
 
 /**
- * The six UI-facing copy namespaces localized for PR F (billing, usage,
- * activity, checkout, sidebar, common). Kept separate from `plans` and
+ * The UI-facing copy namespaces (apple, billing, usage, activity, checkout,
+ * sidebar, common). Kept separate from `plans` and
  * `controls`, whose shape and accessors predate this catalogue and stay
  * unchanged.
  */
 export type BillingCopy = Pick<
   typeof en,
-  "billing" | "usage" | "activity" | "checkout" | "sidebar" | "common"
+  "apple" | "billing" | "usage" | "activity" | "checkout" | "sidebar" | "common"
 >;
 
 const COPY_NAMESPACES = [
+  "apple",
   "billing",
   "usage",
   "activity",

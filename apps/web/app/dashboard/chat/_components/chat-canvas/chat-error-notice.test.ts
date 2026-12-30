@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createTranslator } from "next-intl";
 import type { useTranslations } from "next-intl";
-import { formatChatErrorMessage } from "./chat-error-notice";
+import {
+  OUT_OF_CREDITS_CODE,
+  formatChatErrorMessage,
+} from "./chat-error-notice";
 import messages from "../../../../../messages/en.json";
 
 const t = createTranslator({
@@ -62,3 +65,22 @@ for (const locale of ["zh-CN", "zh-TW"] as const) {
     );
   });
 }
+
+test("a run refused for credits is worded for the reader, in every locale", async () => {
+  for (const locale of ["en", "zh-CN", "zh-TW"] as const) {
+    const catalog = (await import(`../../../../../messages/${locale}.json`))
+      .default;
+    const translate = createTranslator({
+      locale,
+      messages: catalog,
+      namespace: "dashboardChatCanvas",
+    }) as unknown as ReturnType<typeof useTranslations>;
+    const shown = formatChatErrorMessage(
+      "Billing admission denied (insufficient_credits); available credits: 0",
+      OUT_OF_CREDITS_CODE,
+      translate,
+    );
+    assert.equal(shown, catalog.dashboardChatCanvas.errors.outOfCredits);
+    assert.doesNotMatch(shown, /admission|available credits/);
+  }
+});

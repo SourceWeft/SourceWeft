@@ -14,6 +14,10 @@ vi.mock("../../../../lib/auth-client", () => ({
     updateUser: vi.fn(),
   },
 }));
+vi.mock("../../../../lib/billing-edition/client", () => ({
+  AppleDeletionNotice: () =>
+    createElement("i", { "data-testid": "apple-note" }),
+}));
 vi.mock("../../../../lib/local-host-session", () => ({
   disconnectLocalHostSession: vi.fn(async () => undefined),
 }));
@@ -104,4 +108,17 @@ test("the settings dialog keeps its side-by-side layout", async () => {
   );
   assert.ok(button("Delete", container));
   assert.ok(button("Sign out", container));
+});
+
+test("both layouts keep the App Store note beside account deletion", async () => {
+  for (const layout of ["page", "dialog"] as const) {
+    const { container, unmount } = await render(layout);
+    const note = container.querySelector('[data-testid="apple-note"]');
+    assert.match(
+      note?.parentElement?.textContent ?? "",
+      /Permanently removes your account/,
+      layout,
+    );
+    await unmount();
+  }
 });

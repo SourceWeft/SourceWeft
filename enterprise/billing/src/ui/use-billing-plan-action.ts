@@ -5,6 +5,7 @@ import { useBillingCopy } from "./use-billing-copy";
 import * as React from "react";
 import { toast } from "sonner";
 
+import { isBilledByApple } from "./apple-purchases";
 import type {
   BillingInterval,
   BillingSubscription,
@@ -174,6 +175,7 @@ export function useBillingPlanAction(input: {
     actionDisabled,
     actionLabel,
     actionLoading,
+    billedByApple: isBilledByApple(input.subscription),
     handleAction,
     isSubscriptionActive,
     shouldManageBilling,

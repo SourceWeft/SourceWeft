@@ -118,6 +118,7 @@ export function DashboardChatThreadPageView({
   handleModelSelect,
   handleRefreshLatest,
   handleEndQuestions,
+  handleUploadCurrentPage,
   handleResumeToolConfirmation,
   handleRestartFromMessage,
   handleSendMessage,
@@ -428,6 +429,7 @@ export function DashboardChatThreadPageView({
               }
               onRefreshLatest={handleRefreshLatest}
               onEndQuestions={handleEndQuestions}
+              onUploadCurrentPage={handleUploadCurrentPage}
               onResumeToolConfirmation={handleResumeToolConfirmation}
               onRestartFromMessage={handleRestartFromMessage}
               onSendMessage={handleSendMessage}

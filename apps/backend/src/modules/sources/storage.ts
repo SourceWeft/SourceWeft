@@ -364,6 +364,31 @@ export async function deleteArtifactObjectsByPrefix(input: {
   }
 }
 
+/**
+ * The first keys under one already-scoped prefix, in key order: at most
+ * `maxKeys` (one page). For "is anything stored here" and "find this id"
+ * questions, never for a destructive operation -- `deleteArtifactObjectsByPrefix`
+ * lists in full before it deletes.
+ */
+export async function listArtifactObjectKeysByPrefix(input: {
+  prefix: string;
+  maxKeys?: number;
+}): Promise<string[]> {
+  if (!input.prefix || !input.prefix.endsWith("/")) {
+    throw new Error("A scoped storage prefix ending in '/' is required");
+  }
+  const response = await s3Client.send(
+    new ListObjectsV2Command({
+      Bucket: getConfiguredBucket(),
+      Prefix: input.prefix,
+      MaxKeys: Math.min(Math.max(input.maxKeys ?? 1_000, 1), 1_000),
+    }),
+  );
+  return (response.Contents ?? [])
+    .map((item) => item.Key)
+    .filter((key): key is string => !!key && key.startsWith(input.prefix));
+}
+
 export function downloadArtifactObject(input: {
   bucket?: string | null;
   key: string;

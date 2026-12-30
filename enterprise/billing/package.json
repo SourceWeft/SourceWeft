@@ -20,7 +20,8 @@
     "./provider-sdk": "./src/server/providers/sdk.ts",
     "./integrations/waffo": "./src/integrations/waffo.ts",
     "./waffo-setup": "./src/server/providers/waffo/setup.ts",
-    "./integrations/stripe": "./src/integrations/stripe.ts"
+    "./integrations/stripe": "./src/integrations/stripe.ts",
+    "./integrations/apple": "./src/integrations/apple.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
@@ -28,6 +29,7 @@
     "test:database": "vitest run --config vitest.config.ts tests/*.database.test.ts"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "3.1.0",
     "@sourceweft/contracts": "workspace:*",
     "@sourceweft/credits-core": "workspace:*",
     "@sourceweft/db": "workspace:*",

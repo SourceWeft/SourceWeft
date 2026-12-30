@@ -14,6 +14,7 @@ import {
 import { cn } from "@sourceweft/ui-web/lib/utils";
 import { toast } from "sonner";
 
+import { AppleBillingPanel } from "./apple-billing-panel";
 import { BillingPlanActionControls } from "./billing-plan-action-controls";
 import { formatCopy } from "../messages";
 import {
@@ -39,6 +40,15 @@ import { TopupActions } from "./topup-actions";
 import { useBillingPlanAction } from "./use-billing-plan-action";
 
 export function BillingPanel() {
+  const { appleOffer } = useBillingUiHost();
+  return appleOffer ? (
+    <AppleBillingPanel offer={appleOffer} />
+  ) : (
+    <CheckoutBillingPanel />
+  );
+}
+
+function CheckoutBillingPanel() {
   const {
     authClient,
     billingCheckoutEnabled,

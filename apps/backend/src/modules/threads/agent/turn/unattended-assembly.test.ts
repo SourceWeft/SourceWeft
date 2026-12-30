@@ -5,6 +5,7 @@ import { AGENT_TOOL_NAMES } from "@sourceweft/agent-tool-registry";
 import { SelectedSkillsBackend } from "../../../skills/backend";
 import { TurnSkillSandboxAssets } from "../../../skills/sandbox-assets";
 import { createPreparedThreadTurn } from "../../../../test/prepared-turn";
+import { createBrowserTurn } from "../../../../test/browser-turn";
 import {
   UNATTENDED_FILESYSTEM_PERMISSIONS,
   applyUnattendedToolPolicy,
@@ -127,6 +128,7 @@ async function assemble(unattended: boolean) {
     sandboxRuntime: null,
     runtimePrompt: "runtime",
     model: {} as never,
+    browserTurn: createBrowserTurn(),
   });
   return created.at(-1)!;
 }
@@ -301,6 +303,7 @@ test("the runtime prompt of an unattended turn ends with the scheduled-run block
     prepared: createPreparedThreadTurn(),
     toolCollection: collection,
     sandboxRuntime: null,
+    browserTurn: createBrowserTurn(),
   });
   assert.equal(attended.runtimePrompt.includes("<scheduled_run>"), false);
 
@@ -332,6 +335,7 @@ test("the runtime prompt of an unattended turn ends with the scheduled-run block
     prepared: createPreparedThreadTurn({ unattended: true }),
     toolCollection: restricted,
     sandboxRuntime: null,
+    browserTurn: createBrowserTurn(),
   });
   assert.ok(unattended.runtimePrompt.trimEnd().endsWith("</scheduled_run>"));
   assert.ok(unattended.runtimePrompt.includes("mcp__docs__search"));

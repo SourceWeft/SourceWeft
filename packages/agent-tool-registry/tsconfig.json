@@ -71,7 +71,8 @@
         "../builtin-tool-web-search/src/index.ts"
       ],
       "@sourceweft/builtin-vfs": ["../builtin-vfs/src/index.ts"],
-      "@sourceweft/contracts": ["../contracts/src/index.ts"]
+      "@sourceweft/contracts": ["../contracts/src/index.ts"],
+      "@sourceweft/on-screen-context": ["../on-screen-context/src/index.ts"]
     },
     "jsx": "react-jsx"
   },

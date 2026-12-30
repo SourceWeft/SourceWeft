@@ -41,7 +41,19 @@ import {
   browserPersistentWriteToolNames,
   markBrowserUsed,
   resolveBrowserTurn,
+  type BrowserTurn,
 } from "../../../browser/turn";
+import {
+  CURRENT_PAGE_TOOL_WANTS,
+  markPageReadBeforeResume,
+  pageReadEligibility,
+  type PageReadEligibility,
+} from "../../../on-screen-context/eligibility";
+import { createReadCurrentPageTool } from "../../../on-screen-context/tool";
+import {
+  READ_CURRENT_PAGE_TOOL_NAME,
+  type OnScreenSidePanel,
+} from "@sourceweft/contracts/on-screen";
 import type { BaseLanguageModel } from "@langchain/core/language_models/base";
 import type { StructuredToolInterface } from "@langchain/core/tools";
 import type { TraceContext } from "../../../llm-observability";
@@ -178,6 +190,107 @@ export function unavailableMcpInstallsForTurn(
 
 function turnToolsReplacedByOrigin(prepared: PreparedThreadTurn) {
   return originTurnProviderFor(prepared)?.replaceTools === true;
+}
+
+/**
+ * This turn's browser facts (Issue #810), resolved once and shared by the
+ * prompt and the tool assembly. On a resumed run that just read the page
+ * beside the side panel, the chat is first marked as having used a browser, so
+ * the outward-send gate applies to this very turn (Issue #793, design 5.5).
+ */
+export async function resolveBrowserTurnForPreparedTurn(
+  prepared: PreparedThreadTurn,
+): Promise<BrowserTurn> {
+  await markPageReadBeforeResume({
+    workspaceId: prepared.workspace.id,
+    threadId: prepared.thread.id,
+    resume: prepared.toolApprovalResume,
+  });
+  return resolveBrowserTurn({
+    userId: prepared.userId,
+    thread: prepared.thread,
+    unattended: prepared.unattended === true,
+    replaceTools: turnToolsReplacedByOrigin(prepared),
+  });
+}
+
+function chatProfileSupportsImageInput(prepared: PreparedThreadTurn): boolean {
+  return (
+    (prepared.chatProfile.configJson as Record<string, unknown> | null)
+      ?.supportsImageInput === true
+  );
+}
+
+/** The tool survives the same filters every bound tool goes through. */
+function currentPageToolPassesTurnFilters(prepared: PreparedThreadTurn) {
+  const probe = [{ name: READ_CURRENT_PAGE_TOOL_NAME }];
+  return (
+    filterToolsForPersona(
+      prepared.persona ?? null,
+      filterCommandPolicyTools(prepared, filterAllowedTools(prepared, probe)),
+    ).length === 1
+  );
+}
+
+/**
+ * Whether `read_current_page` is actually bound this turn, and what it may ask
+ * for. The prompt and the tool assembly both ask this, so the prompt never
+ * offers a tool the model does not have.
+ *
+ * A resume binds what the paused generation recorded (its assistant message,
+ * `currentPageRead`): the paused call must find its tool again, asking for the
+ * same kinds, even if the model changed since. It is still bound only while the
+ * chat qualifies now: a chat shared or made visible during the pause does not
+ * get the page read.
+ */
+export function currentPageReadForTurn(
+  prepared: PreparedThreadTurn,
+  browserTurn: BrowserTurn,
+): PageReadEligibility {
+  const NOT_BOUND: PageReadEligibility = { bound: false, wants: [] };
+  if (!currentPageToolPassesTurnFilters(prepared)) return NOT_BOUND;
+  if (prepared.agentMode === "replay") {
+    const recorded = prepared.recordedPageRead;
+    return recorded?.bound && browserTurn.eligible && recorded.wants.length > 0
+      ? { bound: true, wants: [...recorded.wants] }
+      : NOT_BOUND;
+  }
+  const eligibility = pageReadEligibility({
+    onScreen: prepared.onScreen ?? null,
+    privateAttendedTopLevel: browserTurn.eligible,
+    supportsImageInput: chatProfileSupportsImageInput(prepared),
+  });
+  const wants = eligibility.wants.filter((want) =>
+    CURRENT_PAGE_TOOL_WANTS.has(want),
+  );
+  return eligibility.bound && wants.length > 0
+    ? { bound: true, wants }
+    : NOT_BOUND;
+}
+
+/**
+ * `read_current_page` for the main agent, or nothing. `root_only` in the
+ * registry keeps it off every sub-agent. Records the binding on the turn, for
+ * the finalizer to store on the assistant message.
+ */
+export function currentPageReadToolsForTurn(
+  prepared: PreparedThreadTurn,
+  browserTurn: BrowserTurn,
+) {
+  const binding = currentPageReadForTurn(prepared, browserTurn);
+  prepared.pageReadBinding = binding;
+  if (!binding.bound) return [];
+  return [
+    createReadCurrentPageTool({
+      owner: {
+        workspaceId: prepared.workspace.id,
+        threadId: prepared.thread.id,
+        userId: prepared.userId,
+      },
+      wants: binding.wants,
+      markUsed: () => markBrowserUsed(prepared.thread.id),
+    }),
+  ];
 }
 
 /**
@@ -622,6 +735,9 @@ export interface RuntimePromptContextInput {
   prepared: PreparedThreadTurn;
   toolCollection: ToolCollection;
   sandboxRuntime: AgentSandboxRuntimeForTurn | null;
+  /** This turn's browser facts, resolved once per turn by the caller with
+   * {@link resolveBrowserTurnForPreparedTurn} and shared with the assembly. */
+  browserTurn: BrowserTurn;
 }
 
 export interface RuntimePromptContext {
@@ -637,12 +753,18 @@ export interface RuntimePromptContext {
  * otherwise the tools' own full listing is read. A source in neither is
  * described without a path.
  */
-async function onScreenPromptInputForTurn(input: {
-  prepared: PreparedThreadTurn;
-  replaceTools: boolean;
-  visibleSources: VirtualFsSource[];
-  selectedSourcesOmitted: number;
-}): Promise<OnScreenPromptInput | null> {
+export async function onScreenPromptInputForTurn(
+  input: {
+    prepared: PreparedThreadTurn;
+    browserTurn: BrowserTurn;
+    visibleSources: VirtualFsSource[];
+    selectedSourcesOmitted: number;
+  },
+  // The on-screen evaluation (`scripts/eval-on-screen.ts`) lists fake sources.
+  deps: { listVirtualFsSources: typeof listVirtualFsSources } = {
+    listVirtualFsSources,
+  },
+): Promise<OnScreenPromptInput | null> {
   const { prepared } = input;
   if (!prepared.onScreen) return null;
   const { viewing, sidePanel } = prepared.onScreen;
@@ -656,17 +778,19 @@ async function onScreenPromptInputForTurn(input: {
     const listed =
       isSelected && input.selectedSourcesOmitted === 0
         ? input.visibleSources
-        : await listVirtualFsSources({
-            teamId: prepared.workspace.organizationId,
-            workspaceId: prepared.workspace.id,
-            sourceIds: prepared.sourceIds,
-          }).catch((error) => {
-            logger.warn("Failed to find the open source's path", {
-              kind: viewing.context.kind,
-              errorName: error instanceof Error ? error.name : typeof error,
+        : await deps
+            .listVirtualFsSources({
+              teamId: prepared.workspace.organizationId,
+              workspaceId: prepared.workspace.id,
+              sourceIds: prepared.sourceIds,
+            })
+            .catch((error) => {
+              logger.warn("Failed to find the open source's path", {
+                kind: viewing.context.kind,
+                errorName: error instanceof Error ? error.name : typeof error,
+              });
+              return [] as VirtualFsSource[];
             });
-            return [] as VirtualFsSource[];
-          });
     const source = listed.find((item) => item.sourceId === viewing.sourceId);
     path = source?.filePath ?? source?.readmePath ?? undefined;
   }
@@ -679,27 +803,34 @@ async function onScreenPromptInputForTurn(input: {
           ...(outsideSelection ? { outsideSelection } : {}),
         }
       : null,
-    // No page-reading tool exists yet.
     sidePanel: sidePanel
-      ? {
-          canRead: sidePanel.canRead,
-          toolBound: false,
-          browser: await browserForSidePanel(prepared, input.replaceTools),
-        }
+      ? sidePanelPromptContext(prepared, input.browserTurn, sidePanel)
       : null,
   };
 }
 
-async function browserForSidePanel(
+function sidePanelPromptContext(
   prepared: PreparedThreadTurn,
-  replaceTools: boolean,
-): Promise<OnScreenSidePanelContext["browser"]> {
-  const { boundDeviceId, eligible } = await resolveBrowserTurn({
-    userId: prepared.userId,
-    thread: prepared.thread,
-    unattended: prepared.unattended === true,
-    replaceTools,
-  });
+  browserTurn: BrowserTurn,
+  sidePanel: OnScreenSidePanel,
+): OnScreenSidePanelContext {
+  const pageRead = currentPageReadForTurn(prepared, browserTurn);
+  // Already one line and at most 200 characters (`onScreenSchema`); the
+  // prompt names it only while the tool is bound (design 5.8).
+  const pageTitle = sidePanel.page?.title;
+  return {
+    // What the bound tool may ask for, never more than the model has.
+    canRead: pageRead.wants,
+    toolBound: pageRead.bound,
+    browser: browserForSidePanel(browserTurn),
+    ...(pageTitle ? { pageTitle } : {}),
+  };
+}
+
+function browserForSidePanel({
+  boundDeviceId,
+  eligible,
+}: BrowserTurn): OnScreenSidePanelContext["browser"] {
   if (boundDeviceId !== null) return "selected";
   return eligible ? "available" : "unavailable";
 }
@@ -828,7 +959,7 @@ export async function buildRuntimePromptContext(
     userMemories,
     onScreen: await onScreenPromptInputForTurn({
       prepared,
-      replaceTools,
+      browserTurn: input.browserTurn,
       visibleSources,
       selectedSourcesOmitted,
     }),
@@ -898,6 +1029,9 @@ export interface ThreadAgentAssemblyInput {
   abortSignal?: AbortSignal;
   /** Reads the turn's billing scope so the credit-cap middleware can check it. */
   getBillingScope?: () => BillingScope | undefined;
+  /** This turn's browser facts, resolved once per turn by the caller with
+   * {@link resolveBrowserTurnForPreparedTurn} and shared with the assembly. */
+  browserTurn: BrowserTurn;
 }
 
 export interface ThreadAgentAssembly {
@@ -1387,15 +1521,8 @@ export async function buildThreadAgentAssembly(
   // them off every sub-agent. `isBrowserTurn` is wider than `boundDeviceId`: it
   // also fires when the chat has used a browser before, which gates the outward
   // tools even on a scheduled or shared follow-up.
-  const browserTurn = await resolveBrowserTurn({
-    userId: prepared.userId,
-    thread: prepared.thread,
-    unattended: prepared.unattended === true,
-    replaceTools: turnToolsReplacedByOrigin(prepared),
-  });
-  const browserSupportsImageInput =
-    (prepared.chatProfile.configJson as Record<string, unknown> | null)
-      ?.supportsImageInput === true;
+  const { browserTurn } = input;
+  const browserSupportsImageInput = chatProfileSupportsImageInput(prepared);
   const browserTools = browserTurn.boundDeviceId
     ? createBrowserAgentTools({
         deviceId: browserTurn.boundDeviceId,
@@ -1419,6 +1546,7 @@ export async function buildThreadAgentAssembly(
       ...filterAllowedTools(prepared, skillTools),
       ...filterAllowedTools(prepared, memoryTools),
       ...filterAllowedTools(prepared, browserTools),
+      ...currentPageReadToolsForTurn(prepared, browserTurn),
       ...connectorActionTools,
       ...mcpTools,
       ...(sandboxRuntime?.tools ?? []),
@@ -1686,6 +1814,10 @@ export async function buildThreadAgentAssembly(
     // Browser page text stays in the model's own view only while a browser is
     // bound this turn; an ineligible/unbound turn scrubs it (Issue #810, C1).
     browserBound: browserTurn.boundDeviceId !== null,
+    // Text read from the page beside the side panel stays in the model's view
+    // for the creator's own attended, private, top-level chat — also on a
+    // later turn from the web app — and is scrubbed anywhere else (#793).
+    currentPageVisible: browserTurn.eligible,
     // A replace-tools turn's provider prompt is its whole instruction set:
     // no to-do list and no chat base prompt (evidence, citations, files).
     ...(replaceTools ? { todoList: false, chatBasePrompt: false } : {}),

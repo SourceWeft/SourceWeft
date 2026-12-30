@@ -233,6 +233,16 @@ test("a parked askUser question reports as waiting despite a completed run", () 
   );
 });
 
+test("a turn paused for the page beside the panel reports as waiting", () => {
+  assert.equal(
+    assistantStatus({
+      finishReason: "current_page_requested",
+      threadRun: { id: "run-1", status: "completed" },
+    }),
+    "waiting_for_approval",
+  );
+});
+
 function runningCommandVersion(
   overrides: Partial<MessageVersion>,
 ): MessageVersion {

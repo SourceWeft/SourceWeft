@@ -1,4 +1,7 @@
-import { USER_QUESTION_FINISH_REASON } from "@sourceweft/contracts";
+import {
+  CURRENT_PAGE_FINISH_REASON,
+  USER_QUESTION_FINISH_REASON,
+} from "@sourceweft/contracts";
 import { buildAssistantActivityItems } from "./assistant-activity-items";
 import { settleEndedRunVersion } from "./settle-ended-run";
 import {
@@ -140,7 +143,10 @@ function resolveAssistantStatus(input: {
   ) {
     return "running";
   }
-  if (version.finishReason === USER_QUESTION_FINISH_REASON) {
+  if (
+    version.finishReason === USER_QUESTION_FINISH_REASON ||
+    version.finishReason === CURRENT_PAGE_FINISH_REASON
+  ) {
     // Parked on an askUser question. Deliberately NOT the approval reason: an
     // approval parks its RUN in `waiting_for_approval`, which the branch above
     // already catches, and once the person answers, that run is completed while
@@ -148,7 +154,7 @@ function resolveAssistantStatus(input: {
     // treating that as paused would leave the composer locked for good. A
     // question's run is recorded `completed` the moment it parks (its answer
     // opens a new run and never writes back), so the reason is the only signal
-    // it has.
+    // it has. A read of the page beside the panel parks the same way.
     return "waiting_for_approval";
   }
   if (version.threadRun?.status === "completed" || version.finishReason) {

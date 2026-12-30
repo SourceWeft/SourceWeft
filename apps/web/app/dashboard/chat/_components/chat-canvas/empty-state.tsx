@@ -6,6 +6,7 @@ import {
 } from "@sourceweft/ui-web/components/ai-elements/conversation";
 import type { PromptInputMentionSourceLoader } from "@sourceweft/ui-web/components/ai-elements/prompt-input";
 import type { FileUIPart } from "ai";
+import { usePageReadKinds } from "../../../../../lib/on-screen";
 import { useChatHubContext } from "../chat-hub-context";
 import type { SourceItem } from "../source-types";
 import { Composer } from "./composer";
@@ -112,6 +113,7 @@ export function EmptyState({
 }) {
   const t = useTranslations("dashboardChatCanvas");
   const hub = useChatHubContext();
+  const canRead = usePageReadKinds();
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <Conversation className="h-full min-h-0 flex-1 overflow-hidden">
@@ -123,6 +125,7 @@ export function EmptyState({
               </div>
               <StarterSuggestions
                 addSourceDisabled={!workspaceId || !hub}
+                canRead={canRead}
                 hasSelectedSources={selectedSources.length > 0}
                 onAddSource={() => hub?.openAddSource()}
                 onSelect={(content) => onSendMessage({ content })}

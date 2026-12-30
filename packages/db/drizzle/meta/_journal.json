@@ -673,6 +673,13 @@
       "when": 1797096225690,
       "tag": "0095_wild_tusk",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797530167598,
+      "tag": "0096_apple_in_app_purchase",
+      "breakpoints": true
     }
   ]
 }

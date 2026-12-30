@@ -28,6 +28,7 @@ import { videoPresentationAgentToolDefs } from "@sourceweft/builtin-tool-video-p
 import { pptDeckAgentToolDefs } from "@sourceweft/builtin-skill-ppt-deck/agent-tool-defs";
 import { tableAgentToolDefs } from "@sourceweft/builtin-tool-table/agent-tool-defs";
 import { studyAgentToolDefs } from "@sourceweft/builtin-tool-study/agent-tool-defs";
+import { onScreenContextAgentToolDefs } from "@sourceweft/on-screen-context/agent-tool-defs";
 import {
   defineAgentTool,
   CHAT_READ_TOOL_NAME,
@@ -209,6 +210,11 @@ export const LOCAL_AGENT_TOOLS = [
   chatSearchAgentTool,
   chatReadAgentTool,
   ...BROWSER_AGENT_TOOLS,
+  // read_current_page (#793 PR 2): its definition lives in
+  // @sourceweft/on-screen-context (pure logic, no package manifest), but like
+  // the browser tools above it is bound per turn by the backend with no
+  // runtime instance registered here -- that binding is Task 5/6, not this one.
+  ...onScreenContextAgentToolDefs,
 ] as const;
 
 export const AGENT_TOOLS = [

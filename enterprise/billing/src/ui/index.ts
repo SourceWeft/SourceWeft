@@ -1,6 +1,8 @@
 "use client";
 export { BillingUiProvider } from "./context";
 export { BillingPanel } from "./billing-panel";
+export { AppleDeletionNotice } from "./apple-deletion-notice";
+export { ApplePurchases } from "./apple-purchases";
 export { UsagePanel } from "./usage-panel";
 export { BillingSuccessClient } from "./billing-success-client";
 export { BillingCheckoutClient } from "./billing-checkout-client";

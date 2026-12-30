@@ -4,7 +4,9 @@ import { useBillingControls, useBillingUiHost } from "./context";
 import { Button } from "@sourceweft/ui-web/components/ui/button";
 import { cn } from "@sourceweft/ui-web/lib/utils";
 
+import { AppleSubscriptionsLink } from "./apple-subscriptions-link";
 import type { BillingInterval } from "./types";
+import { useBillingCopy } from "./use-billing-copy";
 import { useBillingPlanAction } from "./use-billing-plan-action";
 
 export function BillingPlanActionControls({
@@ -19,7 +21,17 @@ export function BillingPlanActionControls({
   showBillingPeriod?: boolean;
 }) {
   const labels = useBillingControls();
-  const { billingCheckoutEnabled } = useBillingUiHost();
+  const { appleOffer, billingCheckoutEnabled } = useBillingUiHost();
+  const { copy } = useBillingCopy();
+
+  if (action.billedByApple && !appleOffer) {
+    return (
+      <div className="space-y-1 text-sm">
+        <p className="text-muted-foreground">{copy.apple.billedByApple}</p>
+        <AppleSubscriptionsLink />
+      </div>
+    );
+  }
 
   if (!billingCheckoutEnabled) {
     return null;

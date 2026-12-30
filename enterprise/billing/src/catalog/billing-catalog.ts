@@ -18,29 +18,58 @@ const paidPlanShape = {
     .optional(),
 };
 
+const applePlanShape = {
+  appleProductId: z
+    .strictObject({ monthly: productId, yearly: productId })
+    .optional(),
+};
+
 const topup = z.strictObject({
   units: z.number().int().positive(),
   priceCents: cents,
   creemProductId: productId.optional(),
 });
 
-export const billingCatalogSchema = z.strictObject({
-  version: z.literal(1),
-  currency: z.literal("usd"),
-  credits: z.strictObject({
-    unitUsd: z.number().positive(),
-    markupRate: z.number().nonnegative(),
-  }),
-  plans: z.strictObject({
-    free: z.strictObject({ credits: count, pages: count }),
-    pro: z.strictObject(paidPlanShape),
-    team: z.strictObject({
-      ...paidPlanShape,
-      minSeats: z.number().int().min(1),
+export const billingCatalogSchema = z
+  .strictObject({
+    version: z.literal(1),
+    currency: z.literal("usd"),
+    credits: z.strictObject({
+      unitUsd: z.number().positive(),
+      markupRate: z.number().nonnegative(),
     }),
-  }),
-  topups: z.strictObject({ credit: topup, page: topup }),
-});
+    plans: z.strictObject({
+      free: z.strictObject({ credits: count, pages: count }),
+      pro: z.strictObject({ ...paidPlanShape, ...applePlanShape }),
+      team: z.strictObject({
+        ...paidPlanShape,
+        minSeats: z.number().int().min(1),
+      }),
+    }),
+    topups: z.strictObject({ credit: topup, page: topup }),
+    // Present = Pro is also sold with Apple In-App Purchase.
+    apple: z
+      .strictObject({
+        bundleId: z.string().trim().min(1),
+        appAppleId: z.number().int().positive(),
+      })
+      .optional(),
+  })
+  .superRefine((catalog, context) => {
+    const products = catalog.plans.pro.appleProductId;
+    if (Boolean(catalog.apple) !== Boolean(products))
+      context.addIssue({
+        code: "custom",
+        path: catalog.apple ? ["plans", "pro", "appleProductId"] : ["apple"],
+        message: "apple and plans.pro.appleProductId must be set together",
+      });
+    if (products && products.monthly === products.yearly)
+      context.addIssue({
+        code: "custom",
+        path: ["plans", "pro", "appleProductId"],
+        message: "monthly and yearly must be different products",
+      });
+  });
 
 export type BillingCatalog = z.infer<typeof billingCatalogSchema>;
 

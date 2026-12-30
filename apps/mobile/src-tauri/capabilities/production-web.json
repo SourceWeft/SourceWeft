@@ -10,6 +10,7 @@
   "permissions": [
     "core:default",
     "apple-sign-in:default",
+    "store-purchases:default",
     "google-auth:default",
     "allow-mobile-info",
     "allow-open-external-url",

@@ -467,3 +467,26 @@ test("finalized MCP calls retain explicit display metadata and the execution ali
     mcpDisplay,
   );
 });
+
+test("the assistant message records what this generation had on screen and whether it could read the page", () => {
+  const onScreenRequest = {
+    viewing: { kind: "artifact" as const, id: "artifact-1" },
+    sidePanel: { version: 1 as const, canRead: ["text" as const] },
+  };
+  assert.deepEqual(
+    testExports.onScreenAssistantMetadata({
+      onScreenRequest,
+      pageReadBinding: { bound: true, wants: ["text"] },
+    } as never),
+    {
+      onScreen: onScreenRequest,
+      currentPageRead: { bound: true, wants: ["text"] },
+    },
+  );
+  // Nothing on screen: the keys are cleared, so a continuation that no
+  // longer has them does not keep an older generation's.
+  assert.deepEqual(testExports.onScreenAssistantMetadata({} as never), {
+    onScreen: undefined,
+    currentPageRead: { bound: false, wants: [] },
+  });
+});

@@ -7,6 +7,7 @@ import {
 import { findMcpActionRun, updateMcpActionRun } from "../../mcp/repository";
 import { agentSandboxService } from "../agent/sandbox-service/service";
 import { endBrowserRunForThread } from "../../browser/turn";
+import { deleteCaptures } from "../../on-screen-context/captures";
 import { logger } from "../../../shared/logger";
 import {
   findChatThreadRunById,
@@ -57,6 +58,19 @@ async function endBrowserRunForTerminalRun(
 ) {
   await endBrowserRunForThread(run.threadId).catch((error: unknown) => {
     logger.warn("Failed to end browser run at terminal recovery state", {
+      runId: run.id,
+      threadId: run.threadId,
+      reason,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+  // Pages uploaded for a page read of this run go with it, as at the end of
+  // a run the worker finishes (#793).
+  await deleteCaptures({
+    workspaceId: run.workspaceId,
+    threadId: run.threadId,
+  }).catch((error: unknown) => {
+    logger.warn("Failed to delete page captures at terminal recovery state", {
       runId: run.id,
       threadId: run.threadId,
       reason,

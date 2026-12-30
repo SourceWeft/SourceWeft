@@ -165,6 +165,8 @@ import type {
   ListChildThreadsResponse,
   StartThreadTurnRequest,
   StartThreadTurnResponse,
+  CurrentPageCaptureUpload,
+  CurrentPageCaptureUploadResponse,
   EndThreadQuestionsRequest,
   EndThreadQuestionsResponse,
   StreamThreadMode,
@@ -1048,6 +1050,21 @@ export class ContentClient {
   ) {
     return this.http.post<EndThreadQuestionsResponse>(
       `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/questions/end`,
+      input,
+    );
+  }
+
+  /**
+   * Store what the side panel read for a waiting `read_current_page` call
+   * (#793). The resume that follows carries only the returned id.
+   */
+  uploadOnScreenCapture(
+    workspaceId: string,
+    threadId: string,
+    input: CurrentPageCaptureUpload,
+  ) {
+    return this.http.post<CurrentPageCaptureUploadResponse>(
+      `/v1/workspaces/${encode(workspaceId)}/threads/${encode(threadId)}/on-screen-captures`,
       input,
     );
   }

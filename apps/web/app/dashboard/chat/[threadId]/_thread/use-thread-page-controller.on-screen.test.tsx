@@ -4,7 +4,13 @@ import { act, createElement } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { streamThreadRequestSchema } from "@sourceweft/contracts/stream";
 import { flush, mountWithIntl, unmountAll } from "@/test/react";
-import { setPageReadKinds } from "../../../../../lib/on-screen";
+import {
+  pinForRun,
+  resetPageReadStateForTests,
+  runsSentHere,
+  setPageReadHost,
+  setPageReadKinds,
+} from "../../../../../lib/on-screen";
 import type { CitationRecord } from "../../_components/chat-canvas";
 import { ChatHubProvider } from "../../_components/chat-hub-context";
 import { minimalSourceItem } from "../../_components/source-types";
@@ -215,7 +221,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   vi.unstubAllGlobals();
-  setPageReadKinds(null);
+  resetPageReadStateForTests();
   setAncestors(undefined);
 });
 
@@ -468,4 +474,62 @@ test("an edit carries both parts, a refresh the side panel, a resume neither", a
     ["refresh", { sidePanel }],
     ["resume", undefined],
   ]);
+});
+
+test("a message pins the page when send is pressed, a queued one too", async () => {
+  setAncestors(["chrome-extension://abcdefghijklmnopabcdefghijklmnop"]);
+  setPageReadKinds(["text"]);
+  const pins: string[] = [];
+  setPageReadHost({ pin: (pinId) => pins.push(pinId), read: () => {} });
+  holdRuns = true;
+  await mountPage();
+  let first: Promise<void> | undefined;
+  await act(async () => {
+    first = controller.handleSendMessage({ content: "first" });
+  });
+  await send("queued");
+  // Both pinned on pressing, before the queued one goes out.
+  expect(pins).toHaveLength(2);
+  expect(requests).toHaveLength(1);
+
+  await act(async () => finishRuns.shift()?.());
+  await act(async () => first);
+  await vi.waitFor(async () => {
+    await flush();
+    expect(requests).toHaveLength(2);
+  });
+  await act(async () => finishRuns.shift()?.());
+
+  const keys = requests.map(({ idempotencyKey }) => String(idempotencyKey));
+  expect(keys.map((key) => pinForRun(key))).toEqual(pins);
+  expect([...runsSentHere()]).toEqual(keys);
+});
+
+test("a resume the server refuses reports back to whoever asked for it", async () => {
+  await mountPage();
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(
+        // The API's error body: { code, message } at the top level.
+        JSON.stringify({ code: "USER_QUESTION_ENDED", message: "ended" }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+  );
+  const onFailed = vi.fn();
+  await act(async () =>
+    controller.handleResumeToolConfirmation({
+      approvalThreadRunId: "run-1",
+      assistantMessageId: "answer-1",
+      resolvedConfirmationIds: ["page:int-1:call-1"],
+      toolApprovalResume: {
+        decisions: [],
+        currentPage: { status: "declined", interruptId: "int-1" },
+      },
+      onFailed,
+    }),
+  );
+  expect(onFailed).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ code: "USER_QUESTION_ENDED" }),
+  );
 });

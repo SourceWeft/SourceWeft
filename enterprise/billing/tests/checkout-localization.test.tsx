@@ -784,6 +784,16 @@ const CAPITALIZED_ENGLISH_ALLOWLIST: Array<{
       "formatFeatureName's fallback for an empty beautified feature name — a raw-enum beautifier, same out-of-scope category F2/F3 established for feature names like cycleSource ('Provider Subscription'); not a catalogue-backed UI string.",
   },
   {
+    file: "apple-billing-panel.tsx",
+    line: 'if (code === "SUBSCRIPTION_ALREADY_ACTIVE") onChanged();',
+    reason: "an API error code that is compared, never shown.",
+  },
+  {
+    file: "apple-billing-panel.tsx",
+    line: 'case "SUBSCRIPTION_ALREADY_ACTIVE":',
+    reason: "an API error code that is compared, never shown.",
+  },
+  {
     file: "context.tsx",
     line: 'if (!value) throw new Error("Billing UI requires an explicit host provider");',
     reason:

@@ -344,5 +344,47 @@
     "pagesLeft": "剩余页面",
     "cycleEnds": "周期结束",
     "unavailable": "不可用"
+  },
+  "apple": {
+    "creditsPerMonth": "每月 {count} 积分",
+    "pagesPerMonth": "每月 {count} 页",
+    "perMonth": "/ 月",
+    "perYear": "/ 年",
+    "loadingPrices": "正在从 App Store 获取价格…",
+    "storeUnavailable": "App Store 暂时不可用。",
+    "tryAgain": "重试",
+    "subscribe": "订阅",
+    "purchasing": "正在打开 App Store…",
+    "renewalTerms": "订阅会自动续订，直到你取消。确认购买时从你的 Apple 账户扣款，之后在每个新周期开始前 24 小时内扣款。如需取消，请在当前周期结束至少 24 小时前，到 App Store 账户设置中操作。",
+    "restore": "恢复购买",
+    "restoring": "正在恢复…",
+    "terms": "服务条款",
+    "privacy": "隐私政策",
+    "manage": "管理订阅",
+    "renewsOn": "将于 {date} 续订",
+    "endsOn": "将于 {date} 到期",
+    "billingRetry": "Apple 未能为你的套餐续订。请检查 Apple 账户的付款方式。",
+    "boughtElsewhere": "此套餐不是在 App Store 购买的。",
+    "personalAccountOnly": "专业版是个人账户的套餐。请在上方切换到个人账户后订阅。",
+    "billedByApple": "由 Apple 收费",
+    "deletionNotice": "你的专业版在 App Store 付费。删除账户不会取消这项订阅，在你取消之前 Apple 会继续扣款。",
+    "notices": {
+      "active": "专业版已生效。",
+      "confirming": "正在向 Apple 确认你的购买，不需要再次付款。",
+      "askToBuy": "请求已发送。获得批准后，专业版会自动生效。",
+      "scheduled": "已收到付款。新周期开始时，专业版会在此账户生效。",
+      "conflict": "此账户已有其他付费套餐，因此你的 App Store 订阅没有生效。你可以在 App Store 账户设置中取消它，或联系 support@sourceweft.com。",
+      "otherAccount": "这项 App Store 订阅属于另一个 SourceWeft 账户。请登录那个账户使用。",
+      "rejected": "无法验证这笔购买。请联系 support@sourceweft.com。",
+      "inactive": "这项 App Store 订阅未生效。",
+      "nothingToRestore": "没有找到你的 Apple 账户名下有效的专业版订阅。"
+    },
+    "errors": {
+      "alreadyPaid": "此账户已有付费套餐。",
+      "notAllowed": "此设备不允许购买。",
+      "network": "无法连接 App Store。请检查网络后重试。",
+      "failed": "App Store 请求失败，请重试。",
+      "manage": "无法打开你的 App Store 订阅。"
+    }
   }
 }

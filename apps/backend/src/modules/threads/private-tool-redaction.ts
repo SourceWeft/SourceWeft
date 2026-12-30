@@ -10,6 +10,10 @@ import {
 } from "@sourceweft/contracts/browser";
 import { CHAT_HISTORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/chat-history";
 import { MEMORY_TOOL_RESULT_TYPE } from "@sourceweft/contracts/memory";
+import {
+  CURRENT_PAGE_RESULT_TYPE,
+  READ_CURRENT_PAGE_TOOL_NAME,
+} from "@sourceweft/contracts/on-screen";
 import { toObjectRecord } from "../../shared/records";
 
 /**
@@ -23,7 +27,10 @@ import { toObjectRecord } from "../../shared/records";
  *   chats (titles, snippets, whole messages);
  * - the `browser_*` tools return text and screenshots from pages opened in the
  *   person's own browser (the page body, its URL and title) — content that is
- *   theirs alone, the same way (Issue #810).
+ *   theirs alone, the same way (Issue #810);
+ * - `read_current_page` returns the page beside the extension's side panel
+ *   (its text, title and URL, or a screenshot) — the same kind of content,
+ *   read from the same browser (Issue #793).
  *
  * The owner sees it in their own transcript, but a thread can later be made
  * visible to the workspace, and from that point every read path that can serve
@@ -55,6 +62,11 @@ export const BROWSER_TOOL_NAMES: ReadonlySet<string> = new Set(
   BROWSER_TOOL_NAME_LIST,
 );
 
+/** The tool that reads the page beside the side panel (Issue #793). */
+export const CURRENT_PAGE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  READ_CURRENT_PAGE_TOOL_NAME,
+]);
+
 /** Private tool name → the neutral result type its card recognizes. */
 const PRIVATE_TOOL_RESULT_TYPE: ReadonlyMap<string, string> = new Map([
   [MEMORY_SAVE_TOOL_NAME, MEMORY_TOOL_RESULT_TYPE],
@@ -64,6 +76,7 @@ const PRIVATE_TOOL_RESULT_TYPE: ReadonlyMap<string, string> = new Map([
   ...BROWSER_TOOL_NAME_LIST.map(
     (name) => [name, BROWSER_TOOL_RESULT_TYPE] as const,
   ),
+  [READ_CURRENT_PAGE_TOOL_NAME, CURRENT_PAGE_RESULT_TYPE],
 ]);
 
 /** Every neutral result-type marker a private tool stamps on its result. */
@@ -79,6 +92,9 @@ export const CHAT_HISTORY_RESULT_MARKER = CHAT_HISTORY_TOOL_RESULT_TYPE;
 
 /** The result marker the browser tools stamp on their results. */
 export const BROWSER_RESULT_MARKER = BROWSER_TOOL_RESULT_TYPE;
+
+/** The result marker `read_current_page` stamps on its result. */
+export const CURRENT_PAGE_RESULT_MARKER = CURRENT_PAGE_RESULT_TYPE;
 
 export function isPrivateToolName(tool: unknown): boolean {
   return typeof tool === "string" && PRIVATE_TOOL_RESULT_TYPE.has(tool);

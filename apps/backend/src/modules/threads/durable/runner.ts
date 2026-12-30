@@ -24,6 +24,7 @@ import { type MeterConsumeResponse } from "@sourceweft/contracts";
 import { ContentError } from "../../content/errors";
 import {
   sanitizeClientErrorMessage,
+  toBillingAdmissionContentError,
   toContentError,
 } from "../../content/model-gateway-error";
 import type {
@@ -43,6 +44,7 @@ import {
 import { ContentThreadStreamService } from "../stream/service";
 import { ContentThreadTurnService } from "../turn/service";
 import { endBrowserRunForThread } from "../../browser/turn";
+import { deleteCaptures } from "../../on-screen-context/captures";
 import {
   appendAssistantContinuationContent,
   preserveAssistantMetadataForContinuation,
@@ -242,6 +244,8 @@ function toDurableRunContentError(error: unknown) {
   }
   const budgetError = toAgentToolBudgetContentError(error);
   if (budgetError) return budgetError;
+  const creditsError = toBillingAdmissionContentError(error);
+  if (creditsError) return creditsError;
   const modelError = toContentError(error);
   if (modelError.code === "MODEL_CONFIGURATION_ERROR") return modelError;
   if (isSandboxExecuteToolCallIdRequiredError(error)) {
@@ -2824,23 +2828,44 @@ export async function processThreadChatRunJob(
     clearInterval(cancelPoll);
     stopLocalMonitor();
     await unsubscribeCancel().catch(() => {});
-    // The run is over (not merely paused for approval/askUser): tell a bound
-    // browser so it cleans up its tabs. Best-effort — a failure here must never
-    // change the run's committed outcome.
-    if (runOutcome === "ended") {
-      await endBrowserRunForThread(run.threadId).catch((error) => {
-        logger.warn("Failed to end browser run at terminal state", {
-          runId: run.id,
-          threadId: run.threadId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-    }
+    await releaseRunResources(run, runOutcome);
   }
+}
+
+/**
+ * What a run holds only while it lasts, let go once it is over (not merely
+ * paused for approval, a question, or a page read): a bound browser is told so
+ * it cleans up its tabs, and the pages uploaded for `read_current_page` are
+ * deleted (#793). Best-effort — a failure here must never change the run's
+ * committed outcome, so each is only logged.
+ */
+async function releaseRunResources(
+  run: Pick<ChatThreadRunRecord, "id" | "workspaceId" | "threadId">,
+  runOutcome: "ended" | "paused" | "skipped",
+) {
+  if (runOutcome !== "ended") return;
+  await endBrowserRunForThread(run.threadId).catch((error) => {
+    logger.warn("Failed to end browser run at terminal state", {
+      runId: run.id,
+      threadId: run.threadId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+  await deleteCaptures({
+    workspaceId: run.workspaceId,
+    threadId: run.threadId,
+  }).catch((error) => {
+    logger.warn("Failed to delete page captures at terminal state", {
+      runId: run.id,
+      threadId: run.threadId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 }
 
 export const testExports = {
   browserRunEndsOnOutcome,
+  releaseRunResources,
   createAssistantSnapshotFlushWindow,
   snapshotWithFinalizedResult,
   buildSnapshotMetadata,

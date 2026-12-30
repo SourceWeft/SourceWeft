@@ -4,7 +4,10 @@ import type { OnScreen, ToolApprovalResume } from "@sourceweft/contracts";
 import { isAgentToolDomain } from "@sourceweft/agent-tool-registry";
 import { stableJsonStringify } from "../../connectors/json-compare";
 import { ContentError } from "../../content/errors";
-import { onScreenFromMessage } from "../../on-screen-context/message";
+import {
+  onScreenFromMessage,
+  pageReadBindingFromMessage,
+} from "../../on-screen-context/message";
 import { dedupeSourceIds } from "../../sources/source-ids";
 import {
   collapseSupersededMessages,
@@ -477,7 +480,8 @@ function resolveEditBaseCheckpointFromMessages(input: {
 
 /**
  * "This" in the question still means the preview that was open when it was
- * asked; the side panel is wherever the person asks again from. Someone else
+ * asked; the side panel, page title included, is wherever the person asks
+ * again from (their own request, never the stored one). Someone else
  * refreshing a shared chat never had that preview open, so it is left out.
  */
 function refreshedOnScreen(
@@ -490,6 +494,41 @@ function refreshedOnScreen(
       ? onScreenFromMessage(userMessage.metadata)?.viewing
       : undefined;
   const sidePanel = requested?.sidePanel;
+  return viewing || sidePanel
+    ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
+    : undefined;
+}
+
+/**
+ * A resume continues one generation, so it takes the on-screen facts that
+ * generation used (its assistant message): a refresh may have come from
+ * another side panel, and the question's own copy is then stale. Messages
+ * from before that was recorded fall back to the question's. The preview and
+ * the title of the page beside the panel (design 5.8) were the sender's own,
+ * so someone else resuming the turn gets neither, and the sender gets only the
+ * title their question was sent with; the rest of the side panel stays, since
+ * the paused tool's binding depends on it.
+ */
+function resumedOnScreen(input: {
+  userMessage: { metadata?: unknown; createdBy: string | null };
+  assistantMessage: { metadata?: unknown };
+  userId: string;
+}): OnScreen | undefined {
+  const asked = onScreenFromMessage(input.userMessage.metadata);
+  const stored = onScreenFromMessage(input.assistantMessage.metadata) ?? asked;
+  if (!stored) return undefined;
+  const isSender = input.userMessage.createdBy === input.userId;
+  const viewing = isSender ? stored.viewing : undefined;
+  // Only the question's own title is known to be the sender's: a refresh may
+  // have rewritten the generation's record, and who ran it is not stored. So
+  // a title from there is kept only when it is the question's own.
+  const title = stored.sidePanel?.page?.title;
+  const keepTitle =
+    isSender && title !== undefined && title === asked?.sidePanel?.page?.title;
+  const sidePanel =
+    stored.sidePanel && !keepTitle
+      ? { version: stored.sidePanel.version, canRead: stored.sidePanel.canRead }
+      : stored.sidePanel;
   return viewing || sidePanel
     ? { ...(viewing ? { viewing } : {}), ...(sidePanel ? { sidePanel } : {}) }
     : undefined;
@@ -593,7 +632,8 @@ export async function resolveResumeThreadStreamInput(
   // End on a waiting question records it unanswered and stops the turn; a
   // late answer (another tab, a stale panel) must not revive it.
   if (
-    input.toolApprovalResume?.askUser &&
+    (input.toolApprovalResume?.askUser ||
+      input.toolApprovalResume?.currentPage) &&
     toObjectRecord(latestAssistantMessage.metadata)?.isCancelled === true
   ) {
     throw new ContentError(
@@ -656,7 +696,14 @@ export async function resolveResumeThreadStreamInput(
     command: input.command,
     invocation: input.invocation,
     timezone: input.timezone,
-    onScreen: onScreenFromMessage(latestUserMessage.metadata) ?? undefined,
+    onScreen: resumedOnScreen({
+      userMessage: latestUserMessage,
+      assistantMessage: latestAssistantMessage,
+      userId: input.userId,
+    }),
+    recordedPageRead: pageReadBindingFromMessage(
+      latestAssistantMessage.metadata,
+    ),
     idempotencyKey: input.idempotencyKey,
     llm: input.llm,
     image: input.image,

@@ -2,9 +2,9 @@
 import { disconnectLocalHostSession } from "../../../lib/local-host-session";
 import {
   useBillingAvailable,
+  useBillingTabAllowed,
   useTeamCreationAvailable,
 } from "../../../lib/billing-edition/capabilities";
-import { usePurchasesAllowed } from "../../../lib/native-host";
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
@@ -79,7 +79,7 @@ export function DashboardAccountMenu({
   const t = useTranslations("dashboardNav");
   const { isMobile } = useSidebar();
   const billingAvailable = useBillingAvailable();
-  const purchasesAllowed = usePurchasesAllowed();
+  const billingTabAllowed = useBillingTabAllowed();
   const teamCreationAvailable = useTeamCreationAvailable();
   const { isDesktop } = useDesktopSettings();
   const authState = useAuthenticate(authClient);
@@ -286,7 +286,7 @@ export function DashboardAccountMenu({
                       <LayoutGrid />
                       {t("account.usage")}
                     </DropdownMenuItem>
-                    {purchasesAllowed ? (
+                    {billingTabAllowed ? (
                       <DropdownMenuItem onClick={() => openSettings("billing")}>
                         <CreditCard />
                         {t("account.billing")}
