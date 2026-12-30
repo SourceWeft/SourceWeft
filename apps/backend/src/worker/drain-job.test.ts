@@ -12,7 +12,7 @@ function fakeJob(name: string, overrides: Partial<DrainableJob> = {}) {
     token: `token-${name}`,
     moveToWait: vi.fn(async () => 1),
     ...overrides,
-  };
+  } as DrainableJob & { moveToWait: ReturnType<typeof vi.fn> };
 }
 
 const classes: Record<string, DrainCapability> = {

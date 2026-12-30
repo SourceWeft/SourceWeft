@@ -11,7 +11,13 @@ import {
 } from "../shared/model-gateway/index";
 import { connectionOptions } from "../shared/redis-connection";
 import { buildWorkerJobFailureLog } from "./job-failure-log";
-import { drainWorkerForShutdown } from "./shutdown";
+import { createWorkerShutdown } from "./shutdown";
+import { workerDrain } from "./drain-controller";
+import {
+  drainCapabilityOf,
+  undeclaredDrainJobNames,
+} from "./job-drain-capabilities";
+import { createDrainJobRunner } from "./drain-job";
 import { startServiceHeartbeat } from "../shared/service-heartbeat";
 import {
   installWorkerProcessErrorGuards,
@@ -105,6 +111,28 @@ const skillIngestProcessors: Record<string, JobProcessor> = {
   [SKILL_REGISTRY_INGEST_JOB]: processSkillRegistryIngestJob,
 };
 
+const undeclaredJobNames = undeclaredDrainJobNames([
+  ...Object.keys(primaryProcessors),
+  ...Object.keys(skillIngestProcessors),
+]);
+if (undeclaredJobNames.length > 0) {
+  throw new Error(
+    `Jobs with no drain capability in worker/job-drain-capabilities.ts: ${undeclaredJobNames.join(", ")}`,
+  );
+}
+
+// Tracks which jobs are active so shutdown can interrupt chat turns and
+// return rerunnable jobs to the queue at the drain limit.
+const drainJobs = createDrainJobRunner({
+  capabilityOf: drainCapabilityOf,
+  onReturnFailed: (job, error) =>
+    logger.error("Job could not be returned to the queue at the drain limit", {
+      jobId: job.id ? String(job.id) : "unknown",
+      type: job.name,
+      error: error.message,
+    }),
+});
+
 // Deliverable pipelines are capability-owned: the registry discovers them
 // from capability manifests (falling back to the builtin module map inside
 // the registry). main.ts stays capability-agnostic.
@@ -125,15 +153,18 @@ async function runIsolatedJob(
   if (!processor) {
     throw new Error(`Unknown job type: ${job.name}`);
   }
-  return runWorkerJobWithIsolation(job, (active) =>
-    runMarketAiJob(active, processor),
+  return drainJobs.run(job, () =>
+    runWorkerJobWithIsolation(job, (active) =>
+      runMarketAiJob(active, processor),
+    ),
   );
 }
 
 // After an uncaught exception: stop taking jobs, give the ones in flight a
 // bounded time to finish, then exit non-zero for the supervisor to restart the
 // worker. Jobs still running at the deadline are redelivered by BullMQ's stall
-// handling, which chat runs already fence against.
+// handling, which chat runs already fence against. This is only used after an
+// uncaught exception; shutdown by signal uses the drain limit instead.
 const WORKER_RESTART_DRAIN_TIMEOUT_MS = 30_000;
 // Set once the workers exist; a worker that is going away stops reporting
 // healthy.
@@ -369,35 +400,23 @@ function closeWorkers() {
   ]);
 }
 
-// On SIGTERM/SIGINT: stop taking jobs, let chat turns end on their own for a
-// moment, then stop the rest (see drainWorkerForShutdown) and exit. Jobs still
-// running at the deadline are cut off; BullMQ's stall handling redelivers them.
-// A repeated signal is ignored rather than cutting the drain short: process
-// wrappers (npm, pnpm, tsx) relay the one signal they receive, so a single
-// stop can arrive more than once.
-let shuttingDown = false;
-async function shutdown() {
-  if (shuttingDown) {
-    return;
-  }
-  shuttingDown = true;
-  heartbeat?.stop();
-  logger.info("Worker shutting down");
-  const deadline = setTimeout(
-    () => process.exit(1),
-    WORKER_RESTART_DRAIN_TIMEOUT_MS,
-  );
-  await drainWorkerForShutdown({
-    closeWorkers,
-    interruptActiveChatRuns,
-    onInterrupted: (count) =>
-      logger.info("Stopped chat runs still running at shutdown", {
-        interruptedChatRuns: count,
-      }),
-  });
-  clearTimeout(deadline);
-  process.exit(0);
-}
+// On SIGTERM/SIGINT: stop taking jobs; jobs already running get to finish on
+// their own or run until WORKER_SHUTDOWN_DRAIN_SECONDS. At that limit, chat
+// turns are interrupted, rerunnable jobs are returned to the queue, and the
+// rest ends with the process. A repeated signal is ignored rather than
+// restarting the drain: process wrappers (npm, pnpm, tsx) relay the one
+// signal they receive, so a single stop can arrive more than once.
+const shutdown = createWorkerShutdown({
+  closeWorkers,
+  drain: workerDrain,
+  limitMs: config.workerShutdownDrainSeconds * 1000,
+  jobs: drainJobs,
+  interruptActiveChatRuns,
+  stopHeartbeat: () => heartbeat?.stop(),
+  exit: (code) => process.exit(code),
+  log: (message, fields) => logger.info(message, fields),
+  logError: (message, fields) => logger.error(message, fields),
+});
 
 process.on("SIGINT", () => {
   void shutdown();
