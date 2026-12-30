@@ -87,7 +87,7 @@ patchedDependencies:
     hash: f7af9e47c595913dc3ab69bb9a75b25da8a55169738337be4c0e46d4d1a3c8e8
     path: patches/bullmq@5.81.3.patch
   deepagents@1.16.5:
-    hash: 4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a
+    hash: a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda
     path: patches/deepagents@1.16.5.patch
   openai@7.55.0:
     hash: 509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be
@@ -153,7 +153,7 @@ importers:
         version: 1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
       '@langchain/daytona':
         specifier: 0.2.3
-        version: 0.2.3(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))
+        version: 0.2.3(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))
       '@langchain/langgraph':
         specifier: ^1.7.5
         version: 1.7.5(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.6.7)
@@ -171,7 +171,7 @@ importers:
         version: 1.8.4(@aws-sdk/credential-provider-node@3.972.79)(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)
       '@langchain/quickjs':
         specifier: 0.6.7
-        version: 0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))
+        version: 0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -357,7 +357,7 @@ importers:
         version: 10.0.1
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
@@ -1004,10 +1004,10 @@ importers:
         version: 1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
       '@langchain/quickjs':
         specifier: 0.6.7
-        version: 0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))
+        version: 0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
       langchain:
         specifier: ^1.6.7
         version: 1.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(ws@8.23.1)
@@ -1882,7 +1882,7 @@ importers:
         version: link:../contracts
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
       langchain:
         specifier: ^1.6.7
         version: 1.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(ws@8.23.1)
@@ -2064,7 +2064,7 @@ importers:
         version: link:../contracts
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
     devDependencies:
       '@sourceweft/capability-contracts':
         specifier: workspace:*
@@ -2422,7 +2422,7 @@ importers:
         version: link:../builtin-tool-sandbox
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
     devDependencies:
       '@types/node':
         specifier: ^22.20.1
@@ -2438,13 +2438,13 @@ importers:
     dependencies:
       '@langchain/daytona':
         specifier: 0.2.3
-        version: 0.2.3(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))
+        version: 0.2.3(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))
       '@sourceweft/builtin-tool-sandbox':
         specifier: workspace:*
         version: link:../builtin-tool-sandbox
       deepagents:
         specifier: 1.16.5
-        version: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+        version: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
     devDependencies:
       '@types/node':
         specifier: ^22.20.1
@@ -13513,10 +13513,10 @@ snapshots:
       - openai
       - ws
 
-  '@langchain/daytona@0.2.3(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))':
+  '@langchain/daytona@0.2.3(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))':
     dependencies:
       '@daytona/sdk': 0.202.0
-      deepagents: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+      deepagents: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -13600,14 +13600,14 @@ snapshots:
 
   '@langchain/protocol@0.0.21': {}
 
-  '@langchain/quickjs@0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d))':
+  '@langchain/quickjs@0.6.7(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d))':
     dependencies:
       '@jitl/quickjs-ng-wasmfile-release-asyncify': 0.32.0
       '@langchain/core': 1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
       '@sveltejs/acorn-typescript': 1.0.13(acorn@8.19.0)
       acorn: 8.19.0
       dedent: 1.7.2
-      deepagents: 1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d)
+      deepagents: 1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d)
       estree-walker: 3.0.3
       json-schema-to-typescript: 16.0.0
       magic-string: 1.2.0
@@ -17240,7 +17240,7 @@ snapshots:
 
   deep-is@0.1.4: {}
 
-  deepagents@1.16.5(patch_hash=4d53ebd124c69a6dee10c3778d79646aa1c3eadf3f70341dfb1d476c915d788a)(b08ff96ca2e7bb915b7009c1225c724d):
+  deepagents@1.16.5(patch_hash=a6cc3b707084a2c5cc6f29844e3fc2a968dd94bc194a087579f400c8751a2bda)(b08ff96ca2e7bb915b7009c1225c724d):
     dependencies:
       '@langchain/core': 1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1)
       '@langchain/langgraph': 1.7.5(@langchain/core@1.4.2(@opentelemetry/api@1.9.1)(@opentelemetry/exporter-trace-otlp-proto@0.220.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(openai@7.55.0(patch_hash=509537e792ef9c3dd206267d526aa65ef1cd6cbed933ac3a0c13b85b4d60e6be)(@aws-sdk/credential-provider-node@3.972.79)(@smithy/signature-v4@5.7.0)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7))(ws@8.23.1))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(zod@4.6.7)
