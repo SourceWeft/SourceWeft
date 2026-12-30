@@ -141,6 +141,16 @@ describe("numbers and dates", () => {
     expect(long.length).toBeLessThanOrEqual(50);
     expect(long.endsWith("…")).toBe(true);
   });
+
+  it.each([
+    ["  one \n two three  ", 8, "one two…"],
+    ["A🚀BC", 3, "A…"],
+    ["A𠮷BC", 3, "A…"],
+    ["A🚀BC", 4, "A🚀…"],
+    ["  A𠮷  ", 3, "A𠮷"],
+  ])("shortens %j to a UTF-16 budget of %i", (input, limit, expected) => {
+    expect(shortSeoText(input, limit)).toBe(expected);
+  });
 });
 
 describe("source attribution", () => {

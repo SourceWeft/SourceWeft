@@ -1,5 +1,7 @@
 import { SUPPORT_EMAIL } from "./skills-constants";
 
+export { shortSeoText } from "../../../../lib/seo-description";
+
 export function skillPath(slug: string) {
   return `/skills/${encodeURIComponent(slug)}`;
 }
@@ -158,14 +160,6 @@ export function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${trimFraction(bytes / 1024)} KB`;
   return `${trimFraction(bytes / (1024 * 1024))} MB`;
-}
-
-export function shortSeoText(value: string, maxLength = 180) {
-  const normalized = value.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) {
-    return normalized;
-  }
-  return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
 // --- Source attribution ----------------------------------------------------
