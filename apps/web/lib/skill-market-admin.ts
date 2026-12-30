@@ -1,5 +1,6 @@
 import type {
   AcknowledgeSkillVersionResponse,
+  AdminPage,
   CreateSkillCollectionRequest,
   ListSkillCollectionsAdminResponse,
   RegistryVersionDetail,
@@ -12,6 +13,7 @@ import type {
 import { HttpClient } from "@sourceweft/sdk";
 
 import type { AdminCollectionsView } from "./admin-collections-query";
+import type { AdminQueueView } from "./admin-queue-query";
 import { apiBaseUrl } from "./api-base-url";
 
 /**
@@ -56,20 +58,17 @@ export function reviewDecisionBody(reason?: string): { reason?: string } {
   return trimmed ? { reason: trimmed.slice(0, 1000) } : {};
 }
 
-/**
- * One page of the review queue, newest first. `cursor` is the `nextCursor` of
- * the page before; `total` counts the whole queue. Both are absent from an
- * older API, which answered with everything at once.
- */
-export function listSkillReviewQueue(cursor?: string): Promise<{
-  items: SkillReviewSubmission[];
-  nextCursor?: string | null;
-  total?: number;
-}> {
-  return http.get(
-    cursor
-      ? `${ADMIN_BASE}/submissions?cursor=${encodeURIComponent(cursor)}`
-      : `${ADMIN_BASE}/submissions`,
+function pageSearch(view: AdminQueueView) {
+  return new URLSearchParams({
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+  });
+}
+
+/** One page of the review queue, newest first. */
+export function listSkillReviewQueue(view: AdminQueueView) {
+  return http.get<AdminPage<SkillReviewSubmission>>(
+    `${ADMIN_BASE}/submissions?${pageSearch(view)}`,
   );
 }
 
@@ -90,10 +89,11 @@ export type SkillListingQueueEntry = Omit<
 
 export type { SkillCollectionAdmin, SkillListingQueueReason };
 
-export function listSkillListingQueue(): Promise<{
-  items: SkillListingQueueEntry[];
-}> {
-  return http.get(`${ADMIN_BASE}/listing-queue`);
+/** One page of the listing queue. */
+export function listSkillListingQueue(view: AdminQueueView) {
+  return http.get<AdminPage<SkillListingQueueEntry>>(
+    `${ADMIN_BASE}/listing-queue?${pageSearch(view)}`,
+  );
 }
 
 export function publishSkillSubmission(versionId: string, reason?: string) {
@@ -156,12 +156,8 @@ function collectionPath(id: string) {
 
 /** One page of the collections, by position. */
 export function listSkillCollections(view: AdminCollectionsView) {
-  const search = new URLSearchParams({
-    page: String(view.page),
-    pageSize: String(view.pageSize),
-  });
   return http.get<ListSkillCollectionsAdminResponse>(
-    `${ADMIN_BASE}/collections?${search}`,
+    `${ADMIN_BASE}/collections?${pageSearch(view)}`,
   );
 }
 

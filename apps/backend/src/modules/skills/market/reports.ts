@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   skillDefinitions,
@@ -12,6 +12,7 @@ import {
   type SkillReportStatus,
 } from "@sourceweft/db";
 import type {
+  ListSkillReportsRequest,
   ListSkillReportsResponse,
   SkillReportAction,
   SkillReportItem,
@@ -382,54 +383,37 @@ export async function notifySkillReportAdmins(input: {
 
 const REVIEW_EXCERPT_LENGTH = 280;
 
-/** `createdAt|id` of the last item, opaque to the caller. */
-export function encodeSkillReportCursor(createdAt: Date, id: string): string {
-  return Buffer.from(`${createdAt.toISOString()}|${id}`).toString("base64url");
-}
-
-export function decodeSkillReportCursor(
-  cursor: string,
-): { createdAt: Date; id: string } | null {
-  const [at, id] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
-  const createdAt = at ? new Date(at) : null;
-  if (!createdAt || Number.isNaN(createdAt.getTime()) || !id) return null;
-  return { createdAt, id };
-}
-
-/** How many reports nobody has resolved yet. */
-export async function countOpenSkillReports(): Promise<number> {
+async function countSkillReports(status: SkillReportStatus): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`count(*)::int` })
     .from(skillReports)
-    .where(eq(skillReports.status, "open"));
+    .where(eq(skillReports.status, status));
   return row?.total ?? 0;
 }
 
+/** How many reports nobody has resolved yet. */
+export function countOpenSkillReports(): Promise<number> {
+  return countSkillReports("open");
+}
+
 /**
- * Reports with one status, newest first, with what an admin needs to decide
- * on each: the skill's standing, the review it is about, who sent it, and
- * how many other reports about the same skill are still open.
+ * One page of the reports with one status, newest first and then by id, with
+ * what an admin needs to decide on each: the skill's standing, the review it
+ * is about, who sent it, and how many other reports about the same skill are
+ * still open.
  */
-export async function listSkillReports(input: {
-  status: SkillReportStatus;
-  cursor?: string;
-  limit: number;
-}): Promise<ListSkillReportsResponse> {
-  const after = input.cursor ? decodeSkillReportCursor(input.cursor) : null;
-  if (input.cursor && !after) {
-    throw new ContentError(
-      400,
-      "SKILL_REPORT_CURSOR_INVALID",
-      "Invalid cursor",
-    );
-  }
+export async function listSkillReports({
+  status,
+  page,
+  pageSize,
+}: ListSkillReportsRequest): Promise<ListSkillReportsResponse> {
   const others = sql<number>`(
     select count(*)::int from ${skillReports} as other
     where other.skill_id = ${skillReports.skillId}
       and other.status = 'open'
       and other.id <> ${skillReports.id}
   )`;
-  const rows = await db
+  const reportRows = db
     .select({
       report: skillReports,
       skill: {
@@ -450,27 +434,19 @@ export async function listSkillReports(input: {
     .from(skillReports)
     .innerJoin(skillDefinitions, eq(skillDefinitions.id, skillReports.skillId))
     .leftJoin(skillReviews, eq(skillReviews.id, skillReports.reviewId))
-    .where(
-      and(
-        eq(skillReports.status, input.status),
-        after
-          ? or(
-              lt(skillReports.createdAt, after.createdAt),
-              and(
-                eq(skillReports.createdAt, after.createdAt),
-                lt(skillReports.id, after.id),
-              ),
-            )
-          : undefined,
-      ),
-    )
+    .where(eq(skillReports.status, status))
+    // Ends on the id, so a report is on one page only.
     .orderBy(desc(skillReports.createdAt), desc(skillReports.id))
-    .limit(input.limit + 1);
-  const page = rows.slice(0, input.limit);
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const [total, rows] = await Promise.all([
+    countSkillReports(status),
+    reportRows,
+  ]);
 
   const reporterIds = [
     ...new Set(
-      page
+      rows
         .map((row) => row.report.reporterUserId)
         .filter((id): id is string => !!id),
     ),
@@ -496,7 +472,7 @@ export async function listSkillReports(input: {
     }
   }
 
-  const items = page.map(({ report, skill, review, otherOpenReports }) => {
+  const items = rows.map(({ report, skill, review, otherOpenReports }) => {
     const account = report.reporterUserId
       ? reporters.get(report.reporterUserId)
       : undefined;
@@ -531,14 +507,7 @@ export async function listSkillReports(input: {
     };
     return item;
   });
-  const last = page[page.length - 1];
-  return {
-    items,
-    nextCursor:
-      rows.length > input.limit && last
-        ? encodeSkillReportCursor(last.report.createdAt, last.report.id)
-        : null,
-  };
+  return { items, total, page, pageSize };
 }
 
 // ---------------------------------------------------------------------------

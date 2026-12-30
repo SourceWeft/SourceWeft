@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 /**
  * The list's view as kept in the address. `router.replace` commits some time
  * after it is called, so changes build on the view last asked for, or a second
- * change would undo the first. `codec` reads and writes the view; it must not
+ * change would undo the first, even one made before the next render. `codec` reads and writes the view; it must not
  * change between renders (a module constant).
  */
 export function useAdminListView<View extends { page: number }>(codec: {
@@ -47,6 +47,12 @@ export function useAdminListView<View extends { page: number }>(codec: {
     [codec, latest],
   );
 
+  // The view last asked for, current also between a change and its render.
+  const last = React.useRef(requested);
+  React.useLayoutEffect(() => {
+    last.current = requested;
+  }, [navigation, requested]);
+
   /** Whether a change is still on its way, for answers that arrive meanwhile. */
   const pending = React.useRef(false);
   React.useEffect(() => {
@@ -56,6 +62,7 @@ export function useAdminListView<View extends { page: number }>(codec: {
   const go = React.useCallback(
     (next: View) => {
       const search = codec.toSearch(next);
+      last.current = next;
       setNavigation((current) => ({
         ...current,
         // Going back to the address already shown changes nothing to wait for.
@@ -74,10 +81,10 @@ export function useAdminListView<View extends { page: number }>(codec: {
   );
   const apply = React.useCallback(
     (change: Partial<View>) => {
-      const next = codec.change(requested, change);
-      if (codec.toSearch(next) !== codec.toSearch(requested)) go(next);
+      const next = codec.change(last.current, change);
+      if (codec.toSearch(next) !== codec.toSearch(last.current)) go(next);
     },
-    [codec, requested, go],
+    [codec, go],
   );
 
   return {

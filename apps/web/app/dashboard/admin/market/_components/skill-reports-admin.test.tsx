@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   listSkillReports: vi.fn(),
@@ -8,10 +8,53 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../../../../lib/skill-reports", () => api);
 
+/** The address bar: `replace` changes it and re-renders whoever reads it. */
+const address = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const state = {
+    search: "",
+    set(search: string) {
+      state.search = search;
+      for (const listener of listeners) listener();
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+  return state;
+});
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", async () => {
+  const { useMemo, useSyncExternalStore } = await import("react");
+  return {
+    usePathname: () => "/dashboard/admin/market/reports",
+    useRouter: () => router,
+    useSearchParams: () => {
+      const search = useSyncExternalStore(
+        address.subscribe,
+        () => address.search,
+      );
+      return useMemo(() => new URLSearchParams(search), [search]);
+    },
+  };
+});
+
 import { reportActions, SkillReportsAdmin } from "./skill-reports-admin";
-import { button, mountWithIntl, typeInto, unmountAll } from "@/test/react";
+import {
+  button,
+  click as clickNode,
+  flush,
+  mountWithIntl,
+  typeInto,
+  unmountAll,
+} from "@/test/react";
 
 let container: HTMLDivElement;
+beforeEach(() => {
+  address.search = "";
+  commitAtOnce();
+});
 afterEach(async () => {
   await unmountAll();
   vi.resetAllMocks();
@@ -44,26 +87,56 @@ const report = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-async function render() {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+function page(
+  items: unknown[],
+  over: { total?: number; page?: number; pageSize?: number } = {},
+) {
+  return { items, total: items.length, page: 1, pageSize: 20, ...over };
+}
+
+/** `replace` commits at once, as it does in the other admin list tests. */
+function commitAtOnce() {
+  router.replace.mockImplementation((url: string) =>
+    address.set(url.split("?")[1] ?? ""),
+  );
+}
+
+async function render(search = "") {
+  address.search = search;
   ({ container } = await mountWithIntl(<SkillReportsAdmin />));
+  await flush(3);
 }
 
 async function click(label: string) {
-  await act(async () => {
-    button(label)!.click();
-  });
+  await clickNode(button(label));
+  await flush(3);
 }
 
+const views = () => api.listSkillReports.mock.calls.map(([view]) => view);
+const cards = () => [
+  ...container.querySelectorAll('[data-testid="skill-report-item"]'),
+];
+const pageButton = (label: string) =>
+  container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+const dismissed = report({
+  id: "rep_3",
+  status: "dismissed",
+  resolution: "Fine",
+  resolvedBy: "admin_1",
+});
+
 test("an open report shows the skill, reason, details, reporter and other open reports", async () => {
-  api.listSkillReports.mockResolvedValue({
-    items: [report()],
-    nextCursor: null,
-  });
+  api.listSkillReports.mockResolvedValue(page([report()]));
   await render();
-  expect(api.listSkillReports).toHaveBeenCalledWith({
-    status: "open",
-    limit: 25,
-  });
+  expect(views()).toEqual([{ status: "open", page: 1, pageSize: 20 }]);
   const item = container.querySelector('[data-testid="skill-report-item"]')!;
   expect(item.querySelector("a")?.getAttribute("href")).toBe(
     "/dashboard/skills/gh-acme-skills-pdf",
@@ -80,8 +153,8 @@ test("an open report shows the skill, reason, details, reporter and other open r
 });
 
 test("a review report shows the excerpt and offers hiding it", async () => {
-  api.listSkillReports.mockResolvedValue({
-    items: [
+  api.listSkillReports.mockResolvedValue(
+    page([
       report({
         review: {
           id: "rev_1",
@@ -96,9 +169,8 @@ test("a review report shows the excerpt and offers hiding it", async () => {
           accountEmail: "ada@example.com",
         },
       }),
-    ],
-    nextCursor: null,
-  });
+    ]),
+  );
   await render();
   expect(
     container.querySelector('[data-testid="skill-report-review"]')?.textContent,
@@ -110,8 +182,8 @@ test("a review report shows the excerpt and offers hiding it", async () => {
 
 test("dismiss resolves at once with the note and same-target option, then reloads", async () => {
   api.listSkillReports
-    .mockResolvedValueOnce({ items: [report()], nextCursor: null })
-    .mockResolvedValueOnce({ items: [], nextCursor: null });
+    .mockResolvedValueOnce(page([report()]))
+    .mockResolvedValueOnce(page([]));
   api.resolveSkillReport.mockResolvedValue({
     reportId: "rep_1",
     status: "dismissed",
@@ -139,10 +211,7 @@ test("dismiss resolves at once with the note and same-target option, then reload
 });
 
 test("a destructive action asks first, and can be cancelled", async () => {
-  api.listSkillReports.mockResolvedValue({
-    items: [report()],
-    nextCursor: null,
-  });
+  api.listSkillReports.mockResolvedValue(page([report()]));
   api.resolveSkillReport.mockResolvedValue({
     reportId: "rep_1",
     status: "actioned",
@@ -168,10 +237,7 @@ test("a destructive action asks first, and can be cancelled", async () => {
 });
 
 test("a failed resolution stays on the report with the error", async () => {
-  api.listSkillReports.mockResolvedValue({
-    items: [report()],
-    nextCursor: null,
-  });
+  api.listSkillReports.mockResolvedValue(page([report()]));
   api.resolveSkillReport.mockRejectedValue(new Error("Skill is gone"));
   await render();
   await click("Mark handled");
@@ -181,50 +247,124 @@ test("a failed resolution stays on the report with the error", async () => {
   expect(api.listSkillReports).toHaveBeenCalledTimes(1);
 });
 
-test("the status filter reloads, and load more appends the next page", async () => {
-  api.listSkillReports
-    .mockResolvedValueOnce({ items: [report()], nextCursor: "c1" })
-    .mockResolvedValueOnce({
-      items: [report({ id: "rep_2", details: "Second page" })],
-      nextCursor: null,
-    })
-    .mockResolvedValueOnce({
-      items: [
-        report({
-          id: "rep_3",
-          status: "dismissed",
-          resolution: "Fine",
-          resolvedBy: "admin_1",
-        }),
-      ],
-      nextCursor: null,
-    });
-  await render();
-  await click("Load more");
-  expect(api.listSkillReports).toHaveBeenLastCalledWith({
-    status: "open",
-    cursor: "c1",
-    limit: 25,
-  });
-  expect(
-    container.querySelectorAll('[data-testid="skill-report-item"]'),
-  ).toHaveLength(2);
-  expect(button("Load more")).toBeUndefined();
+test("the page, size and status come from the address", async () => {
+  api.listSkillReports.mockResolvedValue(
+    page([dismissed], { total: 120, page: 2, pageSize: 50 }),
+  );
+  await render("page=2&size=50&status=dismissed");
 
-  await click("Dismissed");
-  expect(api.listSkillReports).toHaveBeenLastCalledWith({
-    status: "dismissed",
-    limit: 25,
-  });
+  expect(views()).toEqual([{ status: "dismissed", page: 2, pageSize: 50 }]);
+  expect(button("Dismissed").getAttribute("aria-pressed")).toBe("true");
+  expect(container.textContent).toContain("51–51 of 120");
   expect(container.textContent).toContain("Fine");
   // A closed report offers no actions.
   expect(button("Dismiss")).toBeUndefined();
+  expect(button("Load more")).toBeUndefined();
+});
+
+test("a status change shows loading, then that status from page 1", async () => {
+  const next = deferred<unknown>();
+  api.listSkillReports
+    .mockResolvedValueOnce(page([report()], { total: 60, page: 2 }))
+    .mockReturnValue(next.promise);
+  await render("page=2");
+
+  await click("Dismissed");
+  expect(address.search).toBe("status=dismissed");
+  expect(views().at(-1)).toEqual({
+    status: "dismissed",
+    page: 1,
+    pageSize: 20,
+  });
+  expect(cards()).toHaveLength(0);
+  expect(container.textContent).toContain("Loading…");
+
+  await act(async () => next.resolve(page([dismissed])));
+  expect(container.textContent).toContain("Fine");
+  expect(container.textContent).not.toContain("Loading…");
+});
+
+test("the old status's cards go as soon as another is asked for", async () => {
+  api.listSkillReports.mockResolvedValue(page([report()]));
+  await render();
+  router.replace.mockImplementation(() => {});
+
+  await click("Dismissed");
+
+  expect(button("Dismissed").getAttribute("aria-pressed")).toBe("true");
+  expect(cards()).toHaveLength(0);
+  expect(container.textContent).toContain("Loading…");
+});
+
+test("resolving reloads the current page; other cards keep their text", async () => {
+  const other = report({ id: "rep_2", details: "Another one" });
+  const next = deferred<unknown>();
+  api.listSkillReports
+    .mockResolvedValueOnce(page([report(), other], { total: 22, page: 2 }))
+    .mockReturnValue(next.promise);
+  api.resolveSkillReport.mockResolvedValue({ resolvedReportIds: ["rep_1"] });
+  await render("page=2");
+  const note = () => cards().at(-1)!.querySelector("textarea")!;
+  await act(async () => typeInto(note(), "Half written"));
+
+  await click("Dismiss");
+
+  expect(views()).toEqual([
+    { status: "open", page: 2, pageSize: 20 },
+    { status: "open", page: 2, pageSize: 20 },
+  ]);
+  expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+  // The resolved card cannot be resolved again while it is still shown.
+  expect(button("Dismiss", cards()[0]!).disabled).toBe(true);
+  expect(button("Dismiss", cards()[1]!).disabled).toBe(false);
+  expect(note().value).toBe("Half written");
+
+  await act(async () =>
+    next.resolve(page([{ ...other }], { total: 21, page: 2 })),
+  );
+  expect(cards()).toHaveLength(1);
+  expect(note().value).toBe("Half written");
+  expect(container.textContent).toContain("Report resolved.");
+});
+
+test("resolving the only report of page 2 moves to page 1 and keeps the notice", async () => {
+  api.listSkillReports
+    .mockResolvedValueOnce(page([report()], { total: 21, page: 2 }))
+    .mockResolvedValueOnce(page([], { total: 20, page: 2 }))
+    .mockResolvedValue(
+      page([report({ id: "rep_2", details: "First page" })], { total: 20 }),
+    );
+  api.resolveSkillReport.mockResolvedValue({ resolvedReportIds: ["rep_1"] });
+  await render("page=2");
+
+  await click("Dismiss");
+  await flush(4);
+
+  expect(address.search).toBe("");
+  expect(views().at(-1)).toEqual({ status: "open", page: 1, pageSize: 20 });
+  expect(container.textContent).toContain("First page");
+  expect(container.textContent).toContain("Report resolved.");
+});
+
+test("paging keeps the status in the address", async () => {
+  api.listSkillReports.mockResolvedValue(page([dismissed], { total: 60 }));
+  await render("status=dismissed");
+
+  await clickNode(pageButton("Next page"));
+  await flush(3);
+
+  expect(address.search).toBe("page=2&status=dismissed");
+  expect(views().at(-1)).toEqual({
+    status: "dismissed",
+    page: 2,
+    pageSize: 20,
+  });
 });
 
 test("a load failure offers a retry", async () => {
   api.listSkillReports
     .mockRejectedValueOnce(new Error("down"))
-    .mockResolvedValueOnce({ items: [], nextCursor: null });
+    .mockResolvedValueOnce(page([]));
   await render();
   expect(container.textContent).toContain("Reports could not be loaded.");
   await click("Retry");

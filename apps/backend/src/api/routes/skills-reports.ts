@@ -156,11 +156,10 @@ export function registerSkillReportRoutes(app: Hono) {
 
   app.get("/v1/skills/registry/admin/reports", async (c) => {
     await requireSkillMarketAdmin(c);
-    const limit = given(c.req.query("limit"));
     const parsed = listSkillReportsRequestSchema.safeParse({
       status: given(c.req.query("status")),
-      cursor: given(c.req.query("cursor")),
-      limit: limit === undefined ? undefined : Number(limit),
+      page: given(c.req.query("page")),
+      pageSize: given(c.req.query("pageSize")),
     });
     if (!parsed.success) {
       throw ApiError.validation(

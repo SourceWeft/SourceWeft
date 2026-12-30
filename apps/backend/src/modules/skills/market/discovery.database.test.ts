@@ -553,10 +553,19 @@ describe.skipIf(!skillDatabaseEnabled)(
           .where(eq(data.skillVersions.id, entry.versionId));
       }
 
-      const queued = async () =>
-        (await autoList.listSkillListingQueue()).filter((item) =>
-          item.slug.includes(tag),
-        );
+      // This file's entries, from every page: other suites' skills are in the
+      // queue too.
+      const queued = async () => {
+        const mine = [];
+        for (let page = 1; ; page += 1) {
+          const result = await autoList.listSkillListingQueue({
+            page,
+            pageSize: 100,
+          });
+          mine.push(...result.items.filter((item) => item.slug.includes(tag)));
+          if (result.items.length < result.pageSize) return mine;
+        }
+      };
       const entries = await queued();
       assert.deepEqual(
         entries.map((item) => [item.slug, item.reason, item.visibility]).sort(),

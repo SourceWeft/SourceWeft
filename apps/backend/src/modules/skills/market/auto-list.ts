@@ -1,6 +1,10 @@
 import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { SkillListingQueueReason } from "@sourceweft/contracts";
+import type {
+  AdminPage,
+  AdminPageQuery,
+  SkillListingQueueReason,
+} from "@sourceweft/contracts";
 import { db, skillDefinitions, skillVersions } from "@sourceweft/db";
 import { logger } from "../../../shared/logger";
 import {
@@ -132,42 +136,64 @@ export type SkillListingQueueEntry = {
  *   every author for every update; leaving it unseen would let a skill turn
  *   into something else after it was trusted. So it stays public and an admin
  *   looks: keep it (`acknowledgeSkillVersion`) or withdraw it.
+ *
+ * The queue is the first kind followed by the second, each in its own order,
+ * and a page is one slice of that: only its rows are read.
  */
-export async function listSkillListingQueue(): Promise<
-  SkillListingQueueEntry[]
-> {
+export async function listSkillListingQueue({
+  page,
+  pageSize,
+}: AdminPageQuery): Promise<AdminPage<SkillListingQueueEntry>> {
+  const counts = await countListingQueueHalves();
+  const offset = (page - 1) * pageSize;
+  // How much of the page each half holds, and where the second half starts.
+  const fromUnlisted = Math.max(
+    0,
+    Math.min(pageSize, counts.unlisted - offset),
+  );
+  const updatedOffset = Math.max(0, offset - counts.unlisted);
+  const fromUpdated = Math.max(
+    0,
+    Math.min(pageSize - fromUnlisted, counts.updated - updatedOffset),
+  );
   const [unlisted, updated] = await Promise.all([
-    listFlaggedUnlistedSkills(),
-    listEscalatedPublicSkills(),
+    fromUnlisted > 0 ? listFlaggedUnlistedSkills(fromUnlisted, offset) : [],
+    fromUpdated > 0
+      ? listEscalatedPublicSkills(fromUpdated, updatedOffset)
+      : [],
   ]);
-  return [...unlisted, ...updated];
+  return {
+    items: [...unlisted, ...updated],
+    total: counts.unlisted + counts.updated,
+    page,
+    pageSize,
+  };
 }
 
 /**
- * How many entries `listSkillListingQueue` would return, without building
- * them: the admin navigation asks on every admin page.
+ * How many entries the whole queue holds, without building them: the admin
+ * navigation asks on every admin page.
  */
 export async function countSkillListingQueue(): Promise<number> {
-  const unlisted = db
-    .select({ id: skillDefinitions.id })
-    .from(skillDefinitions)
-    .innerJoin(skillVersions, currentVersionOfSkill())
-    .where(isFlaggedUnlisted())
-    .limit(AUTO_LIST_BATCH_SIZE)
-    .as("unlisted");
-  const updated = db
-    .select({ id: skillDefinitions.id })
-    .from(skillDefinitions)
-    .innerJoin(skillVersions, currentPublishedVersionOfSkill())
-    .innerJoin(previousVersion, isPreviousVersion())
-    .where(isEscalatedPublic())
-    .limit(AUTO_LIST_BATCH_SIZE)
-    .as("updated");
-  const [[first], [second]] = await Promise.all([
-    db.select({ total: count() }).from(unlisted),
-    db.select({ total: count() }).from(updated),
+  const counts = await countListingQueueHalves();
+  return counts.unlisted + counts.updated;
+}
+
+async function countListingQueueHalves() {
+  const [[unlisted], [updated]] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(skillDefinitions)
+      .innerJoin(skillVersions, currentVersionOfSkill())
+      .where(isFlaggedUnlisted()),
+    db
+      .select({ total: count() })
+      .from(skillDefinitions)
+      .innerJoin(skillVersions, currentPublishedVersionOfSkill())
+      .innerJoin(previousVersion, isPreviousVersion())
+      .where(isEscalatedPublic()),
   ]);
-  return (first?.total ?? 0) + (second?.total ?? 0);
+  return { unlisted: unlisted?.total ?? 0, updated: updated?.total ?? 0 };
 }
 
 const isFlaggedUnlisted = () =>
@@ -192,14 +218,18 @@ const entryVersionColumns = {
   createdAt: skillVersions.createdAt,
 };
 
-async function listFlaggedUnlistedSkills(): Promise<SkillListingQueueEntry[]> {
+async function listFlaggedUnlistedSkills(
+  limit: number,
+  offset: number,
+): Promise<SkillListingQueueEntry[]> {
   const rows = await db
     .select({ definition: skillDefinitions, version: entryVersionColumns })
     .from(skillDefinitions)
     .innerJoin(skillVersions, currentVersionOfSkill())
     .where(isFlaggedUnlisted())
     .orderBy(asc(skillDefinitions.createdAt), asc(skillDefinitions.id))
-    .limit(AUTO_LIST_BATCH_SIZE);
+    .limit(limit)
+    .offset(offset);
   return rows.map(({ definition, version }) => {
     const registry = version.manifestJson.registry;
     return {
@@ -259,7 +289,10 @@ const isEscalatedPublic = () =>
  * the version the workspace update notice and the public changelog compare
  * with too.
  */
-async function listEscalatedPublicSkills(): Promise<SkillListingQueueEntry[]> {
+async function listEscalatedPublicSkills(
+  limit: number,
+  offset: number,
+): Promise<SkillListingQueueEntry[]> {
   const rows = await db
     .select({
       definition: skillDefinitions,
@@ -277,7 +310,8 @@ async function listEscalatedPublicSkills(): Promise<SkillListingQueueEntry[]> {
     .innerJoin(previousVersion, isPreviousVersion())
     .where(isEscalatedPublic())
     .orderBy(asc(skillVersions.createdAt), asc(skillVersions.id))
-    .limit(AUTO_LIST_BATCH_SIZE);
+    .limit(limit)
+    .offset(offset);
   return rows.map(({ definition, version, previous }) => {
     const registry = version.manifestJson.registry;
     const changes = diffSkillVersions(
