@@ -5,7 +5,6 @@ const cacheCalls = vi.hoisted(
 );
 
 vi.mock("server-only", () => ({}));
-vi.mock("./api-base-url", () => ({ apiBaseUrl: "https://api.test" }));
 vi.mock("next/cache", () => ({
   // A pass-through: what matters is what the callback does on failure.
   unstable_cache: (
@@ -32,11 +31,13 @@ const available = {
 const fetchMock = vi.fn();
 
 beforeEach(() => {
+  vi.stubEnv("INTERNAL_API_BASE_URL", "http://api:3001/");
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 function reply(status: number, body: unknown) {
@@ -58,7 +59,7 @@ test("available stats, fetched anonymously by slug", async () => {
   reply(200, available);
   await expect(getPublicSkillRunStats("a/b")).resolves.toEqual(available);
   const [url, init] = fetchMock.mock.calls[0]!;
-  expect(url).toBe("https://api.test/v1/skills/a%2Fb/run-stats");
+  expect(url).toBe("http://api:3001/v1/skills/a%2Fb/run-stats");
   expect(init?.credentials).toBeUndefined();
 });
 
@@ -71,6 +72,7 @@ test.each([
 ])("null for %s", async (_label, arrange) => {
   arrange();
   await expect(getPublicSkillRunStats("deck")).resolves.toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 // Issue #767: a stalled API must not hold the skill page's render open.

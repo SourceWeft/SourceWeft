@@ -6,8 +6,8 @@ import {
   type SkillRunStatsPublic,
 } from "@sourceweft/contracts";
 
-import { apiBaseUrl } from "./api-base-url";
 import { catalogRequestSignal } from "./catalog-request-timeout";
+import { internalApiBaseUrl } from "./internal-api-base-url";
 
 /**
  * A public skill's sandbox run stats (§17.5), read anonymously for the public
@@ -29,7 +29,7 @@ export type AvailablePublicSkillRunStats = Extract<
 const cachedRunStats = unstable_cache(
   async (slug: string): Promise<SkillRunStatsPublic> => {
     const response = await fetch(
-      `${apiBaseUrl}/v1/skills/${encodeURIComponent(slug)}/run-stats`,
+      `${internalApiBaseUrl()}/v1/skills/${encodeURIComponent(slug)}/run-stats`,
       {
         headers: { accept: "application/json" },
         signal: catalogRequestSignal(),

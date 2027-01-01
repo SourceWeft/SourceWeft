@@ -34,16 +34,20 @@ function respond(status: number, body: unknown) {
   vi.stubGlobal("fetch", fetchMock);
 }
 
-beforeEach(() => respond(200, page));
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.stubEnv("INTERNAL_API_BASE_URL", "http://api:3001/");
+  respond(200, page);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 test("reads the first page, newest first, anonymously", async () => {
   expect(await getPublicSkillReviews("pdf tools")).toEqual(page);
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-  expect(url).toMatch(
-    new RegExp(
-      `/v1/skills/pdf%20tools/reviews\\?sort=newest&limit=${PUBLIC_SKILL_REVIEWS_PAGE_SIZE}$`,
-    ),
+  expect(url).toBe(
+    `http://api:3001/v1/skills/pdf%20tools/reviews?sort=newest&limit=${PUBLIC_SKILL_REVIEWS_PAGE_SIZE}`,
   );
   expect(init.credentials).toBe("omit");
 });
@@ -53,6 +57,7 @@ test("anything but a good answer is no reviews, never a broken page", async () =
   expect(await getPublicSkillReviews("secret")).toBeNull();
   respond(500, { code: "INTERNAL", message: "boom" });
   expect(await getPublicSkillReviews("pdf")).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
   respond(200, { items: "nope" });
   expect(await getPublicSkillReviews("pdf")).toBeNull();
   vi.stubGlobal(

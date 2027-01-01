@@ -2,13 +2,20 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 import type { DeploymentCapabilities } from "@sourceweft/contracts/deployment-capabilities";
+import { DeploymentClient, HttpClient } from "@sourceweft/sdk";
 
-import { deploymentClient } from "../sdk";
+import { internalApiBaseUrl } from "../internal-api-base-url";
 
 const CAPABILITIES_REVALIDATE_SECONDS = 300;
 
 const cachedCapabilities = unstable_cache(
-  async () => deploymentClient.getCapabilities(),
+  async () => {
+    const http = new HttpClient({
+      baseUrl: internalApiBaseUrl(),
+      credentials: "omit",
+    });
+    return new DeploymentClient(http).getCapabilities();
+  },
   ["deployment-capabilities"],
   { revalidate: CAPABILITIES_REVALIDATE_SECONDS },
 );
