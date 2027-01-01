@@ -682,6 +682,7 @@ export default async function PublicSkillDetailPage({
           <LocaleLink
             className="shrink-0 hover:text-zinc-950 dark:hover:text-white"
             href="/skills"
+            prefetch={false}
           >
             {t("breadcrumb.skills")}
           </LocaleLink>
@@ -691,6 +692,7 @@ export default async function PublicSkillDetailPage({
               <LocaleLink
                 className="shrink-0 hover:text-zinc-950 dark:hover:text-white"
                 href={skillCategoryPath(primaryCategory)}
+                prefetch={false}
               >
                 {skillCategoryLabel(primaryCategory, categoryNames)}
               </LocaleLink>
@@ -786,6 +788,7 @@ export default async function PublicSkillDetailPage({
                 <LocaleLink
                   className="inline-flex h-6 items-center rounded-full border border-zinc-300 bg-white/70 px-2.5 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-950 hover:text-zinc-950 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-white/40 dark:hover:text-white"
                   href={skillCategoryPath(category)}
+                  prefetch={false}
                   key={category}
                 >
                   {skillCategoryLabel(category, categoryNames)}
@@ -873,7 +876,7 @@ export default async function PublicSkillDetailPage({
                       <li key={flag}>{scanFlagLabel(flag, scanFlagLabels)}</li>
                     ))}
                   </ul>
-                  <MethodLink className="mt-3" topic="scan" />
+                  <MethodLink className="mt-3" prefetch={false} topic="scan" />
                 </section>
               ) : null}
 
@@ -902,6 +905,7 @@ export default async function PublicSkillDetailPage({
                     )}
                     href={skillTabHref(skill.slug, id)}
                     key={id}
+                    prefetch={false}
                     scroll={false}
                   >
                     {label}
@@ -1110,6 +1114,7 @@ export default async function PublicSkillDetailPage({
             </h2>
             <SkillCardGrid
               categoryNames={categoryNames}
+              prefetch={false}
               skills={related.sameRepository}
             />
           </div>
@@ -1127,6 +1132,7 @@ export default async function PublicSkillDetailPage({
             <SkillCardGrid
               categoryNames={categoryNames}
               highlightCategory={primaryCategory}
+              prefetch={false}
               skills={related.sameCategory}
             />
           </div>

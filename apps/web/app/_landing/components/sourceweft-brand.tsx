@@ -29,8 +29,10 @@ export function SourceWeftBrandMark({
 }
 
 export function SourceWeftBrandLockup({
+  prefetch,
   size = "nav",
 }: {
+  prefetch?: boolean;
   size?: "nav" | "footer";
 }) {
   const refined = SOURCEWEFT_BRAND_LOCKUP_VARIANT === "minimal-refined";
@@ -73,6 +75,7 @@ export function SourceWeftBrandLockup({
   return (
     <LocaleLink
       href="/"
+      prefetch={prefetch}
       className={`group inline-flex shrink-0 items-center ${gapClassName}`}
     >
       <SourceWeftBrandMark

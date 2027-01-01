@@ -49,6 +49,7 @@ export async function PublicSkillReviews({
           </h2>
           <LocaleLink
             href={skillReviewHref(slug, signedIn)}
+            prefetch={false}
             data-testid="public-skill-reviews-cta"
             className="inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-950 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-100"
           >

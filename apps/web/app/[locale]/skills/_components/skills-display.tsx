@@ -155,11 +155,13 @@ export function SkillCapabilityBadge({
 export function SkillMarketCard({
   categoryNames,
   highlightCategory,
+  prefetch,
   skill,
 }: {
   categoryNames?: ReadonlyMap<string, string>;
   /** Category to show when the skill has several, e.g. the one being browsed. */
   highlightCategory?: string;
+  prefetch?: boolean;
   skill: MarketSkillSummary;
 }) {
   const t = useTranslations("publicSkills.card");
@@ -183,6 +185,7 @@ export function SkillMarketCard({
     <LocaleLink
       className="group flex h-full flex-col rounded-xl border border-zinc-300 bg-white/62 p-5 transition-all hover:-translate-y-0.5 hover:border-zinc-950/40 hover:bg-white hover:shadow-[0_18px_70px_rgba(39,39,42,0.1)] dark:border-white/10 dark:bg-white/[0.035] dark:hover:border-white/35 dark:hover:bg-white/[0.055]"
       href={skillPath(skill.slug)}
+      prefetch={prefetch}
     >
       <div className="flex items-start gap-3">
         <SkillTile logo={skill.logo} verified={skill.verified} />
@@ -261,11 +264,13 @@ export function SkillCardGrid({
   categoryNames,
   className,
   highlightCategory,
+  prefetch,
   skills,
 }: {
   categoryNames?: ReadonlyMap<string, string>;
   className?: string;
   highlightCategory?: string;
+  prefetch?: boolean;
   skills: MarketSkillSummary[];
 }) {
   return (
@@ -280,6 +285,7 @@ export function SkillCardGrid({
           categoryNames={categoryNames}
           highlightCategory={highlightCategory}
           key={skill.slug}
+          prefetch={prefetch}
           skill={skill}
         />
       ))}

@@ -44,6 +44,7 @@ function NavigationCard({
   return (
     <Link
       href={item.href}
+      prefetch={false}
       onClick={onNavigate}
       className="group/item flex items-start gap-3.5 rounded-xl border border-transparent p-3 transition-colors hover:border-zinc-200/80 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:hover:border-white/10 dark:hover:bg-white/[0.04]"
     >
@@ -172,7 +173,7 @@ export function SourceWeftHeader({
         aria-label={t("navigation")}
         className={`mx-auto flex h-16 items-center justify-between gap-2 ${marketingContainerClassName}`}
       >
-        <SourceWeftBrandLockup size="nav" />
+        <SourceWeftBrandLockup size="nav" prefetch={false} />
         <div className="hidden items-center gap-1 lg:flex">
           {groups.map((group) => (
             <details
@@ -226,6 +227,7 @@ export function SourceWeftHeader({
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               onClick={closeMenus}
               className={navLink}
             >
@@ -240,12 +242,17 @@ export function SourceWeftHeader({
             <ThemeToggle />
           </div>
           {!authState.isPending && !authState.isSignedIn && (
-            <Link href="/auth/sign-in" className={`${navLink} hidden lg:block`}>
+            <Link
+              href="/auth/sign-in"
+              prefetch={false}
+              className={`${navLink} hidden lg:block`}
+            >
               {t("signIn")}
             </Link>
           )}
           <Link
             href={authState.isSignedIn ? "/dashboard" : "/auth/sign-in"}
+            prefetch={false}
             onClick={closeMenus}
             aria-label={authState.isSignedIn ? t("openDashboard") : undefined}
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100"
@@ -290,6 +297,7 @@ export function SourceWeftHeader({
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch={false}
                     onClick={closeMenus}
                     className={navLink}
                   >
@@ -299,6 +307,7 @@ export function SourceWeftHeader({
                 {!authState.isPending && !authState.isSignedIn && (
                   <Link
                     href="/auth/sign-in"
+                    prefetch={false}
                     onClick={closeMenus}
                     className={navLink}
                   >
