@@ -11,6 +11,30 @@ import { runWithSourceWeftToolInvocationSignal } from "./tool-call-context";
 /** Host-owned ceiling; a tool declaration can request less, never more. */
 export const AGENT_TOOL_HOST_EXECUTION_TIMEOUT_MAX_MS = 10 * 60_000;
 
+/**
+ * deepagents' delegation tool. It has no agent tool registry entry (it is
+ * mounted by the sub-agent middleware, not declared as a SourceWeft tool), so
+ * its budget is host policy declared here. Kept as a literal: the constant in
+ * `turn/subagent-projection` sits behind an import cycle with this stack.
+ */
+const SUBAGENT_DELEGATION_TOOL_NAME = "task";
+
+/**
+ * Wall-clock budget for one sub-agent delegation (Issue #891).
+ *
+ * A delegation is a whole multi-step agent run, not a single quick call: under
+ * the shared 120s default, runs that needed longer lost their report and the
+ * parent repeated the work. The child stays bounded by its own step budget and
+ * by the run-level wall clock it shares with the parent; this is only the
+ * backstop for a child that hangs.
+ *
+ * Keep this plus AGENT_TOOL_TERMINATION_GRACE_MS below
+ * STALE_ACTIVE_RUN_TIMEOUT_MS (10min). The run heartbeat is refreshed by stream
+ * events, not by a timer, so a silent child that outlasts that window fails the
+ * whole run as stale instead of failing this one call.
+ */
+export const SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS = 8 * 60_000;
+
 /** Time allowed for a signal-aware tool to finish cancellation and cleanup. */
 export const AGENT_TOOL_TERMINATION_GRACE_MS = 30_000;
 
@@ -235,6 +259,25 @@ function rethrowSettlement<T>(settlement: ToolSettlement<T>): T {
   return settlement.value;
 }
 
+/**
+ * Timeout declaration for a tool call: the registry entry when the tool has
+ * one, else the host-declared budget for the delegation tool. Every other
+ * unregistered tool resolves to null and takes the shared default.
+ */
+function resolveHostToolTimeoutDefinition(
+  toolName: string,
+): AgentToolTimeoutDefinition | null {
+  const registered = getAgentToolDefinition(toolName);
+  if (registered) return registered;
+  if (toolName === SUBAGENT_DELEGATION_TOOL_NAME) {
+    return {
+      id: SUBAGENT_DELEGATION_TOOL_NAME,
+      executionTimeoutMs: SUBAGENT_DELEGATION_EXECUTION_TIMEOUT_MS,
+    };
+  }
+  return null;
+}
+
 export type SourceWeftToolExecutionTimeoutMiddlewareInput = {
   /** Production leaves this at the host hard ceiling; injectable for tests. */
   readonly hostMaxMs?: number;
@@ -262,7 +305,8 @@ export function createSourceWeftToolExecutionTimeoutMiddleware(
   const terminationGraceMs = validateTerminationGraceMs(
     input.terminationGraceMs ?? AGENT_TOOL_TERMINATION_GRACE_MS,
   );
-  const resolveDefinition = input.resolveDefinition ?? getAgentToolDefinition;
+  const resolveDefinition =
+    input.resolveDefinition ?? resolveHostToolTimeoutDefinition;
 
   // Validate host policy when the stack is built, not on the first invocation.
   resolveAgentToolTimeoutMs({
