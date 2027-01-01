@@ -9,31 +9,14 @@ import type {
   ChatMessageWebPagePart,
 } from "@sourceweft/contracts";
 import { extractImagePartsFromContentJson } from "./message-image-parts";
-import {
-  appendWebPagesToAgentContent,
-  createWebPageParts,
-  extractWebPagePartsFromContentJson,
-} from "./message-web-page-parts";
+import { extractWebPagePartsFromContentJson } from "./message-web-page-parts";
 import { readContinuationRenderBlocks } from "./render-blocks";
 import { normalizeAssistantCitations } from "../agent/turn/citations";
 import { randomUUID } from "node:crypto";
 import { beginReasoningRun } from "./reasoning-state";
-import type {
-  ChatCompleteResult,
-  RouteDecision,
-  UsageInfo,
-} from "@sourceweft/model-gateway";
-import sharp from "sharp";
 import type { LlmExecutionConfig } from "../../content/model-gateway-audit";
 import type { ContentBillingPort } from "../../content/billing-port";
 import type { MessageRecord } from "../../content/types";
-import { resolveModelGatewayProfile } from "../../../shared/model-gateway/client";
-import { openBilledModelGateway } from "../../../shared/model-gateway";
-import type {
-  BilledModelGateway,
-  BilledRequestOptions,
-  MeteredModelCallTrace,
-} from "../../../shared/model-gateway";
 import type { MeterUsageFn } from "../../../shared/model-gateway/billing/settle";
 import {
   isReservedMemoryProfileAlias,
@@ -43,7 +26,6 @@ import { ContentError } from "../../content/errors";
 import { contentByokService } from "../../byok";
 import { dedupeSourceIds } from "../../sources/source-ids";
 import { requireContentWorkspace } from "../../workspace/guards";
-import { workspaceService } from "../../workspace";
 import type { SelectableInvocationRegistry } from "../../invocations/registry";
 import {
   findThreadRecord,
@@ -57,7 +39,6 @@ import {
   type AgentCitation,
 } from "../agent";
 import {
-  createMessageRecord,
   findMessageRecord,
   listMessageRecordsByThread,
   updateMessageMetadataRecord,
@@ -84,6 +65,21 @@ import {
   isContextExcludedMessage,
   resolveAgentCheckpointMetadata,
 } from "./context";
+import {
+  buildVisionFallbackDescriptionPrompt,
+  buildVisionFallbackIdempotencyKey,
+  buildVisionFallbackPreflightBilling,
+  buildVisionFallbackReferenceId,
+  CHAT_VISION_FALLBACK_OPERATION,
+  PREFLIGHT_VISION_FALLBACK_SEQUENCE,
+} from "./vision-fallback";
+import {
+  buildMessageContentJson,
+  buildUserMessageContent,
+  persistUserMessage,
+  resolveTurnWebPageParts,
+  PREFLIGHT_VISION_CAPABILITY_SEQUENCE,
+} from "./user-message-content";
 import {
   resolveActiveChatProfileByAlias,
   resolveThreadChatProfile,
@@ -132,12 +128,6 @@ import {
 } from "../../skills/selection";
 import { runTurnPreflights } from "./turn-preflight";
 import {
-  buildChatImageStorageKey,
-  downloadChatImageObject,
-  getContentStorageBucketName,
-  uploadChatImageObject,
-} from "../../sources/storage";
-import {
   buildEffectiveToolsSelection,
   buildRuntimeTools,
   buildTurnOptionsSnapshot,
@@ -146,12 +136,8 @@ import {
   resolveWebSearchEnabled,
 } from "./tool-selection";
 import type {
-  AgentMultimodalContentPart,
   ChatInputImage,
   ChatMessageImagePart,
-  MessageContentJson,
-  PreflightBillingTrace,
-  ThinkingStepTrace,
   ThreadToolsSelection,
   TraceContinuationMetadata,
 } from "./types";
@@ -165,20 +151,7 @@ import { resolveViewing } from "../../on-screen-context/viewing";
 import { normalizeInvokedSkillIds } from "./invoked-skills";
 import { toObjectRecord } from "../../../shared/records";
 
-const CHAT_IMAGE_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-]);
-const MAX_CHAT_IMAGE_COUNT = 8;
-
-const MAX_CHAT_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
-const CHAT_VISION_FALLBACK_OPERATION = "chat.vision_fallback";
 const VISION_FALLBACK_DESCRIPTION_OPERATION = "vision.describe";
-const VISION_FALLBACK_IDEMPOTENCY_PREFIX = "vision-fallback";
-const PREFLIGHT_VISION_CAPABILITY_SEQUENCE = -2;
-const PREFLIGHT_VISION_FALLBACK_SEQUENCE = -1;
 
 const THREAD_MODEL_KINDS = Object.keys(
   MODEL_KIND_BY_THREAD_KIND,
@@ -275,38 +248,6 @@ function mergeSkillRuntimeConfig(input: {
   });
 }
 
-type VisionFallbackBillingItem = {
-  imageId: string;
-  imageFileName: string;
-  gatewayConfigId: string;
-  profileAlias: string;
-  modelAlias: string;
-  usage?: UsageInfo;
-  provider?: string | null;
-  providerModel?: string | null;
-  routeDecision?: RouteDecision;
-  /**
-   * Ledger metadata known before the describe call is issued. The provider /
-   * route fields above are only known afterwards, so they are folded in when
-   * the preflight trace is assembled rather than sent to the meter.
-   */
-  billingMetadata: Record<string, unknown>;
-  /**
-   * The billed gateway settles each describe call as it completes. The trace is
-   * carried here and mapped into a `PreflightBillingTrace` later in the turn,
-   * which keeps the two-phase shape the turn outcome depends on.
-   */
-  meteredCall: MeteredModelCallTrace | null;
-};
-
-type VisionFallbackResult = {
-  agentMessageContent: string;
-  imageParts: ChatMessageImagePart[];
-  billingItems: VisionFallbackBillingItem[];
-  preflightBilling: PreflightBillingTrace[];
-  steps: ThinkingStepTrace[];
-};
-
 function getTraceSequence(value: unknown) {
   const sequence = toObjectRecord(value)?.sequence;
   return typeof sequence === "number" && Number.isFinite(sequence)
@@ -397,182 +338,6 @@ function readContinuationCitations(value: unknown): AgentCitation[] {
   });
 }
 
-function chatProfileSupportsImageInput(input: {
-  chatProfile: Awaited<ReturnType<typeof resolveActiveChatProfileByAlias>>;
-}) {
-  const configJson =
-    input.chatProfile.configJson &&
-    typeof input.chatProfile.configJson === "object"
-      ? (input.chatProfile.configJson as Record<string, unknown>)
-      : {};
-  return configJson.supportsImageInput === true;
-}
-
-function buildMessageImageUrl(input: {
-  workspaceId: string;
-  messageId: string;
-  imageId: string;
-}) {
-  return `/v1/workspaces/${encodeURIComponent(input.workspaceId)}/messages/${encodeURIComponent(input.messageId)}/images/${encodeURIComponent(input.imageId)}/file`;
-}
-
-function dataUrlToImageBuffer(input: ChatInputImage) {
-  const match = input.dataUrl.match(
-    /^data:(image\/(?:png|jpeg|jpg|webp|gif));base64,(.*)$/i,
-  );
-  if (!match) {
-    throw new ContentError(
-      400,
-      "CHAT_IMAGE_INVALID_DATA_URL",
-      "Image attachments must be base64 data URLs",
-    );
-  }
-
-  const mimeType =
-    match[1]?.toLowerCase() === "image/jpg"
-      ? "image/jpeg"
-      : (match[1]?.toLowerCase() ?? "");
-  if (!CHAT_IMAGE_MIME_TYPES.has(mimeType)) {
-    throw new ContentError(
-      400,
-      "CHAT_IMAGE_UNSUPPORTED_TYPE",
-      "Only PNG, JPEG, WebP, and GIF images are supported",
-    );
-  }
-
-  const body = Buffer.from(match[2] ?? "", "base64");
-  if (body.length === 0) {
-    throw new ContentError(
-      400,
-      "CHAT_IMAGE_EMPTY",
-      "Image attachment is empty",
-    );
-  }
-  if (body.length > MAX_CHAT_IMAGE_SIZE_BYTES) {
-    throw new ContentError(
-      400,
-      "CHAT_IMAGE_TOO_LARGE",
-      "Images must be 10MB or smaller",
-    );
-  }
-
-  return { body, mimeType };
-}
-
-async function readImageDimensions(
-  body: Buffer,
-  fallback?: { width?: number; height?: number },
-) {
-  try {
-    const metadata = await sharp(body, { animated: false }).metadata();
-    return {
-      width: metadata.width ?? fallback?.width ?? null,
-      height: metadata.height ?? fallback?.height ?? null,
-    };
-  } catch {
-    return {
-      width: fallback?.width ?? null,
-      height: fallback?.height ?? null,
-    };
-  }
-}
-
-function sanitizeImageFileName(value: string | undefined, index: number) {
-  const fallback = `image-${index + 1}`;
-  const trimmed = value?.trim() || fallback;
-  return trimmed.slice(0, 255);
-}
-
-async function saveChatInputImages(input: {
-  workspaceId: string;
-  messageId: string;
-  images?: ChatInputImage[];
-}): Promise<Array<{ part: ChatMessageImagePart; dataUrl: string }>> {
-  const images = (input.images ?? []).slice(0, MAX_CHAT_IMAGE_COUNT);
-  const bucket = getContentStorageBucketName();
-  const saved: Array<{ part: ChatMessageImagePart; dataUrl: string }> = [];
-
-  for (const [index, image] of images.entries()) {
-    const { body, mimeType } = dataUrlToImageBuffer(image);
-    const imageId = randomUUID();
-    const fileName = sanitizeImageFileName(image.fileName, index);
-    const dimensions = await readImageDimensions(body, {
-      width: image.width,
-      height: image.height,
-    });
-    const storageKey = buildChatImageStorageKey({
-      workspaceId: input.workspaceId,
-      messageId: input.messageId,
-      imageId,
-      fileName,
-    });
-
-    await uploadChatImageObject({
-      key: storageKey,
-      body,
-      contentType: mimeType,
-    });
-
-    saved.push({
-      dataUrl: `data:${mimeType};base64,${body.toString("base64")}`,
-      part: {
-        type: "image",
-        id: imageId,
-        fileName,
-        mimeType,
-        sizeBytes: image.sizeBytes ?? body.length,
-        width: dimensions.width,
-        height: dimensions.height,
-        storageBucket: bucket,
-        storageKey,
-        url: buildMessageImageUrl({
-          workspaceId: input.workspaceId,
-          messageId: input.messageId,
-          imageId,
-        }),
-      },
-    });
-  }
-
-  return saved;
-}
-
-/**
- * A stored user message is authoritative (a retry replays its request as
- * well); otherwise a submitted list, empty included, replaces the old one.
- */
-function resolveTurnWebPageParts(input: {
-  existingUserMessage?: { contentJson: unknown } | null;
-  webPages?: ChatInputWebPage[];
-  existingWebPageParts?: ChatMessageWebPagePart[];
-}): ChatMessageWebPagePart[] {
-  if (input.existingUserMessage) {
-    return extractWebPagePartsFromContentJson(
-      input.existingUserMessage.contentJson,
-    );
-  }
-  return input.webPages
-    ? createWebPageParts(input.webPages)
-    : (input.existingWebPageParts ?? []);
-}
-
-function buildMessageContentJson(input: {
-  text: string;
-  images: ChatMessageImagePart[];
-  webPages?: ChatMessageWebPagePart[];
-}): MessageContentJson {
-  return {
-    version: 1,
-    parts: [
-      ...(input.text.trim().length > 0
-        ? [{ type: "text" as const, text: input.text }]
-        : []),
-      ...input.images,
-      ...(input.webPages ?? []),
-    ],
-  };
-}
-
 function shouldRejectEmptyThreadMessage(input: {
   messageContent: string;
   images?: ChatInputImage[];
@@ -596,525 +361,6 @@ function shouldRejectEmptyThreadMessage(input: {
     !hasExistingImages &&
     !hasWebPages
   );
-}
-
-function cloneImagePartsForMessage(input: {
-  workspaceId: string;
-  messageId: string;
-  parts: ChatMessageImagePart[];
-}) {
-  return input.parts.map((part) => ({
-    ...part,
-    url: buildMessageImageUrl({
-      workspaceId: input.workspaceId,
-      messageId: input.messageId,
-      imageId: part.id,
-    }),
-  }));
-}
-
-async function hydrateImageParts(
-  parts: ChatMessageImagePart[],
-): Promise<Array<{ part: ChatMessageImagePart; dataUrl: string }>> {
-  const images: Array<{ part: ChatMessageImagePart; dataUrl: string }> = [];
-  for (const part of parts.slice(0, MAX_CHAT_IMAGE_COUNT)) {
-    const body = await downloadChatImageObject({
-      bucket: part.storageBucket,
-      key: part.storageKey,
-    });
-    images.push({
-      part,
-      dataUrl: `data:${part.mimeType};base64,${body.toString("base64")}`,
-    });
-  }
-  return images;
-}
-
-async function buildDirectMultimodalContent(input: {
-  text: string;
-  images: Array<{ part: ChatMessageImagePart; dataUrl: string }>;
-}): Promise<AgentMultimodalContentPart[]> {
-  const parts: AgentMultimodalContentPart[] = [
-    {
-      type: "text",
-      text: input.text.trim() || "Please answer using the attached image(s).",
-    },
-  ];
-  for (const image of input.images) {
-    parts.push({
-      type: "image_url",
-      image_url: {
-        url: image.dataUrl,
-      },
-    });
-  }
-  return parts;
-}
-
-function buildVisionFallbackText(input: {
-  text: string;
-  descriptions: Array<{ fileName: string; description: string }>;
-}) {
-  return [
-    input.text.trim(),
-    "",
-    `The user attached ${input.descriptions.length} image(s). Vision descriptions generated for this turn:`,
-    ...input.descriptions.map(
-      (description, index) =>
-        `[image ${index + 1}: ${description.fileName}]\n${description.description}`,
-    ),
-  ]
-    .filter((line, index) => index !== 0 || line.length > 0)
-    .join("\n")
-    .trim();
-}
-
-function buildVisionFallbackDescriptionPrompt(text: string) {
-  return (
-    "Describe the attached image only with details relevant to answering the user's question. Do not run a separate OCR pass. Mention visible text only when it is relevant to the question.\n\n" +
-    `User question:\n${text.trim() || "No text question was provided."}`
-  );
-}
-
-/**
- * Pinned billing identity for one described image.
- *
- * Both strings are load-bearing: they address rows that may already exist in
- * the ledger. Changing either one re-meters an already-charged reference and
- * bills every affected user a second time, so they are built here, in one
- * place, and must never be reworded.
- */
-function buildVisionFallbackIdempotencyKey(input: {
-  userMessageId: string;
-  imageId: string;
-}) {
-  return `${VISION_FALLBACK_IDEMPOTENCY_PREFIX}:${input.userMessageId}:${input.imageId}`;
-}
-
-function buildVisionFallbackReferenceId(input: {
-  threadId: string;
-  userMessageId: string;
-  imageId: string;
-}) {
-  return `thread:${input.threadId}:message:${input.userMessageId}:image:${input.imageId}:vision-fallback`;
-}
-
-function createVisionCapabilityStep(input: {
-  chatModelAlias: string;
-  imageCount: number;
-  sequence: number;
-  supported: boolean;
-}): ThinkingStepTrace {
-  return {
-    id: "vision-capability-check",
-    kind: "state",
-    title: input.supported
-      ? "Using chat model vision input"
-      : "Checking chat model vision support",
-    status: "completed",
-    items: [`${input.imageCount} image(s)`],
-    sequence: input.sequence,
-    description: input.supported
-      ? `${input.chatModelAlias} accepts image input directly.`
-      : `${input.chatModelAlias} does not advertise image input support.`,
-    metadata: {
-      imageCount: input.imageCount,
-      modelAlias: input.chatModelAlias,
-      supportsImageInput: input.supported,
-    },
-  };
-}
-
-function createVisionFallbackStartStep(input: {
-  chatModelAlias: string;
-  imageCount: number;
-  sequence: number;
-  visionModelAlias: string;
-  visionProfileAlias: string;
-}): ThinkingStepTrace {
-  return {
-    id: "vision-fallback-describe",
-    kind: "state",
-    title: "Preparing image descriptions with vision model",
-    status: "in_progress",
-    items: [`${input.imageCount} image(s)`],
-    sequence: input.sequence,
-    description: `${input.chatModelAlias} will receive text descriptions from ${input.visionModelAlias}.`,
-    metadata: {
-      chatModelAlias: input.chatModelAlias,
-      imageCount: input.imageCount,
-      strategy: "vision_fallback",
-      visionModelAlias: input.visionModelAlias,
-      visionProfileAlias: input.visionProfileAlias,
-    },
-  };
-}
-
-function createVisionFallbackCompleteStep(input: {
-  chatModelAlias: string;
-  images: Array<{
-    description: string;
-    fileName: string;
-    imageId: string;
-    mimeType: string;
-    url: string;
-  }>;
-  sequence: number;
-  visionModelAlias: string;
-  visionProfileAlias: string;
-}): ThinkingStepTrace {
-  return {
-    id: "vision-fallback-describe",
-    kind: "state",
-    title: "Prepared image descriptions with vision model",
-    status: "completed",
-    items: input.images.map((image) => image.fileName),
-    sequence: input.sequence,
-    description: `${input.visionModelAlias} described the image(s); ${input.chatModelAlias} will answer from those descriptions.`,
-    metadata: {
-      chatModelAlias: input.chatModelAlias,
-      imageCount: input.images.length,
-      images: input.images,
-      strategy: "vision_fallback",
-      visionModelAlias: input.visionModelAlias,
-      visionProfileAlias: input.visionProfileAlias,
-    },
-  };
-}
-
-function buildExistingVisionFallback(input: {
-  chatModelAlias: string;
-  text: string;
-  images: Array<{ part: ChatMessageImagePart; dataUrl: string }>;
-}): VisionFallbackResult | null {
-  const descriptions = input.images
-    .map((image) =>
-      image.part.visionDescription
-        ? {
-            fileName: image.part.fileName,
-            description: image.part.visionDescription,
-          }
-        : null,
-    )
-    .filter((item): item is { fileName: string; description: string } =>
-      Boolean(item),
-    );
-
-  if (descriptions.length !== input.images.length) {
-    return null;
-  }
-
-  return {
-    agentMessageContent: buildVisionFallbackText({
-      text: input.text,
-      descriptions,
-    }),
-    imageParts: input.images.map((image) => image.part),
-    billingItems: [] as VisionFallbackBillingItem[],
-    preflightBilling: [] as PreflightBillingTrace[],
-    steps: [
-      createVisionFallbackCompleteStep({
-        chatModelAlias: input.chatModelAlias,
-        images: input.images.map((image) => ({
-          description: image.part.visionDescription ?? "",
-          fileName: image.part.fileName,
-          imageId: image.part.id,
-          mimeType: image.part.mimeType,
-          url: image.part.url,
-        })),
-        sequence: PREFLIGHT_VISION_FALLBACK_SEQUENCE,
-        visionModelAlias: input.images[0]?.part.visionModelAlias ?? "vision",
-        visionProfileAlias:
-          input.images[0]?.part.visionProfileAlias ?? "vision",
-      }),
-    ],
-  };
-}
-
-async function runVisionFallbackDescription(input: {
-  gateway: BilledModelGateway;
-  modelAlias: string;
-  execution?: LlmExecutionConfig;
-  prompt: string;
-  dataUrl: string;
-  options: BilledRequestOptions;
-}): Promise<ChatCompleteResult> {
-  return input.gateway.chat.complete(
-    {
-      model: input.modelAlias,
-      ...(input.execution ? input.execution : {}),
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: input.prompt,
-            },
-            {
-              type: "image_url",
-              image_url: {
-                url: input.dataUrl,
-              },
-            },
-          ],
-        },
-      ],
-    },
-    input.options,
-  );
-}
-
-async function buildVisionFallback(input: {
-  chatModelAlias: string;
-  workspace: Awaited<ReturnType<typeof requireContentWorkspace>>;
-  billing: ContentBillingPort;
-  threadId: string;
-  userId: string;
-  userMessageId: string;
-  traceId: string;
-  text: string;
-  images: Array<{ part: ChatMessageImagePart; dataUrl: string }>;
-  onThinkingStep?: (step: ThinkingStepTrace) => void;
-  requestedVisionProfileAlias?: string | null;
-  threadVisionProfileAlias?: string | null;
-  visionExecution?: LlmExecutionConfig;
-  /** Injected for tests so metering can be driven without a database. */
-  meterUsage?: MeterUsageFn;
-}): Promise<VisionFallbackResult> {
-  let visionProfile;
-  const shouldUseDefaultVisionProfile =
-    input.requestedVisionProfileAlias === null ||
-    (!input.requestedVisionProfileAlias && !input.threadVisionProfileAlias);
-  try {
-    visionProfile = await resolveModelGatewayProfile({
-      kind: "vision",
-      requestedProfileAlias:
-        input.requestedVisionProfileAlias === null
-          ? undefined
-          : input.requestedVisionProfileAlias || input.threadVisionProfileAlias,
-      defaultRequired: shouldUseDefaultVisionProfile,
-    });
-    if (
-      !visionProfile &&
-      (input.requestedVisionProfileAlias || input.threadVisionProfileAlias)
-    ) {
-      visionProfile = await resolveModelGatewayProfile({
-        kind: "vision",
-        defaultRequired: true,
-      });
-    }
-  } catch (error) {
-    throw new ContentError(
-      400,
-      "VISION_MODEL_REQUIRED",
-      error instanceof Error
-        ? error.message
-        : "Choose an image-capable chat model or configure a vision model",
-    );
-  }
-  if (!visionProfile) {
-    throw new ContentError(
-      400,
-      "VISION_MODEL_REQUIRED",
-      "Choose an image-capable chat model or configure a vision model",
-    );
-  }
-
-  // The describe pass genuinely charges the customer, so it opens a billed
-  // scope rather than a raw client. Settlement happens per call inside the
-  // wrapper; the resulting traces are carried forward and turned into
-  // PreflightBillingTrace values once the turn's trace id is known.
-  // 谁问谁付: a guest's describe pass bills the guest's own personal org, not
-  // the host team. Members bill the workspace's org, unchanged.
-  const billingTeamId = await workspaceService.resolveBillingOrganizationId({
-    workspaceId: input.workspace.id,
-    userId: input.userId,
-    workspaceOrganizationId: input.workspace.organizationId,
-  });
-
-  const { gateway, scope } = await openBilledModelGateway({
-    billing: input.billing,
-    gatewayConfigId: visionProfile.gatewayConfigId,
-    meterUsage: input.meterUsage,
-    context: {
-      teamId: billingTeamId,
-      workspaceId: input.workspace.id,
-      actorUserId: input.userId,
-      feature: "chat",
-      intent: { mode: "billed" },
-      scopeKind: "thread-turn",
-      scopeId: input.traceId,
-      threadId: input.threadId,
-      messageId: input.userMessageId,
-    },
-  });
-  const descriptions: Array<{
-    imageId: string;
-    fileName: string;
-    description: string;
-  }> = [];
-  const billingItems: VisionFallbackBillingItem[] = [];
-  const startStep = createVisionFallbackStartStep({
-    chatModelAlias: input.chatModelAlias,
-    imageCount: input.images.length,
-    sequence: PREFLIGHT_VISION_FALLBACK_SEQUENCE,
-    visionModelAlias: visionProfile.modelAlias,
-    visionProfileAlias: visionProfile.profileAlias,
-  });
-  const steps: ThinkingStepTrace[] = [startStep];
-  input.onThinkingStep?.(startStep);
-
-  for (const image of input.images) {
-    const billingMetadata = {
-      traceId: input.traceId,
-      threadId: input.threadId,
-      messageId: input.userMessageId,
-      imageId: image.part.id,
-      imageFileName: image.part.fileName,
-      chatModelAlias: input.chatModelAlias,
-    };
-    // settle() appends at most one trace per call, so the tail beyond this
-    // mark is this image's trace.
-    const meteredBefore = scope.meteredCalls().length;
-    const result = await runVisionFallbackDescription({
-      gateway,
-      modelAlias: visionProfile.modelAlias,
-      execution: input.visionExecution,
-      prompt: buildVisionFallbackDescriptionPrompt(input.text),
-      dataUrl: image.dataUrl,
-      options: {
-        traceId: input.userMessageId,
-        operation: CHAT_VISION_FALLBACK_OPERATION,
-        modelKind: "vision",
-        profileAlias: visionProfile.profileAlias,
-        modelAlias: visionProfile.modelAlias,
-        gatewayConfigId: visionProfile.gatewayConfigId,
-        idempotencyKey: buildVisionFallbackIdempotencyKey({
-          userMessageId: input.userMessageId,
-          imageId: image.part.id,
-        }),
-        referenceId: buildVisionFallbackReferenceId({
-          threadId: input.threadId,
-          userMessageId: input.userMessageId,
-          imageId: image.part.id,
-        }),
-        billingMetadata,
-      },
-    });
-    const description =
-      typeof result.raw.content === "string"
-        ? result.raw.content
-        : String(result.raw.content ?? "");
-    descriptions.push({
-      imageId: image.part.id,
-      fileName: image.part.fileName,
-      description: description.trim(),
-    });
-    billingItems.push({
-      imageId: image.part.id,
-      imageFileName: image.part.fileName,
-      gatewayConfigId: visionProfile.gatewayConfigId,
-      profileAlias: visionProfile.profileAlias,
-      modelAlias: visionProfile.modelAlias,
-      usage: result.usage,
-      provider: result.provider ?? null,
-      providerModel: result.providerModel ?? null,
-      ...(result.routeDecision ? { routeDecision: result.routeDecision } : {}),
-      billingMetadata,
-      meteredCall: scope.meteredCalls()[meteredBefore] ?? null,
-    });
-  }
-
-  const completedStep = createVisionFallbackCompleteStep({
-    chatModelAlias: input.chatModelAlias,
-    images: input.images.map((image) => {
-      const description = descriptions.find(
-        (item) => item.imageId === image.part.id,
-      );
-      return {
-        description: description?.description ?? "",
-        fileName: image.part.fileName,
-        imageId: image.part.id,
-        mimeType: image.part.mimeType,
-        url: image.part.url,
-      };
-    }),
-    sequence: PREFLIGHT_VISION_FALLBACK_SEQUENCE,
-    visionModelAlias: visionProfile.modelAlias,
-    visionProfileAlias: visionProfile.profileAlias,
-  });
-  steps[0] = completedStep;
-  input.onThinkingStep?.(completedStep);
-
-  const fallbackText = buildVisionFallbackText({
-    text: input.text,
-    descriptions,
-  });
-
-  return {
-    agentMessageContent: fallbackText,
-    imageParts: input.images.map((image) => {
-      const description = descriptions.find(
-        (item) => item.imageId === image.part.id,
-      );
-      return {
-        ...image.part,
-        ...(description?.description
-          ? { visionDescription: description.description }
-          : {}),
-        visionModelAlias: visionProfile.modelAlias,
-        visionProfileAlias: visionProfile.profileAlias,
-      };
-    }),
-    billingItems,
-    preflightBilling: [] as PreflightBillingTrace[],
-    steps,
-  };
-}
-
-/**
- * Second phase of the vision fallback's billing: turns the traces the billed
- * gateway settled during the describe pass into the turn's
- * `PreflightBillingTrace` list.
- *
- * The two phases stay separate because the provider and route the gateway
- * actually chose are only known once each describe call has returned, and the
- * turn outcome and preflight thinking steps read this shape.
- */
-function buildVisionFallbackPreflightBilling(input: {
-  items: VisionFallbackBillingItem[];
-}): PreflightBillingTrace[] {
-  const traces: PreflightBillingTrace[] = [];
-  for (const item of input.items) {
-    const metered = item.meteredCall;
-    if (!metered) {
-      continue;
-    }
-
-    traces.push({
-      id: item.imageId,
-      operation: CHAT_VISION_FALLBACK_OPERATION,
-      modelKind: "vision",
-      modelAlias: item.modelAlias,
-      profileAlias: item.profileAlias,
-      consumedCredits: metered.consumedCredits,
-      billedBy: metered.billedBy ?? "skipped",
-      skipReason: metered.skipReason ?? null,
-      usage: item.usage,
-      metadata: {
-        ...item.billingMetadata,
-        provider: item.provider ?? null,
-        providerModel: item.providerModel ?? null,
-        routeDecision: item.routeDecision ?? null,
-        idempotencyReplayed: metered.billing?.idempotencyReplayed ?? false,
-        providerCostUsd: metered.providerCostUsd,
-        pricingSnapshot: metered.pricingSnapshot,
-      },
-    });
-  }
-
-  return traces;
 }
 
 export const testExports = {
@@ -1771,32 +1017,6 @@ export async function prepareThreadTurn(
   const runTraceId = existingUserMessage
     ? `thread-run:${randomUUID()}`
     : userMessageId;
-  const hasSubmittedImages = (input.images?.length ?? 0) > 0;
-  const savedInputImages =
-    existingUserMessage || !hasSubmittedImages
-      ? []
-      : await saveChatInputImages({
-          workspaceId: workspace.id,
-          messageId: userMessageId,
-          images: input.images,
-        });
-  const existingImageParts =
-    input.existingImageParts ??
-    extractImagePartsFromContentJson(input.existingUserMessage?.contentJson);
-  const savedImages =
-    savedInputImages.length > 0
-      ? savedInputImages
-      : await hydrateImageParts(
-          cloneImagePartsForMessage({
-            workspaceId: workspace.id,
-            messageId: userMessageId,
-            parts: existingImageParts,
-          }),
-        );
-  let imageParts = savedImages.map((image) => image.part);
-  let preflightBilling: PreflightBillingTrace[] = [];
-  let pendingVisionFallbackBilling: VisionFallbackBillingItem[] = [];
-  const preflightThinkingSteps: ThinkingStepTrace[] = [];
   const agentText = buildInvocationAugmentedText({
     invocation: resolvedInvocation,
     text: buildCommandAugmentedText({
@@ -1804,104 +1024,58 @@ export async function prepareThreadTurn(
       text: messageContent,
     }),
   });
-  let agentMessageContent: string | AgentMultimodalContentPart[] = agentText;
-  if (savedImages.length > 0) {
-    // Only explicit synced model capability enables direct multimodal input.
-    if (chatProfileSupportsImageInput({ chatProfile })) {
-      const step = createVisionCapabilityStep({
-        chatModelAlias: modelAlias,
-        imageCount: savedImages.length,
-        sequence: PREFLIGHT_VISION_CAPABILITY_SEQUENCE,
-        supported: true,
-      });
-      preflightThinkingSteps.push(step);
-      input.onPreflightThinkingStep?.(step);
-      agentMessageContent = await buildDirectMultimodalContent({
-        text: agentText,
-        images: savedImages,
-      });
-    } else {
-      const step = createVisionCapabilityStep({
-        chatModelAlias: modelAlias,
-        imageCount: savedImages.length,
-        sequence: PREFLIGHT_VISION_CAPABILITY_SEQUENCE,
-        supported: false,
-      });
-      preflightThinkingSteps.push(step);
-      input.onPreflightThinkingStep?.(step);
-      const existingFallback = buildExistingVisionFallback({
-        chatModelAlias: modelAlias,
-        text: agentText,
-        images: savedImages,
-      });
-      let visionFallback = existingFallback;
-      if (!visionFallback) {
-        // Describing images costs money, so this path needs a billing port.
-        // Reusing an already-stored description does not.
-        const visionBilling = dependencies.billing;
-        if (!visionBilling) {
-          throw new ContentError(
-            500,
-            "BILLING_UNAVAILABLE",
-            "Billing is required to describe images with a vision model",
-          );
-        }
-        visionFallback = await buildVisionFallback({
-          chatModelAlias: modelAlias,
-          workspace,
-          billing: visionBilling,
-          threadId: thread.id,
-          userId: input.userId,
-          userMessageId,
-          traceId: runTraceId,
-          meterUsage: dependencies.meterUsage,
-          text: agentText,
-          images: savedImages,
-          onThinkingStep: input.onPreflightThinkingStep,
-          requestedVisionProfileAlias: requestedThreadProfiles.vision.provided
-            ? requestedThreadProfiles.vision.profileAlias
-            : undefined,
-          threadVisionProfileAlias: normalizedThreadSettings.visionProfileAlias,
-          visionExecution,
-        });
-      }
-      agentMessageContent = visionFallback.agentMessageContent;
-      imageParts = visionFallback.imageParts;
-      preflightBilling = visionFallback.preflightBilling ?? [];
-      pendingVisionFallbackBilling = visionFallback.billingItems ?? [];
-      preflightThinkingSteps.push(...visionFallback.steps);
-    }
-  }
-  // Appended last: the vision model must not see page text, and a command or
-  // invocation may have replaced the prompt entirely.
-  const webPageParts = resolveTurnWebPageParts({
-    existingUserMessage,
-    webPages: input.webPages,
-    existingWebPageParts: input.existingWebPageParts,
-  });
-  agentMessageContent = appendWebPagesToAgentContent(
+  // Resolved from the raw request, not the override-resolved message: an id
+  // override that reuses an existing row does not re-load that row's images
+  // unless the request itself carries `existingImageParts`.
+  const existingImageParts =
+    input.existingImageParts ??
+    extractImagePartsFromContentJson(input.existingUserMessage?.contentJson);
+  // Builds the images/description/web-page content and the stored contentJson.
+  // Shared so a message injected mid-run is built by exactly this code.
+  const {
     agentMessageContent,
-    webPageParts,
+    imageParts,
+    messageContentJson,
+    preflightBilling,
+    preflightThinkingSteps,
+  } = await buildUserMessageContent(
+    {
+      workspace,
+      threadId: thread.id,
+      userId: input.userId,
+      userMessageId,
+      runTraceId,
+      displayText: displayMessageContent,
+      agentText,
+      images: input.images,
+      existingImageParts,
+      existingUserMessage: existingUserMessage ?? undefined,
+      webPages: input.webPages,
+      existingWebPageParts: input.existingWebPageParts,
+      chatProfile,
+      modelAlias,
+      vision: {
+        requestedProfileAlias: requestedThreadProfiles.vision.provided
+          ? requestedThreadProfiles.vision.profileAlias
+          : undefined,
+        threadProfileAlias: normalizedThreadSettings.visionProfileAlias,
+        execution: visionExecution,
+      },
+      onPreflightThinkingStep: input.onPreflightThinkingStep,
+    },
+    { billing: dependencies.billing, meterUsage: dependencies.meterUsage },
   );
-  const baseMessageContentJson = buildMessageContentJson({
-    text: displayMessageContent,
-    images: imageParts,
-    webPages: webPageParts,
-  });
-  const messageContentJson = baseMessageContentJson;
 
   const userMessage =
     existingUserMessage ??
-    (await createMessageRecord({
+    (await persistUserMessage({
       id: userMessageId,
-      teamId: workspace.organizationId,
-      workspaceId: workspace.id,
+      workspace,
       threadId: thread.id,
+      userId: input.userId,
       parentMessageId: input.userMessageParentId ?? null,
-      role: "user",
-      content: displayMessageContent,
+      displayText: displayMessageContent,
       contentJson: messageContentJson,
-      createdBy: input.userId,
       // Scheduled and dispatched turns are not a person using the product.
       recordActivity: !input.unattended,
       metadata: {
@@ -2071,12 +1245,6 @@ export async function prepareThreadTurn(
       "The user message disappeared before execution could be recorded.",
     );
   userMessageWithTraceId = recordedUser;
-
-  if (pendingVisionFallbackBilling.length > 0) {
-    preflightBilling = buildVisionFallbackPreflightBilling({
-      items: pendingVisionFallbackBilling,
-    });
-  }
 
   return {
     localCaller: input.localCaller,
