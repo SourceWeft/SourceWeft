@@ -10,9 +10,11 @@ import { methodSectionPath } from "./method-path";
  */
 export function MethodLink({
   className = "",
+  prefetch,
   topic,
 }: {
   className?: string;
+  prefetch?: boolean;
   topic: "overview" | "score" | "scan";
 }) {
   const t = useTranslations("method.links");
@@ -22,6 +24,7 @@ export function MethodLink({
       <LocaleLink
         className="underline underline-offset-4 opacity-80 transition-opacity hover:opacity-100"
         href={methodSectionPath(section)}
+        prefetch={prefetch}
       >
         {t(topic)}
       </LocaleLink>

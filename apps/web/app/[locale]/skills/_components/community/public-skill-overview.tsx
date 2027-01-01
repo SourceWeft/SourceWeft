@@ -37,6 +37,7 @@ export async function PublicSkillOverview({
       />
       <MethodLink
         className="mb-4 mt-2 text-zinc-500 dark:text-zinc-400"
+        prefetch={false}
         topic="overview"
       />
     </>
