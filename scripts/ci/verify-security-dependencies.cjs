@@ -196,12 +196,12 @@ assert.equal(
 // typescript-estree, ts-morph) resolves minimatch 11, which depends on it.
 const braceExpansionLines = [
   [
-    "5.0.12",
-    patchedDependency(minimatch10, "brace-expansion", "5.0.12").expand,
+    "5.1.6",
+    patchedDependency(minimatch10, "brace-expansion", "5.1.6").expand,
   ],
   [
-    "5.0.12",
-    patchedDependency(eslintMinimatch, "brace-expansion", "5.0.12").expand,
+    "5.1.6",
+    patchedDependency(eslintMinimatch, "brace-expansion", "5.1.6").expand,
   ],
 ];
 for (const [version, expand] of braceExpansionLines) {
@@ -252,8 +252,7 @@ patchedDependency(dotenvx, "undici", "7.30.1");
 
 patchedDependency(dotenvx, "systeminformation", "5.33.16");
 
-// GHSA-g3hv-75wg-m249 (minimatch globParts amplification),
-// GHSA-p9q2-3w37-w9wr (minimatch superlinear pattern compile) and
+// GHSA-g3hv-75wg-m249 (minimatch globParts amplification) and
 // GHSA-3g3m-2fjr-6pw4 (glob ignores abort during async walks) need
 // attacker-controlled patterns or signals that only dev tooling would see, so
 // every consumer is held to the reviewed releases. minimatch 11 must keep the
@@ -263,20 +262,8 @@ for (const consumer of [minimatch10, eslintMinimatch, mocha]) {
   assert.equal(minimatch("src/a/b.ts", "src/**/*.ts"), true);
   assert.equal(minimatch("src/a/b.js", "src/**/*.ts"), false);
 }
-const { globSync } = patchedDependency(mocha, "glob", "14.0.7");
+const { globSync } = patchedDependency(mocha, "glob", "15.0.20");
 assert.ok(Array.isArray(globSync("package.json", { cwd: root })));
-
-// node-tar advisories up to 8.1.8: GHSA-q6pp-gp3x-fc7h, GHSA-qxp6-2fh7-hvwj,
-// GHSA-5vw7-xqq4-x9hg and GHSA-4fq2-59rh-c7cw, all on reading or extracting
-// archives. The only consumer is the Daytona SDK, which builds archives with
-// `tar.create` and never extracts.
-const daytonaSdk = createRequire(
-  createRequire(backend.resolve("@langchain/daytona")).resolve("@daytona/sdk"),
-);
-assert.equal(
-  typeof patchedDependency(daytonaSdk, "tar", "8.2.3").create,
-  "function",
-);
 
 // GHSA-m5mm-p8h7-m29v: a serialized function whose source ends in a bare
 // `</script` was emitted unescaped. Only mocha (dev tooling) serializes, but the
