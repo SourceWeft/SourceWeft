@@ -565,6 +565,30 @@ for (const value of ["0", "33", "2.5", "many"]) {
   });
 }
 
+const drainEnv = "WORKER_SHUTDOWN_DRAIN_SECONDS";
+
+test("worker drain limit is 5 seconds unless the variable sets it", async () => {
+  vi.stubEnv(drainEnv, undefined);
+  vi.resetModules();
+  assert.equal((await import("./config")).config.workerShutdownDrainSeconds, 5);
+  vi.stubEnv(drainEnv, "3000");
+  vi.resetModules();
+  assert.equal(
+    (await import("./config")).config.workerShutdownDrainSeconds,
+    3000,
+  );
+});
+for (const value of ["", "0", "-1", "2.5", "many", "86401"]) {
+  test(`worker drain limit rejects "${value}"`, async () => {
+    vi.stubEnv(drainEnv, value);
+    vi.resetModules();
+    await assert.rejects(
+      import("./config"),
+      /WORKER_SHUTDOWN_DRAIN_SECONDS must be an integer between 1 and 86400/,
+    );
+  });
+}
+
 for (const raw of [
   "",
   "0",

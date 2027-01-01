@@ -122,6 +122,16 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml down
 explicit disposable reset. Health HTTP 200 is not a replacement for testing a
 login, file upload and model response.
 
+On `down` or `restart`, the worker takes no new jobs and waits up to
+`WORKER_SHUTDOWN_DRAIN_SECONDS` (45 by default) for its running chat replies
+and jobs to finish; new messages wait in the queue until it is back. To change
+the limit, change `WORKER_SHUTDOWN_DRAIN_SECONDS` and the worker's
+`stop_grace_period` in `docker-compose.yml` together, keeping the grace period
+at least 15 seconds longer: after the limit the worker still needs up to 13
+seconds to interrupt replies and hand jobs back. If Docker reaches the grace
+period first and kills the worker, replies cut at that moment get no restart
+notice and show as in progress until stale-run recovery clears them.
+
 ## Health checks
 
 For an external monitor, the API also answers `GET /v1/health/ready`: it pings

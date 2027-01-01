@@ -591,6 +591,14 @@ export const config = {
     1,
   ),
   workerConcurrency: Number(process.env.WORKER_CONCURRENCY || 2),
+  // Max time to wait for running jobs after a stop signal is received.
+  // Must be shorter than the platform's stop grace period.
+  workerShutdownDrainSeconds: parseBoundedIntegerEnv({
+    name: "WORKER_SHUTDOWN_DRAIN_SECONDS",
+    fallback: 5,
+    min: 1,
+    max: 86_400,
+  }),
   schedulerIntervalMs: Number(process.env.SCHEDULER_INTERVAL_MS || 60000),
   chat: {
     defaultModelAlias:
