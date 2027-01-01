@@ -204,7 +204,7 @@ verifyVersion(axios, "follow-redirects", "1.16.2");
 // Resolve YAML through an actual affected consumer, not an extra test dependency.
 const eslint = createRequire(web.resolve("eslint"));
 const eslintrc = createRequire(eslint.resolve("@eslint/eslintrc"));
-verifyVersion(eslintrc, "js-yaml", "4.3.2");
+verifyVersion(eslintrc, "js-yaml", "4.3.3");
 const yaml = eslintrc("js-yaml");
 const emptyMerge = "sources: &sources [{}, {}, {}]\nresult:\n  <<: *sources\n";
 assert.throws(

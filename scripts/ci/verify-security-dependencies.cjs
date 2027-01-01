@@ -196,12 +196,12 @@ assert.equal(
 // typescript-estree, ts-morph) resolves minimatch 11, which depends on it.
 const braceExpansionLines = [
   [
-    "5.0.12",
-    patchedDependency(minimatch10, "brace-expansion", "5.0.12").expand,
+    "5.1.6",
+    patchedDependency(minimatch10, "brace-expansion", "5.1.6").expand,
   ],
   [
-    "5.0.12",
-    patchedDependency(eslintMinimatch, "brace-expansion", "5.0.12").expand,
+    "5.1.6",
+    patchedDependency(eslintMinimatch, "brace-expansion", "5.1.6").expand,
   ],
 ];
 for (const [version, expand] of braceExpansionLines) {
@@ -258,11 +258,11 @@ patchedDependency(dotenvx, "systeminformation", "5.33.16");
 // every consumer is held to the reviewed releases. minimatch 11 must keep the
 // named export that eslint and typescript-estree call from CommonJS.
 for (const consumer of [minimatch10, eslintMinimatch, mocha]) {
-  const { minimatch } = patchedDependency(consumer, "minimatch", "11.0.10");
+  const { minimatch } = patchedDependency(consumer, "minimatch", "11.0.31");
   assert.equal(minimatch("src/a/b.ts", "src/**/*.ts"), true);
   assert.equal(minimatch("src/a/b.js", "src/**/*.ts"), false);
 }
-const { globSync } = patchedDependency(mocha, "glob", "14.0.7");
+const { globSync } = patchedDependency(mocha, "glob", "15.0.20");
 assert.ok(Array.isArray(globSync("package.json", { cwd: root })));
 
 // GHSA-m5mm-p8h7-m29v: a serialized function whose source ends in a bare
