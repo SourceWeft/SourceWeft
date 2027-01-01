@@ -6,8 +6,8 @@ import {
   type ListSkillReviewsResponse,
 } from "@sourceweft/contracts";
 
-import { apiBaseUrl } from "./api-base-url";
 import { catalogRequestSignal } from "./catalog-request-timeout";
+import { internalApiBaseUrl } from "./internal-api-base-url";
 
 /**
  * A public skill's first page of reviews, read anonymously for the server
@@ -26,7 +26,7 @@ async function fetchPublicSkillReviews(
   slug: string,
 ): Promise<ListSkillReviewsResponse | null> {
   const response = await fetch(
-    `${apiBaseUrl}/v1/skills/${encodeURIComponent(slug)}/reviews?sort=newest&limit=${PUBLIC_SKILL_REVIEWS_PAGE_SIZE}`,
+    `${internalApiBaseUrl()}/v1/skills/${encodeURIComponent(slug)}/reviews?sort=newest&limit=${PUBLIC_SKILL_REVIEWS_PAGE_SIZE}`,
     {
       credentials: "omit",
       headers: { accept: "application/json" },
